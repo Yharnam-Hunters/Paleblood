@@ -2,7 +2,7 @@
 // Forward gated scalar values to two original state helpers, then return byte one.
 // The source parameter meanings and external callers remain unknown.
 #include "yebis_gated_scalars.h"
-#include "engine/scalar.h"
+#include "../engine/scalar.h"
 
 extern "C" uint8_t bb_render_yebis_forward_gated_scalars(
     uint8_t use_second_input, uint32_t word, uint8_t enable_fourth,
