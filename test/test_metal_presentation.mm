@@ -189,9 +189,9 @@ static PresentationTask run_tests()
         layer.frame = view.bounds;
         layer.contentsScale = window.backingScaleFactor;
         [view.layer addSublayer:layer];
-        // Keep the short-lived display fixture exposed when a preceding window owner exits.
-        window.level = NSFloatingWindowLevel;
-        [window orderFrontRegardless];
+        [window center];
+        [window makeKeyAndOrderFront:nil];
+        [NSApp activateIgnoringOtherApps:YES];
         [window displayIfNeeded];
         bool window_visible_before_drawable = false, window_resize_geometry_checked = false;
 
@@ -271,7 +271,7 @@ static PresentationTask run_tests()
             const auto exposure_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
             do {
                 co_await NextMainLoopTurn{};
-                window_visible_before_drawable = window.isVisible && (window.occlusionState & NSWindowOcclusionStateVisible);
+                window_visible_before_drawable = NSApp.isActive && window.isVisible && (window.occlusionState & NSWindowOcclusionStateVisible);
             } while (!window_visible_before_drawable && std::chrono::steady_clock::now() < exposure_deadline);
             check(window_visible_before_drawable, "configured layer tree belongs to a visible window before acquisition");
             // A newly exposed/reconfigured surface may skip its first scheduled frame. Record
@@ -537,7 +537,7 @@ int main(void)
 {
     @autoreleasepool {
         NSApplication *application = NSApplication.sharedApplication;
-        [application setActivationPolicy:NSApplicationActivationPolicyAccessory];
+        [application setActivationPolicy:NSApplicationActivationPolicyRegular];
         __attribute__((objc_precise_lifetime)) PBPresentationDelegate *delegate = [PBPresentationDelegate new];
         application.delegate = delegate;
         [application run];
