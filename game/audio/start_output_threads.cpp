@@ -23,13 +23,8 @@ RT_ORIGINAL(0x01118420, initialize_fmod_thread,
                      int32_t, uintptr_t, int32_t, uint8_t, uint32_t, void *));
 }  // namespace
 
-extern "C" uint32_t bb_audio_fmod_start_output_threads(void *callback_context)
+extern "C" uint32_t bb_audio_fmod_start_owner_threads(audio::OutputThreadContext *owner)
 {
-    const uintptr_t owner_address = callback_context == nullptr ? 0 :
-        reinterpret_cast<uintptr_t>(callback_context) - callback_context_bias;
-    auto *owner = reinterpret_cast<audio::OutputThreadContext *>(owner_address);
-
-    // The original requires readable owner storage, including the service pointer.
     const uint32_t result = initialize_fmod_thread(
         &owner->mixer_thread, mixer_name.get(), mixer_entry.address(), owner,
         mixer_priority_mode, 0, mixer_stack_bytes, mixer_needs_wakeup, 0,
@@ -41,4 +36,12 @@ extern "C" uint32_t bb_audio_fmod_start_output_threads(void *callback_context)
     return initialize_fmod_thread(
         &owner->audio_out_thread, audio_out_name.get(), audio_out_entry.address(), owner,
         audio_out_priority_mode, 0, 0, 0, 0, owner->service_context);
+}
+
+extern "C" uint32_t bb_audio_fmod_start_output_threads(void *callback_context)
+{
+    const uintptr_t owner_address = callback_context == nullptr ? 0 :
+        reinterpret_cast<uintptr_t>(callback_context) - callback_context_bias;
+    auto *owner = reinterpret_cast<audio::OutputThreadContext *>(owner_address);
+    return bb_audio_fmod_start_owner_threads(owner);
 }
