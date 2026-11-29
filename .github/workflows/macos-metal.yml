@@ -22,6 +22,7 @@ on:
       - 'test/test_metal_depth_bounds.c'
       - 'test/test_metal_index_windows.c'
       - 'test/test_metal_window_position.c'
+      - 'test/test_metal_shader_stages.mm'
       - 'test/test_metal_depth.c'
       - 'test/test_metal_rectangles.c'
       - 'test/test_metal_rectangle_values.mm'
@@ -43,6 +44,11 @@ on:
       - 'test/test_metal_fragment_ranges.c'
       - 'test/metal_fragment_range_programs.h'
       - 'test/test_metal_storage.c'
+      - 'test/test_metal_r8_projection.c'
+      - 'test/metal_r8_programs.h'
+      - 'test/test_metal_volumes.c'
+      - 'test/metal_volume_programs.h'
+      - 'test/volume_fixture.h'
       - 'test/test_metal_permutations.c'
       - 'test/test_metal_srgb_storage.c'
       - 'test/test_metal_cube_stores.c'
@@ -85,6 +91,7 @@ on:
       - 'test/test_metal_depth_bounds.c'
       - 'test/test_metal_index_windows.c'
       - 'test/test_metal_window_position.c'
+      - 'test/test_metal_shader_stages.mm'
       - 'test/test_metal_depth.c'
       - 'test/test_metal_rectangles.c'
       - 'test/test_metal_rectangle_values.mm'
@@ -106,6 +113,11 @@ on:
       - 'test/test_metal_fragment_ranges.c'
       - 'test/metal_fragment_range_programs.h'
       - 'test/test_metal_storage.c'
+      - 'test/test_metal_r8_projection.c'
+      - 'test/metal_r8_programs.h'
+      - 'test/test_metal_volumes.c'
+      - 'test/metal_volume_programs.h'
+      - 'test/volume_fixture.h'
       - 'test/test_metal_permutations.c'
       - 'test/test_metal_srgb_storage.c'
       - 'test/test_metal_cube_stores.c'
@@ -162,7 +174,7 @@ jobs:
           assert {'pbmetal', 'pbboot', 'pbloader', 'bbrt', 'bbgame'} <= names
           PY
       - name: Compile Metal library and owned test executables
-        run: cmake --build build --target pbmetal test_metal_offscreen test_metal_upload test_metal_presentation test_metal_executor test_metal_compute test_metal_coherence test_metal_images test_metal_quad_values test_metal_blend_banks test_metal_alpha_blend test_metal_triangle_strips test_metal_vertex_instancing test_metal_depth_bounds test_metal_depth test_metal_rectangles test_metal_rectangle_values test_metal_vertex_only test_metal_storage test_metal_permutations test_metal_srgb_storage test_metal_index_windows test_metal_fragment_control test_metal_boolean_quads test_metal_fragment_runtime test_metal_color_clear_words test_compute_thread_ids test_metal_fragment_diamonds test_metal_fragment_ranges test_compute_wave_votes test_metal_window_position test_metal_volumes test_metal_cube_stores --parallel 2
+        run: cmake --build build --target pbmetal test_metal_offscreen test_metal_upload test_metal_presentation test_metal_executor test_metal_compute test_metal_coherence test_metal_images test_metal_quad_values test_metal_blend_banks test_metal_alpha_blend test_metal_triangle_strips test_metal_vertex_instancing test_metal_depth_bounds test_metal_depth test_metal_rectangles test_metal_rectangle_values test_metal_vertex_only test_metal_storage test_metal_permutations test_metal_srgb_storage test_metal_index_windows test_metal_fragment_control test_metal_boolean_quads test_metal_fragment_runtime test_metal_color_clear_words test_compute_thread_ids test_metal_fragment_diamonds test_metal_fragment_ranges test_compute_wave_votes test_metal_window_position test_metal_volumes test_metal_cube_stores test_metal_r8_projection test_metal_shader_stages --parallel 2
       # Hosted compilation does not qualify a real Metal device or GPU execution.
 
   shaders:

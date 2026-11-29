@@ -180,6 +180,7 @@ struct MetalState {
     uint32_t clear_words[RT_COLOR_TARGETS][2] = {}; /* Raw CB_COLORn_CLEAR_WORD0/1. */
     uint32_t depth = 0, color_control = 0, target_mask = 0, primitive = 0, instances = 1;
     bool depth_set = false, color_control_set = false, target_mask_set = false, primitive_set = false;
+    uint32_t shader_stages = 0; // The existing plain vertex/pixel host profile.
     uint32_t depth_words[9] = {}, depth_written = 0, depth_view = 0, render_control = 0;
     uint32_t htile_base = 0, htile_surface = 0, depth_clear = 0;
     bool htile_base_set = false, depth_clear_set = false;
@@ -249,7 +250,7 @@ enum { DB_DEPTH_BOUNDS_MIN = 0xa008, DB_DEPTH_BOUNDS_MAX = 0xa009,
        DB_Z_INFO = 0xa010, DB_STENCIL_INFO = 0xa011, DB_DEPTH_SLICE = 0xa017, DB_HTILE_SURFACE = 0xa2af,
        CB_TARGET_MASK = 0xa08e, DB_STENCIL_CONTROL = 0xa10b, DB_STENCILREFMASK = 0xa10c,
        DB_STENCILREFMASK_BF = 0xa10d, CB_BLEND0_CONTROL = 0xa1e0, CB_BLEND7_CONTROL = 0xa1e7,
-       DB_DEPTH_CONTROL = 0xa200, CB_COLOR_CONTROL = 0xa202, VGT_PRIMITIVE_TYPE = 0xc242,
+       DB_DEPTH_CONTROL = 0xa200, CB_COLOR_CONTROL = 0xa202, VGT_SHADER_STAGES_EN = 0xa2d5, VGT_PRIMITIVE_TYPE = 0xc242,
        CB_COLOR0_CLEAR_WORD0 = 0xa323, CB_COLOR_REGISTER_STRIDE = 15,
        VGT_INSTANCE_STEP_RATE_0 = 0xa2a8, VGT_INSTANCE_STEP_RATE_1 = 0xa2a9,
        PA_SC_SCREEN_SCISSOR_TL = 0xa00c, PA_SC_SCREEN_SCISSOR_BR = 0xa00d, SPI_PS_INPUT_CNTL_0 = 0xa191,
@@ -274,6 +275,7 @@ static int set_register(MetalState &state, uint32_t address, uint32_t value)
         const unsigned slot = address - VGT_INSTANCE_STEP_RATE_0;
         state.step_rates[slot] = value; state.step_rates_set |= 1u << slot; return 0;
     }
+    case VGT_SHADER_STAGES_EN: state.shader_stages = value; return 0;
     case PA_SC_SCREEN_SCISSOR_TL: state.scissor_tl = value; state.scissor_tl_set = true; return 0;
     case PA_SC_SCREEN_SCISSOR_BR: state.scissor_br = value; state.scissor_br_set = true; return 0;
     case DB_DEPTH_VIEW: state.depth_view = value; state.depth_view_set = true; return 0;
@@ -366,6 +368,9 @@ static int blend_state(const MetalState &state, unsigned slot, MetalBlend &out, 
 /* Validate the supported state. A zero colour mask still executes shaders and their writes. */
 static int check_state(const MetalState &state, char *error, size_t size)
 {
+    if (state.shader_stages != 0)
+        return failed(error, size, "VGT_SHADER_STAGES_EN 0x%08x: only the plain vertex/pixel path is drawn yet",
+                      static_cast<unsigned>(state.shader_stages));
     if (state.clip_control & DX_RASTERIZATION_KILL)
         return failed(error, size, "a draw with rasterization killed (PA_CL_CLIP_CNTL %#x): not drawn yet", state.clip_control);
     if (state.primitive_set && state.primitive != DI_PT_TRILIST && state.primitive != DI_PT_TRISTRIP && state.primitive != DI_PT_RECTLIST)
@@ -774,6 +779,23 @@ static const MetalImageFormat *image_format(const rt_image_descriptor &d, char *
     return nullptr;
 }
 
+/* A bounded common-renderer policy: R8's physical red component appears in one
+   logical slot and the remaining slots are constants. Other mappings retain their
+   existing profile; native storage views always keep physical channel order. */
+static bool storage_r8_projection(const rt_image_descriptor &d)
+{
+    const bool dimension = d.type == RT_IMAGE_1D || d.type == RT_IMAGE_2D ||
+        d.type == RT_IMAGE_1D_ARRAY || d.type == RT_IMAGE_2D_ARRAY;
+    if (!dimension || d.data_format != 1 || d.num_format != 0) return false;
+    unsigned red = 0;
+    for (unsigned i = 0; i < 4; ++i) {
+        const unsigned select = d.swizzle >> (3 * i) & 7;
+        if (select == 4) ++red;
+        else if (select > 1) return false;
+    }
+    return red == 1;
+}
+
 static id<MTLTexture> image_for(rt_executor *x, const uint32_t words[RT_IMAGE_DESCRIPTOR_WORDS],
                                 const rt_image_descriptor &d, const MetalImageFormat &format, bool storage, rt_tiling *storage_layout,
                                 rt_volume_tiling *storage_volume,
@@ -799,6 +821,7 @@ static id<MTLTexture> image_for(rt_executor *x, const uint32_t words[RT_IMAGE_DE
     const bool cube = sampled_cube || storage_cube;
     const bool arrayed = d.type == RT_IMAGE_1D_ARRAY || d.type == RT_IMAGE_2D_ARRAY || cube;
     const bool volume = storage && d.type == RT_IMAGE_3D;
+    const bool r8_projection = storage && storage_r8_projection(d);
     if (!one_d && d.type != RT_IMAGE_2D && !arrayed && !volume) {
         if (storage) return failed(error,size,"compute image type %u is outside 1D/2D arrays and the selected 3D volume profile",d.type), nil;
         return failed(error, size, "only 1D/2D %s images and their arrays are modeled",stage), nil;
@@ -831,7 +854,7 @@ static id<MTLTexture> image_for(rt_executor *x, const uint32_t words[RT_IMAGE_DE
                 if (select < 4 || (selected_components & (1u << (select - 4))))
                     return failed(error,size,"compute image swizzle must preserve its stored components or permute all four"), nil;
                 selected_components |= 1u << (select - 4);
-            } else if (i < format.components && select != 4 + i)
+            } else if (!r8_projection && i < format.components && select != 4 + i)
                 return failed(error,size,"compute image swizzle must preserve its stored components"), nil;
             /* The common translator maps storage channels; native views keep physical order. */
             *channels[i] = components[i];
@@ -1557,7 +1580,7 @@ static int compute_resources(rt_executor *x, const rt_compute_shader &shader, co
         out.images[i] = {images[i].origin,
             d.type == RT_IMAGE_1D || d.type == RT_IMAGE_1D_ARRAY ? GCN_IMAGE_1D : d.type == RT_IMAGE_3D ? GCN_IMAGE_3D : GCN_IMAGE_2D,
             d.type == RT_IMAGE_1D_ARRAY || d.type == RT_IMAGE_2D_ARRAY || d.type == RT_IMAGE_CUBE,format->type,format->components,0,0,
-            format->components == 4 && d.type != RT_IMAGE_3D ? d.swizzle : 0,0,0};
+            ((format->components == 4 && d.type != RT_IMAGE_3D) || storage_r8_projection(d)) ? d.swizzle : 0,0,0};
         out.access[i] = images[i].access;
         if (!(out.textures[i] = image_for(x,words,d,*format,true,&out.layouts[i],&out.volumes[i],error,size))) return -1;
         for (unsigned j = 0; j < i; ++j) {
