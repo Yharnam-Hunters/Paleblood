@@ -28,6 +28,7 @@ address,replacement,system,returns
 0x00fb4ac0,bb_render_yebis_context_instantiate,render,i64
 0x00fb6a10,bb_render_yebis_forward_scalar_inputs,render,i8
 0x00fb6b60,bb_render_yebis_read_state_object_118,render,i64
+0x00fb6b80,bb_render_yebis_read_state_object_128,render,i64
 0x00fb6c80,bb_render_yebis_release_interface,render,i32
 0x00fb6ce0,bb_render_yebis_cleanup_and_free_interface,render,void
 0x00fb6d20,bb_render_yebis_initialize_interface,render,void

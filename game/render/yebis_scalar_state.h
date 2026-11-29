@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Known state prefix for its object-pointer reader; the original class is larger.
+// Known state prefix for its object-pointer readers; the original class is larger.
 #pragma once
 
 #include <cstddef>
@@ -8,14 +8,18 @@
 
 namespace yebis {
 
-// A caller dereferences the returned object, but its class identity is unknown.
+// Callers dereference these objects; their class identities and relationship are unknown.
 struct StateObject;
+struct StateObject128;
 
 // This is only the required prefix, not an allocation size or complete class layout.
 struct ScalarInputState {
     uint8_t unknown_0x0000[0x118];
     StateObject *object_118;
+    uint8_t unknown_0x0120[8];
+    StateObject128 *object_128;
 };
 static_assert(offsetof(ScalarInputState, object_118) == 0x118);
+static_assert(offsetof(ScalarInputState, object_128) == 0x128);
 
 }  // namespace yebis
