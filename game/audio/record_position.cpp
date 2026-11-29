@@ -12,6 +12,13 @@ struct RecordingContext {
 };
 static_assert(offsetof(RecordingContext, first_position) == 0x418);
 
+// The owner entry receives the complete output object. The callback starts at +0x38.
+struct RecordingOwner {
+    std::byte unknown_0x0000[0x38];
+    RecordingContext callback;
+};
+static_assert(offsetof(RecordingOwner, callback) + offsetof(RecordingContext, first_position) == 0x450);
+
 struct RecordDescriptor {
     std::byte unknown_0x0000[0x18];
     int32_t port_index;
@@ -23,9 +30,7 @@ struct RecordDescriptor {
 static_assert(offsetof(RecordDescriptor, port_index) == 0x18);
 static_assert(offsetof(RecordDescriptor, format) == 0x3c);
 static_assert(offsetof(RecordDescriptor, divisor) == 0x54);
-}  // namespace
-
-extern "C" uint32_t bb_audio_fmod_record_position(const RecordingContext *context,
+uint32_t read_record_position(const RecordingContext *context,
     const RecordDescriptor *record, void *output)
 {
     const uintptr_t table = reinterpret_cast<uintptr_t>(&context->first_position);
@@ -55,4 +60,17 @@ extern "C" uint32_t bb_audio_fmod_record_position(const RecordingContext *contex
     }
     std::memcpy(output, &result, sizeof(result));
     return 0;
+}
+}  // namespace
+
+extern "C" uint32_t bb_audio_fmod_record_position(const RecordingContext *context,
+    const RecordDescriptor *record, void *output)
+{
+    return read_record_position(context, record, output);
+}
+
+extern "C" uint32_t bb_audio_fmod_owner_record_position(const RecordingOwner *owner,
+    const RecordDescriptor *record, void *output)
+{
+    return read_record_position(&owner->callback, record, output);
 }
