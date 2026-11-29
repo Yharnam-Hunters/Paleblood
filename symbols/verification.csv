@@ -151,7 +151,6 @@ audio_fmod_string_copy,recorded,,77,77,0,0,c17e74fefe35579f,2026-11-12
 audio_fmod_string_copy,edge,,40,40,0,0,c17e74fefe35579f,2026-11-12
 audio_fmod_string_copy_counted,recorded,,71,71,0,0,950224f5b69d2ee0,2026-11-12
 audio_fmod_string_copy_counted,edge,,54,54,0,0,950224f5b69d2ee0,2026-11-12
-audio_fmod_submit_output_buffer,edge,,225,225,0,0,1fdbaaad4acc6755,2026-11-28
 audio_fmod_thread_affinity_lookup,recorded,,10,10,0,0,8abaccecd8e6ac90,2026-11-17
 audio_fmod_thread_affinity_lookup,edge,,21,21,0,0,8abaccecd8e6ac90,2026-11-03
 audio_fmod_thread_entry,edge,,189,189,0,0,68c1bbca08873495,2026-11-17
