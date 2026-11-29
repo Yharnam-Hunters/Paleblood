@@ -189,6 +189,8 @@ static PresentationTask run_tests()
         layer.frame = view.bounds;
         layer.contentsScale = window.backingScaleFactor;
         [view.layer addSublayer:layer];
+        // Keep the short-lived display fixture exposed when a preceding window owner exits.
+        window.level = NSFloatingWindowLevel;
         [window orderFrontRegardless];
         [window displayIfNeeded];
         bool window_visible_before_drawable = false, window_resize_geometry_checked = false;
