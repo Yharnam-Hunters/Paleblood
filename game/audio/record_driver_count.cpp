@@ -15,9 +15,8 @@ constexpr uint32_t drivers_per_user = 3;
 constexpr uint32_t user_service_not_initialized = 0x80960002u;
 constexpr uint32_t record_service_unavailable = 0x3a;
 constexpr uint32_t record_driver_query_failed = 0x21;
-}  // namespace
 
-extern "C" uint32_t bb_audio_fmod_record_driver_count(void *, uint32_t *count)
+uint32_t record_driver_count(uint32_t *count)
 {
     if (*count != 0)
         return 0;
@@ -34,4 +33,15 @@ extern "C" uint32_t bb_audio_fmod_record_driver_count(void *, uint32_t *count)
             *count += drivers_per_user;
     }
     return 0;
+}
+}  // namespace
+
+extern "C" uint32_t bb_audio_fmod_record_driver_count(void *, uint32_t *count)
+{
+    return record_driver_count(count);
+}
+
+extern "C" uint32_t bb_audio_fmod_record_driver_count_0111bc10(void *, uint32_t *count)
+{
+    return record_driver_count(count);
 }
