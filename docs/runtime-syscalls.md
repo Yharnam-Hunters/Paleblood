@@ -1823,14 +1823,15 @@ headers give:
 
 **What the executable does:**
 - Its only init call (`0x0111b665`) accepts success or exactly `0x8026000E`.
-- Its only open (`0x0111b69d`) passes user `0xff` (the system user in the SDK's user types), the
+- The first output-port open (`0x0111b69d`) passes user `0xff` (the system user in the SDK's user types), the
   main port, index 0, 256 samples, 48000 Hz and a format. It keeps a non-negative result as the
   port handle.
-- The format is the executable's own evidence. Its output callback (`0x0111b600`) accepts 2 or 8
+- The format is the executable's own evidence. Its output initializer (`0x0111b600`) accepts 2 or 8
   channels and passes `4 | (channels == 8)`. So 4 is float stereo (as in the SDK) and 5 is float
   with eight channels. The boot opens eight channels.
-- A second open (`0x0111b6fc`) passes port type 1 with the same settings, and does not check the
-  result. The PS4 name of type 1 is not public; the sibling Vita SDK calls it BGM.
+- A second open (`0x0111b6fc`) passes port type 1 and reads the sample rate again.
+  The initializer stores the second handle, then checks the first handle for a negative value.
+  The sibling Vita SDK calls port type 1 BGM. The PS4 name is unknown.
 - The movie player's sound gets a port of its own (`0x02c225ae`, `0x02c22842`): 1024 samples at
   48000 Hz. Its format comes from the movie's channel count: 0, 1 or 2 (16-bit mono, stereo, eight
   channels) for 48 kHz sound, and 3, 4 or 5 (float) otherwise. The SDK's `_types/audio_out.h`
