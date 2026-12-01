@@ -6,6 +6,7 @@
 #include <cstdint>
 
 #include "runtime/original.h"
+#include "verified_family_entries.h"
 
 namespace audio::orbis {
 
@@ -80,6 +81,6 @@ RT_GLOBAL(0x0111b3b0, record_open, const CallbackEntry);
 RT_GLOBAL(0x0111b3d0, record_close, const CallbackEntry);
 RT_GLOBAL(0x0111b3f0, record_position, const CallbackEntry);
 RT_GLOBAL(0x0111b4e0, record_lock, const CallbackEntry);
-RT_GLOBAL(0x0111b570, return_success, const CallbackEntry);
+RT_GLOBAL(game::family_entry::leaf_returns_zero_0111b570, return_success, const CallbackEntry);
 
 }  // namespace audio::orbis

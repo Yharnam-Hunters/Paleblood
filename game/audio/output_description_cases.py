@@ -32,7 +32,7 @@ def cases():
                      'writes': [{'arg': 0, 'bytes': (bytes([fill]) * CLEAR_SIZE).hex()}],
                      'ret': 'buf:decoy'},
                 ]
-                yield {'schema': 1, 'address': hex(ADDRESS), 'id': f'guard-{guard:x}-{status:x}-{seed:x}-{fill:x}',
+                yield {'schema': 1, 'address': f'0x{ADDRESS:08x}', 'id': f'guard-{guard:x}-{status:x}-{seed:x}-{fill:x}',
                        'returns': 'i64', 'args': {}, 'buffers': {'decoy': {'size': 8}},
                        'memory': [{'addr': hex(DESCRIPTOR - 8), 'bytes': initial.hex()},
                                   {'addr': hex(GUARD), 'bytes': guard.to_bytes(8, 'little').hex()}],
