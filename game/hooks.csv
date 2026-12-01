@@ -62,6 +62,7 @@ address,replacement,system,returns
 0x0111ad80,bb_kernel_semaphore_destroy,kernel,i32
 0x0111ada0,bb_kernel_semaphore_wait,kernel,i32
 0x0111adc0,bb_kernel_semaphore_signal,kernel,i32
+0x0111ae90,bb_audio_fmod_register_output,audio,i32
 0x0111b060,bb_audio_fmod_output_driver_count,audio,i64
 0x0111b070,bb_audio_fmod_copy_output_label,audio,i64
 0x0111b0b0,bb_audio_fmod_output_defaults,audio,i64
