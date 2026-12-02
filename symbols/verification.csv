@@ -136,6 +136,7 @@ audio_fmod_begin_timing_state,edge,,176,176,0,0,d75d0dd69fe8067d,2026-11-18
 audio_fmod_contribute_thread_handles,edge,,90,90,0,0,484811458ba47605,2026-11-18
 audio_fmod_copy_output_label,edge,,291,291,0,0,2aed1d75f4a03466,2026-11-14
 audio_fmod_create_native_thread,edge,,264,264,0,0,ba5ade3ce59c8354,2026-11-18
+audio_fmod_initialize_output_callback,edge,,156,156,0,0,7953c558b7a70271,2026-11-28
 audio_fmod_initialize_thread,recorded,,14,14,0,0,a40873c8233118df,2026-11-17
 audio_fmod_initialize_thread,edge,,84,84,0,0,a40873c8233118df,2026-11-16
 audio_fmod_initialize_timing_state,edge,,103,103,0,0,05e730c3a91adea3,2026-11-18
@@ -143,6 +144,7 @@ audio_fmod_output_close,edge,,234,234,0,0,2be5b88f604095e3,2026-11-20
 audio_fmod_output_defaults,edge,,43,43,0,0,ff2256d81343e653,2026-11-22
 audio_fmod_output_driver_count,edge,,18,18,0,0,9ac316ccda703831,2026-11-04
 audio_fmod_output_update_port_state,edge,,177,177,0,0,a8fc382cf6f41d62,2026-11-20
+audio_fmod_start_output_threads,edge,,154,154,0,0,2c35329420e961f5,2026-11-28
 audio_fmod_start_thread,recorded,,16,16,0,0,e778d7fce820c27f,2026-11-17
 audio_fmod_start_thread,edge,,237,237,0,0,e778d7fce820c27f,2026-11-17
 audio_fmod_stop_output_threads,edge,,181,181,0,0,7357e4defa4ca7a8,2026-11-15
@@ -1958,6 +1960,10 @@ render_convert_record_descriptor_classification,edge,,238,238,0,0,a130fb1ef6469c
 render_copy_initial_level_014a3410,edge,,38,38,0,0,154139170a78885f,2026-11-14
 render_emit_draw_index_auto,recorded,,124,124,0,0,50ed9bfb91c60359,2026-11-12
 render_emit_draw_index_auto,edge,,14,14,0,0,50ed9bfb91c60359,2026-11-12
+render_emit_draw_index_indirect,edge,,164,164,0,0,c702710ded46ef3f,2026-11-14
+render_emit_draw_index_indirect,edge,instruction-trace-native-query-oracle,135,135,0,0,c702710ded46ef3f,2026-11-14
+render_emit_draw_indirect,edge,,164,164,0,0,558d178f36e83b5b,2026-11-14
+render_emit_draw_indirect,edge,instruction-trace-native-query-oracle,135,135,0,0,558d178f36e83b5b,2026-11-14
 render_emit_draw_opaque_auto,edge,,95,95,0,0,fd5b31a01561f73c,2026-11-14
 render_emit_draw_opaque_auto,edge,instruction-trace-native-query-oracle,18,18,0,0,fd5b31a01561f73c,2026-11-14
 render_emit_draw_opaque_auto,edge,instruction-trace-scripted-query,18,0,0,18,fd5b31a01561f73c,2026-11-11
@@ -1979,6 +1985,8 @@ render_emit_present_release_delegate,recorded,,95,95,0,0,44c6a754b371f521,2026-1
 render_emit_present_release_delegate,edge,,8,8,0,0,44c6a754b371f521,2026-11-12
 render_emit_present_release_packet,recorded,,99,99,0,0,49b21387b8cdc24b,2026-11-12
 render_emit_present_release_packet,edge,,14,14,0,0,49b21387b8cdc24b,2026-11-12
+render_emit_set_base,edge,,81,81,0,0,b203c9bcf4b1a8ff,2026-11-14
+render_emit_set_base,edge,instruction-trace,53,53,0,0,b203c9bcf4b1a8ff,2026-11-14
 render_emit_set_ps_shader_014753c0,recorded,,831,831,0,0,38220377991f253f,2026-11-17
 render_emit_set_ps_shader_014753c0,edge,,9,9,0,0,38220377991f253f,2026-11-13
 render_emit_set_vs_shader_01475480,recorded,,867,867,0,0,38220377991f253f,2026-11-17
@@ -1999,8 +2007,7 @@ render_emit_shader_sampler16_014762f0,recorded,,50,50,0,0,4dee6fa4a094cca6,2026-
 render_emit_shader_sampler16_014762f0,edge,,27,27,0,0,4dee6fa4a094cca6,2026-11-13
 render_emit_shader_word_01476420,edge,,25,25,0,0,4dee6fa4a094cca6,2026-11-13
 render_emit_update_ps_shader_01475420,edge,,9,9,0,0,38220377991f253f,2026-11-13
-render_finish_present_commands,recorded,,261,261,0,0,3adf6995cef8857d,2026-11-12
-render_finish_present_commands,edge,,12,12,0,0,3adf6995cef8857d,2026-11-12
+render_finish_present_commands,edge,,12,12,0,0,8903f4ade7e86684,2026-11-25
 render_finish_present_context,recorded,,105,105,0,0,fd9fe3b2f4ad1c02,2026-11-12
 render_finish_present_context,edge,,2,2,0,0,fd9fe3b2f4ad1c02,2026-11-12
 render_finish_record_shader,recorded,,57,57,0,0,073880f2c3fe7a48,2026-11-12
@@ -2026,7 +2033,7 @@ render_initialize_swap_chain_resource,edge,,52,52,0,0,7ca9b25d85adecaa,2026-11-2
 render_initialize_triple_record_descriptor,edge,,97,97,0,0,8993a89e4989c6b5,2026-11-10
 render_list_prepare_02379d60,recorded,,30,30,0,0,154139170a78885f,2026-11-17
 render_list_prepare_02379d60,edge,,23,23,0,0,154139170a78885f,2026-11-14
-render_managed_present_capacity,edge,,13,13,0,0,26b2def9186546d6,2026-11-10
+render_managed_present_capacity,edge,,13,13,0,0,bf18f4e18d35dab3,2026-11-25
 render_object_update_02373850,edge,,96,96,0,0,154139170a78885f,2026-11-14
 render_pack_record_mapping_word,recorded,,13,13,0,0,9bf1f50e8f52effa,2026-11-12
 render_pack_record_mapping_word,edge,,497,497,0,0,9bf1f50e8f52effa,2026-11-12

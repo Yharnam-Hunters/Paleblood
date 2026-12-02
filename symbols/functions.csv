@@ -68,7 +68,9 @@ address,size,name,system,status,notes
 0x0111b060,14,audio_fmod_output_driver_count,audio,edge-verified,FMOD Orbis AudioOut descriptor callback installed by 0x0111aed0; optional output receives one driver; return zero
 0x0111b070,58,audio_fmod_copy_output_label,audio,edge-verified,Copy the fixed output label for a positive signed DWORD count; set the final NUL after the counted copy; return zero
 0x0111b0b0,37,audio_fmod_output_defaults,audio,edge-verified,FMOD output descriptor callback writes 132 then 48000 then 6 to optional outputs; sample-rate and speaker-mode meanings remain hypotheses
+0x0111b0e0,50,audio_fmod_initialize_output_callback,audio,edge-verified,Forward initialization with a null-preserving context adjustment; preserve pointer and DWORD arguments; return the callee status
 0x0111b120,22,audio_fmod_close_output_ports,audio,original,FMOD output callback installed by 0x0111aed0; null-preserving -0x38 adjust; tail to 0x0111b7c0: drain the first port and close both; free the mix buffer; returns 0 or 0x21
+0x0111b140,174,audio_fmod_start_output_threads,audio,edge-verified,FMOD output descriptor thread-start callback; initializes mixer then AudioOut on success; reloads owner service context; returns initializer status
 0x0111b1f0,64,audio_fmod_stop_output_threads,audio,edge-verified,FMOD output descriptor callback; stop AudioOut first and mixer only after success; return the Thread helper DWORD status
 0x0111b230,30,audio_fmod_update_output_port_state,audio,original,FMOD output callback installed by 0x0111aed0; null-preserving -0x38 adjust; 0x0111bb10 polls the second port's state and notifies on a connection change; returns zero
 0x0111b320,128,audio_fmod_record_driver_count,audio,original,Record driver count when the output is still zero: add 3 per logged-in user from sceUserServiceGetLoginUserIdList; 0x3a for user-service error 0x80960002; 0x21 for other failures
@@ -181,6 +183,9 @@ address,size,name,system,status,notes
 0x01473fe0,90,render_set_vgt_primitive_type,render,verified,Write the low six primitive-type bits to VGT_PRIMITIVE_TYPE.
 0x014741b0,156,render_emit_draw_index_auto,render,verified,Emit DRAW_INDEX_AUTO and a query-selected THREAD_TRACE_MARKER event or NOP. Reload flags and cursor after overlapping packet stores before selecting and publishing the trailing packet.
 0x01474250,157,render_emit_draw_opaque_auto,render,edge-verified,Emit the fixed opaque DRAW_INDEX_AUTO profile and query-selected trace marker or NOP. Preserve live flags and distinct cursor publications under overlapping packet stores.
+0x014742f0,107,render_emit_set_base,render,edge-verified,Emit SET_BASE for base index one with an aligned 40-bit address and the shader-type flag. Publish by adding to the live cursor after all packet stores.
+0x014744d0,246,render_emit_draw_indirect,render,edge-verified,Emit DRAW_INDIRECT with byte-selected register indices from the mapped bank and a query-selected event or NOP. Preserve the unconditional table read and live cursor additions.
+0x014746f0,246,render_emit_draw_index_indirect,render,edge-verified,Emit DRAW_INDEX_INDIRECT with byte-selected register indices from the mapped bank and a query-selected event or NOP. Preserve the unconditional table read and live cursor additions.
 0x014749c0,97,render_set_gds_oa,render,edge-verified,Writes a five-word SET_UCONFIG_REG packet with full DWORD GDS_OA_CNTL and cleared counter and address; byte-result callback admission; publishes the live cursor after all stores
 0x01474a30,86,render_set_dispatch_draw_index,render,edge-verified,Write the unmasked VGT_DISPATCH_DRAW_INDEX DWORD after three-word admission; publish from the captured cursor after the packet stores.
 0x01474f30,92,render_set_vertex_reuse,render,edge-verified,Write VGT_REUSE_OFF as the input byte XOR 1; reserve three DWORDs and publish from the captured cursor after ordered stores.
