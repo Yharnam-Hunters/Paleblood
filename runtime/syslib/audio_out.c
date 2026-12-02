@@ -2,28 +2,28 @@
 /* System call group: audio. Audio output (libSceAudioOut): initializing the library, opening an
    output port, setting its volumes and handing it sound.
 
-   Facts used: the OpenOrbis homebrew SDK's AudioOut.h declares int32_t sceAudioOutInit(void) and
-   int32_t sceAudioOutOpen(user, port type, index, length, sample rate, param); its _types headers
-   give port type 0 (main), format 4 (float stereo), and the error codes 0x8026000E (already
-   initialized) and 0x8026000F (not initialized). The executable's only init call (0x0111b665)
-   accepts success or exactly 0x8026000E. Its only open (0x0111b69d) passes user 0xff (the system
-   user in the SDK's user types), the main port, index 0, 256 samples, 48000 Hz and a format, and
-   keeps a non-negative result as the port handle. The format is the executable's own evidence: its
-   output callback (0x0111b600) accepts 2 or 8 channels and passes 4 | (channels == 8), so 4 is float
-   stereo (as in the SDK) and 5 is float with eight channels; the boot opens eight channels. A
-   second open (0x0111b6fc) passes port type 1 with the same settings and does not check the
-   result; the PS4 name of type 1 is not public (the sibling Vita SDK calls it BGM).
+   The OpenOrbis SDK declares sceAudioOutInit and sceAudioOutOpen with a user, port type,
+   index, buffer length, sample rate and format. The SDK defines port type 0 as the main
+   port, format 4 as float stereo, and errors 0x8026000E (already initialized) and
+   0x8026000F (not initialized). The system user is 0xff.
 
-   The movie player's sound has a port of its own (opened at 0x02c225ae and 0x02c22842): 1024
-   samples at 48000 Hz, its format chosen from the movie's channel count: 0, 1 or 2 (16-bit mono,
-   stereo, eight channels) for 48 kHz sound, 3, 4 or 5 (float) otherwise. Those numbers are the
-   SDK's (_types/audio_out.h names 0, 1, 3 and 4; shadPS4's audioout.h adds 2 and 5 as the
-   eight-channel forms).
+   The supported 256-sample output configuration uses index 0 at 48000 Hz. Its two
+   formats are 4 for stereo and 5 for eight-channel float. The main port and a second
+   port of type 1 use these settings. The boot opens eight channels. The sibling Vita
+   SDK names type 1 BGM. The PS4 name is unknown. Volume mask bits select channels,
+   with 32768 representing full volume.
 
-   The runtime records each open port and hands out handles from 1, the lowest one free, so a closed
-   port's handle is handed out again (shadPS4's audioout.cpp also reuses a closed port's slot). What is not established stops by
-   name: any open other than the observed ones (256 float samples in formats 4 and 5, or 1024 samples
-   in formats 0 to 5, at 48000 Hz), and running out of handles. */
+   Movie sound uses a separate 1024-sample port at 48000 Hz. Formats 0, 1 and 2 are
+   16-bit mono, stereo and eight-channel audio. Formats 3, 4 and 5 use floats. The
+   SDK's _types/audio_out.h names 0, 1, 3 and 4. The eight-channel forms also appear
+   in shadPS4's audioout.h. With host output enabled, 16-bit samples are converted
+   to floating point before submission. Each port keeps its channel volumes and
+   playback timing separately.
+
+   Each open receives the lowest free handle starting at 1. Closed slots can be reused.
+   Unsupported open configurations and exhausted handles stop by name. The executable
+   call sites and evidence for these restrictions are in docs/runtime-syscalls.md under
+   Audio output. */
 #include "runtime/audio_host.h"
 #include "runtime/host_time.h"
 #include "runtime/process.h"
