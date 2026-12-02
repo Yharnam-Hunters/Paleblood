@@ -2262,6 +2262,7 @@ render_yebis_context_instantiate,recorded,,4,4,0,0,9b7955beb7645a7f,2026-11-17
 render_yebis_context_instantiate,edge,,135,135,0,0,9b7955beb7645a7f,2026-11-15
 render_yebis_delete_interface,edge,,116,116,0,0,c646e6894249331b,2026-11-19
 render_yebis_destruct_interface,edge,,109,109,0,0,dd98fd83756f9f13,2026-11-19
+render_yebis_forward_scalar_inputs,edge,,193,193,0,0,1a203f1574cc6e99,2026-11-28
 render_yebis_free_storage,edge,,92,92,0,0,9e86f7009db47f8f,2026-11-18
 render_yebis_get_recursive_sample_parameters,recorded,,234,234,0,0,6e6f0aa41d5607ce,2026-10-07
 render_yebis_get_recursive_sample_parameters,recorded,30,234,234,0,0,6e6f0aa41d5607ce,2026-10-07
@@ -2273,5 +2274,7 @@ render_yebis_get_recursive_sample_parameters,edge,60,23,23,0,0,6e6f0aa41d5607ce,
 render_yebis_get_recursive_sample_parameters,edge,uncapped,23,23,0,0,6e6f0aa41d5607ce,2026-10-07
 render_yebis_initialize_interface,recorded,,6,6,0,0,f50d8e7c8bbe9565,2026-11-17
 render_yebis_initialize_interface,edge,,41,41,0,0,f50d8e7c8bbe9565,2026-11-17
+render_yebis_read_used_technique_names,edge,,156,156,0,0,ccae51586bb422d6,2026-12-02
+render_yebis_read_used_vertex_program_names,edge,,156,156,0,0,221d90be55806808,2026-12-02
 render_yebis_release_interface,recorded,,4,4,0,0,9e83e346238d9b5e,2026-11-17
 render_yebis_release_interface,edge,,227,227,0,0,9e83e346238d9b5e,2026-11-17
