@@ -136,6 +136,7 @@ audio_fmod_begin_timing_state,edge,,176,176,0,0,d75d0dd69fe8067d,2026-11-18
 audio_fmod_contribute_thread_handles,edge,,90,90,0,0,484811458ba47605,2026-11-18
 audio_fmod_copy_output_label,edge,,291,291,0,0,2aed1d75f4a03466,2026-11-14
 audio_fmod_create_native_thread,edge,,264,264,0,0,ba5ade3ce59c8354,2026-11-18
+audio_fmod_initialize_output_callback,edge,,156,156,0,0,7953c558b7a70271,2026-11-28
 audio_fmod_initialize_thread,recorded,,14,14,0,0,a40873c8233118df,2026-11-17
 audio_fmod_initialize_thread,edge,,84,84,0,0,a40873c8233118df,2026-11-16
 audio_fmod_initialize_timing_state,edge,,103,103,0,0,05e730c3a91adea3,2026-11-18
@@ -143,6 +144,7 @@ audio_fmod_output_close,edge,,234,234,0,0,c3f883bc8f86bd59,2026-11-28
 audio_fmod_output_defaults,edge,,43,43,0,0,ff2256d81343e653,2026-11-22
 audio_fmod_output_driver_count,edge,,18,18,0,0,9ac316ccda703831,2026-11-04
 audio_fmod_output_update_port_state,edge,,177,177,0,0,8fdc5515d6ea26cf,2026-11-28
+audio_fmod_start_output_threads,edge,,154,154,0,0,2c35329420e961f5,2026-11-28
 audio_fmod_start_thread,recorded,,16,16,0,0,e778d7fce820c27f,2026-11-17
 audio_fmod_start_thread,edge,,237,237,0,0,e778d7fce820c27f,2026-11-17
 audio_fmod_stop_output_threads,edge,,181,181,0,0,7357e4defa4ca7a8,2026-11-15
