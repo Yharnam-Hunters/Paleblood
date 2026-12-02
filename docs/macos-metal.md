@@ -129,7 +129,57 @@ without retries until a frame displays. The CTest limit remains 30 seconds.
 
 These tests do not capture the user’s screen, verify physical scanout, force `NO_DRAWABLE`,
 device loss, allocation exhaustion or hardware timeout, or exercise guest execution. The
-runtime’s `--display window`, host input and audio are not wired by this primitive.
+primitive leaves runtime window lifecycle, host input and audio to separate providers.
+
+## Runtime window
+
+In a full x86-64 macOS build with `PB_ENABLE_METAL_EXECUTOR=ON`, `pbboot --display window`
+runs AppKit on the process main thread and the complete loading, recovery, guest TLS and report
+body on one owned coordinator. Before AppKit creates internal threads, main blocks SIGALRM
+and SIGUSR1; the coordinator restores the original mask only after installing its recovery
+handlers. An incoming mask that already blocks either owned signal is refused. Headless/default
+boots and import listing retain the direct boot path. Darwin guest execution still requires a
+whole-process x86-64 build.
+
+Close and backend errors use a returning stop request. A request before successful TCB
+qualification stays pending; the unchanged qualification failure gate remains authoritative.
+After qualification the coordinator publishes readiness and checks that pending request before
+guest entry. The existing first-stop publication preserves a prior guest result. Reporting still
+uses `_exit`, so parked guest threads cannot force driver or libc teardown under abandoned locks.
+The GUI never joins until a coordinator-done publication proves the callback returned.
+
+The display boundary copies host BGRA bytes into a bounded latest-frame mailbox, converting
+BGRA to RGBA once, with row order and alpha unchanged. No guest/display pointer reaches AppKit.
+Only the GUI owns its window, layer and Metal context. It takes mailbox snapshots with try-lock,
+releases that lock before Metal calls, and never takes the display lock. Publishers mask owned
+recovery signals only through mutex release. Window open waits in at most 500 released relative 10 ms timed
+slices and observes atomic cancellation between them. Frame dimensions must be 1..4096; this
+primitive bound does not change unrelated headless allocations.
+
+Source-size changes recreate the Metal context; window/backing-scale changes adjust only view
+and layer bounds/scale. The real borrowed layer is passed to configure/present, with production
+capture disabled. A missing drawable keeps the context and drops that snapshot; the next newly
+submitted frame is attempted on an ordinary timer turn. Failed or timed-out contexts are
+removed. The 1000 ms present wait bounds post-commit GPU completion, not pipeline compilation or
+system drawable acquisition. Flip/capture counts keep their existing meanings; a rapid guest
+return does not prove a queued frame reached the window or physical scanout.
+
+`test_window_mailbox` exercises the actual copy helper with independent asymmetric channel,
+alpha and row literals, latest-frame replacement, copied-source lifetime, dimension changes,
+bounds refusals, mask preservation and cancelled open. The opt-in
+`test_metal_runtime_window` drives the actual adapter from an owned worker, captures genuine
+pre-present drawable bytes for 7x1 and 1x5 sources, observes callbacks/positive times, resizes and
+requests a real window close. It is registered with the existing
+`PB_ENABLE_METAL_PRESENTATION_TEST` option and a 30-second CTest limit. These are owned fixtures;
+source inclusion in that test adds observations without adding production diagnostic APIs.
+The separate `metal_runtime_window_framebuffer_only` CTest runs the same fixture with
+`--framebuffer-only`: all seven presents use nil capture and retain the production layer
+`framebufferOnly=YES` before and after presentation. It checks API results, acquisition/callback
+counts, named positive presentation times, resize handling and close, with zero pixel readbacks.
+That profile makes no literal-pixel or screen-image claim; the default readback profile retains
+its seven independent BGRA literals. Each profile runs in its own process.
+Fresh native runtime/CLI recovery and window qualification are required; source authoring alone
+is not a game, screenshot, input/audio or device-failure result.
 
 ## Draw executor
 
@@ -153,8 +203,17 @@ cmake --build build-metal-draw --target test_metal_executor --parallel 2
 ctest --test-dir build-metal-draw -R '^metal_executor$' --output-on-failure
 ```
 
-The optional Metal executor selects the headless display, no host audio, and the no-host-input
-provider for boot wiring. These build targets do not qualify a full macOS boot or host controller input.
+The optional Metal executor selects an AppKit window provider for `--display window`.
+`--input host` enables its native keyboard with the existing controller layout: W/A/S/D for
+movement, arrows for the right stick, I/J/K/L for the D-pad, Return or Space for cross, and
+Backspace for circle. The complete layout is in [the controller documentation](runtime-syscalls.md#the-controller-libscepad).
+Keys follow physical US-key positions, as the shared USB HID mapping does. Left Shift is L3;
+right Shift does not press it. Command chords stay with AppKit. Losing application or key-window
+focus releases held controls, so returning to the game does not leave movement stuck.
+
+`--input none` remains the default, and `--input-script` remains exclusive with host input.
+Host gamepads, rumble and host audio are unavailable in this native Metal path.
+The default display is still `none`; `headless` and `--imports` call the boot body directly.
 
 The executor processes recorded calls in submission order. Registers, targets, shaders, user data,
 scissors and index state carry across submitted buffers until an explicit `rt_executor_reset`.
@@ -232,6 +291,22 @@ forgets written slots while keeping the shader cache. This follows the public tr
 program-order report: a write encountered in one branch can suppress a later read in another;
 it does not provide path-sensitive initialization analysis.
 
+A pixel VM export snapshots EXEC as pixel validity. The final dynamically executed VM snapshot
+controls discard at every shader exit; later EXEC changes do not replace it. Instructions
+after an invalid snapshot still execute under EXEC, including stores after EXEC revival.
+Programs without a VM export retain the translator's existing visible-pixel default; that
+compatibility behavior does not establish validity of such a program on GFX7 hardware. See
+[AMD Sea Islands ISA, sections 11.2.1 and 11.3](https://docs.amd.com/api/khub/documents/YO8RUh~LIQ5Cx3M_Kq9qkg/content).
+The shared `test_pixel_vm.c` runs as `pixel_vm_metal` on Metal and `pixel_vm` on Vulkan. Its
+owned programs drain each export before changing EXEC, exercise distinct branch exits and
+check literal framebuffer values plus physical stores and buffer guards. Of 44 scenarios,
+32 exercise the documented GFX7 validity rules and 12 cover the accepted translator's no-VM
+default or opposing non-VM export compatibility. Those compatibility programs do not satisfy
+the hardware's final-export/DONE requirements (Sea Islands ISA sections 11.2.1 and 13.8).
+These tests do not measure shader invocation counts. The Linux fixture reserves its owned
+pool at the guest address without replacing existing mappings, matching the current Vulkan
+executor's CPU shader reads; Metal keeps a separate CPU mapping.
+
 The input remains valid GFX7 code with consistent resource metadata: this backend does not
 validate every instruction against its declared SGPR/VGPR allocation.
 
@@ -262,6 +337,24 @@ Partial clears, other compression codes and overlapping memory stop explicitly.
 The register addresses and bank stride follow the
 [AMD GFX7 register definitions](https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/gpu/drm/amd/include/asic_reg/gca/gfx_7_2_d.h).
 
+`VGT_SHADER_STAGES_EN` (`0xa2d5` in the GFX7 dword register layout) retains the complete
+32-bit word across call fragments and submissions. Draws require the word to be exactly zero:
+AMD's GFX7 `VS_STAGE_REAL` selector is zero, with the other pre-raster stage enables clear.
+This is the existing vertex/pixel host profile and reset default, not a hardware power-on claim.
+Every nonzero word, including unlisted high bits, is retained but refused by name and full value
+when an auto or indexed draw consumes it. A later zero write restores the profile without a
+reset. The check precedes target allocation, shader/pipeline caches, rectangle capture and native
+draw work; existing indexed packet validation and CPU bookkeeping can precede it.
+Tessellation, geometry and other stage combinations need separate implementations; no field is
+masked away or declared harmless. The separate compute dispatch path is unchanged.
+The opt-in `metal_shader_stages` fixture uses owned vertex/pixel programs with literal colour,
+D32 and per-vertex buffer-store expectations. It observes the real executor's retained state and
+caches, forwarding command-buffer creation to the native queue. Nonzero-word refusal, ordered
+restoration, reset, indexed routes, ordinary instancing and the rectangle-instance restriction remain observable even
+with warm caches. These are host-profile tests, not execution of unsupported hardware stages.
+The register/field identity comes from AMD's public [GFX7.2 register definitions](https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/gpu/drm/amd/include/asic_reg/gca/gfx_7_2_d.h)
+and [stage selectors](https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/gpu/drm/amd/include/asic_reg/gca/gfx_7_2_enum.h).
+
 A zero colour mask disables raster color writes while still executing the draw. The Metal test
 observes an owned vertex shader's buffer stores while the attachment remains unchanged. The pipeline cache includes
 the write mask, and restoring it enables colour writes again.
@@ -284,6 +377,21 @@ Replacement with STENCILOPVAL stops if it conflicts with a distinct comparison o
 reference. Explicit zero formats disable their tests; Z_WRITE alone does not enable depth.
 A null pixel shader requires an active depth/stencil attachment and no colour writes. Colour
 mode CB_DISABLE also suppresses colour writes while the draw executes.
+
+Pixel `DB_SHADER_CONTROL` admits unforced `LATE_Z` and `EARLY_Z_THEN_LATE_Z`
+preferences with optional `KILL_ENABLE`. These use ordinary Metal fragment execution;
+the actual program controls discard. The preference does not force tests or depth writes
+before the shader, and it does not change generated code or shader-cache identity.
+Stores executed before discard remain observable; later discarded/helper writes are suppressed.
+Exact CIK hierarchical scheduling and fragment invocation counts are not reproduced.
+Export, coverage, execution-guarantee, forced-order and other control fields stop explicitly;
+`DB_RENDER_OVERRIDE` remains outside register admission.
+See [AMD CIK registers, pages 214/217](https://www.x.org/docs/AMD/old/CIK_3D_registers_v2.pdf)
+and [Apple's fragment execution guidance](https://developer.apple.com/videos/play/wwdc2016/606/).
+
+The common translator saves the final executed VM validity snapshot and discards at shader
+exit. Its shared fixture covers later EXEC changes separately; the ordering cases here use
+one final VM export with no subsequent EXEC change.
 
 The shared GFX7 layout decoder uses direct DB geometry and independent slice strides. Macro
 tile splits above 1024 bytes require an unmodeled guest DRAM-row profile and stop explicitly. Each
@@ -626,7 +734,15 @@ translations also match image dimensions, array/type/component layout and origin
 publish exposed slices back to canonical guest bytes before reporting a later shader stop. Current
 bytes in unexposed slices and layout padding survive publication. Read-only images do not publish
 stale texels over buffer writes. Pixel and storage-image views have separate usage-aware cache
-entries and exchange data through the pool. This provides ordered dispatch/draw/CPU visibility;
+entries and exchange data through the pool. The shared cache retains 64 views in
+least-recently-used order. A successful new allocation replaces the oldest entry;
+every hit promotes its complete descriptor/usage key. At most sixteen sequential
+bindings precede a draw or dispatch, so its already-bound views remain resident and
+repeated writable aliases still share one native view. All completed storage writes
+are published before the next call can evict their cache entries. `metal_image_cache`
+checks sampled/storage churn beyond the limit, revisits, CPU updates, writeback and
+three loaded descriptors that bind a current image again after a cache miss. It
+uses owned small textures and independent raw-buffer/pixel/padding oracles. This provides ordered dispatch/draw/CPU visibility;
 it does not establish arbitrary image/buffer alias coherence inside one dispatch.
 
 Write-only RGBA8 sRGB descriptors in the 1D/2D and array profiles follow the Vulkan
