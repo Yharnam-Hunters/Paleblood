@@ -1,84 +1,57 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Allocate a registration, copy the plug-in descriptor and append it to the system's output list.
-#include "output_buffer_allocation.h"
-#include "thread_services.h"
+#include "plugin_registration.h"
 
-#include <cstddef>
-#include <cstdint>
 #include <cstring>
+#include <iterator>
 
 namespace {
-
-struct OutputLink {
-    OutputLink *next;
-    OutputLink *previous;
-};
-
-struct OutputSystem {
-    std::byte unknown_000[0x348];
-    OutputLink outputs;
-    std::byte unknown_358[0xd0];
-    uint32_t next_output_id;
-};
-static_assert(offsetof(OutputSystem, outputs) == 0x348);
-static_assert(offsetof(OutputSystem, next_output_id) == 0x428);
-
-struct RegisteredOutput {
-    std::byte plugin_fields[0x60];
-    OutputLink link;
-    uint64_t list_word;
-    std::byte configuration[0x10];
-    uint32_t id;
-    std::byte remaining_fields[0xac];
-};
-static_assert(offsetof(RegisteredOutput, link) == 0x60);
-static_assert(offsetof(RegisteredOutput, list_word) == 0x70);
-static_assert(offsetof(RegisteredOutput, id) == 0x88);
-static_assert(sizeof(RegisteredOutput) == 0x138);
-
-RT_GLOBAL(0x04c8803e, plugin_factory_source, const char);
+using namespace audio::plugin;
 constexpr int32_t registration_source_line = 0x469;
 
-// Load and store one unit before reading the next. The supplied descriptor can overlap
-// the allocation; the ordering of the two wide transfers is observable in that case.
-void copy_plugin_fields(RegisteredOutput *entry, const std::byte *source)
+void copy_plugin_fields(RegisteredOutput *entry, const ExtendedDescriptor *source)
 {
-    auto *destination = reinterpret_cast<std::byte *>(entry);
-    auto copy = [&](std::size_t offset, std::size_t width) {
-        std::memmove(destination + offset, source + offset, width);
+    // One load and store per unit. In particular, the thread pair is copied before
+    // the earlier close/update pair; reversing them changes overlapping registrations.
+    auto copy = [](auto &to, const auto &from) {
+        std::memmove(to.data(), from.data(), to.size());
     };
-    auto copy_words = [&](std::size_t begin, std::size_t end) {
-        for (std::size_t pos = begin; pos < end; pos += 8)
-            copy(pos, 8);
+    auto copy_slots = [&](auto &to, const auto &from) {
+        for (std::size_t i = 0; i < std::size(to); ++i)
+            copy(to[i], from[i]);
     };
-    copy(0, 8);
-    copy(8, 4);
-    copy(0xc, 4);
-    copy_words(0x10, 0x30);
-    copy(0xc0, 16);
-    copy(0x30, 16);
-    copy_words(0x40, 0x60);
-    copy_words(0x90, 0xc0);
-    copy_words(0xd0, 0x130);
-    copy(0x78, 4);
-    copy(0x7c, 4);
-    copy(0x80, 8);
-    copy(0x130, 8);
+    auto &prefix = entry->prefix;
+    const auto &input = source->prefix;
+    copy(prefix.name, input.name);
+    copy(prefix.word_08, input.word_08);
+    copy(prefix.word_0c, input.word_0c);
+    copy(prefix.driver_count, input.driver_count);
+    copy_slots(prefix.slots_18, input.slots_18);
+    copy(entry->callbacks.start_and_stop_threads, source->callbacks.start_and_stop_threads);
+    copy(prefix.close_and_update, input.close_and_update);
+    copy_slots(prefix.slots_40, input.slots_40);
+    copy_slots(entry->callbacks.slots_90, source->callbacks.slots_90);
+    copy_slots(entry->callbacks.slots_d0, source->callbacks.slots_d0);
+    copy(entry->configuration.word_78, source->configuration.word_78);
+    copy(entry->configuration.word_7c, source->configuration.word_7c);
+    copy(entry->configuration.slot_80, source->configuration.slot_80);
+    copy(entry->callbacks.output_counters, source->callbacks.output_counters);
 }
 
 }  // namespace
 
 extern "C" uint32_t bb_audio_fmod_register_output_description(
-    OutputSystem *system, const std::byte *descriptor, uint32_t *assigned_id)
+    audio::plugin::OutputSystem *system, const audio::plugin::ExtendedDescriptor *descriptor, uint32_t *assigned_id)
 {
+    using namespace audio::plugin;
     if (descriptor == nullptr)
-        return 0x25;
+        return null_descriptor_error;
 
     auto *entry = static_cast<RegisteredOutput *>(audio::allocate_audio_buffer(
         audio::thread_services.get()->memory_pool, sizeof(RegisteredOutput),
         plugin_factory_source.address(), registration_source_line, 0));
     if (entry == nullptr)
-        return 0x2b;
+        return registration_allocation_error;
 
     entry->link.next = &entry->link;
     entry->link.previous = &entry->link;
