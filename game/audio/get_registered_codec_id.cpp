@@ -32,7 +32,7 @@ extern "C" uint32_t bb_audio_fmod_get_registered_codec_id(
 
     const ListLink *node = manager->codecs.next;
     while (node != &manager->codecs && index > 0) {
-        std::memcpy(&node, node, sizeof(node));
+        std::memcpy(&node, reinterpret_cast<const std::byte *>(node), sizeof(ListLink::next));
         --index;
     }
     if (node == &manager->codecs || node == nullptr)
