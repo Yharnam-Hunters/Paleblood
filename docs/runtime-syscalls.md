@@ -921,8 +921,8 @@ The runtime models one standard controller, the one user's, always connected
 (`runtime/syslib/pad.c`). Its state comes from the input backend (`runtime/input_host.h`,
 `runtime/input/`): by default (`pbboot --input none`, `tools/boot.py --input none`) none is
 installed and the pad is at rest, so CI and recorded boots read the same state as before. With
-`--input host` the host's first gamepad and the window's keyboard drive it, and the title's
-vibration rumbles the gamepad.
+`--input host` the selected window backend drives it: SDL uses its first gamepad and keyboard
+and forwards vibration; the native AppKit backend uses its window's keyboard.
 
 **Sources.**
 - **Signatures and layouts:** the OpenOrbis homebrew SDK's `Pad.h`, `_types/pad.h` and
@@ -965,8 +965,8 @@ vibration rumbles the gamepad.
 | `scePadGetControllerInformation` | touch pad 1920 × 942; stick deadzones 13 (the runtime's choice); connected; a local pad |
 | `scePadSetVibration` | 0; the speeds are kept (`rt_pad_vibration`) and passed to the backend: with `--input host`, the large motor to SDL's low-frequency rumble, the small one to the high-frequency rumble |
 
-**Host input (`pbboot --input host`, `tools/boot.py --input host`).** It needs a build with SDL3
-(the window's) and `--display window`, since the window's event loop reads the devices: SDL's
+**Host input (`pbboot --input host`, `tools/boot.py --input host`).** It requires `--display window`.
+SDL builds use the window's SDL3: its
 events are pumped on the display's thread (`display_vulkan.c`), never from a guest thread, and
 after each pump `rt_input_host_pump` samples the gamepad and keyboard there
 (`runtime/input/input_host_sdl.c`). The state therefore changes once per presented frame. For
@@ -1002,6 +1002,12 @@ cancel out, and buttons combine. The default layout (`rt_default_keys`, `runtime
 The runtime's choices: the L2 and R2 bits are set while their trigger is off zero; touch ids count
 0..127 and wrap, down fingers listed first; a held vibration is sent to SDL again every 30
 seconds, as SDL's rumble lasts at most about 65.
+
+The native AppKit window uses the same physical-key layout without SDL. Its event thread updates
+key state and publishes a locked sample for guest readers. Both owned recovery signals stay
+masked until the input lock is released. Left/right Shift are distinguished by the SDK's device
+flags; Command chords release game controls, and losing application or key-window focus releases
+all held keys. This provider has keyboard input only; gamepad devices and rumble remain unavailable.
 
 **Scripted input (`pbboot --input-script SPEC`, `tools/boot.py --no-record --input-script SPEC`).**
 For unattended boots, a timed script plays the controller through the same backend interface
@@ -1823,14 +1829,15 @@ headers give:
 
 **What the executable does:**
 - Its only init call (`0x0111b665`) accepts success or exactly `0x8026000E`.
-- Its only open (`0x0111b69d`) passes user `0xff` (the system user in the SDK's user types), the
+- The first output-port open (`0x0111b69d`) passes user `0xff` (the system user in the SDK's user types), the
   main port, index 0, 256 samples, 48000 Hz and a format. It keeps a non-negative result as the
   port handle.
-- The format is the executable's own evidence. Its output callback (`0x0111b600`) accepts 2 or 8
+- The format is the executable's own evidence. Its output initializer (`0x0111b600`) accepts 2 or 8
   channels and passes `4 | (channels == 8)`. So 4 is float stereo (as in the SDK) and 5 is float
   with eight channels. The boot opens eight channels.
-- A second open (`0x0111b6fc`) passes port type 1 with the same settings, and does not check the
-  result. The PS4 name of type 1 is not public; the sibling Vita SDK calls it BGM.
+- A second open (`0x0111b6fc`) passes port type 1 and reads the sample rate again.
+  The initializer stores the second handle, then checks the first handle for a negative value.
+  The sibling Vita SDK calls port type 1 BGM. The PS4 name is unknown.
 - The movie player's sound gets a port of its own (`0x02c225ae`, `0x02c22842`): 1024 samples at
   48000 Hz. Its format comes from the movie's channel count: 0, 1 or 2 (16-bit mono, stereo, eight
   channels) for 48 kHz sound, and 3, 4 or 5 (float) otherwise. The SDK's `_types/audio_out.h`
