@@ -41,9 +41,13 @@ constexpr uint64_t resource_alignment = 0x10;
 // established).
 constexpr uint32_t job_load_kind = 0xd;
 constexpr uint32_t job_load_value = 0;
-// The flag the constructor raises: a byte this far into the engine object in the global at
-// 0x05956678 (declared in ai_think.h as random_source_owner; its real type is not established).
-constexpr size_t engine_flag_offset = 0x1591;
+// The engine object in the global at 0x05956678 (declared in ai_think.h as random_source_owner;
+// its real type is not established), seen only as far as the flag byte the constructor raises.
+struct FlagOwner {
+    uint8_t unknown_0x0000[0x1591];
+    uint8_t flag;
+};
+static_assert(offsetof(FlagOwner, flag) == 0x1591);
 
 engine::Allocator *load_heap()
 {
@@ -99,8 +103,10 @@ extern "C" void bb_menu_localize_job_construct_01d59fb0(LocalizeJob *job)
     if (!job->load)
         job->load = create_load();
     job->unknown_0x0c = 0;
-    auto *flag_owner = reinterpret_cast<uint8_t *>(ai::random_source_owner.get());
-    flag_owner[engine_flag_offset] = 1;
-    // A missing singleton is reported with its name, and the global is read again afterwards.
+    // The owner is read here, after 0x02256c30 and the load creation, which may change it.
+    auto *flag_owner = reinterpret_cast<FlagOwner *>(ai::random_source_owner.get());
+    flag_owner->flag = 1;
+    // A missing singleton is reported with its name, and the global is read again afterwards:
+    // still null after the report, the call is made with null.
     singleton_apply(engine::require(singleton_0x059403d0, singleton_0x059403d0_name.address()));
 }

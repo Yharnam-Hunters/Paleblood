@@ -11,10 +11,11 @@ allocate slot (0x58) is a scripted stub. The member constructor (0x02256c30), th
 singleton call (0x023b54d0) and the fatal error report (0x024b55b0) are scripted stubs too,
 compared in order with their arguments, so the sizes, alignments, kind and order show. The load
 constructor stub writes state 1 and count 1 into the load, as the real one does. The engine object
-(the global at 0x05956678) is an invented buffer whose byte at +0x1591 starts at 0x55, and the
-singleton (0x059403d0) an invented buffer. Every case also scripts, after what the original calls,
-one more of each call: the original never reaches them, so a replacement that calls too much fails
-on its call sequence instead of faulting.
+(the global at 0x05956678) is an invented buffer whose byte at +0x1591 starts at 0x55 (a second one,
+starting at 0x56, for the case that switches the owner), and the singleton (0x059403d0) an invented
+buffer. Every case also scripts, after what the original calls, one more of each call: the original
+never reaches them, so a replacement that calls too much fails on its call sequence instead of
+faulting.
 
 - idle check false (0, 0x100, 0xff00, which are 0 in the low byte): only the state at +0xc goes to 0;
   nothing else is allocated or called. Also with the check writing the job's load pointer and state.
@@ -23,10 +24,12 @@ on its call sequence instead of faulting.
   the load allocation changing the heap global (it is read again for the resource); the load pointer
   already set by the member constructor or by the idle check (no allocation); the member constructor
   writing fields the constructor writes after it (+0x1c0, +0x1c1, +0x1c8) and ones it writes before
-  (+0x0, +0x88); the load constructor writing the job's state and load pointer (the state is set to
-  0 after it, the pointer stored after it); the singleton missing (reported with its name, then the
-  global is read again: valid after the report, still null after it is not a case: it faults); the
-  singleton call and the report writing the job's state and the engine flag.
+  (+0x0, +0x88); the member constructor switching the engine object global to a second object (the
+  flag is raised on the new one, the old one keeps its byte); the load constructor writing the job's
+  state and load pointer (the state is set to 0 after it, the pointer stored after it); the singleton
+  missing (reported with its name, then the global is read again: valid after the report, or still
+  null after it, when the singleton call is made with null); the singleton call and the report
+  writing the job's state and the engine flag.
 Generated fixtures, not inputs recorded in a game run.
 """
 import json
@@ -59,6 +62,7 @@ class Case:
                               'resource': {'size': 0x40, 'bytes': '7e' * 0x40},
                               'spare': {'size': 0x200, 'bytes': '5e' * 0x200},
                               'owner': {'size': 0x1600, 'bytes': '55' * 0x1600},
+                              'owner2': {'size': 0x1600, 'bytes': '56' * 0x1600},
                               'singleton': {'size': 0x30, 'bytes': '53' * 0x30},
                               'singleton2': {'size': 0x30, 'bytes': '54' * 0x30}},
                   'memory': [{'addr': RESOURCE_HEAP, 'pointer': 'heap+0x0'},
@@ -178,6 +182,12 @@ def cases():
     c.create()
     c.apply()
     out.append(c)
+    c = Case('member_switches_flag_owner')
+    c.member(writes=[{'addr': OWNER, 'pointer': 'owner2+0x0'}])
+    c.gate(1)
+    c.create()
+    c.apply()
+    out.append(c)
     c = Case('gate_writes_state')
     c.member()
     c.gate(1, writes=[job_writes(STATE, u32s(7))])
@@ -201,6 +211,13 @@ def cases():
     c.gate(1)
     c.create()
     c.fatal(writes=[{'addr': SINGLETON, 'pointer': 'singleton2+0x0'}])
+    c.apply()
+    out.append(c)
+    c = Case('singleton_missing_report_leaves_null', singleton=False)
+    c.member()
+    c.gate(1)
+    c.create()
+    c.fatal()
     c.apply()
     out.append(c)
     c = Case('singleton_missing_report_writes_state_and_flag', singleton=False)
