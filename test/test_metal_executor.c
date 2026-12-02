@@ -8,6 +8,7 @@
 #include "pixel_constant_wqm_programs.h"
 
 #include <math.h>
+#include <stdbool.h>
 #include <float.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -203,15 +204,17 @@ static void check_clipped_gradient(rt_executor *x, uint64_t target, unsigned lef
     CHECK(bad == 0);
 }
 
-static void check_two_parameters(rt_executor *x, uint64_t target)
+static void check_two_parameters(rt_executor *x, uint64_t target, bool remapped)
 {
     uint32_t pixels[16 * 16]; char error[256] = "";
     CHECK(rt_executor_read_target(x, target, pixels, 16, 16, error, sizeof error) == 0);
     unsigned bad = 0;
     for (unsigned y = 0; y < 16; ++y) for (unsigned col = 0; col < 16; ++col) {
         uint32_t p = pixels[y * 16 + col];
-        if (!near(p >> 16 & 255, ((float)y + 0.5f) / 16) ||
-            !near(p >> 8 & 255, ((float)col + 0.5f) / 16) || !near(p & 255, 0.5f) || p >> 24 != 255) bad++;
+        const float u = ((float)col + 0.5f) / 16, v = ((float)y + 0.5f) / 16;
+        const float blue = remapped ? fminf(1.0f, 0.25f + u) : 0.5f;
+        if (!near(p >> 16 & 255, v) || !near(p >> 8 & 255, remapped ? v : u) ||
+            !near(p & 255, blue) || p >> 24 != 255) bad++;
     }
     CHECK(bad == 0);
 }
@@ -587,6 +590,70 @@ static void check_constant_wqm(const rt_executor_memory *memory, unsigned char *
     rt_executor_close(executor);
 }
 
+/* One program distinguishes all four face encodings, so a stale shader cache
+   entry also fails when only SPI_BARYC_CNTL changes. LLVM bonaire encodings. */
+static void front_face_inputs(const rt_executor_memory *memory, unsigned char *pool)
+{
+    enum { CODE = 0x2c000, TARGET = 0x6b0000, FACE = 0x1000, FACE_INTEGER = 1u << 24 };
+    static const uint32_t program[] = {
+        0x7d840481,             /* v_cmp_eq_u32_e32 vcc, 1, v2 */
+        0xd2000003, 0x01a9e480, /* v_cndmask_b32_e64 v3, 0, 1.0, vcc */
+        0x7d8404f3,             /* v_cmp_eq_u32_e32 vcc, -1.0, v2 */
+        0xd2000004, 0x01a9e480, /* v_cndmask_b32_e64 v4, 0, 1.0, vcc */
+        0x7e0a02f2,             /* v_mov_b32_e32 v5, 1.0 */
+        0xf800180f, 0x05040302, /* exp mrt0, v2, v3, v4, v5 done vm */
+        0xbf810000,             /* s_endpgm */
+    };
+    memcpy(pool + CODE, program, sizeof program);
+    rt_executor *x = NULL;
+    char error[512] = "";
+    const int opened = rt_executor_open(memory, &x, error, sizeof error);
+    CHECK(opened == 0);
+    if (opened) return;
+
+    const float translate[3] = {8, 8, 0};
+    /* Positive viewport Y leaves this triangle back-facing. Negative Y
+       reverses its winding under the same front-face rule as stencil tests. */
+    static const uint32_t wanted[2][2] = {
+        {0xff0000ff, 0xffff0000}, /* Back: -1.0 in V2. Front: +1.0 in V2. */
+        {0xff000000, 0xff00ff00}, /* Back: integer 0. Front: integer 1. */
+    };
+    for (unsigned warm = 0; warm < 2; ++warm)
+        for (unsigned integer = 0; integer < 2; ++integer)
+            for (unsigned front = 0; front < 2; ++front) {
+                const unsigned buffer = 460;
+                const float scale[3] = {8, front ? -8 : 8, 1};
+                rt_render_forget();
+                rt_executor_reset(x);
+                memset(pool + TARGET, 0x6d, 16 * 16 * sizeof(uint32_t));
+                uint32_t size = record_setup(buffer, at(TARGET), 16, 16, 0, scale, translate, COLORS);
+                uint32_t words[RT_PIXEL_SHADER_WORDS];
+                pixel_registers(words, CODE);
+                words[5] = 9; words[6] |= FACE; words[7] |= FACE;
+                words[9] = integer ? FACE_INTEGER : 0;
+                CHECK(rt_render_record_pixel_shader(buffer, size, words, error, sizeof error) == 0); size += 0x10;
+                CHECK(rt_render_record_draw_auto(buffer, size, 3, error, sizeof error) == 0); size += 0x10;
+                const int ran = rt_executor_run(x, buffer, size, error, sizeof error);
+                if (ran) fprintf(stderr, "front face: integer=%u front=%u warm=%u: %s\n", integer, front, warm, error);
+                CHECK(ran == 0);
+                if (!ran) {
+                    uint32_t pixels[16 * 16] = {0};
+                    const int read = rt_executor_read_target(x, at(TARGET), pixels, 16, 16, error, sizeof error);
+                    CHECK(read == 0);
+                    if (!read) {
+                        unsigned bad = 0;
+                        for (unsigned i = 0; i < 16 * 16; ++i) bad += pixels[i] != wanted[integer][front];
+                        printf("Metal front face: integer=%u front=%u warm=%u expected=%08x actual=%08x bad=%u\n",
+                            integer, front, warm, wanted[integer][front], pixels[0], bad);
+                        CHECK(bad == 0);
+                    }
+                }
+                ++scenarios;
+            }
+    rt_executor_close(x);
+    rt_render_forget();
+}
+
 int main(void)
 {
     char name[] = "/tmp/paleblood-metal-pool-XXXXXX";
@@ -639,11 +706,12 @@ int main(void)
     memcpy(pool + INDICES32, indices32, sizeof indices32);
     rt_executor *x = NULL;
     char error[1024] = "";
-    const rt_executor_memory memory = {fd, POOL_SIZE, guest_base, NULL, NULL, NULL, NULL, 0, NULL, 0};
+    const rt_executor_memory memory = {fd, POOL_SIZE, guest_base, NULL, NULL, NULL, NULL, 0, NULL, 0, NULL, 0, 0};
     int opened = rt_executor_open(&memory, &x, error, sizeof error);
     if (opened) fprintf(stderr, "open: %s\n", error);
     CHECK(opened == 0);
     if (opened) { munmap(pool, POOL_SIZE); close(fd); return 1; }
+    front_face_inputs(&memory, pool);
     rt_render_forget();
 
     const float scale[3] = {8, 8, 1}, translate[3] = {8, 8, 0};
@@ -924,10 +992,50 @@ int main(void)
         CHECK(rt_render_record_vertex_shader(buffer, size, two_vertex, error, sizeof error) == 0); size += 0x10;
         CHECK(rt_render_record_pixel_shader(buffer, size, two_pixel, error, sizeof error) == 0); size += 0x10;
         CHECK(rt_render_record_draw_auto(buffer, size, 3, error, sizeof error) == 0); size += 0x10;
-        if (!run(x, buffer, size)) check_two_parameters(x, at(0x9c0000));
+        if (!run(x, buffer, size)) check_two_parameters(x, at(0x9c0000), false);
         scenarios++;
         rt_executor_reset(x);
     }
+    /* Pixel input 3 reads vertex output 4 with four logical interpolants. The same
+       shader and vertex interface then read output 0 and restore the first mapping. */
+    {
+        uint32_t vertex_program[sizeof vertex_two_parameters / sizeof *vertex_two_parameters];
+        uint32_t pixel_program[sizeof pixel_two_parameters / sizeof *pixel_two_parameters];
+        memcpy(vertex_program, vertex_two_parameters, sizeof vertex_program);
+        memcpy(pixel_program, pixel_two_parameters, sizeof pixel_program);
+        vertex_program[7] = 0xf800024f; /* exp param4 instead of param1 */
+        pixel_program[5] = 0xc8100c00; /* v_interp_p1_f32 v4, v0, attr3.x */
+        pixel_program[6] = 0xc8110c01; /* v_interp_p2_f32 v4, v1, attr3.x */
+        pixel_program[7] = 0xc8140d00; /* v_interp_p1_f32 v5, v0, attr3.y */
+        pixel_program[8] = 0xc8150d01; /* v_interp_p2_f32 v5, v1, attr3.y */
+        memcpy(pool + TWO_VERTEX_CODE, vertex_program, sizeof vertex_program);
+        memcpy(pool + TWO_PIXEL_CODE, pixel_program, sizeof pixel_program);
+        const uint64_t target = at(0x9c0000), buffer = 0x1600;
+        const uint32_t input_3 = 0xa194;
+        const uint32_t mappings[] = {4, 0, 4};
+        two_vertex[4] = (5 - 1) << 1;
+        two_pixel[8] = 4;
+        for (unsigned i = 0; i < sizeof mappings / sizeof *mappings; ++i) {
+            size = 0;
+            if (!i) {
+                size = record_setup(buffer, target, 16, 16, 0, scale, translate, COLORS);
+                CHECK(rt_render_record_vertex_shader(buffer, size, two_vertex, error, sizeof error) == 0); size += 0x10;
+                CHECK(rt_render_record_pixel_shader(buffer, size, two_pixel, error, sizeof error) == 0); size += 0x10;
+            }
+            CHECK(rt_render_record_register(buffer + i, size, input_3, mappings[i], error, sizeof error) == 0); size += 0x10;
+            CHECK(rt_render_record_draw_auto(buffer + i, size, 3, error, sizeof error) == 0); size += 0x10;
+            if (!run(x, buffer + i, size)) check_two_parameters(x, target, mappings[i] == 0);
+            scenarios++;
+        }
+        size = 0;
+        CHECK(rt_render_record_register(buffer + 3, size, input_3, 4 | 0x400, error, sizeof error) == 0); size += 0x10;
+        expect_error(x, buffer + 3, size, "register");
+        scenarios++;
+        rt_executor_reset(x);
+        memcpy(pool + TWO_VERTEX_CODE, vertex_two_parameters, sizeof vertex_two_parameters);
+        memcpy(pool + TWO_PIXEL_CODE, pixel_two_parameters, sizeof pixel_two_parameters);
+    }
+
     /* Cached shader interfaces still enforce smaller declared parameter/interpolant allocations. */
     for (unsigned stage = 0; stage < 2; ++stage) {
         uint64_t buffer = 125 + stage;
@@ -990,10 +1098,10 @@ int main(void)
         {0, 6, 1 << 21, "misc or cull"}, {0, 6, 1 << 8, "misc or cull"}, {0, 6, 1, "without their export vector"},
         {0, 6, 1 << 4, "without their export vector"},
         {1, 4, 1, "pixel depth exports"},
-        {1, 5, 0, "SPI_SHADER_COL_FORMAT"}, {1, 5, 3, "SPI_SHADER_COL_FORMAT"}, {1, 5, 0x44, "SPI_SHADER_COL_FORMAT"},
-        {1, 6, 6, "pixel-shader inputs"}, {1, 7, 0, "pixel-shader inputs"},
+        {1, 5, 0, "CB_SHADER_MASK"}, {1, 5, 3, "SPI_SHADER_COL_FORMAT"}, {1, 5, 0x44, "CB_SHADER_MASK"},
+        {1, 6, 6, "pixel inputs enable"}, {1, 7, 0, "pixel inputs enable"}, {1, 7, 0x1002, "pixel inputs enable"},
         {1, 8, 0, "pixel interpolant allocation"}, {1, 8, 33, "parameter range"},
-        {1, 9, 1, "SPI_BARYC_CNTL"}, {1, 9, 0x80000000, "SPI_BARYC_CNTL"},
+        {1, 9, 1, "SPI_BARYC_CNTL"}, {1, 9, 1u << 24, "SPI_BARYC_CNTL"}, {1, 9, 0x80000000, "SPI_BARYC_CNTL"},
         {1, 10, 1, "DB_SHADER_CONTROL"}, {1, 10, 0x80000000, "DB_SHADER_CONTROL"},
         {1, 11, 0, "CB_SHADER_MASK"}, {1, 11, 7, "CB_SHADER_MASK"}, {1, 11, 0x1f, "CB_SHADER_MASK"},
     };
@@ -1292,8 +1400,10 @@ int main(void)
     extra[0] = (uint32_t)(at(0x380000) >> 8); extra[1] = 1; extra[2] = 3; extra[4] = 0xa << 2; extra[5] = 31;
     CHECK(rt_render_record_color_target(12, 0x70, 1, extra, error, sizeof error) == 0);
     CHECK(rt_render_record_draw_auto(12, 0x80, 3, error, sizeof error) == 0);
-    expect_error(x, 12, 0x90, "beyond slot 0");
-    /* Repair the retained extra slot before the next draw, without resetting other state. */
+    if (!run(x, 12, 0x90)) check_gradient(x, at(0x370000), 16, 16, 0);
+    CHECK(rt_executor_read_target(x, at(0x380000), guard, 1, 1, error, sizeof error) == -1);
+    CHECK(guard[0] == 0xdeadbeef);
+    /* Explicit disable of the retained extra slot preserves the normal draw. */
     size = record_setup(12, at(0x370000), 16, 16, 0, scale, translate, COLORS);
     CHECK(rt_render_record_color_target(12, 0x70, 1, extra, error, sizeof error) == 0);
     CHECK(rt_render_record_color_target(12, 0x80, 1, NULL, error, sizeof error) == 0);
@@ -1540,15 +1650,16 @@ int main(void)
     scenarios++;
     rt_executor_reset(x);
 
-    /* Position x/y inputs are decoded upstream, but are outside this explicitly barycentric-only profile. */
-    const uint32_t positions[] = {0x102, 0x202, 0x302};
+    /* Z/W and combined window/front-face inputs retain their explicit profile refusal. Window X/Y
+       admission and coordinates have their own real-device fixture. */
+    const uint32_t positions[] = {0x402, 0x802, 0x1102};
     for (unsigned i = 0; i < sizeof positions / sizeof positions[0]; ++i) {
         uint64_t buffer = 350 + i; uint32_t pixel[RT_PIXEL_SHADER_WORDS]; pixel_registers(pixel, POSITION_PIXEL_CODE);
         pixel[5] = 9; pixel[8] = 0; pixel[6] = pixel[7] = positions[i];
         size = record_setup(buffer, at(0x930000), 16, 16, 0, scale, translate, COLORS);
         CHECK(rt_render_record_pixel_shader(buffer, size, pixel, error, sizeof error) == 0); size += 0x10;
         CHECK(rt_render_record_draw_auto(buffer, size, 3, error, sizeof error) == 0); size += 0x10;
-        expect_error(x, buffer, size, "inputs beyond perspective-center barycentrics");
+        expect_error(x, buffer, size, "pixel inputs enable");
         scenarios++;
         rt_executor_reset(x);
     }

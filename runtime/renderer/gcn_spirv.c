@@ -52,7 +52,7 @@ typedef struct {
     shader_stage stage;
     uint32_t local_size[3];
     unsigned user_sgprs;
-    unsigned thread_id_vgprs;
+    unsigned thread_id_vgprs, workgroup_wave_votes;
     uint32_t workgroup_id_enables;   /* a compute shader's (runtime/gcn_spirv.h) */
     unsigned vertex_index_vgpr, barycentric_vgpr, position_enable, position_vgpr;
     int front_face, front_face_all_bits;  /* a pixel shader's front-face input (runtime/gcn_spirv.h) */
@@ -61,11 +61,13 @@ typedef struct {
     uint32_t push_constant_offset;   /* runtime/gcn_spirv.h */
     uint64_t address_offset, error_address;
     gcn_guest_memory guest;          /* runtime/gcn_spirv.h; bytes 0: no range check */
+    gcn_guest_copies copies;         /* a vertex shader's (runtime/gcn_spirv.h); bytes 0: none */
     const gcn_image_binding *images;
     unsigned image_count;
     const gcn_resource_origin *samplers;
     unsigned sampler_count;
     const uint32_t *input_controls;  /* a pixel shader's SPI_PS_INPUT_CNTL words, or NULL (runtime/gcn_spirv.h) */
+    unsigned *required_inputs;       /* logical pixel attribute usage, independent of vertex output location */
     uint32_t depth_export;           /* a pixel shader's GCN_DEPTH_EXPORT_* enables */
     unsigned first_binding;          /* the images' and samplers' bindings start here (runtime/gcn_spirv.h) */
     const uint32_t *callee;          /* a vertex shader's fetch shader, inlined at its call */
@@ -106,11 +108,14 @@ typedef struct {
     const stage_layout *layout;
     spirv_words variables, setup, prologue, blocks; /* the entry function's parts */
     spirv_words *out;                               /* where instructions go now */
+    uint32_t stop_block;                           /* explicitly laid-out physical stop-word block for atomic access */
+    uint32_t wave_scratch;                         /* shared slots for cooperative compute votes and PC snapshots */
     uint32_t exec, scc, pc;                         /* EXEC's lane bit, SCC, the next block's index */
     /* A pixel shader's straight-line EXEC may be provably full or empty. A guest branch or
        internal conditional ends this local proof; zero means the current value is unknown. */
     int constant_exec_enabled;
     uint32_t constant_exec;
+    uint32_t pixel_valid;                          /* the last executed pixel VM export's validity */
     uint32_t glsl;                      /* the GLSL.std.450 import */
     uint32_t vgpr[VGPR_COUNT], sgpr[SGPR_COUNT], lane_bit[SGPR_COUNT]; /* variables, made on first use */
     /* the user SGPRs read before the program writes them, in program order (a bit each); writing is set
@@ -146,6 +151,7 @@ typedef struct {
     unsigned interface_count;
     /* v_interp_p1 results waiting for their p2: attribute * 4 + channel + 1 per VGPR, or 0 */
     uint32_t interpolation_pending[VGPR_COUNT];
+    unsigned required_inputs;
     /* SGPR spill slots (spill_lanes): the VGPRs v_writelane_b32 and v_readlane_b32 use, each a spill_index + 1
        (0: not one), the dwords of its first and last lane instruction (between them only those may use it),
        and its slots, a word and a lane bit for every lane (made on first use); the dword of the instruction
@@ -468,12 +474,67 @@ static void end_if(translator *t, uint32_t merge)
     spirv_emit(&t->m, t->out, SPV_OP_LABEL, &merge, 1);
 }
 
-/* Whether any lane of the subgroup has the bit: GCN's wave-wide tests (EXECZ, VCCZ, a 64-bit
-   result's SCC). Exact when the subgroup is the wave (64 lanes); with smaller subgroups each one
-   decides for itself. */
+/* GCN wave-wide tests (EXECZ, VCCZ and a 64-bit result's SCC). The default uses
+   native subgroup votes; cooperative compute instead collects all 64 logical mask bits. */
+static uint32_t wave_slot(translator *t, uint32_t lane)
+{
+    if (!t->wave_scratch) {
+        const uint32_t array = spirv_global(&t->m, SPV_OP_TYPE_ARRAY, (const uint32_t[]){t_uint(t), konst(t, WAVE_LANES)}, 2);
+        const uint32_t words[] = {spirv_type_pointer(&t->m, SPV_STORAGE_WORKGROUP, array), spirv_new_id(&t->m), SPV_STORAGE_WORKGROUP};
+        spirv_emit(&t->m, &t->m.sections[SPIRV_GLOBALS], SPV_OP_VARIABLE, words, 3);
+        t->wave_scratch = words[1];
+        t->interface[t->interface_count++] = words[1];
+    }
+    return value(t, SPV_OP_ACCESS_CHAIN, spirv_type_pointer(&t->m, SPV_STORAGE_WORKGROUP, t_uint(t)), 2, t->wave_scratch, lane);
+}
+
+static void wave_barrier(translator *t)
+{
+    const uint32_t scope = konst(t, SPV_SCOPE_WORKGROUP);
+    spirv_emit(&t->m, t->out, SPV_OP_CONTROL_BARRIER,
+               (const uint32_t[]){scope, scope, konst(t, SPV_SEMANTICS_ACQUIRE_RELEASE | SPV_SEMANTICS_WORKGROUP_MEMORY)}, 3);
+}
+
 static uint32_t any_lane(translator *t, uint32_t b)
 {
-    return value(t, SPV_OP_GROUP_NON_UNIFORM_ANY, t_bool(t), 2, konst(t, SPV_SCOPE_SUBGROUP), b);
+    if (!t->layout->workgroup_wave_votes)
+        return value(t, SPV_OP_GROUP_NON_UNIFORM_ANY, t_bool(t), 2, konst(t, SPV_SCOPE_SUBGROUP), b);
+    /* A complete logical wave may span multiple native SIMD groups. Scalar votes include
+       every logical mask bit, even when its guest EXEC bit is clear. All host threads participate. */
+    store(t, t->out, wave_slot(t, wave_lane(t)), value(t, SPV_OP_SELECT, t_uint(t), 3, b, konst(t, 1), konst(t, 0)));
+    wave_barrier(t);
+    uint32_t bits = konst(t, 0);
+    for (unsigned lane = 0; lane < WAVE_LANES; ++lane)
+        bits = value(t, SPV_OP_BITWISE_OR, t_uint(t), 2, bits, load(t, t_uint(t), wave_slot(t, konst(t, lane))));
+    /* No next vote/PC snapshot may overwrite a slot while another invocation reads it. */
+    wave_barrier(t);
+    return value(t, SPV_OP_I_NOT_EQUAL, t_bool(t), 2, bits, konst(t, 0));
+}
+
+/* Before every dispatcher case, prove that every host invocation will enter the same case.
+   Replicated scalar loads can disagree: refuse that state before it can strand a peer at a
+   later collective or return. The completed snapshot and decision are identical in every lane. */
+static void uniform_wave_pc(translator *t)
+{
+    if (!t->layout->workgroup_wave_votes) return;
+    const uint32_t lane = wave_lane(t);
+    store(t, t->out, wave_slot(t, lane), load(t, t_uint(t), t->pc));
+    wave_barrier(t);
+    const uint32_t first = load(t, t_uint(t), wave_slot(t, konst(t, 0)));
+    uint32_t same = spirv_constant_bool(&t->m, 1);
+    for (unsigned i = 1; i < WAVE_LANES; ++i)
+        same = value(t, SPV_OP_LOGICAL_AND, t_bool(t), 2, same,
+                     value(t, SPV_OP_I_EQUAL, t_bool(t), 2, first, load(t, t_uint(t), wave_slot(t, konst(t, i)))));
+    wave_barrier(t);
+    const uint32_t ready = spirv_new_id(&t->m), stopped = spirv_new_id(&t->m);
+    spirv_emit(&t->m, t->out, SPV_OP_SELECTION_MERGE, (const uint32_t[]){ready, SPV_SELECTION_CONTROL_NONE}, 2);
+    spirv_emit(&t->m, t->out, SPV_OP_BRANCH_CONDITIONAL, (const uint32_t[]){same, ready, stopped}, 3);
+    spirv_emit(&t->m, t->out, SPV_OP_LABEL, &stopped, 1);
+    const uint32_t leader = begin_if(t, value(t, SPV_OP_I_EQUAL, t_bool(t), 2, lane, konst(t, 0)));
+    runtime_stop(t, konst(t, (uint32_t)GCN_RUNTIME_STOP_WAVE_PC << GCN_RUNTIME_STOP_KIND_SHIFT));
+    end_if(t, leader);
+    spirv_emit(&t->m, t->out, SPV_OP_RETURN, NULL, 0);
+    spirv_emit(&t->m, t->out, SPV_OP_LABEL, &ready, 1);
 }
 
 /* The subgroup's lanes that have the bit, as a ballot: bit i of the four words for subgroup lane i. */
@@ -1499,11 +1560,12 @@ static uint32_t address_in(translator *t, unsigned first_sgpr, uint32_t high_mas
 static uint32_t ulong_constant(translator *t, uint64_t v);
 
 /* The GPU address an access of `bytes` bytes at the GPU address `address` (a ulong, guest address +
-   address_offset) may use: the address itself inside the guest memory (gcn_guest_memory), else the
-   sink, with GCN_RUNTIME_STOP_GUEST_RANGE written to the stop word (runtime/gcn_spirv.h). A hull
-   shader's factor-ring accesses already go to the layout's factor buffer (buffer_base), which is not
-   guest memory and stays reachable. Without a range in the layout, the address as it is. */
-static uint32_t guest_reachable(translator *t, uint32_t address, uint32_t bytes)
+   address_offset) may use: the address itself inside the guest memory (gcn_guest_memory); for a load
+   (`load`), inside the layout's copies (gcn_guest_copies), the copy's GPU address; else the sink, with
+   GCN_RUNTIME_STOP_GUEST_RANGE written to the stop word (runtime/gcn_spirv.h). A hull shader's
+   factor-ring accesses already go to the layout's factor buffer (buffer_base), which is not guest
+   memory and stays reachable. Without a range in the layout, the address as it is. */
+static uint32_t guest_access(translator *t, uint32_t address, uint32_t bytes, int load)
 {
     const stage_layout *l = t->layout;
     if (!l->guest.bytes || bytes > l->guest.bytes) return address;
@@ -1514,23 +1576,35 @@ static uint32_t guest_reachable(translator *t, uint32_t address, uint32_t bytes)
         inside = value(t, SPV_OP_LOGICAL_OR, t_bool(t), 2, inside,
                        value(t, SPV_OP_U_LESS_THAN_EQUAL, t_bool(t), 2, into_factors, ulong_constant(t, l->factor_ring_bytes - bytes)));
     }
+    uint32_t in_copies = 0, copy = 0;
+    if (load && l->copies.bytes >= bytes) {
+        const uint32_t from_copies = value(t, SPV_OP_I_SUB, t_ulong(t), 2, address, ulong_constant(t, l->copies.base + l->address_offset));
+        in_copies = value(t, SPV_OP_U_LESS_THAN_EQUAL, t_bool(t), 2, from_copies, ulong_constant(t, l->copies.bytes - bytes));
+        copy = value(t, SPV_OP_I_ADD, t_ulong(t), 2, from_copies, ulong_constant(t, l->copies.gpu));
+    }
     if (l->error_address) {
-        const uint32_t outside = begin_if(t, value(t, SPV_OP_LOGICAL_NOT, t_bool(t), 1, inside));
+        const uint32_t reachable = in_copies ? value(t, SPV_OP_LOGICAL_OR, t_bool(t), 2, inside, in_copies) : inside;
+        const uint32_t outside = begin_if(t, value(t, SPV_OP_LOGICAL_NOT, t_bool(t), 1, reachable));
         const uint32_t guest = value(t, SPV_OP_I_SUB, t_ulong(t), 2, address, ulong_constant(t, l->address_offset));
         const uint32_t page = value(t, SPV_OP_U_CONVERT, t_uint(t), 1, value(t, SPV_OP_SHIFT_RIGHT_LOGICAL, t_ulong(t), 2, guest, ulong_constant(t, 16)));
         runtime_stop(t, value(t, SPV_OP_BITWISE_OR, t_uint(t), 2, value(t, SPV_OP_BITWISE_AND, t_uint(t), 2, page, konst(t, 0xffffff)),
                               konst(t, (uint32_t)GCN_RUNTIME_STOP_GUEST_RANGE << GCN_RUNTIME_STOP_KIND_SHIFT)));
         end_if(t, outside);
     }
-    return value(t, SPV_OP_SELECT, t_ulong(t), 3, inside, address, ulong_constant(t, l->guest.sink));
+    const uint32_t sink = ulong_constant(t, l->guest.sink);
+    return value(t, SPV_OP_SELECT, t_ulong(t), 3, inside, address, in_copies ? value(t, SPV_OP_SELECT, t_ulong(t), 3, in_copies, copy, sink) : sink);
 }
 
+/* guest_access for a load, and for a store or an atomic (which never reach the copies). */
+static uint32_t guest_reachable(translator *t, uint32_t address, uint32_t bytes) { return guest_access(t, address, bytes, 1); }
+static uint32_t guest_writable(translator *t, uint32_t address, uint32_t bytes) { return guest_access(t, address, bytes, 0); }
+
 /* The GPU address (a ulong) of dword `index` of an access at base + byte_offset, kept inside the guest
-   memory (guest_reachable). */
-static uint32_t dword_address(translator *t, uint32_t base, uint32_t byte_offset, uint32_t index)
+   memory, or for a load (`load`) also the copies (guest_access). */
+static uint32_t dword_address(translator *t, uint32_t base, uint32_t byte_offset, uint32_t index, int load)
 {
     const uint32_t offset = value(t, SPV_OP_I_ADD, t_uint(t), 2, byte_offset, konst(t, index * BYTES_PER_DWORD));
-    return guest_reachable(t, value(t, SPV_OP_I_ADD, t_ulong(t), 2, base, widen(t, offset)), BYTES_PER_DWORD);
+    return guest_access(t, value(t, SPV_OP_I_ADD, t_ulong(t), 2, base, widen(t, offset)), BYTES_PER_DWORD, load);
 }
 
 static uint32_t uint_pointer(translator *t, uint32_t address)
@@ -1538,9 +1612,14 @@ static uint32_t uint_pointer(translator *t, uint32_t address)
     return value(t, SPV_OP_CONVERT_U_TO_PTR, spirv_type_pointer(&t->m, SPV_STORAGE_PHYSICAL_STORAGE_BUFFER, t_uint(t)), 1, address);
 }
 
+/* A pointer to dword `index` of a load at base + byte_offset (dword_address), and of a store or an atomic. */
 static uint32_t dword_pointer(translator *t, uint32_t base, uint32_t byte_offset, uint32_t index)
 {
-    return uint_pointer(t, dword_address(t, base, byte_offset, index));
+    return uint_pointer(t, dword_address(t, base, byte_offset, index, 1));
+}
+static uint32_t dword_store_pointer(translator *t, uint32_t base, uint32_t byte_offset, uint32_t index)
+{
+    return uint_pointer(t, dword_address(t, base, byte_offset, index, 0));
 }
 
 static uint32_t load_dword(translator *t, uint32_t pointer)
@@ -1633,7 +1712,7 @@ static void scalar_memory(translator *t, const uint32_t *w, const gcn_instructio
         const gcn_table_entry *entry = table_entry_at(t);
         const int in_block = entry && t->layout->table_block_offset;
         for (uint32_t i = 0; i < dwords_named(name); i++) {
-            const uint32_t guest = dword_address(t, base, byte_offset, i);
+            const uint32_t guest = dword_address(t, base, byte_offset, i, 1);
             const uint32_t loaded = load_dword(t, uint_pointer(t, in_block ? snapshot_address(t, entry, i, guest) : guest));
             write_sgpr(t, sdst + i, entry && !in_block ? snapshot_or(t, entry, i, loaded) : loaded, ins);
         }
@@ -1766,7 +1845,23 @@ static void runtime_stop(translator *t, uint32_t code)
 {
     const uint64_t stop_word = t->layout->error_address;
     const uint32_t address = spirv_global(&t->m, SPV_OP_CONSTANT, (const uint32_t[]){t_ulong(t), (uint32_t)stop_word, (uint32_t)(stop_word >> 32)}, 3);
-    store_dword(t, value(t, SPV_OP_CONVERT_U_TO_PTR, spirv_type_pointer(&t->m, SPV_STORAGE_PHYSICAL_STORAGE_BUFFER, t_uint(t)), 1, address), code);
+    if (t->layout->workgroup_wave_votes) {
+        /* A block member is an lvalue in MSL, unlike a bare converted scalar pointer. */
+        if (!t->stop_block) {
+            t->stop_block = spirv_global(&t->m, SPV_OP_TYPE_STRUCT, (const uint32_t[]){t_uint(t)}, 1);
+            spirv_emit(&t->m, &t->m.sections[SPIRV_DECORATIONS], SPV_OP_DECORATE,
+                       (const uint32_t[]){t->stop_block, SPV_DECORATION_BLOCK}, 2);
+            spirv_emit(&t->m, &t->m.sections[SPIRV_DECORATIONS], SPV_OP_MEMBER_DECORATE,
+                       (const uint32_t[]){t->stop_block, 0, SPV_DECORATION_OFFSET, 0}, 4);
+        }
+        const uint32_t block = value(t, SPV_OP_CONVERT_U_TO_PTR,
+                                    spirv_type_pointer(&t->m, SPV_STORAGE_PHYSICAL_STORAGE_BUFFER, t->stop_block), 1, address);
+        const uint32_t member = value(t, SPV_OP_ACCESS_CHAIN,
+                                     spirv_type_pointer(&t->m, SPV_STORAGE_PHYSICAL_STORAGE_BUFFER, t_uint(t)), 2, block, konst(t, 0));
+        /* Every stop kind in this dispatch uses atomics: multiple workgroups share the word. */
+        (void)value(t, SPV_OP_ATOMIC_EXCHANGE, t_uint(t), 4, member, konst(t, SPV_SCOPE_DEVICE), konst(t, 0), code);
+    } else store_dword(t, value(t, SPV_OP_CONVERT_U_TO_PTR,
+                              spirv_type_pointer(&t->m, SPV_STORAGE_PHYSICAL_STORAGE_BUFFER, t_uint(t)), 1, address), code);
 }
 
 static uint32_t descriptor_field(translator *t, uint32_t word, unsigned shift, uint32_t mask)
@@ -1949,7 +2044,7 @@ static void checked_load_dwords(translator *t, const buffer_range *r, uint32_t b
 static void checked_store_dword(translator *t, const buffer_range *r, uint32_t base, uint32_t offset, uint32_t index, uint32_t v)
 {
     const uint32_t in_range = begin_if(t, buffer_in_range(t, r, index * BYTES_PER_DWORD));
-    store_dword(t, dword_pointer(t, base, offset, index), v);
+    store_dword(t, dword_store_pointer(t, base, offset, index), v);
     end_if(t, in_range);
 }
 
@@ -1978,7 +2073,7 @@ static void checked_store_dwords(translator *t, const buffer_range *r, uint32_t 
         const uint32_t vector = count == 2 ? value(t, SPV_OP_COMPOSITE_CONSTRUCT, vector_type, 2, values[0], values[1])
                                            : value(t, SPV_OP_COMPOSITE_CONSTRUCT, vector_type, 4, values[0], values[1], values[2], values[3]);
         const uint32_t pointer = value(t, SPV_OP_CONVERT_U_TO_PTR, spirv_type_pointer(&t->m, SPV_STORAGE_PHYSICAL_STORAGE_BUFFER, vector_type), 1,
-                                       guest_reachable(t, at, bytes));
+                                       guest_writable(t, at, bytes));
         spirv_emit(&t->m, t->out, SPV_OP_STORE, (const uint32_t[]){pointer, vector, SPV_MEMORY_ACCESS_ALIGNED, bytes}, 4);
     }
     end_if(t, vector_merge);
@@ -2289,7 +2384,7 @@ static void buffer_atomic(translator *t, const uint32_t *w, const gcn_instructio
     const uint32_t merge = begin_if(t, exec_bit(t));
     const uint32_t result = function_variable(t, t_uint(t), konst(t, 0));
     const uint32_t in_range = begin_if(t, buffer_in_range(t, &range, 0));
-    const uint32_t pointer = dword_pointer(t, base, offset, 0), scope = konst(t, SPV_SCOPE_DEVICE), relaxed = konst(t, 0);
+    const uint32_t pointer = dword_store_pointer(t, base, offset, 0), scope = konst(t, SPV_SCOPE_DEVICE), relaxed = konst(t, 0);
     const uint32_t data = load(t, t_uint(t), vgpr(t, vdata));
     const uint32_t old = opcode == SPV_OP_ATOMIC_COMPARE_EXCHANGE
                              ? value(t, opcode, t_uint(t), 6, pointer, scope, relaxed, relaxed, data, load(t, t_uint(t), vgpr(t, vdata + 1)))
@@ -2505,8 +2600,8 @@ static uint32_t export_variable(translator *t, unsigned target)
 
 /* exp: writes the enabled components of a position, parameter or colour. Compressed (compr)
    exports carry two halves per VGPR: vsrc0 holds x (low 16 bits) and y, vsrc1 z and w. With vm
-   (valid mask) in a pixel shader, lanes not in EXEC are pixels the shader discards. Only active
-   lanes export. */
+   (valid mask) in a pixel shader, EXEC snapshots pixel validity; the final executed VM
+   determines discard at shader exit. Only active lanes export components. */
 static void export_instruction(translator *t, const uint32_t *w)
 {
     const unsigned enabled = w[0] & 0xf, target = (w[0] >> 4) & 0x3f, compressed = (w[0] >> 10) & 1, valid_mask = (w[0] >> 12) & 1;
@@ -2528,17 +2623,10 @@ static void export_instruction(translator *t, const uint32_t *w)
     if (extra_position && vector < 0) return;
     const uint32_t variable = extra_position || depth ? 0 : export_variable(t, target);
     if (!extra_position && !depth && !variable) return;
-    if (valid_mask && t->layout->stage == STAGE_PIXEL) {
-        t->constant_exec_enabled = 0;
-        t->constant_exec = 0;
-        const uint32_t inactive = value(t, SPV_OP_LOGICAL_NOT, t_bool(t), 1, exec_bit(t));
-        const uint32_t discard = spirv_new_id(&t->m), merge = spirv_new_id(&t->m);
-        spirv_emit(&t->m, t->out, SPV_OP_SELECTION_MERGE, (const uint32_t[]){merge, SPV_SELECTION_CONTROL_NONE}, 2);
-        spirv_emit(&t->m, t->out, SPV_OP_BRANCH_CONDITIONAL, (const uint32_t[]){inactive, discard, merge}, 3);
-        spirv_emit(&t->m, t->out, SPV_OP_LABEL, &discard, 1);
-        spirv_emit(&t->m, t->out, SPV_OP_KILL, NULL, 0);
-        spirv_emit(&t->m, t->out, SPV_OP_LABEL, &merge, 1);
-    }
+    /* VM is an exported validity snapshot, not a change to EXEC or shader control
+       flow. Later exports replace it; later instructions still execute under EXEC. */
+    if (valid_mask && t->layout->stage == STAGE_PIXEL)
+        store(t, t->out, t->pixel_valid, exec_bit(t));
     uint32_t components[4];
     for (unsigned c = 0; c < 4; c++) {
         if (compressed) {
@@ -2603,6 +2691,7 @@ static void interpolation_instruction(translator *t, const uint32_t *w, const gc
         return;
     }
     t->interpolation_pending[vdst] = first ? key : 0;
+    if (t->required_inputs <= attribute) t->required_inputs = attribute + 1;
     const uint32_t control = t->layout->input_controls ? t->layout->input_controls[attribute] : attribute;
     if (control & GCN_PS_INPUT_USE_DEFAULT) {
         static const float defaults[4][4] = {{0, 0, 0, 0}, {0, 0, 0, 1}, {1, 1, 1, 0}, {1, 1, 1, 1}};
@@ -2679,6 +2768,23 @@ static uint32_t user_data_block(translator *t)
     spirv_emit(m, &m->sections[SPIRV_GLOBALS], SPV_OP_VARIABLE,
                (const uint32_t[]){spirv_type_pointer(m, SPV_STORAGE_PUSH_CONSTANT, block), id, SPV_STORAGE_PUSH_CONSTANT}, 3);
     return id;
+}
+
+/* A pixel shader's final executed VM controls its raster result. Discard only
+   after all source instructions, preserving storage effects and later EXEC revival.
+   Every normal exit uses the snapshot rather than EXEC's possibly changed value. */
+static void program_return(translator *t)
+{
+    if (t->layout->stage == STAGE_PIXEL) {
+        const uint32_t inactive = value(t, SPV_OP_LOGICAL_NOT, t_bool(t), 1, load(t, t_bool(t), t->pixel_valid));
+        const uint32_t discard = spirv_new_id(&t->m), merge = spirv_new_id(&t->m);
+        spirv_emit(&t->m, t->out, SPV_OP_SELECTION_MERGE, (const uint32_t[]){merge, SPV_SELECTION_CONTROL_NONE}, 2);
+        spirv_emit(&t->m, t->out, SPV_OP_BRANCH_CONDITIONAL, (const uint32_t[]){inactive, discard, merge}, 3);
+        spirv_emit(&t->m, t->out, SPV_OP_LABEL, &discard, 1);
+        spirv_emit(&t->m, t->out, SPV_OP_KILL, NULL, 0);
+        spirv_emit(&t->m, t->out, SPV_OP_LABEL, &merge, 1);
+    }
+    spirv_emit(&t->m, t->out, SPV_OP_RETURN, NULL, 0);
 }
 
 static void tessellation_registers(translator *t, const stage_layout *layout);
@@ -5003,6 +5109,8 @@ static int translate(const uint32_t *code, size_t dwords, const stage_layout *la
     t->constant_exec = spirv_constant_bool(m, 1);
     t->scc = function_variable(t, t_bool(t), spirv_constant_bool(m, 0));
     t->pc = function_variable(t, t_uint(t), konst(t, 0));
+    if (layout->stage == STAGE_PIXEL)
+        t->pixel_valid = function_variable(t, t_bool(t), spirv_constant_bool(m, 1));
     t->out = &t->prologue;
     starting_registers(t, layout);
 
@@ -5036,7 +5144,9 @@ static int translate(const uint32_t *code, size_t dwords, const stage_layout *la
        one of its blocks (every branch out of it goes forward, past its last block). Without structured
        control (gcn_spirv_set_structured_control), or for a program with a branch the chain cannot
        follow (a target outside the program or not a block start), the dispatch loop runs every block. */
-    int forward = structured_control && count > 0;
+    /* Cooperative votes require the dispatcher's uniform PC check before any
+       lane can enter another case containing a workgroup barrier. */
+    int forward = structured_control && !layout->workgroup_wave_votes && count > 0;
     uint8_t *loop_first = calloc(block_count + 1, 1), *loop_last = calloc(block_count + 1, 1);
     uint32_t *reach = calloc(block_count + 1, sizeof *reach); /* for a branch back's target block: 1 + the last block branching to it */
     if (!loop_first || !loop_last || !reach) forward = 0;
@@ -5071,6 +5181,7 @@ static int translate(const uint32_t *code, size_t dwords, const stage_layout *la
     spirv_emit(m, t->out, SPV_OP_LOOP_MERGE, (const uint32_t[]){loop_merge, continue_block, SPV_LOOP_CONTROL_NONE}, 3);
     spirv_emit(m, t->out, SPV_OP_BRANCH, &dispatch, 1);
     spirv_emit(m, t->out, SPV_OP_LABEL, &dispatch, 1);
+    uniform_wave_pc(t);
     const uint32_t pc_value = load(t, t_uint(t), t->pc);
     spirv_emit(m, t->out, SPV_OP_SELECTION_MERGE, (const uint32_t[]){switch_merge, SPV_SELECTION_CONTROL_NONE}, 2);
     {
@@ -5116,7 +5227,7 @@ static int translate(const uint32_t *code, size_t dwords, const stage_layout *la
             const size_t next = d->at + d->ins.dwords;
             i++;
             if (d->ins.encoding == GCN_SOPP && !strcmp(name, "s_endpgm")) {
-                spirv_emit(m, t->out, SPV_OP_RETURN, NULL, 0);
+                program_return(t);
                 ended = 1;
                 break;
             }
@@ -5173,7 +5284,7 @@ static int translate(const uint32_t *code, size_t dwords, const stage_layout *la
     spirv_emit(m, t->out, SPV_OP_LABEL, &continue_block, 1);
     spirv_emit(m, t->out, SPV_OP_BRANCH, &header, 1);
     spirv_emit(m, t->out, SPV_OP_LABEL, &loop_merge, 1);
-    spirv_emit(m, t->out, SPV_OP_RETURN, NULL, 0);
+    program_return(t);
     }
 
     /* The entry function: variables, their zeroing, the starting registers, then the loop. */
@@ -5248,6 +5359,7 @@ static int translate(const uint32_t *code, size_t dwords, const stage_layout *la
         *spirv = spirv_finish(m, spirv_word_count);
         if (*spirv) result = 0;
         if (layout->user_data_read) *layout->user_data_read = t->user_read;
+        if (layout->required_inputs) *layout->required_inputs = t->required_inputs;
         if (layout->sgprs_read) memcpy(layout->sgprs_read, t->read_sgprs, sizeof t->read_sgprs);
         else fail(t, "no memory");
     }
@@ -5261,6 +5373,18 @@ static int translate(const uint32_t *code, size_t dwords, const stage_layout *la
 int gcn_translate_compute(const uint32_t *code, size_t dwords, const gcn_compute_layout *layout,
                           uint32_t **spirv, size_t *spirv_word_count, char *error, size_t error_size)
 {
+    uint32_t lanes = 1;
+    int whole_wave = 1;
+    for (unsigned axis = 0; axis < 3; ++axis) {
+        if (!layout->local_size[axis] || layout->local_size[axis] > WAVE_LANES) whole_wave = 0;
+        else lanes *= layout->local_size[axis];
+    }
+    if (layout->workgroup_wave_votes > 1 || (layout->workgroup_wave_votes &&
+        (!whole_wave || lanes != WAVE_LANES || !layout->error_address))) {
+        *spirv = NULL; *spirv_word_count = 0;
+        snprintf(error, error_size, "workgroup wave votes require exactly 64 invocations and a runtime-stop word");
+        return -1;
+    }
     if (layout->thread_id_vgprs > 3) {
         *spirv = NULL; *spirv_word_count = 0;
         snprintf(error, error_size, "compute thread-ID VGPR count %u is outside 1..3", layout->thread_id_vgprs);
@@ -5268,6 +5392,7 @@ int gcn_translate_compute(const uint32_t *code, size_t dwords, const gcn_compute
     }
     const stage_layout s = {.stage = STAGE_COMPUTE, .local_size = {layout->local_size[0], layout->local_size[1], layout->local_size[2]},
                             .thread_id_vgprs = layout->thread_id_vgprs ? layout->thread_id_vgprs : 3,
+                            .workgroup_wave_votes = layout->workgroup_wave_votes,
                             .user_sgprs = layout->user_sgprs, .workgroup_id_enables = layout->workgroup_id_enables,
                             .images = layout->images, .image_count = layout->image_count,
                             .push_constant_offset = layout->push_constant_offset, .address_offset = layout->address_offset, .error_address = layout->error_address, .guest = layout->guest,
@@ -5288,7 +5413,16 @@ int gcn_translate_vertex(const uint32_t *code, size_t dwords, const gcn_vertex_l
                             .gsvs_ring = layout->gsvs_ring, .gsvs_ring_bytes = layout->gsvs_ring_bytes,
                             .instance_vgprs = layout->instance_vgprs, .step_rates = {layout->step_rates[0], layout->step_rates[1]},
                             .step_rates_set = layout->step_rates_set, .table_snapshot = layout->table_snapshot,
-                            .table_block_offset = layout->table_block_offset};
+                            .table_block_offset = layout->table_block_offset, .copies = layout->copies};
+    const gcn_guest_copies *c = &layout->copies;
+    const gcn_guest_memory *g = &layout->guest;
+    if (c->bytes && (!g->bytes || layout->gsvs_ring || c->base > (1ull << 40) || c->bytes > (1ull << 40) - c->base ||
+                     (c->base < g->base + g->bytes && g->base < c->base + c->bytes))) {
+        *spirv = NULL, *spirv_word_count = 0;
+        snprintf(error, error_size, "guest copies at %#llx (%#llx bytes) need the guest memory's range, outside it and below 2^40, and no copy shader",
+                 (unsigned long long)c->base, (unsigned long long)c->bytes);
+        return -1;
+    }
     return translate(code, dwords, &s, spirv, spirv_word_count, error, error_size);
 }
 
@@ -5533,6 +5667,7 @@ int gcn_translate_pixel(const uint32_t *code, size_t dwords, const gcn_pixel_lay
                             .front_face = layout->front_face, .front_face_all_bits = layout->front_face_all_bits,
                             .front_face_vgpr = layout->front_face_vgpr, .images = layout->images, .image_count = layout->image_count,
                             .samplers = layout->samplers, .sampler_count = layout->sampler_count, .input_controls = layout->input_controls,
+                            .required_inputs = layout->required_inputs,
                             .push_constant_offset = layout->push_constant_offset, .address_offset = layout->address_offset, .error_address = layout->error_address, .guest = layout->guest,
                             .depth_export = layout->depth_export, .user_data_read = layout->user_data_read,
                             .sgprs_read = layout->sgprs_read, .table_snapshot = layout->table_snapshot,
