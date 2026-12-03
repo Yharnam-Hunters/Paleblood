@@ -55,9 +55,10 @@ audio::OutputPortListener *listener_from_link(audio::OutputListenerLink *link)
 }  // namespace
 
 extern "C" uint32_t bb_audio_fmod_update_output_listener(
-    audio::OutputPortListener *listener, uint8_t disconnected, uint8_t store_state)
+    audio::OutputPortListener *listener, uint8_t disconnected, uint32_t store_state)
 {
-    if (store_state)
+    // The game tests only the low byte, even when the caller leaves higher bits set.
+    if (static_cast<uint8_t>(store_state))
         listener->disconnected = disconnected;
 
     if (listener->child_list) {
