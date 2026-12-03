@@ -238,6 +238,13 @@ def first_writer(width: str) -> str:
 
 
 MATCHING_TEMPLATES = {
+    'fmod_single_output_driver_count': {
+        'header': '// Each output reports one driver and returns success.\n',
+        'shared': STDINT,
+        'single': ('uint32_t {symbol}(void *state, void *output)\n'
+                   '{{\n    const uint32_t count = 1;\n    (void)state;\n'
+                   '    __builtin_memcpy(output, &count, sizeof(count));\n    return 0;\n}}\n'),
+    },
     'increments_dword_field': {
         'header': '// DWORD increments with wrap and a zero-extended machine result. This matching\n'
                   '// view does not assert an original source-level API declaration.\n',
