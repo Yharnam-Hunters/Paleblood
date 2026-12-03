@@ -14,8 +14,10 @@ extern "C" uint32_t bb_audio_fmod_load_plugin_filter_status(
     PluginManager *manager, const char *path, uint32_t *id, uintptr_t /*unused*/, uint32_t priority)
 {
     const uint32_t status = load_plugin_file(manager, path, id, 0, priority);
-    // The two numeric results have no independently established names in this build.
-    if (status == 0x13 || status == 0x17)
-        return 0;
+    constexpr uint32_t ignored_load_errors[] = {0x13, 0x17};
+    for (uint32_t ignored : ignored_load_errors) {
+        if (status == ignored)
+            return 0;
+    }
     return status;
 }
