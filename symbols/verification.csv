@@ -143,10 +143,10 @@ audio_fmod_initialize_output_callback,edge,,156,156,0,0,7953c558b7a70271,2026-11
 audio_fmod_initialize_thread,recorded,,14,14,0,0,a40873c8233118df,2026-11-17
 audio_fmod_initialize_thread,edge,,84,84,0,0,a40873c8233118df,2026-11-16
 audio_fmod_initialize_timing_state,edge,,103,103,0,0,9f68c37dfb56a9dd,2026-11-28
-audio_fmod_output_close,edge,,234,234,0,0,2be5b88f604095e3,2026-11-20
+audio_fmod_output_close,edge,,234,234,0,0,c3f883bc8f86bd59,2026-11-28
 audio_fmod_output_defaults,edge,,43,43,0,0,ff2256d81343e653,2026-11-22
 audio_fmod_output_driver_count,edge,,18,18,0,0,9ac316ccda703831,2026-11-04
-audio_fmod_output_update_port_state,edge,,177,177,0,0,a8fc382cf6f41d62,2026-11-20
+audio_fmod_output_update_port_state,edge,,177,177,0,0,8fdc5515d6ea26cf,2026-11-28
 audio_fmod_read_timing_value,edge,,80,80,0,0,10472423237c936a,2026-11-28
 audio_fmod_start_output_threads,edge,,154,154,0,0,2c35329420e961f5,2026-11-28
 audio_fmod_start_thread,recorded,,16,16,0,0,e778d7fce820c27f,2026-11-17
@@ -157,6 +157,8 @@ audio_fmod_string_copy,recorded,,77,77,0,0,c17e74fefe35579f,2026-11-12
 audio_fmod_string_copy,edge,,40,40,0,0,c17e74fefe35579f,2026-11-12
 audio_fmod_string_copy_counted,recorded,,71,71,0,0,950224f5b69d2ee0,2026-11-12
 audio_fmod_string_copy_counted,edge,,54,54,0,0,950224f5b69d2ee0,2026-11-12
+audio_fmod_submit_output_buffer,edge,,225,225,0,0,85f27ab5367255a0,2026-11-29
+audio_fmod_submit_output_status,edge,,225,225,0,0,85f27ab5367255a0,2026-11-29
 audio_fmod_thread_affinity_lookup,recorded,,10,10,0,0,8abaccecd8e6ac90,2026-11-17
 audio_fmod_thread_affinity_lookup,edge,,21,21,0,0,8abaccecd8e6ac90,2026-11-03
 audio_fmod_thread_entry,edge,,189,189,0,0,68c1bbca08873495,2026-11-17
