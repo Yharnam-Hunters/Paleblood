@@ -54,7 +54,12 @@ static void *waiter(void *argument)
 {
     const waiter_plan *plan = argument;
     set_priority_fn(self_fn(), plan->priority);
-    if (wait_fn(prio_sema, 1, NULL) == 0) served[atomic_fetch_add(&served_count, 1)] = plan->tag;
+    if (wait_fn(prio_sema, 1, NULL) == 0) {
+        /* The test signals one waiter at a time. Publish its tag before allowing the next signal. */
+        const int index = atomic_load(&served_count);
+        served[index] = plan->tag;
+        atomic_store(&served_count, index + 1);
+    }
     return NULL;
 }
 
