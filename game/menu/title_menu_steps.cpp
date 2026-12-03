@@ -71,10 +71,14 @@ void destroy_member(TitleMember *member)
 }
 
 // A member whose list holds no entry. The entry count is the low 32 bits of the byte length over 16,
-// as the original tests it.
+// as the original tests it. The two bounds are read through volatile (end, then begin, as the
+// original) so the compiler keeps every read: the closing scan reads all eight lists, and a read it
+// skipped would show in the memory the call touches.
 bool list_empty(const TitleMember *member)
 {
-    uint64_t length = reinterpret_cast<uintptr_t>(member->list_end) - reinterpret_cast<uintptr_t>(member->list_begin);
+    uint8_t *end = *static_cast<uint8_t *const volatile *>(&member->list_end);
+    uint8_t *begin = *static_cast<uint8_t *const volatile *>(&member->list_begin);
+    uint64_t length = reinterpret_cast<uintptr_t>(end) - reinterpret_cast<uintptr_t>(begin);
     return static_cast<uint32_t>(length / menu::title::member_list_entry_size) == 0;
 }
 
@@ -107,6 +111,8 @@ extern "C" void bb_menu_title_step_clear_pair_01d30c40(TitleMenuStep *step)
 
 // Every frame: updates the members with the frame time (unless the menu state pauses it), then, when
 // closing, moves on once no member holds a list entry. Each member pointer is read again before use.
+// The closing scan reads every member's list in the update order and decides only after the last
+// one, as the original does: it does not stop at the first member that holds an entry.
 extern "C" void bb_menu_title_step_update_members_01d30c80(TitleMenuStep *step, float frame_time)
 {
     if (menu_state()->updates_paused != updates_paused_value) {
@@ -117,10 +123,14 @@ extern "C" void bb_menu_title_step_update_members_01d30c80(TitleMenuStep *step, 
     }
     if (!step->closing)
         return;
-    for (TitleMember *member : step->members) {
+    bool all_empty = true;
+    for (size_t index : update_order) {
+        TitleMember *member = step->members[index];
         if (member && !list_empty(member))
-            return;
+            all_empty = false;
     }
+    if (!all_empty)
+        return;
     step->state = static_cast<int32_t>(static_cast<uint32_t>(step->state) + 1);
     step->frames = 0;
 }
