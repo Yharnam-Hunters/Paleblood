@@ -36,6 +36,7 @@ address,size,name,system,status,notes
 0x00fb6f50,15,render_yebis_free_storage,render,edge-verified,Decrements the allocation DWORD before allocator slot 0x20; forwards the full allocator and storage pointers; the known consumers discard the method result
 0x00fbc3e0,670,render_yebis_get_recursive_sample_parameters,render,verified,"YEBIS GPUTexUtil_GetRecursiveSampleParameters: blur pass count; last-pass samples and scale; the FPS patches drop its first assertion"
 0x01088550,84,frame_timing_time_of_day_ticks,frame_timing,edge-verified,Time of day in microseconds divided (unsigned 64-bit) by the owner's tick length at +0x1d8
+0x01106f20,77,audio_fmod_set_checked_system_plugin_path,audio,replaced,Resolve the system handle before setting its plug-in path and return the status of the first failing call or the final setter.
 0x01118300,149,audio_fmod_thread_entry,audio,edge-verified,FMOD Thread entry: sets running; signals startup; waits and dispatches the routine or virtual slot zero; re-reads fields after calls; applies callback delay; signals exit and returns null
 0x011183b0,98,audio_fmod_initialize_thread,audio,verified,FMOD Thread initialization; publish the relocated vtable and clear selected fields; preserve all other bytes
 0x01118420,377,audio_fmod_start_thread,audio,verified,FMOD Thread startup; initialize parameters and semaphores; create the native thread and wait; clean up saved semaphore handles on failure
