@@ -2,7 +2,7 @@
 // Set the FMOD plug-in manager's path if it fits, including its terminator.
 #include "plugin_manager_path.h"
 #include "string_copy_counted.h"
-#include "engine/string_length.h"
+#include "../engine/string_length.h"
 
 extern "C" uint32_t bb_audio_fmod_set_plugin_manager_path(audio::PluginManager *manager, const char *path)
 {
