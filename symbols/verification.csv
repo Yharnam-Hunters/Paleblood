@@ -716,6 +716,7 @@ engine_block_pool_free_02a3b9b0,edge,,14,14,0,0,67c5fa1b02a91242,2026-11-14
 engine_byte_array_assign_02b4d100,edge,,20,20,0,0,a3d4dae702e65116,2026-11-13
 engine_compare_ascii_ignoring_case,recorded,,202,202,0,0,c413999e90adaa80,2026-11-17
 engine_compare_ascii_ignoring_case,edge,,49,49,0,0,c413999e90adaa80,2026-11-03
+engine_compare_ascii_prefix_ignoring_case,edge,,627,627,0,0,e0ec7e875daab249,2026-12-03
 engine_compare_signed_prefix,recorded,,10,10,0,0,8a6a903a0ad00ffa,2026-11-12
 engine_compare_signed_prefix,edge,,24,24,0,0,8a6a903a0ad00ffa,2026-11-12
 engine_compare_signed_strings,recorded,,97,97,0,0,74f4fd8ab8a917df,2026-11-17
