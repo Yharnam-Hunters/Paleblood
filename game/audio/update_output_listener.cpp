@@ -40,6 +40,8 @@ static_assert(offsetof(OutputPortListener, disconnected) == 0xa0);
 
 namespace {
 
+constexpr uint32_t channel_update_mask = 1u << 1;
+
 RT_ORIGINAL(0x01138e00, update_channel, uint32_t(audio::OutputListenerChannel *, uint8_t));
 
 audio::OutputPortListener *listener_from_link(audio::OutputListenerLink *link)
@@ -67,7 +69,7 @@ extern "C" uint32_t bb_audio_fmod_update_output_listener(
     }
     for (auto *link = listener->channels.next; link != &listener->channels; link = link->next) {
         auto *channel = link->channel;
-        update_channel(channel, (channel->flags & 2) != 0);
+        update_channel(channel, (channel->flags & channel_update_mask) != 0);
     }
     return 0;
 }
