@@ -140,6 +140,7 @@ audio_fmod_initialize_output_callback,edge,,156,156,0,0,7953c558b7a70271,2026-11
 audio_fmod_initialize_thread,recorded,,14,14,0,0,a40873c8233118df,2026-11-17
 audio_fmod_initialize_thread,edge,,84,84,0,0,a40873c8233118df,2026-11-16
 audio_fmod_initialize_timing_state,edge,,103,103,0,0,9f68c37dfb56a9dd,2026-11-28
+audio_fmod_load_plugin_filter_status,edge,,234,234,0,0,42b3c3c4149e71d3,2026-12-03
 audio_fmod_output_close,edge,,234,234,0,0,2be5b88f604095e3,2026-11-20
 audio_fmod_output_defaults,edge,,43,43,0,0,ff2256d81343e653,2026-11-22
 audio_fmod_output_driver_count,edge,,18,18,0,0,9ac316ccda703831,2026-11-04
