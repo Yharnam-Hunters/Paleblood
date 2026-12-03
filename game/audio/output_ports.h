@@ -5,15 +5,20 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "output_threads.h"
+#include "timing_state.h"
+
 namespace audio {
 
-// The object that OutputThreadContext::service_context (output_threads.h) points to; its
-// type is unknown, and only the flag byte at +0x32 is read here.
+// Accessed fields of the service shared by the output owner and its threads.
 struct OutputServiceContext {
     std::byte unknown_0x0000[0x32];
     uint8_t flags_32;
+    std::byte unknown_0x0033[0xc40 - 0x33];
+    FmodTimingStorage mixer_timing;
 };
 static_assert(offsetof(OutputServiceContext, flags_32) == 0x32);
+static_assert(offsetof(OutputServiceContext, mixer_timing) == 0xc40);
 
 // Told when the second port's output connection changes; its type is unknown.
 struct OutputPortListener;
@@ -23,14 +28,20 @@ struct OutputPortListener;
 // merge the two when those are recorded again.
 struct OutputPortContext {
     std::byte unknown_0x0000[0x60];
-    const OutputServiceContext *service_context;
+    OutputServiceContext *service_context;
     std::byte unknown_0x0068[8];
     OutputPortListener *listener;
     std::byte unknown_0x0078[0x634];
     int32_t audio_out_port;  // sceAudioOut port handle; zero when closed
-    std::byte unknown_0x06b0[0x18];
+    uint32_t playback_offset;  // byte offset submitted to sceAudioOutOutput
+    uint32_t mixer_limit;     // the mixer produces samples until its cursor meets this position
+    uint32_t mixer_cursor;  // byte offset of the next slice to fill
+    uint32_t mix_count;     // third argument to the mixer, initialized to 256
+    uint32_t submission_bytes;
+    uint32_t mix_buffer_bytes;
     void *mix_buffer;  // released with the ports
-    std::byte unknown_0x06d0[0x2b0];  // OutputThreadContext's two Thread objects
+    FmodThreadStorage audio_out_thread;
+    FmodThreadStorage mixer_thread;
     // A second sceAudioOut port, closed together with the first; its purpose is unknown.
     int32_t second_audio_out_port;
     // Whether the second port last reported no output connected (any byte other than 0 or 1
@@ -40,7 +51,15 @@ struct OutputPortContext {
 static_assert(offsetof(OutputPortContext, service_context) == 0x60);
 static_assert(offsetof(OutputPortContext, listener) == 0x70);
 static_assert(offsetof(OutputPortContext, audio_out_port) == 0x6ac);
+static_assert(offsetof(OutputPortContext, playback_offset) == 0x6b0);
+static_assert(offsetof(OutputPortContext, mixer_limit) == 0x6b4);
+static_assert(offsetof(OutputPortContext, mixer_cursor) == 0x6b8);
+static_assert(offsetof(OutputPortContext, mix_count) == 0x6bc);
+static_assert(offsetof(OutputPortContext, submission_bytes) == 0x6c0);
+static_assert(offsetof(OutputPortContext, mix_buffer_bytes) == 0x6c4);
 static_assert(offsetof(OutputPortContext, mix_buffer) == 0x6c8);
+static_assert(offsetof(OutputPortContext, audio_out_thread) == 0x6d0);
+static_assert(offsetof(OutputPortContext, mixer_thread) == 0x828);
 static_assert(offsetof(OutputPortContext, second_audio_out_port) == 0x980);
 static_assert(offsetof(OutputPortContext, second_port_disconnected) == 0x984);
 
