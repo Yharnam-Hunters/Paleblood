@@ -28,7 +28,7 @@ def case(cid, entries=((1, 1),), selector=1, scripted=False,
          result="0x12345678", owner="owner-a", owner_offset=0,
          source_offset=0, null_owner=False, repair_owner="owner-b",
          repair_offset=None, repair=True, incoming=None, stack=None,
-         assert_writes=None, helper_writes=None):
+         assert_writes=None, helper_writes=None, raw_owner=None):
     """Keep every correctly executed read/write inside its owned allocation."""
     args = {"rdi": f"buf:source+{source_offset}", "rsi": hex(selector),
             "rdx": "0x3456789abcdef012", "rcx": "0x456789abcdef0123",
@@ -45,6 +45,7 @@ def case(cid, entries=((1, 1),), selector=1, scripted=False,
                "records-a": {"size": 1024}, "records-b": {"size": 1024},
                "scratch": {"size": 128, "bytes": bytes(range(128)).hex()},
                "source": {"size": 512, "bytes": "e9" * 512}}
+    assert raw_owner is None or (scripted and not null_owner and 0 < raw_owner < (1 << 47))
     assert len(entries) <= 16 and source_offset + SOURCE_OWNER + 16 <= 512
     assert owner_offset + OWNER_CONTEXT + 8 <= 512
     repair_offset = owner_offset if repair_offset is None else repair_offset
@@ -53,7 +54,9 @@ def case(cid, entries=((1, 1),), selector=1, scripted=False,
                "pointer": "owner-b"},
               {"addr": f"buf:source+{source_offset + SOURCE_OWNER + 8}",
                "pointer": "owner-a+8"},
-              {"addr": field, **({"bytes": "00" * 8} if null_owner else
+              {"addr": field, **({"bytes": struct.pack("<Q", raw_owner).hex()}
+                                 if raw_owner is not None else
+                                 {"bytes": "00" * 8} if null_owner else
                                  {"pointer": f"{owner}+{owner_offset}"})}]
     for name in ("owner-a", "owner-b"):
         memory.append({"addr": f"buf:{name}+{owner_offset + OWNER_CONTEXT}",
@@ -109,6 +112,9 @@ def cases():
             rows.append(case(f"real-owner-{owner}-{offset}", owner=owner,
                              owner_offset=offset, source_offset=offset,
                              entries=((1, 1), (1, 2), (1, 0))))
+    for bit in (8, 16, 32, 40, 46):
+        rows.append(case(f"script-owner-high-only-{bit:02d}", scripted=True,
+                         raw_owner=1 << bit))
     rows.append(case("script-default", scripted=True))
     for bit in range(32):
         rows.append(case(f"script-return-bit-{bit:02d}", scripted=True,
