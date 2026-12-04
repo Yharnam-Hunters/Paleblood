@@ -110,7 +110,7 @@
 0x02fc0cb8  # game/kernel/light_mutex.cpp:sce_mutex_trylock, game/kernel/pthread_mutex.cpp:sce_mutex_trylock
 0x02fd5280  # game/camera/update/subject_transform.h:transform_scale, game/physics/instance_construct_helpers.cpp:unit_scale
 0x04b37dc0  # game/ai/debug_display.cpp:incompatible_heap_message, game/character/frame_update.cpp:message_invalid_heap, game/engine/static_wide_string.h:invalid_heap_message, game/frame_timing/fixed_step_helpers.cpp:message_incompatible_heap, game/frame_timing/fixed_step_states.cpp:message_incompatible_heap, game/frame_timing/handle_pass_on.cpp:message_incompatible_heap, game/physics/instance_construct.cpp:message_invalid_heap
-0x04b388a8  # game/character/gaitem_handle.cpp:empty_message, game/engine/instance_update.cpp:empty_message
+0x04b388a8  # game/character/gaitem_handle.cpp:empty_message, game/engine/empty_message.h:empty_message, game/engine/instance_update.cpp:empty_message
 0x04bfeb4b  # game/render/yebis_interface_delete.cpp:destroy_count_message, game/render/yebis_interface_destruct.cpp:destroy_count_message
 0x04bfebab  # game/render/yebis_interface_delete.cpp:destroy_function_name, game/render/yebis_interface_destruct.cpp:destroy_function_name
 0x04bfebba  # game/render/yebis_interface_delete.cpp:destroy_instance_message, game/render/yebis_interface_destruct.cpp:destroy_instance_message
@@ -177,7 +177,7 @@
 0x05940e00  # game/frame_timing/frame_limiter.cpp:notify_instance, game/render/model_wind.h:wind_system_instance
 0x05956678  # game/ai/ai_think.h:random_source_owner, game/camera/follow_camera_state.h:parameter_overrides
 0x05962878  # game/menu/scaleform_glue.h:menu_state_instance, game/menu/text_input_steps.cpp:menu_state_instance
-0x05973810  # game/menu/localize_request.cpp:localize_request_pending, game/menu/text_input_steps.cpp:localize_request_pending
+0x05973810  # game/menu/localize_request.h:request_pending, game/menu/text_input_steps.cpp:localize_request_pending
 0x0597be80  # game/camera/follow_camera_state.h:subject_yaw_axis, game/camera/update/subject_transform.h:subject_yaw_axis
 0x05aa54f8  # game/engine/temporary_heap.h:quit_query_instance, game/frame_timing/frame_step.cpp:quit_query_instance, game/loading/transfer_task_callees.cpp:quit_query_instance
 0x05aa5720  # game/engine/debug_print.cpp:light_mutex_storage, game/loading/transfer_task_callees.cpp:light_mutex_storage
