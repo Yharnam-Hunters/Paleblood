@@ -7,6 +7,7 @@
 #include "runtime/gcn.h"
 #include "runtime/render_calls.h"
 #include "runtime/tiling.h"
+#include "runtime/volume_tiling.h"
 
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
@@ -40,11 +41,12 @@ enum { MAX_SHADERS = 256, MAX_PIPELINES = 256, MAX_TARGETS = 64, MAX_DIMENSION =
        MAX_IMAGES = 64, MAX_SAMPLERS = 64, USER_BYTES = GCN_USER_SGPR_MAX * 4, GCN_WAVE_LANES = 64, MAX_COMPUTE_GROUPS = 65535, THREAD_ID_XYZ = 2 };
 enum { COLOR_10_11_11 = 0x6, COLOR_8_8_8_8 = 0xa, COLOR_16_16_16_16 = 0xc,
        NUMBER_UNORM = 0, NUMBER_SRGB = 6, NUMBER_FLOAT = 7, SWAP_STD = 0, SWAP_ALT = 1,
-       PERSP_CENTER_ENA = 2, FRONT_FACE_ENA = 0x1000, FRONT_FACE_ALL_BITS = 1u << 24,
+       PERSP_CENTER_ENA = 2, POS_X_FLOAT_ENA = 0x100, POS_Y_FLOAT_ENA = 0x200, FRONT_FACE_ENA = 0x1000, FRONT_FACE_ALL_BITS = 1u << 24,
        PIXEL_BARYCENTRIC_VGPRS = 2, VGT_INDEX_16 = 0, VGT_INDEX_32 = 1, DRAW_INITIATOR_DMA = 0, PM4_PREDICATE = 1,
        DST_SEL_IDENTITY = 4 | 5 << 3 | 6 << 6 | 7 << 9 };
 enum { SPI_SHADER_FP16_ABGR = 4, SPI_SHADER_32_ABGR = 9, SPI_SHADER_4COMP = 4,
        CLIP_ENABLES = 0xff, CLIP_VECTOR_0 = 1 << 22, CLIP_VECTOR_1 = 1 << 23, PARAMETER_LIMIT = 32 };
+enum { SHADER_EARLY_Z_THEN_LATE_Z = 1u << 4, SHADER_KILL_ENABLE = 1u << 6 };
 struct MetalResourceBindings {
     unsigned image_count = 0, sampler_count = 0;
     gcn_image_binding images[GCN_MAX_IMAGES]{};
@@ -52,10 +54,16 @@ struct MetalResourceBindings {
     id<MTLTexture> textures[GCN_MAX_IMAGES]{};
     id<MTLSamplerState> states[GCN_MAX_SAMPLERS]{};
 };
-struct MetalPixelResources : MetalResourceBindings { bool nondefault_lod = false; };
+using MetalPixelInputs = std::array<uint32_t, GCN_PIXEL_INPUTS>;
+
+struct MetalPixelResources : MetalResourceBindings {
+    bool nondefault_lod = false;
+    MetalPixelInputs input_controls{};
+};
 struct MetalComputeResources : MetalResourceBindings {
     rt_image_descriptor descriptors[GCN_MAX_IMAGES]{};
     rt_tiling layouts[GCN_MAX_IMAGES]{};
+    rt_volume_tiling volumes[GCN_MAX_IMAGES]{};
     unsigned access[GCN_MAX_IMAGES]{};
 };
 struct MetalImage {
@@ -98,6 +106,7 @@ struct MetalShader {
     std::vector<uint32_t> program, fetch;
     std::vector<gcn_image_binding> images;
     std::vector<gcn_resource_origin> samplers;
+    MetalPixelInputs input_controls;
     std::vector<pb::MetalFragmentRead> removed_fragment_reads;
     id<MTLFunction> function;
 };
@@ -155,6 +164,11 @@ struct MetalState {
     float zmin = 0, zmax = 1;
     rt_vertex_shader vertex{};
     rt_pixel_shader pixel{};
+    MetalPixelInputs pixel_inputs = [] {
+        MetalPixelInputs identity{};
+        for (unsigned i = 0; i < identity.size(); ++i) identity[i] = i;
+        return identity;
+    }();
     rt_compute_shader compute{};
     bool compute_set = false;
     uint32_t compute_user[GCN_USER_SGPR_MAX] = {};
@@ -167,6 +181,7 @@ struct MetalState {
     uint32_t clear_words[RT_COLOR_TARGETS][2] = {}; /* Raw CB_COLORn_CLEAR_WORD0/1. */
     uint32_t depth = 0, color_control = 0, target_mask = 0, primitive = 0, instances = 1;
     bool depth_set = false, color_control_set = false, target_mask_set = false, primitive_set = false;
+    uint32_t shader_stages = 0; // The existing plain vertex/pixel host profile.
     uint32_t depth_words[9] = {}, depth_written = 0, depth_view = 0, render_control = 0;
     uint32_t htile_base = 0, htile_surface = 0, depth_clear = 0;
     bool htile_base_set = false, depth_clear_set = false;
@@ -236,10 +251,10 @@ enum { DB_DEPTH_BOUNDS_MIN = 0xa008, DB_DEPTH_BOUNDS_MAX = 0xa009,
        DB_Z_INFO = 0xa010, DB_STENCIL_INFO = 0xa011, DB_DEPTH_SLICE = 0xa017, DB_HTILE_SURFACE = 0xa2af,
        CB_TARGET_MASK = 0xa08e, DB_STENCIL_CONTROL = 0xa10b, DB_STENCILREFMASK = 0xa10c,
        DB_STENCILREFMASK_BF = 0xa10d, CB_BLEND0_CONTROL = 0xa1e0, CB_BLEND7_CONTROL = 0xa1e7,
-       DB_DEPTH_CONTROL = 0xa200, CB_COLOR_CONTROL = 0xa202, VGT_PRIMITIVE_TYPE = 0xc242,
+       DB_DEPTH_CONTROL = 0xa200, CB_COLOR_CONTROL = 0xa202, VGT_SHADER_STAGES_EN = 0xa2d5, VGT_PRIMITIVE_TYPE = 0xc242,
        CB_COLOR0_CLEAR_WORD0 = 0xa323, CB_COLOR_REGISTER_STRIDE = 15,
        VGT_INSTANCE_STEP_RATE_0 = 0xa2a8, VGT_INSTANCE_STEP_RATE_1 = 0xa2a9,
-       PA_SC_SCREEN_SCISSOR_TL = 0xa00c, PA_SC_SCREEN_SCISSOR_BR = 0xa00d, SPI_PS_INPUT_CNTL_0 = 0xa191, PS_INPUTS = 32,
+       PA_SC_SCREEN_SCISSOR_TL = 0xa00c, PA_SC_SCREEN_SCISSOR_BR = 0xa00d, SPI_PS_INPUT_CNTL_0 = 0xa191,
        PA_SC_VPORT_SCISSOR_0_TL = 0xa094, PA_SC_VPORT_SCISSOR_0_BR = 0xa095, PA_SC_VPORT_SCISSOR_LAST = 0xa0b3, PA_SC_MODE_CNTL_0 = 0xa292, PA_CL_CLIP_CNTL = 0xa204 };
 /* PA_CL_CLIP_CNTL (gfx_7_2_sh_mask.h): CLIP_DISABLE, DX_RASTERIZATION_KILL, ZCLIP_NEAR_DISABLE, ZCLIP_FAR_DISABLE. Where z
    is not clipped the depth is clamped to the viewport's range: Metal's MTLDepthClipModeClamp, as the Vulkan executor's
@@ -261,6 +276,7 @@ static int set_register(MetalState &state, uint32_t address, uint32_t value)
         const unsigned slot = address - VGT_INSTANCE_STEP_RATE_0;
         state.step_rates[slot] = value; state.step_rates_set |= 1u << slot; return 0;
     }
+    case VGT_SHADER_STAGES_EN: state.shader_stages = value; return 0;
     case PA_SC_SCREEN_SCISSOR_TL: state.scissor_tl = value; state.scissor_tl_set = true; return 0;
     case PA_SC_SCREEN_SCISSOR_BR: state.scissor_br = value; state.scissor_br_set = true; return 0;
     case DB_DEPTH_VIEW: state.depth_view = value; state.depth_view_set = true; return 0;
@@ -296,8 +312,11 @@ static int set_register(MetalState &state, uint32_t address, uint32_t value)
         }
         /* the other viewports' scissors: a draw uses viewport 0 */
         if (address > PA_SC_VPORT_SCISSOR_0_BR && address <= PA_SC_VPORT_SCISSOR_LAST) return 0;
-        /* SPI_PS_INPUT_CNTL_n: only attribute n reading vertex output n, interpolated, is in the profile */
-        if (address >= SPI_PS_INPUT_CNTL_0 && address < SPI_PS_INPUT_CNTL_0 + PS_INPUTS) return value == address - SPI_PS_INPUT_CNTL_0 ? 0 : -1;
+        if (address >= SPI_PS_INPUT_CNTL_0 && address < SPI_PS_INPUT_CNTL_0 + unsigned(GCN_PIXEL_INPUTS)) {
+            if (value & ~uint32_t(GCN_PS_INPUT_OFFSET_MASK)) return -1;
+            state.pixel_inputs[address - SPI_PS_INPUT_CNTL_0] = value;
+            return 0;
+        }
         return -1;
     }
 }
@@ -350,6 +369,9 @@ static int blend_state(const MetalState &state, unsigned slot, MetalBlend &out, 
 /* Validate the supported state. A zero colour mask still executes shaders and their writes. */
 static int check_state(const MetalState &state, char *error, size_t size)
 {
+    if (state.shader_stages != 0)
+        return failed(error, size, "VGT_SHADER_STAGES_EN 0x%08x: only the plain vertex/pixel path is drawn yet",
+                      static_cast<unsigned>(state.shader_stages));
     if (state.clip_control & DX_RASTERIZATION_KILL)
         return failed(error, size, "a draw with rasterization killed (PA_CL_CLIP_CNTL %#x): not drawn yet", state.clip_control);
     if (state.primitive_set && state.primitive != DI_PT_TRILIST && state.primitive != DI_PT_TRISTRIP && state.primitive != DI_PT_RECTLIST)
@@ -390,11 +412,14 @@ static int shader_profile(const MetalState &state, unsigned &exports, char *erro
         return failed(error, size, "SPI_SHADER_POS_FORMAT must declare float4 position and enabled clip vectors");
     if (!state.pixel.code) return 0;
     const uint32_t inputs = state.pixel.input_address;
-    if (state.pixel.input_enable != inputs || !(inputs & PERSP_CENTER_ENA) ||
-        (inputs & ~(PERSP_CENTER_ENA | FRONT_FACE_ENA)))
-        return failed(error,size,"pixel-shader inputs must match perspective-center with optional front face");
-    if ((inputs & FRONT_FACE_ENA) && state.pixel.vgprs < PIXEL_BARYCENTRIC_VGPRS + 1)
-        return failed(error,size,"pixel shader front face requires a VGPR after the barycentric pair");
+    const uint32_t supported_inputs = PERSP_CENTER_ENA | POS_X_FLOAT_ENA | POS_Y_FLOAT_ENA | FRONT_FACE_ENA;
+    if (state.pixel.input_enable != inputs || !(inputs & PERSP_CENTER_ENA) || (inputs & ~supported_inputs) ||
+        ((inputs & FRONT_FACE_ENA) && (inputs & (POS_X_FLOAT_ENA | POS_Y_FLOAT_ENA))))
+        return failed(error, size, "pixel inputs enable %#x/address %#x: expected matching perspective-center inputs with either window X/Y or front face",
+            state.pixel.input_enable, inputs);
+    const unsigned incoming_vgprs = PIXEL_BARYCENTRIC_VGPRS + ((inputs & POS_X_FLOAT_ENA) != 0) + ((inputs & POS_Y_FLOAT_ENA) != 0) + ((inputs & FRONT_FACE_ENA) != 0);
+    if (state.pixel.vgprs < incoming_vgprs)
+        return failed(error, size, "pixel shader incoming inputs require %u VGPRs; allocation declares %u", incoming_vgprs, state.pixel.vgprs);
     if (state.pixel.depth_format) return failed(error, size, "pixel depth exports are not modeled");
     for (unsigned slot = 0; slot < RT_COLOR_TARGETS; ++slot) {
         const unsigned format = color_nibble(state.pixel.color_formats,slot);
@@ -410,7 +435,15 @@ static int shader_profile(const MetalState &state, unsigned &exports, char *erro
     if ((state.pixel.barycentric_control & ~FRONT_FACE_ALL_BITS) ||
         (state.pixel.barycentric_control && !(inputs & FRONT_FACE_ENA)))
         return failed(error,size,"SPI_BARYC_CNTL requires a modeled front-face encoding");
-    if (state.pixel.depth_control) return failed(error, size, "nonzero DB_SHADER_CONTROL is not modeled");
+    /* Z_ORDER=0/1 are unforced preferences with late fallback; KILL_ENABLE
+       declares possible killing, while the program's EXEC/VM exports implement it.
+       Ordinary fragment execution preserves storage effects and discard semantics.
+       No EarlyFragmentTests mode is inferred. DB_RENDER_OVERRIDE remains rejected
+       by register admission, so it cannot force this preference. */
+    const uint32_t supported_shader_control = SHADER_EARLY_Z_THEN_LATE_Z | SHADER_KILL_ENABLE;
+    if (state.pixel.depth_control & ~supported_shader_control)
+        return failed(error, size, "DB_SHADER_CONTROL %#x: only unforced late/early-then-late preferences and the kill declaration are modeled",
+            state.pixel.depth_control);
     return 0;
 }
 
@@ -698,6 +731,7 @@ static bool same_images(const std::vector<gcn_image_binding> &stored, const gcn_
 static bool same_pixel_resources(const MetalShader &shader, const MetalPixelResources *resources)
 {
     const unsigned images = resources ? resources->image_count : 0, samplers = resources ? resources->sampler_count : 0;
+    if (resources && shader.input_controls != resources->input_controls) return false;
     if (!same_images(shader.images,resources ? resources->images : nullptr,images) || shader.samplers.size() != samplers) return false;
     for (unsigned i = 0; i < samplers; ++i) if (!same_origin(shader.samplers[i],resources->samplers[i])) return false;
     return true;
@@ -754,24 +788,59 @@ static const MetalImageFormat *image_format(const rt_image_descriptor &d, char *
     return nullptr;
 }
 
+/* A bounded common-renderer policy: R8's physical red component appears in one
+   logical slot and the remaining slots are constants. Other mappings retain their
+   existing profile; native storage views always keep physical channel order. */
+static bool storage_r8_projection(const rt_image_descriptor &d)
+{
+    const bool dimension = d.type == RT_IMAGE_1D || d.type == RT_IMAGE_2D ||
+        d.type == RT_IMAGE_1D_ARRAY || d.type == RT_IMAGE_2D_ARRAY;
+    if (!dimension || d.data_format != 1 || d.num_format != 0) return false;
+    unsigned red = 0;
+    for (unsigned i = 0; i < 4; ++i) {
+        const unsigned select = d.swizzle >> (3 * i) & 7;
+        if (select == 4) ++red;
+        else if (select > 1) return false;
+    }
+    return red == 1;
+}
+
 static id<MTLTexture> image_for(rt_executor *x, const uint32_t words[RT_IMAGE_DESCRIPTOR_WORDS],
                                 const rt_image_descriptor &d, const MetalImageFormat &format, bool storage, rt_tiling *storage_layout,
+                                rt_volume_tiling *storage_volume,
                                 char *error, size_t size)
 {
     const char *stage = storage ? "compute" : "pixel";
     const bool one_d = d.type == RT_IMAGE_1D || d.type == RT_IMAGE_1D_ARRAY;
-    const bool cube = !storage && d.type == RT_IMAGE_CUBE;
+    const bool sampled_cube = !storage && d.type == RT_IMAGE_CUBE;
     constexpr uint32_t cube_faces = 6;
     /* As in the common sampled-cube path, the allocation describes the faces.
        The advertised array range may extend beyond the six stored faces. */
-    if (cube && (d.depth != 1 || d.layers != cube_faces || d.width != d.height || d.pow2_pad ||
+    if (sampled_cube && (d.depth != 1 || d.layers != cube_faces || d.width != d.height || d.pow2_pad ||
                  d.base_array || d.last_array < cube_faces - 1 || d.base_level || d.last_level ||
                  d.tiling_index != 13 || format.metal != MTLPixelFormatRGBA8Unorm))
         return failed(error,size,"pixel cube requires one square tiled RGBA8 UNORM cube with a full base-level view"), nil;
+    /* Bounded host policy: a window of one cube's faces is a flat 2D array.
+       The third unsampled coordinate is relative to that window, independently of DA.
+       Multi-cube packing and hardware base/view semantics are outside this policy. */
+    const bool storage_cube = storage && d.type == RT_IMAGE_CUBE && d.data_format == 10 && d.num_format == 0 &&
+        d.depth == 1 && d.layers == cube_faces && d.width == d.height && !d.pow2_pad &&
+        d.base_array <= d.last_array && d.last_array < cube_faces && !d.base_level && !d.last_level &&
+        d.tiling_index == 13 && d.pitch % 8 == 0;
+    const bool cube = sampled_cube || storage_cube;
     const bool arrayed = d.type == RT_IMAGE_1D_ARRAY || d.type == RT_IMAGE_2D_ARRAY || cube;
-    if (!one_d && d.type != RT_IMAGE_2D && !arrayed)
+    const bool volume = storage && d.type == RT_IMAGE_3D;
+    const bool r8_projection = storage && storage_r8_projection(d);
+    if (!one_d && d.type != RT_IMAGE_2D && !arrayed && !volume) {
+        if (storage) return failed(error,size,"compute image type %u is outside 1D/2D arrays and the selected 3D volume profile",d.type), nil;
         return failed(error, size, "only 1D/2D %s images and their arrays are modeled",stage), nil;
+    }
     constexpr uint32_t image_dimension_limit = 16384, image_layer_limit = 2048; /* Metal feature-table limits. */
+    constexpr uint32_t volume_dimension_limit = 2048;
+    if (volume && (!d.depth || d.width > volume_dimension_limit || d.height > volume_dimension_limit || d.depth > volume_dimension_limit))
+        return failed(error,size,"compute volume dimensions exceed the 3D profile"), nil;
+    if (volume && (d.base_array || d.last_array))
+        return failed(error,size,"compute volume view requires zero array fields"), nil;
     const uint32_t height = one_d ? 1 : d.height;
     if (!d.width || !height || d.width > image_dimension_limit || height > image_dimension_limit ||
         !d.layers || d.layers > image_layer_limit || d.pitch < d.width || d.pitch % format.block)
@@ -779,7 +848,7 @@ static id<MTLTexture> image_for(rt_executor *x, const uint32_t words[RT_IMAGE_DE
     unsigned max_levels = 1;
     for (uint32_t extent = std::max(d.width, height); extent > 1; extent >>= 1) ++max_levels;
     if (d.base_level > d.last_level || d.last_level >= max_levels ||
-        (arrayed && !cube && (d.base_array > d.last_array || d.last_array >= d.layers)))
+        (arrayed && !sampled_cube && (d.base_array > d.last_array || d.last_array >= d.layers)))
         return failed(error, size, "%s image mip or array view exceeds its allocation",stage), nil;
     if (format.block > 1 && !x->device.supportsBCTextureCompression)
         return failed(error, size, "Metal device does not support BC textures"), nil;
@@ -790,11 +859,11 @@ static id<MTLTexture> image_for(rt_executor *x, const uint32_t words[RT_IMAGE_DE
     for (unsigned i = 0; i < 4; ++i) {
         const unsigned select = d.swizzle >> (3 * i) & 7;
         if (storage) {
-            if (format.components == 4) {
+            if (format.components == 4 && !volume) {
                 if (select < 4 || (selected_components & (1u << (select - 4))))
                     return failed(error,size,"compute image swizzle must preserve its stored components or permute all four"), nil;
                 selected_components |= 1u << (select - 4);
-            } else if (i < format.components && select != 4 + i)
+            } else if (!r8_projection && i < format.components && select != 4 + i)
                 return failed(error,size,"compute image swizzle must preserve its stored components"), nil;
             /* The common translator maps storage channels; native views keep physical order. */
             *channels[i] = components[i];
@@ -803,38 +872,67 @@ static id<MTLTexture> image_for(rt_executor *x, const uint32_t words[RT_IMAGE_DE
         else if (select >= 4 && select < 4 + format.components) *channels[i] = components[select - 4];
         else return failed(error, size, "pixel image component selector %u has no established component", select), nil;
     }
-    rt_tiling_level levels[RT_TILING_MAX_LEVELS]{}; char reason[256] = {};
-    if (rt_tiling_mip_chain(d.tiling_index,format.bytes,format.block,d.pow2_pad,d.pitch,height,d.width,height,
-                           d.last_level + 1,d.layers,levels,reason,sizeof reason))
-        return failed(error,size,"%s image layout: %s",stage,reason), nil;
-    const auto &last = levels[d.last_level];
-    const uint64_t span = last.offset + rt_tiling_size(&last.layout,d.layers);
+    rt_tiling_level levels[RT_TILING_MAX_LEVELS]{}; rt_volume_tiling volume_layout{}; char reason[256] = {};
+    uint64_t span = 0;
+    if (volume) {
+        if (rt_volume_layout(d.tiling_index,format.bytes,d.pitch,d.width,d.height,d.depth,d.pow2_pad,
+                             &volume_layout,reason,sizeof reason))
+            return failed(error,size,"compute volume layout: %s",reason), nil;
+        span = volume_layout.size_bytes;
+    } else {
+        if (rt_tiling_mip_chain(d.tiling_index,format.bytes,format.block,d.pow2_pad,d.pitch,height,d.width,height,
+                               d.last_level + 1,d.layers,levels,reason,sizeof reason))
+            return failed(error,size,"%s image layout: %s",stage,reason), nil;
+        const auto &last = levels[d.last_level];
+        span = last.offset + rt_tiling_size(&last.layout,d.layers);
+    }
     if (d.address < x->guest_base || d.address - x->guest_base > x->size || span > x->size - (d.address - x->guest_base))
         return failed(error,size,"%s image is outside the GPU-visible pool",stage), nil;
-    if (storage_layout) *storage_layout = levels[0].layout;
+    if (storage_layout && !volume) *storage_layout = levels[0].layout;
+    if (storage_volume && volume) *storage_volume = volume_layout;
     MetalImage *entry = nullptr;
-    for (auto &image : x->images)
-        if (image.storage == storage && std::equal(image.words.begin(),image.words.end(),words)) { entry = &image; break; }
+    /* At most GCN_MAX_IMAGES sequential lookups precede a draw/dispatch. Promoting
+       every hit and insertion keeps all of that call's views newer than victims;
+       repeated writable aliases must continue to share one native view. */
+    static_assert(static_cast<unsigned>(MAX_IMAGES) >= static_cast<unsigned>(GCN_MAX_IMAGES));
+    auto hit = std::find_if(x->images.begin(),x->images.end(),[&](const MetalImage &image) {
+        return image.storage == storage && std::equal(image.words.begin(),image.words.end(),words);
+    });
+    if (hit != x->images.end()) {
+        std::rotate(hit,hit + 1,x->images.end());
+        entry = &x->images.back();
+    }
     if (!entry) {
-        if (x->images.size() == MAX_IMAGES) return failed(error,size,"%s image cache is full",stage), nil;
         MTLTextureDescriptor *descriptor = [MTLTextureDescriptor new];
-        descriptor.textureType = arrayed ? MTLTextureType2DArray : MTLTextureType2D; /* 1D is lowered as 2D by SPIRV-Cross. */
+        descriptor.textureType = volume ? MTLTextureType3D : arrayed ? MTLTextureType2DArray : MTLTextureType2D; /* 1D is lowered as 2D by SPIRV-Cross. */
         descriptor.pixelFormat = format.metal; descriptor.width = d.width; descriptor.height = height;
-        descriptor.mipmapLevelCount = d.last_level + 1; descriptor.arrayLength = d.layers;
+        descriptor.depth = volume ? d.depth : 1;
+        descriptor.mipmapLevelCount = d.last_level + 1; descriptor.arrayLength = volume ? 1 : d.layers;
         descriptor.usage = MTLTextureUsageShaderRead | MTLTextureUsagePixelFormatView;
         if (storage) descriptor.usage |= MTLTextureUsageShaderWrite;
         descriptor.storageMode = MTLStorageModeShared;
         id<MTLTexture> texture = [x->device newTextureWithDescriptor:descriptor];
         if (!texture) return failed(error,size,"Metal image allocation failed"), nil;
-        const uint32_t first = arrayed && !cube ? d.base_array : 0;
-        const uint32_t slices = cube ? cube_faces : arrayed ? d.last_array - d.base_array + 1 : 1;
+        const uint32_t first = arrayed && !sampled_cube ? d.base_array : 0;
+        const uint32_t slices = sampled_cube ? cube_faces : arrayed ? d.last_array - d.base_array + 1 : 1;
         id<MTLTexture> view = [texture newTextureViewWithPixelFormat:format.metal textureType:descriptor.textureType
             levels:NSMakeRange(d.base_level,d.last_level - d.base_level + 1) slices:NSMakeRange(first,slices) swizzle:swizzle];
         if (!view) return failed(error,size,"Metal image view allocation failed"), nil;
         MetalImage image; std::copy(words,words + RT_IMAGE_DESCRIPTOR_WORDS,image.words.begin());
-        image.storage = storage; image.texture = texture; image.view = view; x->images.push_back(std::move(image)); entry = &x->images.back();
+        image.storage = storage; image.texture = texture; image.view = view;
+        /* Keep the old cache intact if either replacement allocation failed. */
+        if (x->images.size() == MAX_IMAGES) x->images.erase(x->images.begin());
+        x->images.push_back(std::move(image)); entry = &x->images.back();
     }
     const auto *base = static_cast<const uint8_t *>(x->view) + d.address - x->guest_base;
+    if (volume) {
+        const size_t row_bytes = static_cast<size_t>(d.width) * format.bytes, image_bytes = row_bytes * d.height;
+        x->image_rows.resize(image_bytes * d.depth);
+        rt_volume_detile(&volume_layout,base,x->image_rows.data());
+        [entry->texture replaceRegion:MTLRegionMake3D(0,0,0,d.width,d.height,d.depth) mipmapLevel:0 slice:0
+            withBytes:x->image_rows.data() bytesPerRow:row_bytes bytesPerImage:image_bytes];
+        return entry->view;
+    }
     for (unsigned level = 0; level <= d.last_level; ++level) {
         const auto &layout = levels[level];
         const uint32_t width = std::max(1u,d.width >> level), rows = std::max(1u,height >> level);
@@ -852,10 +950,15 @@ static id<MTLTexture> image_for(rt_executor *x, const uint32_t words[RT_IMAGE_DE
 static id<MTLSamplerState> sampler_for(rt_executor *x, const uint32_t words[4], bool &linear, char *error, size_t size)
 {
     const unsigned magnify = words[2] >> 20 & 3, minify = words[2] >> 22 & 3;
-    /* These anisotropy fields do not affect the admitted point/bilinear filters. */
-    enum { clamp_fields = 0x1ff, anisotropy_fields = (7u << 9) | (7u << 16) | (0x3fu << 21) };
-    if ((words[0] & ~(clamp_fields | anisotropy_fields)) || magnify != minify || magnify > 1)
-        return failed(error,size,"sampler options exceed equal point/bilinear, normalized color sampling"), nil;
+    enum { clamp_fields = 0x1ff, ratio_shift = 9, ratio_mask = 7u << ratio_shift,
+           anisotropy_tuning = (7u << 16) | (0x3fu << 21), anisotropic_bilinear = 3, max_ratio = 4 };
+    const bool anisotropic = magnify == anisotropic_bilinear;
+    if ((words[0] & ~(clamp_fields | ratio_mask | anisotropy_tuning)) || magnify != minify ||
+        (magnify > 1 && !anisotropic))
+        return failed(error,size,"sampler options exceed matched point, bilinear or anisotropic bilinear sampling"), nil;
+    const unsigned ratio = (words[0] & ratio_mask) >> ratio_shift;
+    if (anisotropic && (ratio > max_ratio || (words[0] & anisotropy_tuning)))
+        return failed(error,size,"sampler anisotropy ratio or tuning is outside the Metal profile"), nil;
     const MTLSamplerAddressMode modes[] = {MTLSamplerAddressModeRepeat,MTLSamplerAddressModeMirrorRepeat,MTLSamplerAddressModeClampToEdge};
     MTLSamplerDescriptor *descriptor = [MTLSamplerDescriptor new];
     unsigned address[3];
@@ -869,6 +972,7 @@ static id<MTLSamplerState> sampler_for(rt_executor *x, const uint32_t words[4], 
     if (x->samplers.size() == MAX_SAMPLERS) return failed(error,size,"sampler cache is full"), nil;
     descriptor.sAddressMode = modes[address[0]]; descriptor.tAddressMode = modes[address[1]]; descriptor.rAddressMode = modes[address[2]];
     descriptor.minFilter = descriptor.magFilter = magnify ? MTLSamplerMinMagFilterLinear : MTLSamplerMinMagFilterNearest;
+    descriptor.maxAnisotropy = anisotropic ? 1u << ratio : 1u;
     descriptor.mipFilter = MTLSamplerMipFilterNotMipmapped; descriptor.normalizedCoordinates = YES;
     descriptor.lodMinClamp = descriptor.lodMaxClamp = 0;
     id<MTLSamplerState> state = [x->device newSamplerStateWithDescriptor:descriptor];
@@ -879,6 +983,7 @@ static id<MTLSamplerState> sampler_for(rt_executor *x, const uint32_t words[4], 
 
 static int pixel_resources(rt_executor *x, const MetalState &state, MetalPixelResources &out, char *error, size_t size)
 {
+    out.input_controls = state.pixel_inputs;
     MetalProgram program;
     if (program_view(x,state.pixel.code,false,program,error,size)) return -1;
     char reason[256] = {}; gcn_image_resource images[GCN_MAX_IMAGES]{};
@@ -909,7 +1014,7 @@ static int pixel_resources(rt_executor *x, const MetalState &state, MetalPixelRe
             descriptor.type == RT_IMAGE_1D || descriptor.type == RT_IMAGE_1D_ARRAY ? GCN_IMAGE_1D : GCN_IMAGE_2D,
             descriptor.type == RT_IMAGE_1D_ARRAY || descriptor.type == RT_IMAGE_2D_ARRAY || cube,format->type,format->components,1,cube,
             descriptor.swizzle != DST_SEL_IDENTITY ? descriptor.swizzle : 0u, 0, 0}; /* DST_SEL: for the texel a load outside the image reads */
-        if (!(out.textures[i] = image_for(x,words,descriptor,*format,false,nullptr,error,size))) return -1;
+        if (!(out.textures[i] = image_for(x,words,descriptor,*format,false,nullptr,nullptr,error,size))) return -1;
     }
     return 0;
 }
@@ -995,6 +1100,7 @@ static id<MTLFunction> shader_for(rt_executor *x, bool vertex, uint64_t code, un
         }
     if (x->shaders.size() + x->compute_pipelines.size() >= MAX_SHADERS) return failed(error, error_size, "shader cache is full"), nil;
     uint32_t *spirv = nullptr; size_t count = 0; char reason[256] = {};
+    unsigned required_parameters = 0;
     int result;
     if (vertex) {
         gcn_vertex_layout layout{};
@@ -1013,10 +1119,15 @@ static id<MTLFunction> shader_for(rt_executor *x, bool vertex, uint64_t code, un
         layout.front_face = (interface_control & FRONT_FACE_ENA) != 0;
         layout.front_face_all_bits = (interface_control & FRONT_FACE_ALL_BITS) != 0;
         layout.front_face_vgpr = PIXEL_BARYCENTRIC_VGPRS;
+        layout.position_enable = (interface_control & POS_X_FLOAT_ENA ? GCN_PIXEL_POSITION_X : 0u) |
+            (interface_control & POS_Y_FLOAT_ENA ? GCN_PIXEL_POSITION_Y : 0u);
+        layout.position_vgpr = PIXEL_BARYCENTRIC_VGPRS;
         layout.address_offset = x->address_offset; layout.error_address = x->stop.gpuAddress;
         layout.user_data_read = &user_read;
         layout.images = pixel->images; layout.image_count = pixel->image_count;
         layout.samplers = pixel->samplers; layout.sampler_count = pixel->sampler_count;
+        layout.input_controls = pixel->input_controls.data();
+        layout.required_inputs = &required_parameters;
         result = gcn_translate_pixel(program.words, program.dwords, &layout, &spirv, &count, reason, sizeof reason);
     }
     if (result) return failed(error, error_size, "%s shader translation: %s", vertex ? "vertex" : "pixel", reason), nil;
@@ -1070,7 +1181,6 @@ static id<MTLFunction> shader_for(rt_executor *x, bool vertex, uint64_t code, un
         }
         const auto resources = compiler.get_shader_resources();
         const auto &parameters = vertex ? resources.stage_outputs : resources.stage_inputs;
-        unsigned required_parameters = 0;
         for (const auto &parameter : parameters) {
             if (compiler.has_decoration(parameter.id, spv::DecorationBuiltIn)) continue;
             const auto &type = compiler.get_type(parameter.type_id);
@@ -1079,7 +1189,7 @@ static id<MTLFunction> shader_for(rt_executor *x, bool vertex, uint64_t code, un
                 return failed(error, error_size, "shader parameter interface is not a located float4"), nil;
             const unsigned location = compiler.get_decoration(parameter.id, spv::DecorationLocation);
             if (location >= PARAMETER_LIMIT) return failed(error, error_size, "shader parameter location exceeds the modeled range"), nil;
-            required_parameters = std::max(required_parameters, location + 1);
+            if (vertex) required_parameters = std::max(required_parameters, location + 1);
         }
         if (required_parameters > parameter_capacity)
             return failed(error, error_size, "%s allocation is smaller than the shader interface", vertex ? "vertex parameter" : "pixel interpolant"), nil;
@@ -1106,7 +1216,8 @@ static id<MTLFunction> shader_for(rt_executor *x, bool vertex, uint64_t code, un
             rectangle != nullptr, vertex_only, rectangle ? *rectangle : MetalRectangleShader{}, instancing,
             std::vector<uint32_t>(program.words, program.words + program.dwords), std::move(fetch),
             pixel ? std::vector<gcn_image_binding>(pixel->images,pixel->images + pixel->image_count) : std::vector<gcn_image_binding>{},
-            pixel ? std::vector<gcn_resource_origin>(pixel->samplers,pixel->samplers + pixel->sampler_count) : std::vector<gcn_resource_origin>{},std::move(removed_fragment_reads),function});
+            pixel ? std::vector<gcn_resource_origin>(pixel->samplers,pixel->samplers + pixel->sampler_count) : std::vector<gcn_resource_origin>{},
+            pixel ? pixel->input_controls : MetalPixelInputs{}, std::move(removed_fragment_reads),function});
         return function;
     } catch (const std::exception &exception) { return failed(error, error_size, "SPIR-V to MSL: %s", exception.what()), nil; }
 }
@@ -1425,13 +1536,15 @@ static int shader_runtime_stop(rt_executor *x, char *error, size_t size)
             stop & 7, stop & 0x80 ? "store" : "load", stop >> 8 & 15, stop >> 4 & 7, stop & 8 ? ", nonidentity swizzle" : "");
     if (stop >> GCN_RUNTIME_STOP_KIND_SHIFT == GCN_RUNTIME_STOP_VCC_UNKNOWN)
         return failed(error, size, "shader runtime stop: VCC lane mask is unknown after a scalar half write");
+    if (stop >> GCN_RUNTIME_STOP_KIND_SHIFT == GCN_RUNTIME_STOP_WAVE_PC)
+        return failed(error, size, "shader runtime stop: logical wave invocations disagree on the program counter");
     if (stop) return failed(error, size, "shader runtime stop with unknown code %#x", stop);
     return 0;
 }
 
 /* Capabilities include subgroup votes even for programs that never use them. Inspect
    actual instructions: native simd_any cannot reconstruct inactive GCN mask bits. */
-static int lane_local_compute(const uint32_t *spirv, size_t count, char *error, size_t size)
+static int check_compute_subgroups(const uint32_t *spirv, size_t count, char *error, size_t size)
 {
     if (count < 5 || spirv[0] != spv::MagicNumber)
         return failed(error, size, "invalid translated compute module");
@@ -1439,7 +1552,7 @@ static int lane_local_compute(const uint32_t *spirv, size_t count, char *error, 
         const uint32_t words = spirv[at] >> 16, opcode = spirv[at] & 0xffff;
         if (!words || words > count - at) return failed(error, size, "invalid translated compute instruction");
         if (opcode >= spv::OpGroupNonUniformElect && opcode <= spv::OpGroupNonUniformQuadSwap)
-            return failed(error, size, "wave-wide compute operations are outside the Metal lane-local profile");
+            return failed(error, size, "wave-wide compute operations require a complete 64-thread wave and supported operations (opcode %u)", opcode);
         at += words;
     }
     return 0;
@@ -1482,36 +1595,49 @@ static int compute_resources(rt_executor *x, const rt_compute_shader &shader, co
         if (d.base_level || d.last_level) return failed(error,size,"compute storage images require relative and physical mip zero");
         if ((images[i].access & (GCN_IMAGE_READ | GCN_IMAGE_WRITE)) == (GCN_IMAGE_READ | GCN_IMAGE_WRITE) &&
             storage_read_write(x,format->metal,error,size)) return -1;
+        if (d.type == RT_IMAGE_CUBE && images[i].access != GCN_IMAGE_WRITE)
+            return failed(error,size,"compute cube storage requires write-only access");
         out.images[i] = {images[i].origin,
-            d.type == RT_IMAGE_1D || d.type == RT_IMAGE_1D_ARRAY ? GCN_IMAGE_1D : GCN_IMAGE_2D,
-            d.type == RT_IMAGE_1D_ARRAY || d.type == RT_IMAGE_2D_ARRAY,format->type,format->components,0,0,
-            format->components == 4 ? d.swizzle : 0,0,0};
+            d.type == RT_IMAGE_1D || d.type == RT_IMAGE_1D_ARRAY ? GCN_IMAGE_1D : d.type == RT_IMAGE_3D ? GCN_IMAGE_3D : GCN_IMAGE_2D,
+            d.type == RT_IMAGE_1D_ARRAY || d.type == RT_IMAGE_2D_ARRAY || d.type == RT_IMAGE_CUBE,format->type,format->components,0,0,
+            ((format->components == 4 && d.type != RT_IMAGE_3D) || storage_r8_projection(d)) ? d.swizzle : 0,0,0};
         out.access[i] = images[i].access;
-        if (!(out.textures[i] = image_for(x,words,d,*format,true,&out.layouts[i],error,size))) return -1;
+        if (!(out.textures[i] = image_for(x,words,d,*format,true,&out.layouts[i],&out.volumes[i],error,size))) return -1;
         for (unsigned j = 0; j < i; ++j) {
             const auto &other = out.descriptors[j];
             if (((out.access[i] | out.access[j]) & GCN_IMAGE_WRITE) && out.textures[i] != out.textures[j] &&
-                d.address < other.address + rt_tiling_size(&out.layouts[j],other.layers) &&
-                other.address < d.address + rt_tiling_size(&out.layouts[i],d.layers))
+                d.address < other.address + (other.type == RT_IMAGE_3D ? out.volumes[j].size_bytes : rt_tiling_size(&out.layouts[j],other.layers)) &&
+                other.address < d.address + (d.type == RT_IMAGE_3D ? out.volumes[i].size_bytes : rt_tiling_size(&out.layouts[i],d.layers)))
                 return failed(error,size,"overlapping compute images require the same native view");
         }
     }
     return 0;
 }
 
-/* Publish only exposed slices, preserving current pool bytes in other slices and all padding. */
+/* Publish the exposed array slices or visible volume, preserving allocation padding. */
 static void store_compute_image(rt_executor *x, const MetalComputeResources &resources, unsigned i)
 {
     const auto &d = resources.descriptors[i]; const auto &layout = resources.layouts[i];
+    if (d.type == RT_IMAGE_3D) {
+        const auto &volume = resources.volumes[i];
+        const size_t row_bytes = static_cast<size_t>(d.width) * volume.element_bytes, image_bytes = row_bytes * d.height;
+        x->image_rows.resize(image_bytes * d.depth);
+        [resources.textures[i] getBytes:x->image_rows.data() bytesPerRow:row_bytes bytesPerImage:image_bytes
+            fromRegion:MTLRegionMake3D(0,0,0,d.width,d.height,d.depth) mipmapLevel:0 slice:0];
+        auto *backing = static_cast<uint8_t *>(x->view) + d.address - x->guest_base;
+        rt_volume_tile(&volume,x->image_rows.data(),backing);
+        return;
+    }
     const bool one_d = d.type == RT_IMAGE_1D || d.type == RT_IMAGE_1D_ARRAY;
-    const bool arrayed = d.type == RT_IMAGE_1D_ARRAY || d.type == RT_IMAGE_2D_ARRAY;
+    const bool arrayed = d.type == RT_IMAGE_1D_ARRAY || d.type == RT_IMAGE_2D_ARRAY || d.type == RT_IMAGE_CUBE;
     const uint32_t height = one_d ? 1 : d.height, first = arrayed ? d.base_array : 0, last = arrayed ? d.last_array : 0;
     const size_t row_bytes = static_cast<size_t>(d.width) * layout.element_bytes, slice_bytes = row_bytes * height;
+    const size_t transfer_row_bytes = d.type == RT_IMAGE_CUBE && height == 1 ? 0 : row_bytes;
     x->image_rows.resize(slice_bytes * d.layers);
     auto *backing = static_cast<uint8_t *>(x->view) + d.address - x->guest_base;
     rt_tiling_detile(&layout,backing,x->image_rows.data(),d.width,height,d.layers);
     for (uint32_t slice = first; slice <= last; ++slice)
-        [resources.textures[i] getBytes:x->image_rows.data() + slice * slice_bytes bytesPerRow:row_bytes bytesPerImage:0
+        [resources.textures[i] getBytes:x->image_rows.data() + slice * slice_bytes bytesPerRow:transfer_row_bytes bytesPerImage:0
             fromRegion:MTLRegionMake2D(0,0,d.width,height) mipmapLevel:0 slice:slice - first];
     rt_tiling_tile(&layout,x->image_rows.data(),backing,d.width,height,d.layers);
 }
@@ -1544,6 +1670,7 @@ static id<MTLComputePipelineState> compute_pipeline_for(rt_executor *x, const rt
     std::copy(shader.threads, shader.threads + 3, layout.local_size);
     layout.user_sgprs = shader.user_sgprs;
     layout.thread_id_vgprs = shader.thread_id_components + 1;
+    layout.workgroup_wave_votes = static_cast<uint64_t>(shader.threads[0]) * shader.threads[1] * shader.threads[2] == GCN_WAVE_LANES;
     layout.workgroup_id_enables = workgroup_x ? 1u : 0u;
     layout.address_offset = x->address_offset;
     layout.error_address = x->stop.gpuAddress;
@@ -1553,7 +1680,7 @@ static id<MTLComputePipelineState> compute_pipeline_for(rt_executor *x, const rt
     if (gcn_translate_compute(code, dwords, &layout, &spirv, &count, reason, sizeof reason))
         return failed(error, size, "compute shader translation: %s", reason), nil;
     std::unique_ptr<uint32_t, decltype(&std::free)> owned(spirv, &std::free);
-    if (lane_local_compute(spirv, count, error, size)) return nil;
+    if (check_compute_subgroups(spirv, count, error, size)) return nil;
     MetalCompiler compiler(spirv, count);
     id<MTLFunction> function = compile_msl(x, compiler, spv::ExecutionModelGLCompute, false, error, size, &resources);
     if (!function) return nil;
@@ -1606,7 +1733,7 @@ static int dispatch_compute(rt_executor *x, const MetalState &state, const uint3
     [encoder setBytes:state.compute_user length:sizeof state.compute_user atIndex:0];
     for (unsigned i = 0; i < resources.image_count; ++i) [encoder setTexture:resources.textures[i] atIndex:i];
     [encoder useResource:x->memory usage:MTLResourceUsageRead | MTLResourceUsageWrite];
-    [encoder useResource:x->stop usage:MTLResourceUsageWrite];
+    [encoder useResource:x->stop usage:MTLResourceUsageRead | MTLResourceUsageWrite];
     [encoder dispatchThreadgroups:MTLSizeMake(groups[0], groups[1], groups[2])
            threadsPerThreadgroup:MTLSizeMake(shader.threads[0], shader.threads[1], shader.threads[2])];
     [encoder endEncoding];
