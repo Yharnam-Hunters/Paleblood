@@ -129,7 +129,57 @@ without retries until a frame displays. The CTest limit remains 30 seconds.
 
 These tests do not capture the user’s screen, verify physical scanout, force `NO_DRAWABLE`,
 device loss, allocation exhaustion or hardware timeout, or exercise guest execution. The
-runtime’s `--display window`, host input and audio are not wired by this primitive.
+primitive leaves runtime window lifecycle, host input and audio to separate providers.
+
+## Runtime window
+
+In a full x86-64 macOS build with `PB_ENABLE_METAL_EXECUTOR=ON`, `pbboot --display window`
+runs AppKit on the process main thread and the complete loading, recovery, guest TLS and report
+body on one owned coordinator. Before AppKit creates internal threads, main blocks SIGALRM
+and SIGUSR1; the coordinator restores the original mask only after installing its recovery
+handlers. An incoming mask that already blocks either owned signal is refused. Headless/default
+boots and import listing retain the direct boot path. Darwin guest execution still requires a
+whole-process x86-64 build.
+
+Close and backend errors use a returning stop request. A request before successful TCB
+qualification stays pending; the unchanged qualification failure gate remains authoritative.
+After qualification the coordinator publishes readiness and checks that pending request before
+guest entry. The existing first-stop publication preserves a prior guest result. Reporting still
+uses `_exit`, so parked guest threads cannot force driver or libc teardown under abandoned locks.
+The GUI never joins until a coordinator-done publication proves the callback returned.
+
+The display boundary copies host BGRA bytes into a bounded latest-frame mailbox, converting
+BGRA to RGBA once, with row order and alpha unchanged. No guest/display pointer reaches AppKit.
+Only the GUI owns its window, layer and Metal context. It takes mailbox snapshots with try-lock,
+releases that lock before Metal calls, and never takes the display lock. Publishers mask owned
+recovery signals only through mutex release. Window open waits in at most 500 released relative 10 ms timed
+slices and observes atomic cancellation between them. Frame dimensions must be 1..4096; this
+primitive bound does not change unrelated headless allocations.
+
+Source-size changes recreate the Metal context; window/backing-scale changes adjust only view
+and layer bounds/scale. The real borrowed layer is passed to configure/present, with production
+capture disabled. A missing drawable keeps the context and drops that snapshot; the next newly
+submitted frame is attempted on an ordinary timer turn. Failed or timed-out contexts are
+removed. The 1000 ms present wait bounds post-commit GPU completion, not pipeline compilation or
+system drawable acquisition. Flip/capture counts keep their existing meanings; a rapid guest
+return does not prove a queued frame reached the window or physical scanout.
+
+`test_window_mailbox` exercises the actual copy helper with independent asymmetric channel,
+alpha and row literals, latest-frame replacement, copied-source lifetime, dimension changes,
+bounds refusals, mask preservation and cancelled open. The opt-in
+`test_metal_runtime_window` drives the actual adapter from an owned worker, captures genuine
+pre-present drawable bytes for 7x1 and 1x5 sources, observes callbacks/positive times, resizes and
+requests a real window close. It is registered with the existing
+`PB_ENABLE_METAL_PRESENTATION_TEST` option and a 30-second CTest limit. These are owned fixtures;
+source inclusion in that test adds observations without adding production diagnostic APIs.
+The separate `metal_runtime_window_framebuffer_only` CTest runs the same fixture with
+`--framebuffer-only`: all seven presents use nil capture and retain the production layer
+`framebufferOnly=YES` before and after presentation. It checks API results, acquisition/callback
+counts, named positive presentation times, resize handling and close, with zero pixel readbacks.
+That profile makes no literal-pixel or screen-image claim; the default readback profile retains
+its seven independent BGRA literals. Each profile runs in its own process.
+Fresh native runtime/CLI recovery and window qualification are required; source authoring alone
+is not a game, screenshot, input/audio or device-failure result.
 
 ## Draw executor
 
@@ -153,8 +203,17 @@ cmake --build build-metal-draw --target test_metal_executor --parallel 2
 ctest --test-dir build-metal-draw -R '^metal_executor$' --output-on-failure
 ```
 
-The optional Metal executor selects the headless display, no host audio, and the no-host-input
-provider for boot wiring. These build targets do not qualify a full macOS boot or host controller input.
+The optional Metal executor selects an AppKit window provider for `--display window`.
+`--input host` enables its native keyboard with the existing controller layout: W/A/S/D for
+movement, arrows for the right stick, I/J/K/L for the D-pad, Return or Space for cross, and
+Backspace for circle. The complete layout is in [the controller documentation](runtime-syscalls.md#the-controller-libscepad).
+Keys follow physical US-key positions, as the shared USB HID mapping does. Left Shift is L3;
+right Shift does not press it. Command chords stay with AppKit. Losing application or key-window
+focus releases held controls, so returning to the game does not leave movement stuck.
+
+`--input none` remains the default, and `--input-script` remains exclusive with host input.
+Host gamepads, rumble and host audio are unavailable in this native Metal path.
+The default display is still `none`; `headless` and `--imports` call the boot body directly.
 
 The executor processes recorded calls in submission order. Registers, targets, shaders, user data,
 scissors and index state carry across submitted buffers until an explicit `rt_executor_reset`.
@@ -194,19 +253,34 @@ index slice is reused for every instance. This follows Apple's
 No per-instance host allocation or extra DMA bound is inferred. Vertex shader cache keys include
 the input profile, both full step-rate words and written bits; the instance count remains dynamic.
 Fetch calls use the same starting-register and cache contract.
-The recorded viewport clip bounds must be standard 0 and 1 (either signed zero is accepted);
-other bounds stop explicitly. Position and enabled clip-distance vectors require float4 export
+The recorded viewport Z clamp bounds must be 0 and 1 (either signed zero is accepted).
+The backend passes the finite viewport depth endpoints to Metal in guest order. They can
+be reversed or extend beyond the clamp bounds. The depth buffer clamps the mapped depth,
+while vertex depth clipping still uses clip coordinates. See the
+[AMD CIK register reference for the viewport Z bounds](https://www.amd.com/content/dam/amd/en/documents/radeon-tech-docs/programmer-references/CIK_3D_registers_v2.pdf)
+and [Metal viewport mapping](https://developer.apple.com/documentation/metal/mtlrendercommandencoder/setviewport%28_%3A%29?language=objc).
+Position and enabled clip-distance vectors require float4 export
 formats. Both clip vectors, including sparse selections of all eight distances, are supported;
 miscellaneous and cull outputs are rejected. Shader interfaces may use up to 32 located float4
 parameters. Declared vertex parameter and pixel interpolant capacities must cover the translated
 interface, including on shader-cache hits; larger unused allocations are accepted.
+SPI_PS_INPUT_CNTL offset-only words select which vertex parameter feeds each perspective-center
+pixel input. A mapping persists across submissions, forms part of fragment shader cache
+identity, and resets to matching input and output indices. The declared pixel capacity applies to the logical input slot.
 
 Pixel exports support RGBA as FP16_ABGR or 32_ABGR at their original locations in the eight
 color slots, perspective-center inputs and no depth export. The optional front-face input
 follows the perspective-center pair in VGPR2.
 Metal supplies its winding through the native fragment built-in. The common translator encodes
 the result as signed floating-point one or integer zero/one according to
-`SPI_BARYC_CNTL.FRONT_FACE_ALL_BITS`. Pixel-position X/Y inputs are rejected explicitly.
+`SPI_BARYC_CNTL.FRONT_FACE_ALL_BITS`. Window X/Y may be selected separately from front face. They use the common translator's `FragCoord` mapping: enabled axes
+follow the two perspective-center VGPRs densely, so either axis alone occupies VGPR2 and
+both occupy VGPR2/3. Metal provides framebuffer coordinates with pixel-center values;
+viewport Y conversion affects geometry and does not add a fragment-coordinate Y flip.
+See [Apple's viewport and pixel coordinates](https://developer.apple.com/library/archive/documentation/Miscellaneous/Conceptual/MetalProgrammingGuide/Render-Ctx/Render-Ctx.html).
+Matching input-enable/address masks and enough incoming VGPRs are required, and the mask
+participates in shader-cache identity. Position-only pixel programs may declare zero ordinary
+interpolants.
 Whole-quad mask expansion has the restricted fragment-control profile described below.
 Other color layouts, output masks, barycentric modes and depth
 controls stop with a reason. User SGPR counts must fit both the 16-word model and the declared shader allocation.
@@ -216,6 +290,22 @@ while untouched backing-array zeros do not. Partial writes accumulate across buf
 forgets written slots while keeping the shader cache. This follows the public translator's
 program-order report: a write encountered in one branch can suppress a later read in another;
 it does not provide path-sensitive initialization analysis.
+
+A pixel VM export snapshots EXEC as pixel validity. The final dynamically executed VM snapshot
+controls discard at every shader exit; later EXEC changes do not replace it. Instructions
+after an invalid snapshot still execute under EXEC, including stores after EXEC revival.
+Programs without a VM export retain the translator's existing visible-pixel default; that
+compatibility behavior does not establish validity of such a program on GFX7 hardware. See
+[AMD Sea Islands ISA, sections 11.2.1 and 11.3](https://docs.amd.com/api/khub/documents/YO8RUh~LIQ5Cx3M_Kq9qkg/content).
+The shared `test_pixel_vm.c` runs as `pixel_vm_metal` on Metal and `pixel_vm` on Vulkan. Its
+owned programs drain each export before changing EXEC, exercise distinct branch exits and
+check literal framebuffer values plus physical stores and buffer guards. Of 44 scenarios,
+32 exercise the documented GFX7 validity rules and 12 cover the accepted translator's no-VM
+default or opposing non-VM export compatibility. Those compatibility programs do not satisfy
+the hardware's final-export/DONE requirements (Sea Islands ISA sections 11.2.1 and 13.8).
+These tests do not measure shader invocation counts. The Linux fixture reserves its owned
+pool at the guest address without replacing existing mappings, matching the current Vulkan
+executor's CPU shader reads; Metal keeps a separate CPU mapping.
 
 The input remains valid GFX7 code with consistent resource metadata: this backend does not
 validate every instruction against its declared SGPR/VGPR allocation.
@@ -227,24 +317,45 @@ Display readback is tightly packed BGRA and requires an 8_8_8_8 target. Sampled 
 resources loaded from their descriptors; colour and depth/stencil attachments use canonical
 guest memory.
 Each active color slot supports RGBA8/BGRA8 UNORM or sRGB and the float formats above.
-Active attachments require matching extents and disjoint guest memory. Each has its own ADD blend state with ZERO, ONE, SRC_ALPHA or
-ONE_MINUS_SRC_ALPHA factors, using the color factors for alpha as well. Other factors or
-operations, separate alpha, ROP3 overrides, reserved fields, non-copy color operations and
-partial color masks stop with a reason. A slot without an export or with a zero target mask
+Active attachments require matching extents and disjoint guest memory.
+Each slot supports ADD blending with ZERO, ONE, SRC_ALPHA or ONE_MINUS_SRC_ALPHA.
+`SEPARATE_ALPHA_BLEND` selects independent alpha factors; when clear, alpha shares the RGB
+factors and inactive alpha fields are ignored. The pipeline cache includes all four effective
+factors. Other factors or operations, ROP3 overrides, reserved fields, non-copy color operations
+and partial color masks stop with a reason.
+A slot without an export or with a zero target mask
 leaves its guest bytes intact. Shaders and depth/stencil operations still execute when color
 writes are disabled. The shader and pipeline caches preserve the original enabled output
 locations, and the pipeline includes each attachment's format and effective blend state.
 
 `CB_COLOR0..7_CLEAR_WORD0/1` writes retain each independent raw 32-bit word across
-submissions, in the persistent graphics state. Reset returns these words to zero.
-They specify formatted fast-clear texel bits; writing them does not clear a target.
-The admitted uncompressed draw path does not consume them. Active fast-clear or
-compression flags and unsupported colour modes still stop before shader work.
-Only the two documented words in each of the eight banks are admitted. The
-[AMD GFX7 register definitions](https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/gpu/drm/amd/include/asic_reg/gca/gfx_7_2_d.h)
-specify their addresses and bank stride.
+submissions. With a single 8_8_8_8 color target bound at slot zero, a CMASK whose
+declared range is entirely zero resolves by loading `CLEAR_WORD0` into every texel. The subsequent draw
+may update a subset of those texels. Once the completed target bytes are published,
+the CMASK becomes all ones. An already expanded CMASK loads the existing bytes.
+Partial clears, other compression codes and overlapping memory stop explicitly.
+The register addresses and bank stride follow the
+[AMD GFX7 register definitions](https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/gpu/drm/amd/include/asic_reg/gca/gfx_7_2_d.h).
 
-A zero colour mask disables attachment writes while still executing the draw. The Metal test
+`VGT_SHADER_STAGES_EN` (`0xa2d5` in the GFX7 dword register layout) retains the complete
+32-bit word across call fragments and submissions. Draws require the word to be exactly zero:
+AMD's GFX7 `VS_STAGE_REAL` selector is zero, with the other pre-raster stage enables clear.
+This is the existing vertex/pixel host profile and reset default, not a hardware power-on claim.
+Every nonzero word, including unlisted high bits, is retained but refused by name and full value
+when an auto or indexed draw consumes it. A later zero write restores the profile without a
+reset. The check precedes target allocation, shader/pipeline caches, rectangle capture and native
+draw work; existing indexed packet validation and CPU bookkeeping can precede it.
+Tessellation, geometry and other stage combinations need separate implementations; no field is
+masked away or declared harmless. The separate compute dispatch path is unchanged.
+The opt-in `metal_shader_stages` fixture uses owned vertex/pixel programs with literal colour,
+D32 and per-vertex buffer-store expectations. It observes the real executor's retained state and
+caches, forwarding command-buffer creation to the native queue. Nonzero-word refusal, ordered
+restoration, reset, indexed routes, ordinary instancing and the rectangle-instance restriction remain observable even
+with warm caches. These are host-profile tests, not execution of unsupported hardware stages.
+The register/field identity comes from AMD's public [GFX7.2 register definitions](https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/gpu/drm/amd/include/asic_reg/gca/gfx_7_2_d.h)
+and [stage selectors](https://github.com/torvalds/linux/blob/ee83899302a0457a3ba47464a13e8682bd7ba27d/drivers/gpu/drm/amd/include/asic_reg/gca/gfx_7_2_enum.h).
+
+A zero colour mask disables raster color writes while still executing the draw. The Metal test
 observes an owned vertex shader's buffer stores while the attachment remains unchanged. The pipeline cache includes
 the write mask, and restoring it enables colour writes again.
 
@@ -266,6 +377,21 @@ Replacement with STENCILOPVAL stops if it conflicts with a distinct comparison o
 reference. Explicit zero formats disable their tests; Z_WRITE alone does not enable depth.
 A null pixel shader requires an active depth/stencil attachment and no colour writes. Colour
 mode CB_DISABLE also suppresses colour writes while the draw executes.
+
+Pixel `DB_SHADER_CONTROL` admits unforced `LATE_Z` and `EARLY_Z_THEN_LATE_Z`
+preferences with optional `KILL_ENABLE`. These use ordinary Metal fragment execution;
+the actual program controls discard. The preference does not force tests or depth writes
+before the shader, and it does not change generated code or shader-cache identity.
+Stores executed before discard remain observable; later discarded/helper writes are suppressed.
+Exact CIK hierarchical scheduling and fragment invocation counts are not reproduced.
+Export, coverage, execution-guarantee, forced-order and other control fields stop explicitly;
+`DB_RENDER_OVERRIDE` remains outside register admission.
+See [AMD CIK registers, pages 214/217](https://www.x.org/docs/AMD/old/CIK_3D_registers_v2.pdf)
+and [Apple's fragment execution guidance](https://developer.apple.com/videos/play/wwdc2016/606/).
+
+The common translator saves the final executed VM validity snapshot and discards at shader
+exit. Its shared fixture covers later EXEC changes separately; the ordering cases here use
+one final VM export with no subsequent EXEC change.
 
 The shared GFX7 layout decoder uses direct DB geometry and independent slice strides. Macro
 tile splits above 1024 bytes require an unmodeled guest DRAM-row profile and stop explicitly. Each
@@ -484,8 +610,10 @@ unestablished combinations fail by format name. Integer return bits stay integer
 reads use Metal's native conversion before filtering. Its precision is checked using the
 encoded-byte rule in the [Metal language specification, section 8.7.7](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf).
 
-Samplers support normalized wrap, mirror and clamp-to-edge addressing, with equal point or
-bilinear min/mag filters. Linear filtering requires a filterable sampled image; integer images
+Samplers support normalized wrap, mirror and clamp-to-edge addressing, with matching point,
+bilinear or anisotropic bilinear min/mag filters. The anisotropic ratio maps to Metal's
+maximum of 1, 2, 4, 8 or 16 samples. Anisotropy threshold and bias must be zero for
+anisotropic filtering. Linear filtering requires a filterable sampled image; integer images
 used only by texel loads do not impose that restriction. The common translator supplies coordinate
 gradients for `image_sample`; the native unmipmapped sampler selects the view's first level. Nondefault minimum LOD, bias or reserved
 mip controls with a multi-level sampled view fail explicitly until their semantics are modeled;
@@ -530,7 +658,7 @@ values while retaining compiled pipelines. The cache includes the complete progr
 bytes, local dimensions, user count, thread-ID input profile and X workgroup-ID layout;
 changing code or the ID input allocation does not reuse the previous pipeline.
 
-This is a lane-local buffer profile. GFX7 `TIDIG_COMP_CNT` encodings 0, 1 and 2
+GFX7 `TIDIG_COMP_CNT` encodings 0, 1 and 2
 initialize X in v0, XY in v0-v1, or XYZ in v0-v2. Encoding 3 and a declared VGPR
 allocation smaller than the enabled input count stop before GPU work. Disabled slots
 retain the translator's existing deterministic register default; hardware leaves their
@@ -538,11 +666,29 @@ initial values unspecified. The compute layout's `thread_id_vgprs` takes counts 
 with 0 preserving the earlier XYZ default for existing callers. Local XYZ dimensions
 must be positive, fit the device/pipeline limits and contain at most one logical
 64-lane GCN wave. The profile does not assume that
-Metal has a native 64-lane SIMD group. Actual subgroup operations, including
-wave-wide votes and quad swaps, are rejected before MSL compilation. The common
-translator declares vote capabilities even for programs that never use them;
-capability declarations alone do not cause rejection. Lane-local VCC half writes
-retain the logical lane index from the common translator.
+Metal has a native 64-lane SIMD group. Full 64-invocation workgroups lower scalar
+wave-wide Any votes through workgroup scratch and full workgroup barriers, joining both
+native SIMD halves when necessary. Every logical mask bit participates, including bits
+whose guest EXEC is clear. A publish barrier makes all slots visible; a second barrier
+prevents their reuse until every invocation finishes reading. The scopes and memory
+semantics follow [SPIR-V's control barrier contract](https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html#OpControlBarrier)
+and [Khronos's compute barrier mapping](https://github.khronos.org/Vulkan-Site/glslext/latest/glslext/khr/GL_KHR_vulkan_glsl.html).
+Native `simd_any` alone cannot join separate SIMD groups; see [MSL's synchronization and SIMD functions](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf).
+
+Before each dispatcher case, all invocations publish their next block and compare the same
+completed snapshot. Any disagreement makes the entire group return, with a named stop written
+by one flat invocation per group, before threads can enter different collective instances or return
+past a peer. This guards rendezvous; it does not make replicated scalar-memory values or
+separate integer/mask register representations fully equivalent to GCN scalar state.
+Instruction-local EXEC selections reconverge before scalar votes. All stop kinds use a device-scope
+atomic exchange in this mode, because independent workgroups share the same stop word.
+
+The shared compute layout opts into this path with `workgroup_wave_votes=1`, requiring exactly
+64 local invocations and a runtime-stop word. Zero retains native subgroup translation for
+existing callers/backends. Partial-workgroup votes still fail: absent logical lanes cannot
+represent all mask bits after scalar VCC-half writes or NOT. Quad operations also remain
+unsupported. The common translator's unused vote capability declarations alone do not cause
+rejection. Lane-local VCC half writes retain their logical lane index.
 
 The encodings follow the [AMD CIK register manual, COMPUTE_PGM_RSRC2, page 198](https://www.amd.com/content/dam/amd/en/documents/radeon-tech-docs/programmer-references/CIK_3D_registers_v2.pdf)
 and [LLVM's initial kernel execution state](https://releases.llvm.org/18.1.8/docs/AMDGPUUsage.html#initial-kernel-execution-state).
@@ -557,23 +703,46 @@ records must contain 1..8 words within the modeled slots. Required user data mus
 have been explicitly written; zero is a valid written value.
 
 Compute images use the common descriptor origins, typed translation and canonical tiling. The
-backend binds up to sixteen single-level 1D/2D storage images or arrays. R8/RG8/RGBA8 UNORM,
+backend binds up to sixteen single-level 1D/2D storage images, arrays, selected 3D volumes or bounded single-cube stores. R8/RG8/RGBA8 UNORM,
 R32 FLOAT/UINT/SINT, RG32/RGBA32 FLOAT and RGBA8 UINT support separate loads/stores; native
 read/write access uses the device's supported [read/write texture tier](https://developer.apple.com/documentation/metal/mtldevice/readwritetexturesupport).
 RG8 UNORM and RG32 FLOAT require separate accesses. Four-component storage images accept
 bijective permutations of their four channel selectors. The common translator maps loads
 forward and stores by the inverse mapping; native views retain physical channel order. The
-compiled image-binding cache includes that mapping. One- and two-component stored channels
-retain their identity-only profile; unused selectors do not affect storage. Nonzero mips, BC storage, sRGB reads, unsupported dimensions,
+compiled image-binding cache includes that mapping. Outside the R8 profile below, one- and
+two-component stored channels retain their identity-only profile and unused selectors do not
+affect storage. Nonzero mips, BC storage, sRGB reads, unsupported dimensions,
 sampling, partial component stores and unsupported formats fail explicitly. Overlapping writable
 bindings must share the same native view; general overlapping-view coherence remains open.
+
+R8 UNORM storage (`DATA_FORMAT=1`, `NUM_FORMAT=0`) in 1D/2D images and their arrays
+also supports 32 selector mappings: exactly one logical slot selects the physical red component
+(selector 4), and each other slot selects constant zero or one (selectors 0 and 1). Loads return
+those logical components in DMASK order. A store's DMASK must include the red-valued logical
+slot; the common translator packs its VGPRs and writes the inverse mapping. READ, WRITE and
+READ/WRITE retain their existing access and native capability checks. Native views remain in
+physical order, and the compiled binding cache includes the complete selected mapping.
+
+Twenty-four mappings place red outside the first logical slot. Eight already admitted mappings
+place red first; forwarding their selectors now honors the other slots' constants. The exact
+XYZW identity and other legacy mappings keep their existing profile. This is an explicit common
+renderer host policy; general GFX7 DST_SEL inverse-store, DA and view equivalence remain
+unestablished. Cube/3D images, sRGB and other formats gain no new selector profile.
 
 Descriptors and texels are resolved before every dispatch, including pipeline-cache hits. Cached
 translations also match image dimensions, array/type/component layout and origin. Completed stores
 publish exposed slices back to canonical guest bytes before reporting a later shader stop. Current
 bytes in unexposed slices and layout padding survive publication. Read-only images do not publish
 stale texels over buffer writes. Pixel and storage-image views have separate usage-aware cache
-entries and exchange data through the pool. This provides ordered dispatch/draw/CPU visibility;
+entries and exchange data through the pool. The shared cache retains 64 views in
+least-recently-used order. A successful new allocation replaces the oldest entry;
+every hit promotes its complete descriptor/usage key. At most sixteen sequential
+bindings precede a draw or dispatch, so its already-bound views remain resident and
+repeated writable aliases still share one native view. All completed storage writes
+are published before the next call can evict their cache entries. `metal_image_cache`
+checks sampled/storage churn beyond the limit, revisits, CPU updates, writeback and
+three loaded descriptors that bind a current image again after a cache miss. It
+uses owned small textures and independent raw-buffer/pixel/padding oracles. This provides ordered dispatch/draw/CPU visibility;
 it does not establish arbitrary image/buffer alias coherence inside one dispatch.
 
 Write-only RGBA8 sRGB descriptors in the 1D/2D and array profiles follow the Vulkan
@@ -581,13 +750,49 @@ backend's [explicit compatibility policy](https://github.com/Yharnam-Hunters/Pal
 native allocation and binding. Values are packed as UNORM without gamma encoding, including
 alpha. The raw descriptor remains the texture-cache key; ordinary current-guest upload and
 completed-store publication preserve untouched texels and padding. Reads, read/write access,
-compressed sRGB storage and 3D descriptors remain refused by this compatibility profile.
+compressed sRGB storage, 3D and cube descriptors remain refused by this compatibility profile.
 
 This is a project compatibility choice, not GFX7 hardware equivalence. The [Sea Islands ISA's
 format table](https://docs.amd.com/api/khub/documents/YO8RUh~LIQ5Cx3M_Kq9qkg/content#page=80) does not list sRGB image writes, and [AMD PAL deliberately converts a write view to
 UNORM](https://github.com/GPUOpen-Drivers/pal/blob/7ce51b199c72021b8d027c50b55da515fd9b2e0b/src/core/hw/gfxip/rpm/rsrcProcMgr.cpp#L1125-L1131) after performing any needed gamma conversion in its shader. The native UNORM compatibility
 write does not establish GFX7 behavior for an sRGB descriptor. `test_metal_srgb_storage` uses
 interior RGB and independent alpha to distinguish this raw-UNORM policy from automatic gamma encoding.
+
+Cube stores have a separate, bounded host policy. A single square RGBA8 UNORM cube
+(`DATA_FORMAT=10`, `NUM_FORMAT=0`, decoded depth one and six physical face layers) uses a
+Metal 2D-array allocation, including when the selected view exposes only one face. The profile
+requires mip zero, tile index 13, pitch aligned to eight texels, no `POW2_PAD`, and
+`0 <= BASE_ARRAY <= LAST_ARRAY < 6`. Access must be exactly write-only. All four channel
+selectors must form a permutation; the common inverse store mapping preserves canonical bytes.
+Reads, read/write access, other formats or tiles, sRGB, multi-cube arrays and sampling remain
+outside this profile.
+
+The common unsampled translator consumes the third VGPR coordinate as an unsigned index
+relative to the selected face window, independently of DA. A coordinate zero selects physical
+face `BASE_ARRAY`; publication maps each relative face back to its physical allocation slice.
+The selected 2D-array view supplies the image-size check, which suppresses stores outside that
+window without changing memory. This is an explicit host policy; DA, partial-view and base
+rebasing equivalence to GFX7 hardware are not established.
+The [Sea Islands cube coordinate table](https://docs.amd.com/api/khub/documents/YO8RUh~LIQ5Cx3M_Kq9qkg/content#page=73)
+packs the cube slice with an eight-face stride. The backend performs no general multi-cube
+coordinate conversion, and this policy does not establish GFX7 rebasing for partial face views.
+
+All six physical faces participate in pool bounds and overlapping-image checks. Current guest
+texels from all faces are uploaded before a dispatch. Publication replaces only exposed face
+texels, retaining unexposed faces, other texels and layout padding. Raw descriptor words retain
+type, view and selector identity in the image cache. Native slice transfers use the ordinary
+[2D-array API](https://developer.apple.com/documentation/metal/mtltexture/replace(region:mipmaplevel:slice:withbytes:bytesperrow:bytesperimage:)),
+with zero `bytesPerImage` and zero `bytesPerRow` for a single row. CPU staging retains its
+actual packed row and face strides. This policy does not establish console output or gameplay.
+
+`test_metal_cube_stores` uses owned LLVM-assembled stores and a separate raw GPU buffer
+observer. Literal thin-tile offsets and inverse channel tables check all six physical faces,
+including untouched texels and padding. Cases cover both DA encodings, every face window and
+exposed relative position, all 24 permutations, successful out-of-range suppression, cached
+base/last transitions and CPU updates, exact pool ends and descriptor refusals. Two individually
+valid cubes also overlap only in an unexposed face; disjoint views of one allocation retain the
+same allocation-wide alias refusal. These are synthetic host-policy checks; GFX7 partial-view
+behavior and native cube sampling stay unproven.
 
 Each compute submission completes before a later dispatch or draw consumes its
 shared buffer and image writes. Completed draw pixels are already published into that pool,
@@ -611,12 +816,42 @@ Dedicated same-program/address transitions include a non-involutive four-cycle a
 CPU changes and later raw GPU buffer observations test cached reloads and publication. Every
 owned image-store instruction explicitly sets the ISA's required `unorm` flag.
 
+3D storage uses true Metal volume textures, not arrays of independent 2D slices. Stored components
+retain identity selectors; permutations belong to the separate 1D/2D and bounded cube-store profiles. This profile
+accepts mip zero, dimensions 1..2048 on each axis, zero `BASE_ARRAY`/`LAST_ARRAY` fields and the
+[index-19 thick microtile layout](volume-tiling.md). Zero array fields select the supported
+whole-volume view; this does not establish the meaning of other 3D descriptor view encodings.
+The physical pitch must meet that layout's alignment and width requirements. `POW2_PAD` is
+accepted only when the supplied dimensions and pitch already need no power-of-two growth.
+Other tile indices, compressed/sRGB storage and 3D sampling remain unsupported.
+
+The volume's complete padded allocation participates in pool bounds and overlapping-image
+checks. Before each dispatch, its visible texels are detiled into tightly packed XYZ rows and
+uploaded with a [3D region and row/image strides](https://developer.apple.com/documentation/metal/mtltexture/replace(region:mipmaplevel:slice:withbytes:bytesperrow:bytesperimage:)).
+The native texture has depth equal to the descriptor's depth, array length one and a whole-volume
+view. Completed writable images are read back through the same 3D region and retiled into guest
+memory; padding remains unchanged. Read-only images leave current guest bytes intact. Per-slice
+1D/2D transfers use zero `bytesPerImage`, as required by Metal for non-3D textures.
+
+`test_metal_volumes` uses owned LLVM-assembled programs and independent literal microtile tables.
+It observes initial texels, partial stores across thick-slice groups, cache reloads, all nine
+formats and device read/write restrictions. Later GPU buffer loads compare the entire physical
+allocation, including untouched padding. Cases cover deep-plane overlap, publication before a
+later shader stop, exact pool ends, unsupported descriptors, depth/height-one volumes and every
+axis at 2048. These are synthetic profile tests, not console tile-table or original-game proof.
+
 `test_metal_storage` exercises owned LLVM-assembled programs across all nine uncompressed
 formats, four dimension/array types and six tiling modes. It checks typed results, preserved raw
 backing bytes and padding, view slices, read/write limits, live descriptor/cache changes, loaded
 48-bit pointers, complete descriptor/pool ends, all sixteen image slots, rejection of a seventeenth, and runtime-stop publication.
 Image tests also consume completed image stores as pixel input and completed draws as compute
 image input. These device tests use synthetic data and do not establish original-game equivalence.
+
+`test_compute_wave_votes` checks the default and cooperative module contracts, barrier scopes,
+invalid whole-wave layouts and missing stop words. Owned output can be checked with `spirv-val`.
+`test_metal_compute` also exercises full-wave EXEC/VCC/SCC branches, inactive EXEC with a scalar
+VCC high bit, scalar and masked loops, upper-half-only predicates, live thresholds through the
+same cached program and multidimensional local layouts. All output words and canaries are checked.
 
 `test_metal_compute` runs owned buffer programs on the actual device. It checks
 partial and 64-invocation groups, multidimensional local IDs, X workgroups, VCC
@@ -666,9 +901,8 @@ bits, single-bit walks, submission routes, masked draws and later submissions.
 Fresh vertex stores, literal pixels and whole-pool canaries distinguish completed
 draws from empty success. It also checks adjacent unknown registers and active
 fast-clear/compression/mode refusals before any writes, followed by recovery.
-Exact inactive raw storage, independence and zero-on-reset are source invariants;
-the public API cannot distinguish their values while fast clears are unsupported.
-No private state getter or original hardware equivalence is claimed.
+Active CMASK cases compare the entire guest pool after a clipped draw, a masked
+draw, reuse of expanded metadata, an sRGB clear and rejected metadata values or ranges.
 
 `test_metal_depth` additionally checks depth/stencil comparisons, operations and masks, both face
 orientations and viewport signs, native read-only behavior through overlapping triangles,
@@ -677,8 +911,11 @@ state, required-register presence and canonical-memory updates. Stencil-only met
 use literal S8/BGRA results and complete pool comparisons to preserve the inactive Z plane,
 metadata bytes, padding and other slices; active metadata-dependent aspects retain prework
 refusals.
-`test_metal_alpha_blend` checks literal factor-pair results, RGB and alpha bytes, pipeline-cache
-transitions and fresh destination memory in both channel orders. Its sRGB results use the
+`test_metal_alpha_blend` checks literal shared factor-pair results and all 256 independent
+RGB/alpha factor combinations. Each fixed RGB pair exercises all 16 alpha states in one cache;
+fresh executors keep the exhaustive matrix within the existing cache capacity. Alpha-only
+state changes, shared/separate transitions and fresh destination memory are checked in both
+channel orders. Its sRGB results use the
 [IEC transfer curve](https://registry.color.org/rgb-registry/srgb); RGB is encoded while
 [alpha remains linear](https://developer.apple.com/documentation/metal/mtlpixelformat).
 Owned vertex stores and full-pool guards also cover inactive blend state and unsupported-state recovery.
