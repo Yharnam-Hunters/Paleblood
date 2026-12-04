@@ -135,6 +135,7 @@ ai_update_time_scheduler_reserve,edge,,256,256,0,0,e3cc6b8ad40b38ed,2026-11-14
 audio_fmod_begin_timing_state,edge,,176,176,0,0,1efd76a710f304f4,2026-11-28
 audio_fmod_cleanup_interface_adapter,edge,,79,79,0,0,463f2af498db9cdc,2026-11-28
 audio_fmod_cleanup_owner,edge,,87,87,0,0,15a6ea4daf2f6d69,2026-11-28
+audio_fmod_close_output_ports,edge,,271,271,0,0,ed7a968efee64e23,2026-11-28
 audio_fmod_contribute_thread_handles,edge,,90,90,0,0,484811458ba47605,2026-11-18
 audio_fmod_copy_output_label,edge,,291,291,0,0,2aed1d75f4a03466,2026-11-14
 audio_fmod_create_native_thread,edge,,264,264,0,0,ba5ade3ce59c8354,2026-11-18
@@ -148,7 +149,10 @@ audio_fmod_output_defaults,edge,,43,43,0,0,ff2256d81343e653,2026-11-22
 audio_fmod_output_driver_count,edge,,18,18,0,0,9ac316ccda703831,2026-11-04
 audio_fmod_output_update_port_state,edge,,177,177,0,0,a8fc382cf6f41d62,2026-11-20
 audio_fmod_read_timing_value,edge,,80,80,0,0,10472423237c936a,2026-11-28
+audio_fmod_record_close,edge,,75,75,0,0,54b405624e4ab24a,2026-11-28
+audio_fmod_record_driver_count,edge,,54,54,0,0,5a29aa223e0d755e,2026-11-28
 audio_fmod_record_lock_buffer,edge,,298,298,0,0,22c95e2f1e0793a8,2026-11-28
+audio_fmod_record_open,edge,,85,85,0,0,61ba87f1b6b0b96d,2026-11-28
 audio_fmod_start_output_threads,edge,,154,154,0,0,2c35329420e961f5,2026-11-28
 audio_fmod_start_thread,recorded,,16,16,0,0,e778d7fce820c27f,2026-11-17
 audio_fmod_start_thread,edge,,237,237,0,0,e778d7fce820c27f,2026-11-17
@@ -161,6 +165,7 @@ audio_fmod_string_copy_counted,edge,,54,54,0,0,950224f5b69d2ee0,2026-11-12
 audio_fmod_thread_affinity_lookup,recorded,,10,10,0,0,8abaccecd8e6ac90,2026-11-17
 audio_fmod_thread_affinity_lookup,edge,,21,21,0,0,8abaccecd8e6ac90,2026-11-03
 audio_fmod_thread_entry,edge,,189,189,0,0,68c1bbca08873495,2026-11-17
+audio_fmod_update_output_port_state,edge,,214,214,0,0,31815a8d7762b5e7,2026-11-28
 audio_fmod_update_timing_exclusion,edge,,156,156,0,0,a1a000769dcf013f,2026-11-28
 audio_fmod_wake_thread,edge,,79,79,0,0,a915fff13aa4fb20,2026-11-18
 camera_axis_angle_quaternion_00848e80,recorded,,302,302,0,0,1bbcc2f491ba3af5,2026-11-17
