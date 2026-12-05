@@ -135,8 +135,8 @@ ai_update_time_scheduler_reserve,edge,,256,256,0,0,e3cc6b8ad40b38ed,2026-11-14
 audio_fmod_begin_timing_state,edge,,176,176,0,0,1efd76a710f304f4,2026-11-28
 audio_fmod_cleanup_interface_adapter,edge,,79,79,0,0,463f2af498db9cdc,2026-11-28
 audio_fmod_cleanup_owner,edge,,87,87,0,0,15a6ea4daf2f6d69,2026-11-28
-audio_fmod_close_output_ports,edge,,271,271,0,0,375e8d2eb7559c5c,2026-12-05
-audio_fmod_contribute_output_counters,edge,,169,169,0,0,d7b54514d12af86a,2026-11-28
+audio_fmod_close_output_ports,edge,,271,271,0,0,6e83f388e611c97f,2026-12-05
+audio_fmod_contribute_output_counters,edge,,169,169,0,0,e559620e454b90d2,2026-12-05
 audio_fmod_contribute_thread_handles,edge,,90,90,0,0,70d202078c5b9194,2026-11-28
 audio_fmod_copy_output_label,edge,,291,291,0,0,2aed1d75f4a03466,2026-11-14
 audio_fmod_create_native_thread,edge,,264,264,0,0,ba5ade3ce59c8354,2026-11-18
@@ -145,10 +145,10 @@ audio_fmod_initialize_output_callback,edge,,156,156,0,0,7953c558b7a70271,2026-11
 audio_fmod_initialize_thread,recorded,,14,14,0,0,a40873c8233118df,2026-11-17
 audio_fmod_initialize_thread,edge,,84,84,0,0,a40873c8233118df,2026-11-16
 audio_fmod_initialize_timing_state,edge,,103,103,0,0,9f68c37dfb56a9dd,2026-11-28
-audio_fmod_output_close,edge,,234,234,0,0,ff28d5a8dfa571a9,2026-12-05
+audio_fmod_output_close,edge,,234,234,0,0,e30396a014c61719,2026-12-05
 audio_fmod_output_defaults,edge,,43,43,0,0,ff2256d81343e653,2026-11-22
 audio_fmod_output_driver_count,edge,,18,18,0,0,9ac316ccda703831,2026-11-04
-audio_fmod_output_update_port_state,edge,,177,177,0,0,31947c61efe9d60e,2026-11-28
+audio_fmod_output_update_port_state,edge,,177,177,0,0,9f8d4e0c9756a69e,2026-12-05
 audio_fmod_read_timing_value,edge,,80,80,0,0,10472423237c936a,2026-11-28
 audio_fmod_record_close,edge,,75,75,0,0,54b405624e4ab24a,2026-11-28
 audio_fmod_record_close_port,edge,,84,84,0,0,b8d4a519cd957fc0,2026-11-28
@@ -169,10 +169,11 @@ audio_fmod_string_copy,recorded,,77,77,0,0,c17e74fefe35579f,2026-11-12
 audio_fmod_string_copy,edge,,40,40,0,0,c17e74fefe35579f,2026-11-12
 audio_fmod_string_copy_counted,recorded,,71,71,0,0,950224f5b69d2ee0,2026-11-12
 audio_fmod_string_copy_counted,edge,,54,54,0,0,950224f5b69d2ee0,2026-11-12
+audio_fmod_submit_output_buffer,edge,,225,225,0,0,654fbbb1f5c587ab,2026-12-05
 audio_fmod_thread_affinity_lookup,recorded,,10,10,0,0,8abaccecd8e6ac90,2026-11-17
 audio_fmod_thread_affinity_lookup,edge,,21,21,0,0,8abaccecd8e6ac90,2026-11-03
 audio_fmod_thread_entry,edge,,189,189,0,0,68c1bbca08873495,2026-11-17
-audio_fmod_update_output_port_state,edge,,214,214,0,0,dfefa6ab85dd4d78,2026-12-05
+audio_fmod_update_output_port_state,edge,,214,214,0,0,355b149563680426,2026-12-05
 audio_fmod_update_timing_exclusion,edge,,156,156,0,0,a1a000769dcf013f,2026-11-28
 audio_fmod_wake_thread,edge,,79,79,0,0,a915fff13aa4fb20,2026-11-18
 camera_axis_angle_quaternion_00848e80,recorded,,302,302,0,0,1bbcc2f491ba3af5,2026-11-17
