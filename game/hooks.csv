@@ -99,6 +99,7 @@ address,replacement,system,returns
 0x011c4970,bb_engine_compare_signed_strings,engine,i32
 0x011c4990,bb_engine_compare_signed_prefix,engine,i32
 0x011c49c0,bb_engine_compare_ascii_ignoring_case,engine,i32
+0x01215130,bb_audio_fmod_read_backend_state,audio,i32
 0x01314320,bb_engine_entry_manager_resolve,engine,i64
 0x0132c590,bb_engine_release_owner_storage,engine,void
 0x0132c6c0,bb_engine_resize_owner_storage,engine,void
