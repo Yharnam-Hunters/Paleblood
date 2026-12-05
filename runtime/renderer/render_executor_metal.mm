@@ -7,6 +7,7 @@
 #include "runtime/gcn.h"
 #include "runtime/render_calls.h"
 #include "runtime/tiling.h"
+#include "runtime/volume_tiling.h"
 
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
@@ -45,6 +46,7 @@ enum { COLOR_10_11_11 = 0x6, COLOR_8_8_8_8 = 0xa, COLOR_16_16_16_16 = 0xc,
        DST_SEL_IDENTITY = 4 | 5 << 3 | 6 << 6 | 7 << 9 };
 enum { SPI_SHADER_FP16_ABGR = 4, SPI_SHADER_32_ABGR = 9, SPI_SHADER_4COMP = 4,
        CLIP_ENABLES = 0xff, CLIP_VECTOR_0 = 1 << 22, CLIP_VECTOR_1 = 1 << 23, PARAMETER_LIMIT = 32 };
+enum { SHADER_EARLY_Z_THEN_LATE_Z = 1u << 4, SHADER_KILL_ENABLE = 1u << 6 };
 struct MetalResourceBindings {
     unsigned image_count = 0, sampler_count = 0;
     gcn_image_binding images[GCN_MAX_IMAGES]{};
@@ -61,6 +63,7 @@ struct MetalPixelResources : MetalResourceBindings {
 struct MetalComputeResources : MetalResourceBindings {
     rt_image_descriptor descriptors[GCN_MAX_IMAGES]{};
     rt_tiling layouts[GCN_MAX_IMAGES]{};
+    rt_volume_tiling volumes[GCN_MAX_IMAGES]{};
     unsigned access[GCN_MAX_IMAGES]{};
 };
 struct MetalImage {
@@ -178,6 +181,7 @@ struct MetalState {
     uint32_t clear_words[RT_COLOR_TARGETS][2] = {}; /* Raw CB_COLORn_CLEAR_WORD0/1. */
     uint32_t depth = 0, color_control = 0, target_mask = 0, primitive = 0, instances = 1;
     bool depth_set = false, color_control_set = false, target_mask_set = false, primitive_set = false;
+    uint32_t shader_stages = 0; // The existing plain vertex/pixel host profile.
     uint32_t depth_words[9] = {}, depth_written = 0, depth_view = 0, render_control = 0;
     uint32_t htile_base = 0, htile_surface = 0, depth_clear = 0;
     bool htile_base_set = false, depth_clear_set = false;
@@ -247,7 +251,7 @@ enum { DB_DEPTH_BOUNDS_MIN = 0xa008, DB_DEPTH_BOUNDS_MAX = 0xa009,
        DB_Z_INFO = 0xa010, DB_STENCIL_INFO = 0xa011, DB_DEPTH_SLICE = 0xa017, DB_HTILE_SURFACE = 0xa2af,
        CB_TARGET_MASK = 0xa08e, DB_STENCIL_CONTROL = 0xa10b, DB_STENCILREFMASK = 0xa10c,
        DB_STENCILREFMASK_BF = 0xa10d, CB_BLEND0_CONTROL = 0xa1e0, CB_BLEND7_CONTROL = 0xa1e7,
-       DB_DEPTH_CONTROL = 0xa200, CB_COLOR_CONTROL = 0xa202, VGT_PRIMITIVE_TYPE = 0xc242,
+       DB_DEPTH_CONTROL = 0xa200, CB_COLOR_CONTROL = 0xa202, VGT_SHADER_STAGES_EN = 0xa2d5, VGT_PRIMITIVE_TYPE = 0xc242,
        CB_COLOR0_CLEAR_WORD0 = 0xa323, CB_COLOR_REGISTER_STRIDE = 15,
        VGT_INSTANCE_STEP_RATE_0 = 0xa2a8, VGT_INSTANCE_STEP_RATE_1 = 0xa2a9,
        PA_SC_SCREEN_SCISSOR_TL = 0xa00c, PA_SC_SCREEN_SCISSOR_BR = 0xa00d, SPI_PS_INPUT_CNTL_0 = 0xa191,
@@ -272,6 +276,7 @@ static int set_register(MetalState &state, uint32_t address, uint32_t value)
         const unsigned slot = address - VGT_INSTANCE_STEP_RATE_0;
         state.step_rates[slot] = value; state.step_rates_set |= 1u << slot; return 0;
     }
+    case VGT_SHADER_STAGES_EN: state.shader_stages = value; return 0;
     case PA_SC_SCREEN_SCISSOR_TL: state.scissor_tl = value; state.scissor_tl_set = true; return 0;
     case PA_SC_SCREEN_SCISSOR_BR: state.scissor_br = value; state.scissor_br_set = true; return 0;
     case DB_DEPTH_VIEW: state.depth_view = value; state.depth_view_set = true; return 0;
@@ -364,6 +369,9 @@ static int blend_state(const MetalState &state, unsigned slot, MetalBlend &out, 
 /* Validate the supported state. A zero colour mask still executes shaders and their writes. */
 static int check_state(const MetalState &state, char *error, size_t size)
 {
+    if (state.shader_stages != 0)
+        return failed(error, size, "VGT_SHADER_STAGES_EN 0x%08x: only the plain vertex/pixel path is drawn yet",
+                      static_cast<unsigned>(state.shader_stages));
     if (state.clip_control & DX_RASTERIZATION_KILL)
         return failed(error, size, "a draw with rasterization killed (PA_CL_CLIP_CNTL %#x): not drawn yet", state.clip_control);
     if (state.primitive_set && state.primitive != DI_PT_TRILIST && state.primitive != DI_PT_TRISTRIP && state.primitive != DI_PT_RECTLIST)
@@ -427,7 +435,15 @@ static int shader_profile(const MetalState &state, unsigned &exports, char *erro
     if ((state.pixel.barycentric_control & ~FRONT_FACE_ALL_BITS) ||
         (state.pixel.barycentric_control && !(inputs & FRONT_FACE_ENA)))
         return failed(error,size,"SPI_BARYC_CNTL requires a modeled front-face encoding");
-    if (state.pixel.depth_control) return failed(error, size, "nonzero DB_SHADER_CONTROL is not modeled");
+    /* Z_ORDER=0/1 are unforced preferences with late fallback; KILL_ENABLE
+       declares possible killing, while the program's EXEC/VM exports implement it.
+       Ordinary fragment execution preserves storage effects and discard semantics.
+       No EarlyFragmentTests mode is inferred. DB_RENDER_OVERRIDE remains rejected
+       by register admission, so it cannot force this preference. */
+    const uint32_t supported_shader_control = SHADER_EARLY_Z_THEN_LATE_Z | SHADER_KILL_ENABLE;
+    if (state.pixel.depth_control & ~supported_shader_control)
+        return failed(error, size, "DB_SHADER_CONTROL %#x: only unforced late/early-then-late preferences and the kill declaration are modeled",
+            state.pixel.depth_control);
     return 0;
 }
 
@@ -772,24 +788,59 @@ static const MetalImageFormat *image_format(const rt_image_descriptor &d, char *
     return nullptr;
 }
 
+/* A bounded common-renderer policy: R8's physical red component appears in one
+   logical slot and the remaining slots are constants. Other mappings retain their
+   existing profile; native storage views always keep physical channel order. */
+static bool storage_r8_projection(const rt_image_descriptor &d)
+{
+    const bool dimension = d.type == RT_IMAGE_1D || d.type == RT_IMAGE_2D ||
+        d.type == RT_IMAGE_1D_ARRAY || d.type == RT_IMAGE_2D_ARRAY;
+    if (!dimension || d.data_format != 1 || d.num_format != 0) return false;
+    unsigned red = 0;
+    for (unsigned i = 0; i < 4; ++i) {
+        const unsigned select = d.swizzle >> (3 * i) & 7;
+        if (select == 4) ++red;
+        else if (select > 1) return false;
+    }
+    return red == 1;
+}
+
 static id<MTLTexture> image_for(rt_executor *x, const uint32_t words[RT_IMAGE_DESCRIPTOR_WORDS],
                                 const rt_image_descriptor &d, const MetalImageFormat &format, bool storage, rt_tiling *storage_layout,
+                                rt_volume_tiling *storage_volume,
                                 char *error, size_t size)
 {
     const char *stage = storage ? "compute" : "pixel";
     const bool one_d = d.type == RT_IMAGE_1D || d.type == RT_IMAGE_1D_ARRAY;
-    const bool cube = !storage && d.type == RT_IMAGE_CUBE;
+    const bool sampled_cube = !storage && d.type == RT_IMAGE_CUBE;
     constexpr uint32_t cube_faces = 6;
     /* As in the common sampled-cube path, the allocation describes the faces.
        The advertised array range may extend beyond the six stored faces. */
-    if (cube && (d.depth != 1 || d.layers != cube_faces || d.width != d.height || d.pow2_pad ||
+    if (sampled_cube && (d.depth != 1 || d.layers != cube_faces || d.width != d.height || d.pow2_pad ||
                  d.base_array || d.last_array < cube_faces - 1 || d.base_level || d.last_level ||
                  d.tiling_index != 13 || format.metal != MTLPixelFormatRGBA8Unorm))
         return failed(error,size,"pixel cube requires one square tiled RGBA8 UNORM cube with a full base-level view"), nil;
+    /* Bounded host policy: a window of one cube's faces is a flat 2D array.
+       The third unsampled coordinate is relative to that window, independently of DA.
+       Multi-cube packing and hardware base/view semantics are outside this policy. */
+    const bool storage_cube = storage && d.type == RT_IMAGE_CUBE && d.data_format == 10 && d.num_format == 0 &&
+        d.depth == 1 && d.layers == cube_faces && d.width == d.height && !d.pow2_pad &&
+        d.base_array <= d.last_array && d.last_array < cube_faces && !d.base_level && !d.last_level &&
+        d.tiling_index == 13 && d.pitch % 8 == 0;
+    const bool cube = sampled_cube || storage_cube;
     const bool arrayed = d.type == RT_IMAGE_1D_ARRAY || d.type == RT_IMAGE_2D_ARRAY || cube;
-    if (!one_d && d.type != RT_IMAGE_2D && !arrayed)
+    const bool volume = storage && d.type == RT_IMAGE_3D;
+    const bool r8_projection = storage && storage_r8_projection(d);
+    if (!one_d && d.type != RT_IMAGE_2D && !arrayed && !volume) {
+        if (storage) return failed(error,size,"compute image type %u is outside 1D/2D arrays and the selected 3D volume profile",d.type), nil;
         return failed(error, size, "only 1D/2D %s images and their arrays are modeled",stage), nil;
+    }
     constexpr uint32_t image_dimension_limit = 16384, image_layer_limit = 2048; /* Metal feature-table limits. */
+    constexpr uint32_t volume_dimension_limit = 2048;
+    if (volume && (!d.depth || d.width > volume_dimension_limit || d.height > volume_dimension_limit || d.depth > volume_dimension_limit))
+        return failed(error,size,"compute volume dimensions exceed the 3D profile"), nil;
+    if (volume && (d.base_array || d.last_array))
+        return failed(error,size,"compute volume view requires zero array fields"), nil;
     const uint32_t height = one_d ? 1 : d.height;
     if (!d.width || !height || d.width > image_dimension_limit || height > image_dimension_limit ||
         !d.layers || d.layers > image_layer_limit || d.pitch < d.width || d.pitch % format.block)
@@ -797,7 +848,7 @@ static id<MTLTexture> image_for(rt_executor *x, const uint32_t words[RT_IMAGE_DE
     unsigned max_levels = 1;
     for (uint32_t extent = std::max(d.width, height); extent > 1; extent >>= 1) ++max_levels;
     if (d.base_level > d.last_level || d.last_level >= max_levels ||
-        (arrayed && !cube && (d.base_array > d.last_array || d.last_array >= d.layers)))
+        (arrayed && !sampled_cube && (d.base_array > d.last_array || d.last_array >= d.layers)))
         return failed(error, size, "%s image mip or array view exceeds its allocation",stage), nil;
     if (format.block > 1 && !x->device.supportsBCTextureCompression)
         return failed(error, size, "Metal device does not support BC textures"), nil;
@@ -808,11 +859,11 @@ static id<MTLTexture> image_for(rt_executor *x, const uint32_t words[RT_IMAGE_DE
     for (unsigned i = 0; i < 4; ++i) {
         const unsigned select = d.swizzle >> (3 * i) & 7;
         if (storage) {
-            if (format.components == 4) {
+            if (format.components == 4 && !volume) {
                 if (select < 4 || (selected_components & (1u << (select - 4))))
                     return failed(error,size,"compute image swizzle must preserve its stored components or permute all four"), nil;
                 selected_components |= 1u << (select - 4);
-            } else if (i < format.components && select != 4 + i)
+            } else if (!r8_projection && i < format.components && select != 4 + i)
                 return failed(error,size,"compute image swizzle must preserve its stored components"), nil;
             /* The common translator maps storage channels; native views keep physical order. */
             *channels[i] = components[i];
@@ -821,38 +872,67 @@ static id<MTLTexture> image_for(rt_executor *x, const uint32_t words[RT_IMAGE_DE
         else if (select >= 4 && select < 4 + format.components) *channels[i] = components[select - 4];
         else return failed(error, size, "pixel image component selector %u has no established component", select), nil;
     }
-    rt_tiling_level levels[RT_TILING_MAX_LEVELS]{}; char reason[256] = {};
-    if (rt_tiling_mip_chain(d.tiling_index,format.bytes,format.block,d.pow2_pad,d.pitch,height,d.width,height,
-                           d.last_level + 1,d.layers,levels,reason,sizeof reason))
-        return failed(error,size,"%s image layout: %s",stage,reason), nil;
-    const auto &last = levels[d.last_level];
-    const uint64_t span = last.offset + rt_tiling_size(&last.layout,d.layers);
+    rt_tiling_level levels[RT_TILING_MAX_LEVELS]{}; rt_volume_tiling volume_layout{}; char reason[256] = {};
+    uint64_t span = 0;
+    if (volume) {
+        if (rt_volume_layout(d.tiling_index,format.bytes,d.pitch,d.width,d.height,d.depth,d.pow2_pad,
+                             &volume_layout,reason,sizeof reason))
+            return failed(error,size,"compute volume layout: %s",reason), nil;
+        span = volume_layout.size_bytes;
+    } else {
+        if (rt_tiling_mip_chain(d.tiling_index,format.bytes,format.block,d.pow2_pad,d.pitch,height,d.width,height,
+                               d.last_level + 1,d.layers,levels,reason,sizeof reason))
+            return failed(error,size,"%s image layout: %s",stage,reason), nil;
+        const auto &last = levels[d.last_level];
+        span = last.offset + rt_tiling_size(&last.layout,d.layers);
+    }
     if (d.address < x->guest_base || d.address - x->guest_base > x->size || span > x->size - (d.address - x->guest_base))
         return failed(error,size,"%s image is outside the GPU-visible pool",stage), nil;
-    if (storage_layout) *storage_layout = levels[0].layout;
+    if (storage_layout && !volume) *storage_layout = levels[0].layout;
+    if (storage_volume && volume) *storage_volume = volume_layout;
     MetalImage *entry = nullptr;
-    for (auto &image : x->images)
-        if (image.storage == storage && std::equal(image.words.begin(),image.words.end(),words)) { entry = &image; break; }
+    /* At most GCN_MAX_IMAGES sequential lookups precede a draw/dispatch. Promoting
+       every hit and insertion keeps all of that call's views newer than victims;
+       repeated writable aliases must continue to share one native view. */
+    static_assert(static_cast<unsigned>(MAX_IMAGES) >= static_cast<unsigned>(GCN_MAX_IMAGES));
+    auto hit = std::find_if(x->images.begin(),x->images.end(),[&](const MetalImage &image) {
+        return image.storage == storage && std::equal(image.words.begin(),image.words.end(),words);
+    });
+    if (hit != x->images.end()) {
+        std::rotate(hit,hit + 1,x->images.end());
+        entry = &x->images.back();
+    }
     if (!entry) {
-        if (x->images.size() == MAX_IMAGES) return failed(error,size,"%s image cache is full",stage), nil;
         MTLTextureDescriptor *descriptor = [MTLTextureDescriptor new];
-        descriptor.textureType = arrayed ? MTLTextureType2DArray : MTLTextureType2D; /* 1D is lowered as 2D by SPIRV-Cross. */
+        descriptor.textureType = volume ? MTLTextureType3D : arrayed ? MTLTextureType2DArray : MTLTextureType2D; /* 1D is lowered as 2D by SPIRV-Cross. */
         descriptor.pixelFormat = format.metal; descriptor.width = d.width; descriptor.height = height;
-        descriptor.mipmapLevelCount = d.last_level + 1; descriptor.arrayLength = d.layers;
+        descriptor.depth = volume ? d.depth : 1;
+        descriptor.mipmapLevelCount = d.last_level + 1; descriptor.arrayLength = volume ? 1 : d.layers;
         descriptor.usage = MTLTextureUsageShaderRead | MTLTextureUsagePixelFormatView;
         if (storage) descriptor.usage |= MTLTextureUsageShaderWrite;
         descriptor.storageMode = MTLStorageModeShared;
         id<MTLTexture> texture = [x->device newTextureWithDescriptor:descriptor];
         if (!texture) return failed(error,size,"Metal image allocation failed"), nil;
-        const uint32_t first = arrayed && !cube ? d.base_array : 0;
-        const uint32_t slices = cube ? cube_faces : arrayed ? d.last_array - d.base_array + 1 : 1;
+        const uint32_t first = arrayed && !sampled_cube ? d.base_array : 0;
+        const uint32_t slices = sampled_cube ? cube_faces : arrayed ? d.last_array - d.base_array + 1 : 1;
         id<MTLTexture> view = [texture newTextureViewWithPixelFormat:format.metal textureType:descriptor.textureType
             levels:NSMakeRange(d.base_level,d.last_level - d.base_level + 1) slices:NSMakeRange(first,slices) swizzle:swizzle];
         if (!view) return failed(error,size,"Metal image view allocation failed"), nil;
         MetalImage image; std::copy(words,words + RT_IMAGE_DESCRIPTOR_WORDS,image.words.begin());
-        image.storage = storage; image.texture = texture; image.view = view; x->images.push_back(std::move(image)); entry = &x->images.back();
+        image.storage = storage; image.texture = texture; image.view = view;
+        /* Keep the old cache intact if either replacement allocation failed. */
+        if (x->images.size() == MAX_IMAGES) x->images.erase(x->images.begin());
+        x->images.push_back(std::move(image)); entry = &x->images.back();
     }
     const auto *base = static_cast<const uint8_t *>(x->view) + d.address - x->guest_base;
+    if (volume) {
+        const size_t row_bytes = static_cast<size_t>(d.width) * format.bytes, image_bytes = row_bytes * d.height;
+        x->image_rows.resize(image_bytes * d.depth);
+        rt_volume_detile(&volume_layout,base,x->image_rows.data());
+        [entry->texture replaceRegion:MTLRegionMake3D(0,0,0,d.width,d.height,d.depth) mipmapLevel:0 slice:0
+            withBytes:x->image_rows.data() bytesPerRow:row_bytes bytesPerImage:image_bytes];
+        return entry->view;
+    }
     for (unsigned level = 0; level <= d.last_level; ++level) {
         const auto &layout = levels[level];
         const uint32_t width = std::max(1u,d.width >> level), rows = std::max(1u,height >> level);
@@ -934,7 +1014,7 @@ static int pixel_resources(rt_executor *x, const MetalState &state, MetalPixelRe
             descriptor.type == RT_IMAGE_1D || descriptor.type == RT_IMAGE_1D_ARRAY ? GCN_IMAGE_1D : GCN_IMAGE_2D,
             descriptor.type == RT_IMAGE_1D_ARRAY || descriptor.type == RT_IMAGE_2D_ARRAY || cube,format->type,format->components,1,cube,
             descriptor.swizzle != DST_SEL_IDENTITY ? descriptor.swizzle : 0u, 0, 0}; /* DST_SEL: for the texel a load outside the image reads */
-        if (!(out.textures[i] = image_for(x,words,descriptor,*format,false,nullptr,error,size))) return -1;
+        if (!(out.textures[i] = image_for(x,words,descriptor,*format,false,nullptr,nullptr,error,size))) return -1;
     }
     return 0;
 }
@@ -1515,36 +1595,49 @@ static int compute_resources(rt_executor *x, const rt_compute_shader &shader, co
         if (d.base_level || d.last_level) return failed(error,size,"compute storage images require relative and physical mip zero");
         if ((images[i].access & (GCN_IMAGE_READ | GCN_IMAGE_WRITE)) == (GCN_IMAGE_READ | GCN_IMAGE_WRITE) &&
             storage_read_write(x,format->metal,error,size)) return -1;
+        if (d.type == RT_IMAGE_CUBE && images[i].access != GCN_IMAGE_WRITE)
+            return failed(error,size,"compute cube storage requires write-only access");
         out.images[i] = {images[i].origin,
-            d.type == RT_IMAGE_1D || d.type == RT_IMAGE_1D_ARRAY ? GCN_IMAGE_1D : GCN_IMAGE_2D,
-            d.type == RT_IMAGE_1D_ARRAY || d.type == RT_IMAGE_2D_ARRAY,format->type,format->components,0,0,
-            format->components == 4 ? d.swizzle : 0,0,0};
+            d.type == RT_IMAGE_1D || d.type == RT_IMAGE_1D_ARRAY ? GCN_IMAGE_1D : d.type == RT_IMAGE_3D ? GCN_IMAGE_3D : GCN_IMAGE_2D,
+            d.type == RT_IMAGE_1D_ARRAY || d.type == RT_IMAGE_2D_ARRAY || d.type == RT_IMAGE_CUBE,format->type,format->components,0,0,
+            ((format->components == 4 && d.type != RT_IMAGE_3D) || storage_r8_projection(d)) ? d.swizzle : 0,0,0};
         out.access[i] = images[i].access;
-        if (!(out.textures[i] = image_for(x,words,d,*format,true,&out.layouts[i],error,size))) return -1;
+        if (!(out.textures[i] = image_for(x,words,d,*format,true,&out.layouts[i],&out.volumes[i],error,size))) return -1;
         for (unsigned j = 0; j < i; ++j) {
             const auto &other = out.descriptors[j];
             if (((out.access[i] | out.access[j]) & GCN_IMAGE_WRITE) && out.textures[i] != out.textures[j] &&
-                d.address < other.address + rt_tiling_size(&out.layouts[j],other.layers) &&
-                other.address < d.address + rt_tiling_size(&out.layouts[i],d.layers))
+                d.address < other.address + (other.type == RT_IMAGE_3D ? out.volumes[j].size_bytes : rt_tiling_size(&out.layouts[j],other.layers)) &&
+                other.address < d.address + (d.type == RT_IMAGE_3D ? out.volumes[i].size_bytes : rt_tiling_size(&out.layouts[i],d.layers)))
                 return failed(error,size,"overlapping compute images require the same native view");
         }
     }
     return 0;
 }
 
-/* Publish only exposed slices, preserving current pool bytes in other slices and all padding. */
+/* Publish the exposed array slices or visible volume, preserving allocation padding. */
 static void store_compute_image(rt_executor *x, const MetalComputeResources &resources, unsigned i)
 {
     const auto &d = resources.descriptors[i]; const auto &layout = resources.layouts[i];
+    if (d.type == RT_IMAGE_3D) {
+        const auto &volume = resources.volumes[i];
+        const size_t row_bytes = static_cast<size_t>(d.width) * volume.element_bytes, image_bytes = row_bytes * d.height;
+        x->image_rows.resize(image_bytes * d.depth);
+        [resources.textures[i] getBytes:x->image_rows.data() bytesPerRow:row_bytes bytesPerImage:image_bytes
+            fromRegion:MTLRegionMake3D(0,0,0,d.width,d.height,d.depth) mipmapLevel:0 slice:0];
+        auto *backing = static_cast<uint8_t *>(x->view) + d.address - x->guest_base;
+        rt_volume_tile(&volume,x->image_rows.data(),backing);
+        return;
+    }
     const bool one_d = d.type == RT_IMAGE_1D || d.type == RT_IMAGE_1D_ARRAY;
-    const bool arrayed = d.type == RT_IMAGE_1D_ARRAY || d.type == RT_IMAGE_2D_ARRAY;
+    const bool arrayed = d.type == RT_IMAGE_1D_ARRAY || d.type == RT_IMAGE_2D_ARRAY || d.type == RT_IMAGE_CUBE;
     const uint32_t height = one_d ? 1 : d.height, first = arrayed ? d.base_array : 0, last = arrayed ? d.last_array : 0;
     const size_t row_bytes = static_cast<size_t>(d.width) * layout.element_bytes, slice_bytes = row_bytes * height;
+    const size_t transfer_row_bytes = d.type == RT_IMAGE_CUBE && height == 1 ? 0 : row_bytes;
     x->image_rows.resize(slice_bytes * d.layers);
     auto *backing = static_cast<uint8_t *>(x->view) + d.address - x->guest_base;
     rt_tiling_detile(&layout,backing,x->image_rows.data(),d.width,height,d.layers);
     for (uint32_t slice = first; slice <= last; ++slice)
-        [resources.textures[i] getBytes:x->image_rows.data() + slice * slice_bytes bytesPerRow:row_bytes bytesPerImage:0
+        [resources.textures[i] getBytes:x->image_rows.data() + slice * slice_bytes bytesPerRow:transfer_row_bytes bytesPerImage:0
             fromRegion:MTLRegionMake2D(0,0,d.width,height) mipmapLevel:0 slice:slice - first];
     rt_tiling_tile(&layout,x->image_rows.data(),backing,d.width,height,d.layers);
 }
