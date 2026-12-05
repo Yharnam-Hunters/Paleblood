@@ -86,6 +86,7 @@ address,replacement,system,returns
 0x0111b3d0,bb_audio_fmod_record_close,audio,i32
 0x0111b3f0,bb_audio_fmod_record_position,audio,i32
 0x0111b4e0,bb_audio_fmod_record_lock_buffer,audio,i32
+0x0111b590,bb_audio_fmod_copy_output_label_0111b590,audio,i64
 0x0111b7c0,bb_audio_fmod_output_close,audio,i32
 0x0111b920,bb_audio_fmod_submit_output_buffer,audio,i32
 0x0111b9a0,bb_audio_fmod_stop_owner_threads,audio,i32
