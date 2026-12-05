@@ -2306,3 +2306,8 @@ render_yebis_initialize_interface,edge,,41,41,0,0,f50d8e7c8bbe9565,2026-11-17
 render_yebis_release_interface,recorded,,4,4,0,0,9e83e346238d9b5e,2026-11-17
 render_yebis_release_interface,edge,,227,227,0,0,9e83e346238d9b5e,2026-11-17
 render_yebis_set_allocator,edge,,148,148,0,0,2689ae23d830ca75,2026-11-28
+trophy_step_begin_024204c0,edge,,5,5,0,0,b7597e19b9b75927,2026-12-05
+trophy_step_create_context_024204f0,edge,,11,11,0,0,b7597e19b9b75927,2026-12-05
+trophy_step_create_handle_02420560,edge,,5,5,0,0,b7597e19b9b75927,2026-12-05
+trophy_step_start_update_thread_02420590,edge,,12,12,0,0,b7597e19b9b75927,2026-12-05
+trophy_step_wait_event_02420630,edge,,14,14,0,0,b7597e19b9b75927,2026-12-05

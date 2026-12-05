@@ -797,6 +797,11 @@ address,replacement,system,returns
 0x024162a0,bb_menu_text_input_open,menu,i8
 0x02416300,bb_menu_text_input_update,menu,i8
 0x02418d20,bb_frame_timing_frame_step,frame_timing,i8
+0x024204c0,bb_trophy_step_begin_024204c0,trophy,void
+0x024204f0,bb_trophy_step_create_context_024204f0,trophy,void
+0x02420560,bb_trophy_step_create_handle_02420560,trophy,void
+0x02420590,bb_trophy_step_start_update_thread_02420590,trophy,void
+0x02420630,bb_trophy_step_wait_event_02420630,trophy,void
 0x02432780,bb_engine_list64_push_back_02432780,engine,void
 0x02434520,bb_frame_timing_flipper_init,frame_timing,void
 0x02434770,bb_frame_timing_pace_frame,frame_timing,void
