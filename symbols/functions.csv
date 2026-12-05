@@ -801,6 +801,11 @@ address,size,name,system,status,notes
 0x024162a0,94,menu_text_input_open,menu,edge-verified,Text input dialog: opens the system keyboard dialog with the given settings once no other is open
 0x02416300,516,menu_text_input_update,menu,edge-verified,Text input dialog per-frame poll: takes a finished dialog's text (markup characters swapped for glyphs) and how it ended
 0x02418d20,480,frame_timing_frame_step,frame_timing,verified,Per frame: SprjWindow running check; creates SprjFlipper; calls the limiter; runs the task update; returns running and not quitting
+0x024204c0,38,trophy_step_begin_024204c0,trophy,edge-verified,"trophy step table entry 0: moves the trophy object's step machine on (count call, then machine slot +0x38)"
+0x024204f0,100,trophy_step_create_context_024204f0,trophy,edge-verified,"trophy step: gets the initial user, creates the trophy context into +0x44 (results ignored), moves on"
+0x02420560,47,trophy_step_create_handle_02420560,trophy,edge-verified,"trophy step: creates the trophy handle into +0x48 (result ignored), moves on"
+0x02420590,134,trophy_step_start_update_thread_02420590,trophy,edge-verified,"trophy step: with no update thread at +0x50, builds one in 0xc8 bytes from the resource heap and starts it (null when no memory); moves on"
+0x02420630,96,trophy_step_wait_event_02420630,trophy,edge-verified,"trophy step: waits on the event at +0x58, reads the done byte +0x71, calls event slot +0x28; moves on only when the byte was nonzero"
 0x02432780,233,engine_list64_push_back_02432780,engine,verified,"Engine list push_back, 64-bit value: node (0x18) from the allocator (slot 0x58, align 8), next = sentinel, prev = last, value; at max size throws; size+1, linked in"
 0x02434520,553,frame_timing_flipper_init,frame_timing,verified,SprjFlipper constructor: reads Game.FlipMode (default 4; pending default 3; clamped to 4); unset in the shipped config
 0x02434770,2124,frame_timing_pace_frame,frame_timing,verified,Frame limiter: target interval at +0x18 (1/30 or 1/60 s); spins out the frame (the sleeping wait is compiled in but unused); 32-frame ring; every FPS patch edits it
