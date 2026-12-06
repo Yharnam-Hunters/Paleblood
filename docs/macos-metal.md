@@ -203,9 +203,17 @@ cmake --build build-metal-draw --target test_metal_executor --parallel 2
 ctest --test-dir build-metal-draw -R '^metal_executor$' --output-on-failure
 ```
 
-The optional Metal executor selects an AppKit window provider for `--display window`, plus no
-host audio and no host input. `none` remains the default; `headless` and `--imports` call the
-boot body directly. These providers do not establish host controller or audio support.
+The optional Metal executor selects an AppKit window provider for `--display window`.
+`--input host` enables its native keyboard with the existing controller layout: W/A/S/D for
+movement, arrows for the right stick, I/J/K/L for the D-pad, Return or Space for cross, and
+Backspace for circle. The complete layout is in [the controller documentation](runtime-syscalls.md#the-controller-libscepad).
+Keys follow physical US-key positions, as the shared USB HID mapping does. Left Shift is L3;
+right Shift does not press it. Command chords stay with AppKit. Losing application or key-window
+focus releases held controls, so returning to the game does not leave movement stuck.
+
+`--input none` remains the default, and `--input-script` remains exclusive with host input.
+Host gamepads, rumble and host audio are unavailable in this native Metal path.
+The default display is still `none`; `headless` and `--imports` call the boot body directly.
 
 The executor processes recorded calls in submission order. Registers, targets, shaders, user data,
 scissors and index state carry across submitted buffers until an explicit `rt_executor_reset`.
@@ -283,6 +291,22 @@ forgets written slots while keeping the shader cache. This follows the public tr
 program-order report: a write encountered in one branch can suppress a later read in another;
 it does not provide path-sensitive initialization analysis.
 
+A pixel VM export snapshots EXEC as pixel validity. The final dynamically executed VM snapshot
+controls discard at every shader exit; later EXEC changes do not replace it. Instructions
+after an invalid snapshot still execute under EXEC, including stores after EXEC revival.
+Programs without a VM export retain the translator's existing visible-pixel default; that
+compatibility behavior does not establish validity of such a program on GFX7 hardware. See
+[AMD Sea Islands ISA, sections 11.2.1 and 11.3](https://docs.amd.com/api/khub/documents/YO8RUh~LIQ5Cx3M_Kq9qkg/content).
+The shared `test_pixel_vm.c` runs as `pixel_vm_metal` on Metal and `pixel_vm` on Vulkan. Its
+owned programs drain each export before changing EXEC, exercise distinct branch exits and
+check literal framebuffer values plus physical stores and buffer guards. Of 44 scenarios,
+32 exercise the documented GFX7 validity rules and 12 cover the accepted translator's no-VM
+default or opposing non-VM export compatibility. Those compatibility programs do not satisfy
+the hardware's final-export/DONE requirements (Sea Islands ISA sections 11.2.1 and 13.8).
+These tests do not measure shader invocation counts. The Linux fixture reserves its owned
+pool at the guest address without replacing existing mappings, matching the current Vulkan
+executor's CPU shader reads; Metal keeps a separate CPU mapping.
+
 The input remains valid GFX7 code with consistent resource metadata: this backend does not
 validate every instruction against its declared SGPR/VGPR allocation.
 
@@ -353,6 +377,21 @@ Replacement with STENCILOPVAL stops if it conflicts with a distinct comparison o
 reference. Explicit zero formats disable their tests; Z_WRITE alone does not enable depth.
 A null pixel shader requires an active depth/stencil attachment and no colour writes. Colour
 mode CB_DISABLE also suppresses colour writes while the draw executes.
+
+Pixel `DB_SHADER_CONTROL` admits unforced `LATE_Z` and `EARLY_Z_THEN_LATE_Z`
+preferences with optional `KILL_ENABLE`. These use ordinary Metal fragment execution;
+the actual program controls discard. The preference does not force tests or depth writes
+before the shader, and it does not change generated code or shader-cache identity.
+Stores executed before discard remain observable; later discarded/helper writes are suppressed.
+Exact CIK hierarchical scheduling and fragment invocation counts are not reproduced.
+Export, coverage, execution-guarantee, forced-order and other control fields stop explicitly;
+`DB_RENDER_OVERRIDE` remains outside register admission.
+See [AMD CIK registers, pages 214/217](https://www.x.org/docs/AMD/old/CIK_3D_registers_v2.pdf)
+and [Apple's fragment execution guidance](https://developer.apple.com/videos/play/wwdc2016/606/).
+
+The common translator saves the final executed VM validity snapshot and discards at shader
+exit. Its shared fixture covers later EXEC changes separately; the ordering cases here use
+one final VM export with no subsequent EXEC change.
 
 The shared GFX7 layout decoder uses direct DB geometry and independent slice strides. Macro
 tile splits above 1024 bytes require an unmodeled guest DRAM-row profile and stop explicitly. Each
