@@ -46,6 +46,7 @@ enum { COLOR_10_11_11 = 0x6, COLOR_8_8_8_8 = 0xa, COLOR_16_16_16_16 = 0xc,
        DST_SEL_IDENTITY = 4 | 5 << 3 | 6 << 6 | 7 << 9 };
 enum { SPI_SHADER_FP16_ABGR = 4, SPI_SHADER_32_ABGR = 9, SPI_SHADER_4COMP = 4,
        CLIP_ENABLES = 0xff, CLIP_VECTOR_0 = 1 << 22, CLIP_VECTOR_1 = 1 << 23, PARAMETER_LIMIT = 32 };
+enum { SHADER_EARLY_Z_THEN_LATE_Z = 1u << 4, SHADER_KILL_ENABLE = 1u << 6 };
 struct MetalResourceBindings {
     unsigned image_count = 0, sampler_count = 0;
     gcn_image_binding images[GCN_MAX_IMAGES]{};
@@ -434,7 +435,15 @@ static int shader_profile(const MetalState &state, unsigned &exports, char *erro
     if ((state.pixel.barycentric_control & ~FRONT_FACE_ALL_BITS) ||
         (state.pixel.barycentric_control && !(inputs & FRONT_FACE_ENA)))
         return failed(error,size,"SPI_BARYC_CNTL requires a modeled front-face encoding");
-    if (state.pixel.depth_control) return failed(error, size, "nonzero DB_SHADER_CONTROL is not modeled");
+    /* Z_ORDER=0/1 are unforced preferences with late fallback; KILL_ENABLE
+       declares possible killing, while the program's EXEC/VM exports implement it.
+       Ordinary fragment execution preserves storage effects and discard semantics.
+       No EarlyFragmentTests mode is inferred. DB_RENDER_OVERRIDE remains rejected
+       by register admission, so it cannot force this preference. */
+    const uint32_t supported_shader_control = SHADER_EARLY_Z_THEN_LATE_Z | SHADER_KILL_ENABLE;
+    if (state.pixel.depth_control & ~supported_shader_control)
+        return failed(error, size, "DB_SHADER_CONTROL %#x: only unforced late/early-then-late preferences and the kill declaration are modeled",
+            state.pixel.depth_control);
     return 0;
 }
 
@@ -882,10 +891,18 @@ static id<MTLTexture> image_for(rt_executor *x, const uint32_t words[RT_IMAGE_DE
     if (storage_layout && !volume) *storage_layout = levels[0].layout;
     if (storage_volume && volume) *storage_volume = volume_layout;
     MetalImage *entry = nullptr;
-    for (auto &image : x->images)
-        if (image.storage == storage && std::equal(image.words.begin(),image.words.end(),words)) { entry = &image; break; }
+    /* At most GCN_MAX_IMAGES sequential lookups precede a draw/dispatch. Promoting
+       every hit and insertion keeps all of that call's views newer than victims;
+       repeated writable aliases must continue to share one native view. */
+    static_assert(static_cast<unsigned>(MAX_IMAGES) >= static_cast<unsigned>(GCN_MAX_IMAGES));
+    auto hit = std::find_if(x->images.begin(),x->images.end(),[&](const MetalImage &image) {
+        return image.storage == storage && std::equal(image.words.begin(),image.words.end(),words);
+    });
+    if (hit != x->images.end()) {
+        std::rotate(hit,hit + 1,x->images.end());
+        entry = &x->images.back();
+    }
     if (!entry) {
-        if (x->images.size() == MAX_IMAGES) return failed(error,size,"%s image cache is full",stage), nil;
         MTLTextureDescriptor *descriptor = [MTLTextureDescriptor new];
         descriptor.textureType = volume ? MTLTextureType3D : arrayed ? MTLTextureType2DArray : MTLTextureType2D; /* 1D is lowered as 2D by SPIRV-Cross. */
         descriptor.pixelFormat = format.metal; descriptor.width = d.width; descriptor.height = height;
@@ -902,7 +919,10 @@ static id<MTLTexture> image_for(rt_executor *x, const uint32_t words[RT_IMAGE_DE
             levels:NSMakeRange(d.base_level,d.last_level - d.base_level + 1) slices:NSMakeRange(first,slices) swizzle:swizzle];
         if (!view) return failed(error,size,"Metal image view allocation failed"), nil;
         MetalImage image; std::copy(words,words + RT_IMAGE_DESCRIPTOR_WORDS,image.words.begin());
-        image.storage = storage; image.texture = texture; image.view = view; x->images.push_back(std::move(image)); entry = &x->images.back();
+        image.storage = storage; image.texture = texture; image.view = view;
+        /* Keep the old cache intact if either replacement allocation failed. */
+        if (x->images.size() == MAX_IMAGES) x->images.erase(x->images.begin());
+        x->images.push_back(std::move(image)); entry = &x->images.back();
     }
     const auto *base = static_cast<const uint8_t *>(x->view) + d.address - x->guest_base;
     if (volume) {
