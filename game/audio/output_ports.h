@@ -31,7 +31,9 @@ struct OutputPortContext {
     OutputServiceContext *service_context;
     std::byte unknown_0x0068[8];
     OutputPortListener *listener;
-    std::byte unknown_0x0078[0x634];
+    std::byte unknown_0x0078[0x1d0];
+    uint8_t counters_registered;
+    std::byte unknown_0x0249[0x463];
     int32_t audio_out_port;  // sceAudioOut port handle; zero when closed
     uint32_t playback_offset;  // byte offset submitted to sceAudioOutOutput
     uint32_t mixer_limit;     // the mixer produces samples until its cursor meets this position
@@ -50,6 +52,7 @@ struct OutputPortContext {
 };
 static_assert(offsetof(OutputPortContext, service_context) == 0x60);
 static_assert(offsetof(OutputPortContext, listener) == 0x70);
+static_assert(offsetof(OutputPortContext, counters_registered) == 0x248);
 static_assert(offsetof(OutputPortContext, audio_out_port) == 0x6ac);
 static_assert(offsetof(OutputPortContext, playback_offset) == 0x6b0);
 static_assert(offsetof(OutputPortContext, mixer_limit) == 0x6b4);
