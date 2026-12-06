@@ -164,7 +164,8 @@ audio_fmod_record_open,edge,,85,85,0,0,61ba87f1b6b0b96d,2026-11-28
 audio_fmod_record_open_port,edge,,331,331,0,0,df9f820f43181ea6,2026-11-28
 audio_fmod_record_position,edge,,619,619,0,0,06e543042afeb9a5,2026-11-28
 audio_fmod_select_record_input,edge,,331,331,0,0,4370943d3ab0ac5d,2026-11-28
-audio_fmod_start_output_threads,edge,,154,154,0,0,af3241995abf38e1,2026-12-02
+audio_fmod_start_output_threads,edge,,205,205,0,0,3e0457f9f1656e7f,2026-12-06
+audio_fmod_start_owner_threads,edge,,205,205,0,0,3e0457f9f1656e7f,2026-12-06
 audio_fmod_start_thread,recorded,,16,16,0,0,e778d7fce820c27f,2026-11-17
 audio_fmod_start_thread,edge,,237,237,0,0,e778d7fce820c27f,2026-11-17
 audio_fmod_stop_output_threads,edge,,181,181,0,0,f29e79a35ee98d48,2026-12-05
