@@ -2298,6 +2298,7 @@ render_yebis_delete_interface,edge,,116,116,0,0,c646e6894249331b,2026-11-19
 render_yebis_delete_linked_interface,edge,,68,68,0,0,07364c0df3e2f1d9,2026-11-28
 render_yebis_destruct_interface,edge,,109,109,0,0,dd98fd83756f9f13,2026-11-19
 render_yebis_forward_conditional_scalars,edge,,162,162,0,0,0eef882ffd53b9f1,2026-11-29
+render_yebis_forward_gated_scalars,edge,,295,295,0,0,48e658c472574489,2026-11-29
 render_yebis_forward_scalar_inputs,edge,,193,193,0,0,1a203f1574cc6e99,2026-11-28
 render_yebis_free_storage,edge,,92,92,0,0,87e5dd191c54a881,2026-11-28
 render_yebis_get_recursive_sample_parameters,recorded,,234,234,0,0,6e6f0aa41d5607ce,2026-10-07
