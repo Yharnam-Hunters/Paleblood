@@ -146,6 +146,7 @@ audio_fmod_initialize_output_callback,edge,,156,156,0,0,7953c558b7a70271,2026-11
 audio_fmod_initialize_thread,recorded,,14,14,0,0,a40873c8233118df,2026-11-17
 audio_fmod_initialize_thread,edge,,84,84,0,0,a40873c8233118df,2026-11-16
 audio_fmod_initialize_timing_state,edge,,103,103,0,0,9f68c37dfb56a9dd,2026-11-28
+audio_fmod_lock_recording_buffer,edge,,298,298,0,0,a287788ea4551d0c,2026-11-29
 audio_fmod_output_close,edge,,234,234,0,0,e30396a014c61719,2026-12-05
 audio_fmod_output_defaults,edge,,43,43,0,0,ff2256d81343e653,2026-11-22
 audio_fmod_output_driver_count,edge,,18,18,0,0,9ac316ccda703831,2026-11-04
@@ -155,7 +156,7 @@ audio_fmod_record_close,edge,,75,75,0,0,54b405624e4ab24a,2026-11-28
 audio_fmod_record_close_port,edge,,84,84,0,0,b8d4a519cd957fc0,2026-11-28
 audio_fmod_record_driver_count,edge,,54,54,0,0,d4e914b59a0cd14e,2026-12-04
 audio_fmod_record_driver_info,edge,,312,312,0,0,32c97f54a0132af0,2026-11-28
-audio_fmod_record_lock_buffer,edge,,298,298,0,0,22c95e2f1e0793a8,2026-11-28
+audio_fmod_record_lock_buffer,edge,,298,298,0,0,a287788ea4551d0c,2026-11-29
 audio_fmod_record_open,edge,,85,85,0,0,61ba87f1b6b0b96d,2026-11-28
 audio_fmod_record_open_port,edge,,331,331,0,0,df9f820f43181ea6,2026-11-28
 audio_fmod_record_position,edge,,619,619,0,0,06e543042afeb9a5,2026-11-28
