@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Synthetic AudioOut submissions. Usage: submit_output_buffer_cases.py OUT_DIR."""
+"""Synthetic AudioOut submissions. Usage: submit_output_buffer_cases.py OUT_DIR [--address ADDRESS]."""
+import argparse
 import json
 from pathlib import Path
 import struct
-import sys
 
 
 ADDRESS = "0x0111b920"
@@ -95,13 +95,16 @@ def cases():
 
 def main():
     """Write each synthetic input to a separate case file."""
-    if len(sys.argv) != 2:
-        raise SystemExit(__doc__)
-    directory = Path(sys.argv[1])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("--address", choices=(ADDRESS, "0x0111b9e0"), default=ADDRESS)
+    args = parser.parse_args()
+    directory = args.directory
     directory.mkdir(parents=True, exist_ok=True)
     rows = list(cases())
     assert len(rows) == len({row["id"] for row in rows})
     for row in rows:
+        row["address"] = args.address
         (directory/(row["id"]+".json")).write_text(json.dumps(row, indent=2)+"\n")
     print(f"wrote {len(rows)} synthetic AudioOut submission cases")
 

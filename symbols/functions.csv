@@ -93,6 +93,7 @@ address,size,name,system,status,notes
 0x0111b7c0,152,audio_fmod_output_close,audio,edge-verified,Drain and close the first sceAudioOut port then the second only if the first was open; 0x21 on any failure; release the mix buffer to the services pool
 0x0111b920,115,audio_fmod_submit_output_buffer,audio,edge-verified,Submit the current mix-buffer slice to AudioOut. On success advance both byte positions modulo the buffer size and return the mixer wake status.
 0x0111b9a0,53,audio_fmod_stop_owner_threads,audio,edge-verified,Stop the output owner's AudioOut thread and then its mixer thread if the first stop succeeds. Return the thread helper status.
+0x0111b9e0,120,audio_fmod_submit_output_status,audio,edge-verified,Submit the current mix-buffer slice. A negative AudioOut result returns 0x21. After an accepted submission advance both ring positions and return the mixer wake status.
 0x0111bb10,168,audio_fmod_output_update_port_state,audio,edge-verified,Poll the second sceAudioOut port's output word; on a change from the cached byte store it and update the listener through one of two calls picked by flag 0x20; return zero
 0x0111bc90,185,audio_fmod_select_record_input,audio,edge-verified,Select a logged-in user and its recording input type. Negative driver indices select the first valid user and preserve the input type.
 0x0111bd50,299,audio_fmod_record_driver_info,audio,edge-verified,Select one of three recording inputs per logged-in user. Append the input suffix to the optional name and publish its optional 16-byte identifier.
