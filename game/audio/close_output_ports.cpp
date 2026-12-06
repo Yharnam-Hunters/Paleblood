@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Close the FMOD output's sceAudioOut ports and release its mix buffer. The output
 // callback audio_fmod_close_output_ports adjusts its pointer and tail-calls this.
+#include "output_device_calls.h"
 #include "output_ports.h"
 #include "output_sample_call.h"
 #include "thread_services.h"
 
 namespace {
 RT_ORIGINAL(0x02fbff68, sce_audio_out_close, int32_t(int32_t port));
-RT_GLOBAL(0x04c7d18b, output_source_file, const char);
 
 constexpr int32_t original_close_source_line = 0x107;
 // The same status the output's thread helpers return on failure.
@@ -31,7 +31,7 @@ extern "C" uint32_t bb_audio_fmod_output_close(audio::OutputPortContext *owner)
 
     if (owner->mix_buffer != nullptr) {
         audio::release_thread_storage(audio::thread_services.get()->memory_pool, owner->mix_buffer,
-                                      output_source_file.address(), original_close_source_line);
+                                      audio::output_source_file.address(), original_close_source_line);
         owner->mix_buffer = nullptr;
     }
     return 0;
