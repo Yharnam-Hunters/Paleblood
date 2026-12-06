@@ -94,6 +94,7 @@ address,replacement,system,returns
 0x0111b9e0,bb_audio_fmod_submit_output_status,audio,i32
 0x0111ba60,bb_audio_fmod_fill_output_ring,audio,i32
 0x0111bb10,bb_audio_fmod_output_update_port_state,audio,i32
+0x0111bbc0,bb_audio_fmod_contribute_output_storage,audio,i32
 0x0111bc90,bb_audio_fmod_select_record_input,audio,i32
 0x0111bd50,bb_audio_fmod_record_driver_info,audio,i32
 0x0111c050,bb_audio_fmod_record_open_port,audio,i32

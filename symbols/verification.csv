@@ -136,7 +136,8 @@ audio_fmod_begin_timing_state,edge,,176,176,0,0,1efd76a710f304f4,2026-11-28
 audio_fmod_cleanup_interface_adapter,edge,,79,79,0,0,463f2af498db9cdc,2026-11-28
 audio_fmod_cleanup_owner,edge,,87,87,0,0,15a6ea4daf2f6d69,2026-11-28
 audio_fmod_close_output_ports,edge,,271,271,0,0,0c24f3aae70df66e,2026-12-06
-audio_fmod_contribute_output_counters,edge,,169,169,0,0,1e1f27c7d3ea1c14,2026-12-06
+audio_fmod_contribute_output_counters,edge,,169,169,0,0,3677e5d02a99c374,2026-12-06
+audio_fmod_contribute_output_storage,edge,,169,169,0,0,3677e5d02a99c374,2026-12-06
 audio_fmod_contribute_thread_handles,edge,,90,90,0,0,70d202078c5b9194,2026-11-28
 audio_fmod_copy_output_label,edge,,291,291,0,0,b4311707a48376b0,2026-11-29
 audio_fmod_copy_output_label_0111b590,edge,,291,291,0,0,b4311707a48376b0,2026-11-29
