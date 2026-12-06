@@ -19,7 +19,7 @@ extern "C" uint32_t bb_audio_fmod_contribute_output_storage(
     audio::add_counter_contribution(counters, 0, output_classification, sizeof(*owner));
     // The first contribution can overlap the mix buffer pointer or its count.
     if (owner->mix_buffer != nullptr)
-        audio::add_counter_contribution(counters, 0, output_classification, owner->mix_buffer_contribution);
+        audio::add_counter_contribution(counters, 0, output_classification, owner->mix_buffer_bytes);
 
     return contribute_output_children(owner, counters);
 }
