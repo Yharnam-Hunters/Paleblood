@@ -2323,3 +2323,4 @@ render_yebis_read_state_object_128,edge,,144,144,0,0,51401a0c6366c9a9,2026-11-29
 render_yebis_release_interface,recorded,,4,4,0,0,9e83e346238d9b5e,2026-11-17
 render_yebis_release_interface,edge,,227,227,0,0,9e83e346238d9b5e,2026-11-17
 render_yebis_set_allocator,edge,,148,148,0,0,2689ae23d830ca75,2026-11-28
+render_yebis_virtual_query_is_positive,edge,,221,221,0,0,463110fb88d19832,2026-12-01
