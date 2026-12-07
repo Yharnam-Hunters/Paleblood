@@ -2318,8 +2318,9 @@ render_yebis_get_recursive_sample_parameters,edge,uncapped,23,23,0,0,6e6f0aa41d5
 render_yebis_initialize_allocator_interface,edge,,40,40,0,0,f47b311a48547f8b,2026-11-28
 render_yebis_initialize_interface,recorded,,6,6,0,0,f50d8e7c8bbe9565,2026-11-17
 render_yebis_initialize_interface,edge,,41,41,0,0,f50d8e7c8bbe9565,2026-11-17
-render_yebis_read_state_object_118,edge,,144,144,0,0,8abbff9039264587,2026-11-29
-render_yebis_read_state_object_128,edge,,144,144,0,0,51401a0c6366c9a9,2026-11-29
+render_yebis_read_callback_object,edge,,88,88,0,0,689b4b9d4f684886,2026-12-02
+render_yebis_read_state_object_118,edge,,144,144,0,0,1921ba6997b097b6,2026-12-02
+render_yebis_read_state_object_128,edge,,144,144,0,0,a025c2eeb866f9df,2026-12-02
 render_yebis_release_interface,recorded,,4,4,0,0,9e83e346238d9b5e,2026-11-17
 render_yebis_release_interface,edge,,227,227,0,0,9e83e346238d9b5e,2026-11-17
 render_yebis_set_allocator,edge,,148,148,0,0,2689ae23d830ca75,2026-11-28
