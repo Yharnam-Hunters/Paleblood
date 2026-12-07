@@ -30,6 +30,7 @@ address,replacement,system,returns
 0x00fb6a40,bb_render_yebis_forward_conditional_scalars,render,i8
 0x00fb6a70,bb_render_yebis_forward_gated_scalars,render,i8
 0x00fb6ad0,bb_render_yebis_forward_scalar_pair,render,i8
+0x00fb6b60,bb_render_yebis_read_state_object_118,render,i64
 0x00fb6c80,bb_render_yebis_release_interface,render,i32
 0x00fb6ce0,bb_render_yebis_cleanup_and_free_interface,render,void
 0x00fb6d20,bb_render_yebis_initialize_interface,render,void
