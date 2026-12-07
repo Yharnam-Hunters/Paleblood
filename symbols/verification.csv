@@ -153,6 +153,7 @@ audio_fmod_lock_recording_buffer,edge,,298,298,0,0,a287788ea4551d0c,2026-11-29
 audio_fmod_output_close,edge,,234,234,0,0,abc2384c63f397c1,2026-12-06
 audio_fmod_output_defaults,edge,,43,43,0,0,ff2256d81343e653,2026-11-22
 audio_fmod_output_driver_count,edge,,18,18,0,0,9ac316ccda703831,2026-11-04
+audio_fmod_output_get_description,edge,,48,48,0,0,5b669e86c5e6e5b9,2026-12-02
 audio_fmod_output_update_port_state,edge,,177,177,0,0,f18096a0f145a8b5,2026-12-06
 audio_fmod_owner_record_position,edge,,619,619,0,0,ca3ce5ed195454f0,2026-11-29
 audio_fmod_read_timing_value,edge,,80,80,0,0,10472423237c936a,2026-11-28
@@ -763,8 +764,8 @@ engine_condition_signal_set_0247e780,recorded,,722,722,0,0,b8b533462f03caad,2026
 engine_condition_signal_set_0247e780,edge,,24,24,0,0,b8b533462f03caad,2026-11-12
 engine_condition_signal_wait_0247e8f0,recorded,,744,744,0,0,b8b533462f03caad,2026-11-14
 engine_condition_signal_wait_0247e8f0,edge,,14,14,0,0,b8b533462f03caad,2026-11-12
-engine_debug_print_024df920,edge,,14,14,0,0,ba691865f1595b0f,2026-11-13
-engine_debug_print_list_024dfb30,edge,,14,14,0,0,ba691865f1595b0f,2026-11-13
+engine_debug_print_024df920,edge,,14,14,0,0,274072d54252ad55,2026-12-02
+engine_debug_print_list_024dfb30,edge,,14,14,0,0,274072d54252ad55,2026-12-02
 engine_entry_manager_resolve,recorded,,200,200,0,0,390da978e6436eea,2026-11-17
 engine_entry_manager_resolve,edge,,25,25,0,0,390da978e6436eea,2026-11-03
 engine_fast_fixed_allocator_initialize_02a3baa0,recorded,,14,14,0,0,3f5cd3fca930ccb5,2026-11-17

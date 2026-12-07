@@ -81,7 +81,7 @@ address,size,name,system,status,notes
 0x0111ada0,30,kernel_semaphore_wait,kernel,verified,Wait for one unit using the full opaque handle including null and a null timeout pointer; preserve kernel writes; nonzero low32 results map to 0x21
 0x0111adc0,28,kernel_semaphore_signal,kernel,verified,Signal one unit using the full opaque handle including null; preserve kernel writes and translate every nonzero low32 result to 0x21
 0x0111ae90,33,audio_fmod_register_output,audio,edge-verified,Fetches the Orbis output descriptor and registers it with the supplied system and a null registration-ID pointer. Returns the registration status.
-0x0111aed0,386,audio_fmod_output_get_description,audio,original,Zero the FMOD Orbis AudioOut Output plugin descriptor (0x130 bytes) and refill it on every call; return its address; a guarded static init only links an embedded list head; called by 0x0111ae90
+0x0111aed0,386,audio_fmod_output_get_description,audio,edge-verified,Guard the embedded list initialization. Clear the first 304 bytes on every call and publish the Orbis output name and configuration and sixteen callback addresses. Return the descriptor.
 0x0111b060,14,audio_fmod_output_driver_count,audio,edge-verified,FMOD Orbis AudioOut descriptor callback installed by 0x0111aed0; optional output receives one driver; return zero
 0x0111b070,58,audio_fmod_copy_output_label,audio,edge-verified,Copy the fixed output label for a positive signed DWORD count; set the final NUL after the counted copy; return zero
 0x0111b0b0,37,audio_fmod_output_defaults,audio,edge-verified,FMOD output descriptor callback writes 132 then 48000 then 6 to optional outputs; sample-rate and speaker-mode meanings remain hypotheses
