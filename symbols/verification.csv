@@ -165,6 +165,7 @@ audio_fmod_record_lock_buffer,edge,,298,298,0,0,a287788ea4551d0c,2026-11-29
 audio_fmod_record_open,edge,,85,85,0,0,61ba87f1b6b0b96d,2026-11-28
 audio_fmod_record_open_port,edge,,331,331,0,0,b037a32622702693,2026-11-29
 audio_fmod_record_position,edge,,619,619,0,0,ca3ce5ed195454f0,2026-11-29
+audio_fmod_register_output,edge,,80,80,0,0,d98d2b7b8e252239,2026-12-01
 audio_fmod_select_record_input,edge,,331,331,0,0,4370943d3ab0ac5d,2026-11-28
 audio_fmod_start_output_threads,edge,,205,205,0,0,3e0457f9f1656e7f,2026-12-06
 audio_fmod_start_owner_threads,edge,,205,205,0,0,3e0457f9f1656e7f,2026-12-06
