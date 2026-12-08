@@ -115,6 +115,7 @@ address,replacement,system,returns
 0x0111c2d0,bb_audio_fmod_owner_record_position,audio,i32
 0x0111c3c0,bb_audio_fmod_lock_recording_buffer,audio,i32
 0x011ab3a0,bb_kernel_memory_pool_free_011ab3a0,kernel,void
+0x011b4e10,bb_audio_fmod_register_basic_output_description,audio,i32
 0x011b4f40,bb_audio_fmod_register_output_description,audio,i32
 0x011c4510,bb_engine_store_word_product,engine,i64
 0x011c47f0,bb_engine_string_length,engine,i64
