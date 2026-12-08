@@ -27,6 +27,7 @@ address,replacement,system,returns
 0x00b6a030,bb_frame_timing_generator_refresh_00b6a030,frame_timing,void
 0x00fb4ac0,bb_render_yebis_context_instantiate,render,i64
 0x00fb64b0,bb_render_yebis_read_used_technique_names,render,i64
+0x00fb64d0,bb_render_yebis_read_used_technique_count,render,i32
 0x00fb6a10,bb_render_yebis_forward_scalar_inputs,render,i8
 0x00fb6a40,bb_render_yebis_forward_conditional_scalars,render,i8
 0x00fb6a70,bb_render_yebis_forward_gated_scalars,render,i8

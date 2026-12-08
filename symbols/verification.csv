@@ -2323,6 +2323,7 @@ render_yebis_initialize_interface,edge,,41,41,0,0,f50d8e7c8bbe9565,2026-11-17
 render_yebis_read_callback_object,edge,,88,88,0,0,689b4b9d4f684886,2026-12-02
 render_yebis_read_state_object_118,edge,,144,144,0,0,1921ba6997b097b6,2026-12-02
 render_yebis_read_state_object_128,edge,,144,144,0,0,a025c2eeb866f9df,2026-12-02
+render_yebis_read_used_technique_count,edge,,128,128,0,0,70401eff79ee3672,2026-12-02
 render_yebis_read_used_technique_names,edge,,156,156,0,0,a7763691f2659c82,2026-12-02
 render_yebis_release_interface,recorded,,4,4,0,0,9e83e346238d9b5e,2026-11-17
 render_yebis_release_interface,edge,,227,227,0,0,9e83e346238d9b5e,2026-11-17
