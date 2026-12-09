@@ -32,6 +32,7 @@ address,size,name,system,status,notes
 0x00fb64f0,30,render_yebis_read_used_vertex_program_names,render,edge-verified,Returns original used-vertex-program name string with selector 1 when state exists; otherwise the original empty string.
 0x00fb6510,25,render_yebis_read_used_vertex_program_count,render,edge-verified,Returns the original DWORD vertex-program count with selector 1 when state exists; otherwise zero.
 0x00fb6530,30,render_yebis_read_used_fragment_program_names,render,edge-verified,Returns original borrowed fragment-program names with selector 1 when state exists; otherwise the original empty string.
+0x00fb6550,25,render_yebis_read_used_fragment_program_count,render,edge-verified,Returns the original DWORD fragment-program count with selector 1 when state exists; otherwise zero.
 0x00fb6a10,36,render_yebis_forward_scalar_inputs,render,edge-verified,Forward three scalar floats and two original image values to the state helper; return low byte one regardless of its DWORD status; parameter meanings and external callers unknown
 0x00fb6a40,42,render_yebis_forward_conditional_scalars,render,edge-verified,Forward three scalar inputs with a zero DWORD and two original image values; the helper conditionally stores the last scalar; return low byte one regardless of helper status
 0x00fb6a70,95,render_yebis_forward_gated_scalars,render,edge-verified,Forward a DWORD and gated scalars through two original helpers; divide the third float by the fourth; reload the state between calls; retain the final inputs; return byte one
