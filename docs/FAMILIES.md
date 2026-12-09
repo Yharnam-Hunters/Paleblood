@@ -27,6 +27,12 @@ repository's 2 MB file limit. A member is named `<system>_<family>_<address>` (f
 family hook table from the member tables, and `tools/validate_functions.py` checks all three
 tables (CI).
 
+When a callback table needs the guest address of an already verified member, include
+`verified_family_entries.h` from game C++ code. The game build generates an address constant in
+`game::family_entry` for each verified member, using its canonical member name. Use that constant
+in the named binding for the callback. Members sharing a replacement still have distinct guest
+addresses. Removing or demoting a referenced member makes its name unavailable at compile time.
+
 ## Who is a member
 
 `tools/family_scan.py write FAMILY` reads your own dump's `eboot.elf` (read only) and the function
