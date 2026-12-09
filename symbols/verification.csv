@@ -143,6 +143,7 @@ audio_fmod_copy_output_label,edge,,291,291,0,0,b4311707a48376b0,2026-11-29
 audio_fmod_copy_output_label_0111b590,edge,,291,291,0,0,b4311707a48376b0,2026-11-29
 audio_fmod_count_registered_codecs,edge,,33,33,0,0,67e9f29e8a05575d,2026-12-02
 audio_fmod_count_registered_dsps,edge,,33,33,0,0,795ae5a65f1886d3,2026-12-02
+audio_fmod_count_registered_outputs,edge,,33,33,0,0,776cdc5486ef2ee4,2026-12-02
 audio_fmod_create_native_thread,edge,,264,264,0,0,ba5ade3ce59c8354,2026-11-18
 audio_fmod_current_thread_handle,edge,,44,44,0,0,101e67b7b5d235c5,2026-11-28
 audio_fmod_fill_output_ring,edge,,141,141,0,0,20c80ba00d800fe3,2026-12-06
