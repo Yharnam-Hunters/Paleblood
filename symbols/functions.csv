@@ -130,6 +130,7 @@ address,size,name,system,status,notes
 0x011b4200,47,audio_fmod_count_registered_outputs,audio,edge-verified,Count the forward links in the registered output list and write the 32-bit count. Reject a missing output pointer.
 0x011b4230,61,audio_fmod_get_registered_output_id,audio,edge-verified,Write the ID of the output at a signed list index. Reject a missing output or selected link and indices outside the list.
 0x011b46b0,481,audio_fmod_register_codec_description,audio,edge-verified,Register a basic codec descriptor and assign an ID. Insert before the first list entry with a higher unsigned priority if one exists.
+0x011b48a0,513,audio_fmod_register_extended_codec_description,audio,edge-verified,Register an extended FMOD codec descriptor in unsigned priority order and publish its assigned ID.
 0x011b4e10,304,audio_fmod_register_basic_output_description,audio,edge-verified,Registers the descriptor returned by FMODGetOutputDescription. Copies its selected fields and sets the output configuration before publishing the list link and optional registration ID.
 0x011b4f40,588,audio_fmod_register_output_description,audio,edge-verified,Allocates a plug-in registration and copies descriptor fields in order. Appends its link to the output list and optionally returns the assigned ID through the caller’s pointer.
 0x011c4510,15,engine_store_word_product,engine,verified,Store low 32-bit input at owner+0x18 and modulo-32-bit product times four at owner+0x1c; valid unaligned byte view and full zero return; field meanings unknown
