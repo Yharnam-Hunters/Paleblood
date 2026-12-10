@@ -56,6 +56,7 @@ address,replacement,system,returns
 0x010747b0,bb_render_yebis_read_fragment_count_from_owner,render,i32
 0x01082780,bb_render_yebis_count_fragment_program_records,render,i32
 0x01088550,bb_frame_timing_time_of_day_ticks,frame_timing,i64
+0x01111760,bb_audio_fmod_set_system_plugin_path,audio,i32
 0x01111820,bb_audio_fmod_count_plugins,audio,i32
 0x011118b0,bb_audio_fmod_get_plugin_id,audio,i32
 0x01118300,bb_audio_fmod_thread_entry,audio,i64

@@ -182,6 +182,7 @@ audio_fmod_register_output,edge,,80,80,0,0,d98d2b7b8e252239,2026-12-01
 audio_fmod_register_output_description,edge,,220,220,0,0,fda0c4f0a621fd91,2026-12-02
 audio_fmod_select_record_input,edge,,331,331,0,0,4370943d3ab0ac5d,2026-11-28
 audio_fmod_set_plugin_manager_path,edge,,237,237,0,0,0a8c895fea9c2e6e,2026-12-03
+audio_fmod_set_system_plugin_path,edge,,142,142,0,0,41510f69b3d2d7f3,2026-12-03
 audio_fmod_start_output_threads,edge,,205,205,0,0,3e0457f9f1656e7f,2026-12-06
 audio_fmod_start_owner_threads,edge,,205,205,0,0,3e0457f9f1656e7f,2026-12-06
 audio_fmod_start_thread,recorded,,16,16,0,0,e778d7fce820c27f,2026-11-17
