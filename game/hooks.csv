@@ -130,6 +130,7 @@ address,replacement,system,returns
 0x011b41c0,bb_audio_fmod_get_registered_dsp_id,audio,i32
 0x011b4200,bb_audio_fmod_count_registered_outputs,audio,i32
 0x011b4230,bb_audio_fmod_get_registered_output_id,audio,i32
+0x011b4290,bb_audio_fmod_set_plugin_manager_path,audio,i32
 0x011b42d0,bb_audio_fmod_load_plugin_filter_status,audio,i32
 0x011b46b0,bb_audio_fmod_register_codec_description,audio,i32
 0x011b48a0,bb_audio_fmod_register_extended_codec_description,audio,i32

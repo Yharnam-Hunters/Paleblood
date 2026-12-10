@@ -131,6 +131,7 @@ address,size,name,system,status,notes
 0x011b41c0,61,audio_fmod_get_registered_dsp_id,audio,edge-verified,Write the ID of the DSP at a signed list index. Reject a missing output or selected link and indices outside the list.
 0x011b4200,47,audio_fmod_count_registered_outputs,audio,edge-verified,Count the forward links in the registered output list and write the 32-bit count. Reject a missing output pointer.
 0x011b4230,61,audio_fmod_get_registered_output_id,audio,edge-verified,Write the ID of the output at a signed list index. Reject a missing output or selected link and indices outside the list.
+0x011b4290,62,audio_fmod_set_plugin_manager_path,audio,edge-verified,Set the manager path with a 256-byte counted copy when the signed 32-bit length is below capacity.
 0x011b42d0,30,audio_fmod_load_plugin_filter_status,audio,edge-verified,Load an FMOD plug-in and translate statuses 0x13 and 0x17 to success.
 0x011b46b0,481,audio_fmod_register_codec_description,audio,edge-verified,Register a basic codec descriptor and assign an ID. Insert before the first list entry with a higher unsigned priority if one exists.
 0x011b48a0,513,audio_fmod_register_extended_codec_description,audio,edge-verified,Register an extended FMOD codec descriptor in unsigned priority order and publish its assigned ID.
