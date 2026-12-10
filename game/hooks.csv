@@ -54,6 +54,7 @@ address,replacement,system,returns
 0x00fbc3e0,bb_render_yebis_get_recursive_sample_parameters,render,void
 0x010747b0,bb_render_yebis_read_fragment_count_from_owner,render,i32
 0x01088550,bb_frame_timing_time_of_day_ticks,frame_timing,i64
+0x01111820,bb_audio_fmod_count_plugins,audio,i32
 0x01118300,bb_audio_fmod_thread_entry,audio,i64
 0x011183b0,bb_audio_fmod_initialize_thread,audio,void
 0x01118420,bb_audio_fmod_start_thread,audio,i32
