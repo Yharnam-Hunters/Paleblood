@@ -55,6 +55,7 @@ address,size,name,system,status,notes
 0x00fbc3e0,670,render_yebis_get_recursive_sample_parameters,render,verified,"YEBIS GPUTexUtil_GetRecursiveSampleParameters: blur pass count; last-pass samples and scale; the FPS patches drop its first assertion"
 0x0104e1d0,58,render_yebis_query_fragment_program_count,render,edge-verified,Asserts on a null owner member; reloads it after a returning assertion; forwards the full owner and low-byte selector to the fragment-program counter
 0x010747b0,16,render_yebis_read_fragment_count_from_owner,render,edge-verified,Loads the owner program-context pointer at +0xe0 and forwards its byte selector to the original DWORD fragment-program counter.
+0x01082650,69,render_yebis_count_vertex_program_records,render,edge-verified,Sums normalized used-byte XOR selector XOR 1 for DWORD-kind-1 records over the saved pointer range; the DWORD sum wraps modulo 2^32.
 0x01082780,69,render_yebis_count_fragment_program_records,render,edge-verified,Sums normalized used-byte XOR selector XOR 1 for DWORD-kind-2 records over the saved pointer range; the DWORD sum wraps modulo 2^32.
 0x01088550,84,frame_timing_time_of_day_ticks,frame_timing,edge-verified,Time of day in microseconds divided (unsigned 64-bit) by the owner's tick length at +0x1d8
 0x01106f20,77,audio_fmod_set_checked_system_plugin_path,audio,edge-verified,Resolve the system handle before setting its plug-in path and return the status of the first failing call or the final setter.
