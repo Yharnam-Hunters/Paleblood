@@ -1,0 +1,9 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x011b1150,audio_fmod_single_output_driver_count_011b1150,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/audio/fmod_single_output_driver_count.c,c05895a8f99721d8,2026-12-02
+0x011b1430,audio_fmod_single_output_driver_count_011b1430,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/audio/fmod_single_output_driver_count.c,c05895a8f99721d8,2026-12-02
+0x011b1770,audio_fmod_single_output_driver_count_011b1770,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/audio/fmod_single_output_driver_count.c,c05895a8f99721d8,2026-12-02
+0x011b1970,audio_fmod_single_output_driver_count_011b1970,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/audio/fmod_single_output_driver_count.c,c05895a8f99721d8,2026-12-02
+0x011b2a60,audio_fmod_single_output_driver_count_011b2a60,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/audio/fmod_single_output_driver_count.c,c05895a8f99721d8,2026-12-02
+0x011b2c80,audio_fmod_single_output_driver_count_011b2c80,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/audio/fmod_single_output_driver_count.c,c05895a8f99721d8,2026-12-02
+0x011b3550,audio_fmod_single_output_driver_count_011b3550,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/audio/fmod_single_output_driver_count.c,c05895a8f99721d8,2026-12-02
+0x011b3700,audio_fmod_single_output_driver_count_011b3700,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/audio/fmod_single_output_driver_count.c,c05895a8f99721d8,2026-12-02
