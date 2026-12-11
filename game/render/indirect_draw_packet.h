@@ -38,9 +38,18 @@ static inline uint32_t indirect_register_index(uint32_t base, uint32_t selector)
     return byte_selector == 0 ? 0 : static_cast<uint16_t>(base + byte_selector - register_origin);
 }
 
-template <uint32_t DrawHeader, uint32_t Initiator>
+// What a writer does around its packet: nothing, or (DRAW_INDIRECT) tell the renderer, whose observe
+// hook a replaced function loses. reserved() sees the reservation before any packet store can overwrite
+// the command prefix; written() follows the last store.
+struct UnobservedDraw {
+    void reserved(const PacketBuffer *, uintptr_t) {}
+    void written() {}
+};
+
+template <uint32_t DrawHeader, uint32_t Initiator, typename Observer = UnobservedDraw>
 static inline void emit_indirect_draw(PacketBuffer *commands, uint32_t data_offset,
-                                      uint32_t bank, uint32_t first_selector, uint32_t second_selector)
+                                      uint32_t bank, uint32_t first_selector, uint32_t second_selector,
+                                      Observer observer = {})
 {
     constexpr uint32_t required_words = 7;
     constexpr uint32_t predicate_bit = 1;
@@ -50,6 +59,7 @@ static inline void emit_indirect_draw(PacketBuffer *commands, uint32_t data_offs
     constexpr uint32_t nop_header = 0xc0001000;
     uintptr_t cursor;
     if (!reserve_words(commands, required_words, cursor)) return;
+    observer.reserved(commands, cursor);
 
     const uint32_t header = DrawHeader | (packet_flags(commands) & predicate_bit);
     const uint32_t base = indirect_register_base(bank);
@@ -76,5 +86,6 @@ static inline void emit_indirect_draw(PacketBuffer *commands, uint32_t data_offs
         // This route instead publishes the captured pointer plus eight bytes.
         set_packet_cursor(commands, next + sizeof(RecordControlPair));
     }
+    observer.written();
 }
 }  // namespace render

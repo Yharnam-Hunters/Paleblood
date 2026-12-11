@@ -92,6 +92,38 @@ target_link_libraries(test_gs_mode_observer_failure PRIVATE ${CMAKE_DL_LIBS} pth
 set_target_properties(test_gs_mode_observer_failure PROPERTIES ENABLE_EXPORTS ON)
 add_test(NAME gs_mode_observer_failure COMMAND test_gs_mode_observer_failure)
 
+# SET_BASE replacement: the indirect base recorded, and no host exports.
+add_executable(test_set_base_observer render/tests/set_base_observer.cpp render/emit_set_base.cpp
+    ${PROJECT_SOURCE_DIR}/runtime/render_observer.c)
+target_link_libraries(test_set_base_observer PRIVATE pbrender_calls ${CMAKE_DL_LIBS} pthread)
+target_compile_options(test_set_base_observer PRIVATE -ffp-contract=off -fno-fast-math)
+set_target_properties(test_set_base_observer PROPERTIES ENABLE_EXPORTS ON)
+add_test(NAME set_base_observer COMMAND test_set_base_observer)
+
+add_executable(test_set_base_observer_absent render/tests/set_base_observer.cpp render/emit_set_base.cpp
+    ${PROJECT_SOURCE_DIR}/runtime/render_observer.c)
+target_include_directories(test_set_base_observer_absent PRIVATE ${PROJECT_SOURCE_DIR}/runtime/include)
+target_compile_definitions(test_set_base_observer_absent PRIVATE PB_SET_BASE_OBSERVER_ABSENT=1)
+target_compile_options(test_set_base_observer_absent PRIVATE -ffp-contract=off -fno-fast-math)
+target_link_libraries(test_set_base_observer_absent PRIVATE ${CMAKE_DL_LIBS} pthread)
+add_test(NAME set_base_observer_absent COMMAND test_set_base_observer_absent)
+
+# DRAW_INDIRECT replacement (and DRAW_INDEX_INDIRECT, which shares its writer): the draw recorded, and no host exports.
+add_executable(test_draw_indirect_observer render/tests/draw_indirect_observer.cpp render/emit_draw_indirect.cpp
+    render/emit_draw_index_indirect.cpp ${PROJECT_SOURCE_DIR}/runtime/render_observer.c)
+target_link_libraries(test_draw_indirect_observer PRIVATE pbrender_calls ${CMAKE_DL_LIBS} pthread)
+target_compile_options(test_draw_indirect_observer PRIVATE -ffp-contract=off -fno-fast-math)
+set_target_properties(test_draw_indirect_observer PROPERTIES ENABLE_EXPORTS ON)
+add_test(NAME draw_indirect_observer COMMAND test_draw_indirect_observer)
+
+add_executable(test_draw_indirect_observer_absent render/tests/draw_indirect_observer.cpp render/emit_draw_indirect.cpp
+    render/emit_draw_index_indirect.cpp ${PROJECT_SOURCE_DIR}/runtime/render_observer.c)
+target_include_directories(test_draw_indirect_observer_absent PRIVATE ${PROJECT_SOURCE_DIR}/runtime/include)
+target_compile_definitions(test_draw_indirect_observer_absent PRIVATE PB_DRAW_INDIRECT_OBSERVER_ABSENT=1)
+target_compile_options(test_draw_indirect_observer_absent PRIVATE -ffp-contract=off -fno-fast-math)
+target_link_libraries(test_draw_indirect_observer_absent PRIVATE ${CMAKE_DL_LIBS} pthread)
+add_test(NAME draw_indirect_observer_absent COMMAND test_draw_indirect_observer_absent)
+
 # ESGS item size: real register recorder, absent host, and explicit refusal.
 add_executable(test_esgs_ring_itemsize_observer render/tests/esgs_ring_itemsize_observer.cpp render/set_esgs_ring_itemsize.cpp
     ${PROJECT_SOURCE_DIR}/runtime/render_observer.c)

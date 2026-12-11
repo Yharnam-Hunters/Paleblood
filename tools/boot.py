@@ -238,7 +238,8 @@ def reports_to_renderer(root: str, name: str) -> bool:
     would then miss that call's state and stop."""
     sys.path.insert(0, os.path.join(root, 'tools'))
     import verification
-    return 'runtime/include/runtime/render_observer.h' in verification.source_files(root, name)
+    # the replacement's own sources: a test that calls it may include the observer to check it
+    return 'runtime/include/runtime/render_observer.h' in verification.source_files(root, name, tests=False)
 
 
 def renderer_reporting(root: str) -> list[str]:

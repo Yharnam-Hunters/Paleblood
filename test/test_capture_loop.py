@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import boot  # noqa: E402
 import capture_loop  # noqa: E402
 import capture_status  # noqa: E402
+import verification  # noqa: E402
 
 
 def write(path: Path, text: str) -> None:
@@ -226,6 +227,12 @@ class CaptureLoop(unittest.TestCase):
         write(self.root / 'game/hooks.csv', 'address,replacement,system,returns\n0x1,bb_kernel_thing,kernel,i32\n'
               '0x3,bb_render_named_file,render,void\n')
         self.assertEqual(boot.renderer_reporting(str(self.root)), ['render_named_file'])
+        # A test that calls a silent replacement and includes the observer does not make it report.
+        write(self.root / 'game/kernel/thing.c', 'int bb_kernel_thing(void) { return 0; }\n')
+        write(self.root / 'game/kernel/tests/thing_test.cpp',
+              '#include "runtime/render_observer.h"\nint bb_kernel_thing(void);\nint main() { return bb_kernel_thing(); }\n')
+        self.assertEqual(boot.renderer_reporting(str(self.root)), ['render_named_file'])
+        self.assertIn('game/kernel/tests/thing_test.cpp', verification.source_files(str(self.root), 'kernel_thing'))
         env = boot.capture_environment(str(self.root), str(self.captures), 'all-edge-verified', 7, '/elf', renderer=True)
         self.assertEqual((env['BB_CAPTURE_ONLY'], env['BB_CAPTURE_NATIVE']), ('kernel_thing', 'render_named_file'))
         self.assertNotIn('BB_CAPTURE_NATIVE', boot.capture_environment(str(self.root), 'x', 'all', 1, '/elf'))

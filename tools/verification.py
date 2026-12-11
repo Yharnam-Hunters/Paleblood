@@ -60,11 +60,14 @@ def defining_files(root: str, name: str, family: bool = False) -> list[str]:
     return sorted(out)
 
 
-def source_files(root: str, name: str, family: bool = False) -> list[str]:
-    """The defining files and every header they include from game/ or runtime/include/."""
+def source_files(root: str, name: str, family: bool = False, tests: bool = True) -> list[str]:
+    """The defining files and every header they include from game/ or runtime/include/. With
+    tests False, files under a tests/ directory (which call the replacement, not define it) and
+    what only they include are left out."""
     search = [os.path.join(root, 'game'), os.path.join(root, 'runtime', 'include')]
     seen: set[str] = set()
-    todo = [os.path.join(root, p) for p in defining_files(root, name, family)]
+    todo = [os.path.join(root, p) for p in defining_files(root, name, family)
+            if tests or '/tests/' not in '/' + p]
     while todo:
         path = os.path.normpath(todo.pop())
         if path in seen or not os.path.isfile(path):

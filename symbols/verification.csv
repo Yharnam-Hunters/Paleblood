@@ -2011,10 +2011,9 @@ render_convert_record_descriptor_classification,edge,,238,238,0,0,a130fb1ef6469c
 render_copy_initial_level_014a3410,edge,,38,38,0,0,154139170a78885f,2026-11-14
 render_emit_draw_index_auto,recorded,,124,124,0,0,50ed9bfb91c60359,2026-11-12
 render_emit_draw_index_auto,edge,,14,14,0,0,50ed9bfb91c60359,2026-11-12
-render_emit_draw_index_indirect,edge,,164,164,0,0,c702710ded46ef3f,2026-11-14
-render_emit_draw_index_indirect,edge,instruction-trace-native-query-oracle,135,135,0,0,c702710ded46ef3f,2026-11-14
-render_emit_draw_indirect,edge,,164,164,0,0,558d178f36e83b5b,2026-11-14
-render_emit_draw_indirect,edge,instruction-trace-native-query-oracle,135,135,0,0,558d178f36e83b5b,2026-11-14
+render_emit_draw_index_indirect,edge,,164,164,0,0,e91ed5f3d4b3f3dd,2026-12-10
+render_emit_draw_index_indirect,edge,instruction-trace-native-query-oracle,135,135,0,0,e91ed5f3d4b3f3dd,2026-12-10
+render_emit_draw_indirect,edge,,164,164,0,0,d4ae36b98e2036c9,2026-12-10
 render_emit_draw_opaque_auto,edge,,95,95,0,0,fd5b31a01561f73c,2026-11-14
 render_emit_draw_opaque_auto,edge,instruction-trace-native-query-oracle,18,18,0,0,fd5b31a01561f73c,2026-11-14
 render_emit_draw_opaque_auto,edge,instruction-trace-scripted-query,18,0,0,18,fd5b31a01561f73c,2026-11-11
@@ -2036,8 +2035,7 @@ render_emit_present_release_delegate,recorded,,95,95,0,0,44c6a754b371f521,2026-1
 render_emit_present_release_delegate,edge,,8,8,0,0,44c6a754b371f521,2026-11-12
 render_emit_present_release_packet,recorded,,99,99,0,0,49b21387b8cdc24b,2026-11-12
 render_emit_present_release_packet,edge,,14,14,0,0,49b21387b8cdc24b,2026-11-12
-render_emit_set_base,edge,,81,81,0,0,b203c9bcf4b1a8ff,2026-11-14
-render_emit_set_base,edge,instruction-trace,53,53,0,0,b203c9bcf4b1a8ff,2026-11-14
+render_emit_set_base,edge,,81,81,0,0,6021a95b1c6c9dd6,2026-12-10
 render_emit_set_ps_shader_014753c0,recorded,,831,831,0,0,38220377991f253f,2026-11-17
 render_emit_set_ps_shader_014753c0,edge,,9,9,0,0,38220377991f253f,2026-11-13
 render_emit_set_vs_shader_01475480,recorded,,867,867,0,0,38220377991f253f,2026-11-17

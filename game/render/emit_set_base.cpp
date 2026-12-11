@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Emit SET_BASE for base index one, with an eight-byte-aligned 40-bit address.
 #include "command_flags.h"
+#include "packet_observation.h"
 #include "present_command_controls.h"
 
 namespace render {
@@ -28,6 +29,8 @@ extern "C" void bb_render_emit_set_base(render::PacketBuffer *commands, uint64_t
     constexpr uint32_t high_shift = 32;
     uintptr_t cursor;
     if (!render::reserve_words(commands, required_words, cursor)) return;
+    // The renderer learns the base from this call: a replaced function is not observed.
+    const auto call = render::observe_packet(commands, cursor);
 
     const uint32_t header = set_base_header | (render::packet_flags(commands) & packet_shader_type_bit);
     const uint32_t address_low = static_cast<uint32_t>(address) & aligned_low_mask;
@@ -39,4 +42,5 @@ extern "C" void bb_render_emit_set_base(render::PacketBuffer *commands, uint64_t
     packet->address_high.set(address_high);
     // Packet stores may overwrite the cursor itself; the original adds to its live value.
     render::advance_record_control_cursor(commands, sizeof(render::SetBasePacket));
+    if (call.available) rt_observe_indirect_base(call.buffer, call.offset, address);
 }

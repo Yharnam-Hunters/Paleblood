@@ -1010,7 +1010,14 @@ Instead:
         executor draws rect lists. **Observe hooks** (`runtime/observe_hooks.h`) report what has no replacement yet:
         the hook calls an observer with the call's arguments, then the original runs from its
         first instructions relocated next to the image, so every packet is still the original's.
-        A replacement, when one lands, takes the address and its observe hook is dropped. An
+        A replacement, when one lands, takes the address and its observe hook is dropped, so the
+        replacement must make the observer call itself (as `set_gs_mode.cpp` does) or the renderer
+        loses the call: the SET_BASE and DRAW_INDIRECT replacements (`emit_set_base.cpp`,
+        `emit_draw_indirect.cpp`) landed without one, and the clinic walk stopped at its first
+        indirect dispatch ("no indirect base set") until they reported (`test_set_base_observer`,
+        `test_draw_indirect_observer`). `BB_HOOK_SKIP` does not bring an observe hook back: a skipped
+        replacement still counts as replaced, so the original runs unobserved (skipping `0x014742f0`
+        brings that stop back). An
         observer reports a packet where it lands: when the writer's words do not fit before the
         command buffer's limit, the observer asks the space callback for them first (the writer
         then finds the room), so a packet that opens a new chunk is filed at that chunk's start,
