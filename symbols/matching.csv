@@ -27,6 +27,7 @@ address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_che
 0x011c4940,engine_ascii_to_lower_in_place,clang-3.4.2,ps4-o2,100.0,100.0,yes,yes,game/matching/engine/string_case.c,ca196a9072151a14,2026-11-12
 0x011c4970,engine_compare_signed_strings,clang-3.4.2,ps4-o2,100.0,100.0,yes,yes,game/matching/engine/string.c,9d49deb62502cca0,2026-11-12
 0x011c49c0,engine_compare_ascii_ignoring_case,clang-3.4.2,ps4-o2,100.0,100.0,yes,yes,game/matching/engine/string.c,9d49deb62502cca0,2026-11-12
+0x01215130,audio_fmod_read_backend_state,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/audio/backend_state.c,8f34d5799fcceb63,2026-12-03
 0x0132c590,engine_release_owner_storage,clang-3.4.2,ps4-o2,100.0,100.0,yes,yes,game/matching/engine/owner_storage.c,36802ed687cda6fb,2026-11-12
 0x0132c6c0,engine_resize_owner_storage,clang-3.4.2,ps4-o2,100.0,100.0,yes,yes,game/matching/engine/owner_storage.c,36802ed687cda6fb,2026-11-12
 0x01388c60,frame_timing_task_run_all_01388c60,clang-3.4.2,ps4-o2,100.0,100.0,yes,yes,game/matching/frame_timing/wrappers.c,a63e651154d00e70,2026-11-12
