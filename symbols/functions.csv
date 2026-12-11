@@ -60,6 +60,7 @@ address,size,name,system,status,notes
 0x01082780,69,render_yebis_count_fragment_program_records,render,edge-verified,Sums normalized used-byte XOR selector XOR 1 for DWORD-kind-2 records over the saved pointer range; the DWORD sum wraps modulo 2^32.
 0x01088550,84,frame_timing_time_of_day_ticks,frame_timing,edge-verified,Time of day in microseconds divided (unsigned 64-bit) by the owner's tick length at +0x1d8
 0x01106f20,77,audio_fmod_set_checked_system_plugin_path,audio,edge-verified,Resolve the system handle before setting its plug-in path and return the status of the first failing call or the final setter.
+0x01108d50,79,audio_fmod_resolve_system_handle,audio,edge-verified,Require a handle and output slot before checking the circular registration list and writing the complete handle on a match.
 0x01111760,96,audio_fmod_set_system_plugin_path,audio,edge-verified,Store the system plug-in path after a signed DWORD length check and forward the stored path to the current manager if present.
 0x01111820,131,audio_fmod_count_plugins,audio,edge-verified,Count the requested kind of FMOD plug-in after checking the output and initializing the manager when required.
 0x011118b0,71,audio_fmod_get_plugin_id,audio,edge-verified,"Return the status and ID from the selected output, codec or DSP list lookup."
