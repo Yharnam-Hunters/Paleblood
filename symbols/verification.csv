@@ -2348,6 +2348,7 @@ render_yebis_read_used_technique_count,edge,,128,128,0,0,70401eff79ee3672,2026-1
 render_yebis_read_used_technique_names,edge,,156,156,0,0,ccae51586bb422d6,2026-12-02
 render_yebis_read_used_vertex_program_count,edge,,128,128,0,0,3797ccc9cfdc64e8,2026-12-02
 render_yebis_read_used_vertex_program_names,edge,,156,156,0,0,221d90be55806808,2026-12-02
+render_yebis_read_vertex_count_from_owner,edge,,217,217,0,0,aae8eb9229c24a17,2026-12-03
 render_yebis_release_interface,recorded,,4,4,0,0,9e83e346238d9b5e,2026-11-17
 render_yebis_release_interface,edge,,227,227,0,0,9e83e346238d9b5e,2026-11-17
 render_yebis_set_allocator,edge,,148,148,0,0,2689ae23d830ca75,2026-11-28
