@@ -1611,7 +1611,12 @@ things keep that to the first run:
   vertex and a pixel shader makes is also kept, by its recipe, in a pipeline catalog
   (`BB_PIPELINE_CATALOG`, else `pipelines-catalog.bin` beside the translations): both shaders'
   translation keys, the pipeline state (colours, blend, write masks, strip, depth plan), the
-  attachments' formats, and what the layout and rect-list stage depend on. The graphics key lists
+  attachments' formats, and what the layout and rect-list stage depend on. The catalog keeps the
+  shaders' keys with the executor's values zeroed (`keep_recipe`): those are GPU addresses (the
+  guest memory's place, stop words, the vertex copies' window) that another run may place
+  elsewhere, and the launch puts the running executor's back in, so a draw keeps one entry across
+  runs instead of one per placement (Mesa's lavapipe, whose buffer addresses follow its host
+  allocations, would otherwise add one each run). The graphics key lists
   its values before the programs' words, so it can be read back (`graphics_key`,
   `parse_graphics_key`, `translate_graphics`), and a render pass is described from its formats
   alone (`make_render_pass`), so a pipeline made at launch for that canonical pass serves the
@@ -1624,6 +1629,9 @@ things keep that to the first run:
   pipeline cache still lacks it. The second is the recipe's for as long as the executor is open
   (its time is kept after the launch work is freed too): a later draw with it in a new render pass
   is not left out again but makes its pipeline at once, in practice found in the pipeline cache.
+  Whether the cache finds a pipeline made for the canonical pass is the driver's call: NVIDIA's
+  does, lavapipe's probe misses it and the draw compiles it again (and may be left out), so a
+  launch only helps on a driver whose cache serves compatible passes.
   One no worker has taken yet is made by the draw. Tessellated
   and geometry-shader draws stay with the draw (their rings are made at the first one). The progress line and the title count compute shaders and draw pipelines together,
   and stderr tells "draw pipelines: H from the pipeline cache, C compiled; L draws left out while

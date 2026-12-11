@@ -5305,7 +5305,12 @@ static void launch_makes_pipelines(int fd)
             if (!drawn) usleep(1000);
         }
         CHECK(drawn);
-        if (run == 1) CHECK(tries == 1); /* drawn at once: its pipeline was in the cache */
+        /* drawn at once where the device found its pipeline in the cache; a device whose cache probe misses it
+           (Mesa's lavapipe does, for the canonical pass's pipeline) compiles it again and may leave it out */
+        size_t cached = 0, draw_compiled = 0;
+        rt_executor_draw_pipelines(x, &cached, &draw_compiled);
+        CHECK(cached + draw_compiled == 1);
+        if (run == 1 && cached) CHECK(tries == 1);
         rt_executor_translations(x, &found, &translated);
         CHECK(run == 0 ? found == 0 && translated == 2 : found == 2 && translated == 0);
         rt_executor_close(x);
@@ -5316,6 +5321,47 @@ static void launch_makes_pipelines(int fd)
     setenv("BB_PIPELINE_CACHE", "", 1);
     unlink(catalog), unlink(recipes);
     for (int k = 0; k < 2; k++) unlink(translations[k]), unlink(pipelines[k]);
+    rmdir(directory);
+}
+
+/* A draw's recipe is kept in the pipeline catalog once, though the executor's values in its shaders' keys
+   differ between runs (here the vertex copies' window, as a device may place a run's buffers elsewhere):
+   run 0 keeps it without the window, run 1 draws it with the window, and run 2 makes it once at launch. */
+static void launch_recipe_kept_once(int fd)
+{
+    enum { ONCE_BUFFER = 0xc0ed0000, ONCE_TARGET = 0x3880000 };
+    char directory[] = "/tmp/pb-once-XXXXXX", catalog[64], recipes[64], translations[64], error[256] = "";
+    CHECK(mkdtemp(directory) != NULL);
+    snprintf(catalog, sizeof catalog, "%s/catalog.bin", directory);
+    snprintf(recipes, sizeof recipes, "%s/recipes.bin", directory);
+    snprintf(translations, sizeof translations, "%s/translations.bin", directory);
+    setenv("BB_SHADER_CATALOG", catalog, 1); /* launch compiles need it */
+    setenv("BB_PIPELINE_CATALOG", recipes, 1);
+    setenv("BB_TRANSLATION_CACHE", translations, 1); /* a shader has a key (and a draw a recipe) with a cache */
+    for (int run = 0; run < 3; run++) {
+        const uint64_t window = run ? copy_window.base : 0, window_bytes = run ? copy_window.bytes : 0;
+        /* the watch in every run: the vertex set needs it (vertex_copies_open), so only the window differs */
+        const rt_executor_memory memory = {fd, GUEST_SIZE, GUEST_BASE, report_writes_in_ranges, NULL, NULL, NULL, 0, NULL, 0, NULL, window,
+                                           window_bytes};
+        rt_executor *x = NULL;
+        const int opened = rt_executor_open(&memory, &x, error, sizeof error);
+        CHECK(opened == 0);
+        if (opened) break;
+        size_t made_at_launch = 9, compiled = 9;
+        rt_executor_launch_pipelines(x, &made_at_launch, &compiled);
+        CHECK(made_at_launch == (run ? 1u : 0u));
+        uint32_t bgra[SIZE * SIZE];
+        rt_render_forget(), rt_executor_reset(x);
+        memset((void *)(uintptr_t)at(ONCE_TARGET), 0, SIZE * SIZE * 4);
+        const uint32_t size = record_draw(ONCE_BUFFER, at(ONCE_TARGET), COLOR_8_8_8_8, SWAP_STD, PERSP_CENTER);
+        CHECK(rt_executor_run(x, ONCE_BUFFER, size, error, sizeof error) == 0);
+        CHECK(rt_executor_read_target(x, at(ONCE_TARGET), bgra, SIZE, SIZE, error, sizeof error) == 0 && bgra[SIZE * SIZE / 2 + SIZE / 2]);
+        rt_executor_close(x);
+    }
+    setenv("BB_SHADER_CATALOG", "", 1);
+    setenv("BB_PIPELINE_CATALOG", "", 1);
+    setenv("BB_TRANSLATION_CACHE", "", 1);
+    unlink(catalog), unlink(recipes), unlink(translations);
     rmdir(directory);
 }
 
@@ -6403,6 +6449,7 @@ int main(void)
     launch_compiles(&memory);
     write_back_before_target_eviction(fd);
     launch_makes_pipelines(fd);
+    launch_recipe_kept_once(fd);
     launch_pipeline_skip_deadline(fd);
     launch_pipeline_skip_completed(fd);
     rt_render_forget();

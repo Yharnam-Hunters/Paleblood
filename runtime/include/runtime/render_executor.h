@@ -198,6 +198,9 @@ void rt_executor_launch_compiles(rt_executor *executor, size_t *shaders, size_t 
 /* The same for the pipeline catalog's draw pipelines: those made again at launch and those of them the
    driver compiled (Vulkan executor). */
 void rt_executor_launch_pipelines(rt_executor *executor, size_t *pipelines, size_t *compiled);
+/* How many pipelines draws made since the executor opened: found in the pipeline cache (made without the
+   driver's compiler) and compiled (Vulkan executor). */
+void rt_executor_draw_pipelines(const rt_executor *executor, size_t *cached, size_t *compiled);
 /* A function each launch worker calls as it starts making a draw pipeline, with the pipeline's place among
    the launch pipelines (the pipeline catalog's recipes that could be made again, in the order they were
    kept), before making it, from the worker's thread (NULL: none, the default); set before

@@ -1489,6 +1489,11 @@ void rt_executor_launch_compiles(rt_executor *x, size_t *shaders, size_t *transl
     *shaders = x->launch_shaders, *translated = x->launch_translated, *compiled = x->launch_compiled;
 }
 
+void rt_executor_draw_pipelines(const rt_executor *x, size_t *cached, size_t *compiled)
+{
+    *cached = x->pipelines_cached, *compiled = x->pipelines_compiled;
+}
+
 void rt_executor_translations(const rt_executor *x, size_t *found, size_t *made)
 {
     *found = x->translations_found, *made = x->translations_made;
@@ -4562,6 +4567,30 @@ static int pipeline_recipe_key(const rt_executor *x, translation_key *key, const
     return key->failed ? -1 : 0;
 }
 
+/* Adds recipe (pipeline_recipe_key) to the pipeline catalog with the executor's values in its shaders' keys
+   zeroed: they are this executor's GPU addresses, which another run may place elsewhere (a device whose
+   buffer addresses follow its host allocations), and prepare_launch_pipeline puts the running executor's
+   back in. So a draw keeps one catalog entry across runs, not one per placement. The values sit where
+   graphics_key puts them (parse_graphics_key reads past the same place). */
+static void keep_recipe(rt_executor *x, const translation_key *recipe)
+{
+    recipe_state state;
+    const size_t keys_at = sizeof(uint64_t) + sizeof state;
+    const size_t values_at = sizeof(uint64_t) + GRAPHICS_VALUES * sizeof(uint64_t), values = EXECUTOR_VALUES * sizeof(uint64_t);
+    if (recipe->failed || recipe->size < keys_at) return;
+    memcpy(&state, recipe->bytes + sizeof(uint64_t), sizeof state);
+    const size_t sizes[2] = {state.vertex_key_size, state.pixel_key_size};
+    if (recipe->size != keys_at + sizes[0] + sizes[1]) return;
+    translation_key kept = {0};
+    translation_key_add(&kept, recipe->bytes, recipe->size);
+    if (kept.failed) return;
+    size_t at = keys_at;
+    for (unsigned k = 0; k < 2; at += sizes[k++])
+        if (sizes[k] >= values_at + values) memset(kept.bytes + at + values_at, 0, values);
+    translation_cache_add(x->pipeline_catalog, &kept, "", 0);
+    translation_key_free(&kept);
+}
+
 /* How many pipelines draws made since the executor opened, found in the pipeline cache or compiled, and
    how many draws were left out while theirs were made; on stderr at most every 10 s (now: at once). */
 static void report_draw_pipelines(rt_executor *x, int now)
@@ -4651,7 +4680,7 @@ static VkPipeline pipeline_for(rt_executor *x, VkShaderModule vertex, VkShaderMo
         }
         atomic_fetch_add(&x->pipelines_made, 1);
     }
-    translation_cache_add(x->pipeline_catalog, &recipe_key, "", 0);
+    keep_recipe(x, &recipe_key);
     translation_key_free(&recipe_key);
     report_draw_pipelines(x, 0);
     x->pipelines[x->pipeline_count++] =
