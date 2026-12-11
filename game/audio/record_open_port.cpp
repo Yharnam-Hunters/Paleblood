@@ -3,6 +3,7 @@
 #include <array>
 #include <cstring>
 
+#include "output_buffer_allocation.h"
 #include "output_device_calls.h"
 #include "output_threads.h"
 #include "record_login_call.h"
@@ -56,9 +57,6 @@ static_assert(offsetof(RecordingOwner, active_port_count) == 0x6a8);
 RT_ORIGINAL(0x02fbffa8, sce_audio_in_open,
             int32_t(int32_t user, uint32_t type, uint32_t index, uint32_t samples,
                     uint32_t frequency, uint32_t format));
-RT_ORIGINAL(0x011aaea0, allocate_record_buffer,
-            void *(audio::MemoryPool *, uint32_t bytes, const char *source_file, int32_t source_line,
-                   uint32_t flags));
 RT_ORIGINAL(0x0111be80, capture_thread_entry, void(void *));
 RT_GLOBAL(0x04c7d221, capture_thread_name, const char);
 
@@ -133,8 +131,9 @@ extern "C" uint32_t bb_audio_fmod_record_open_port(RecordingOwner *owner, Record
     record->frequency = sample_rate;
     record->format = pcm16_format;
     record->sample_count = capture_samples;
-    void *buffer = allocate_record_buffer(audio::thread_services.get()->memory_pool, capture_bytes,
-                                          audio::output_source_file.address(), allocation_source_line, 0);
+    void *buffer = audio::allocate_audio_buffer(
+        audio::thread_services.get()->memory_pool, capture_bytes,
+        audio::output_source_file.address(), allocation_source_line, 0);
     const int32_t port = record->port_index;
     set_entry(&owner->first_capture_buffer, port, buffer);
     if (buffer == nullptr)

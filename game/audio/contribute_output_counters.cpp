@@ -13,6 +13,17 @@ RT_ORIGINAL(0x011b0d40, contribute_output_children,
             uint32_t(audio::OutputPortContext *, audio::CounterContext *));
 }  // namespace
 
+extern "C" uint32_t bb_audio_fmod_contribute_output_storage(
+    audio::OutputPortContext *owner, audio::CounterContext *counters)
+{
+    audio::add_counter_contribution(counters, 0, output_classification, sizeof(*owner));
+    // The first contribution can overlap the mix buffer pointer or its count.
+    if (owner->mix_buffer != nullptr)
+        audio::add_counter_contribution(counters, 0, output_classification, owner->mix_buffer_bytes);
+
+    return contribute_output_children(owner, counters);
+}
+
 extern "C" uint32_t bb_audio_fmod_contribute_output_counters(
     void *callback_context, audio::CounterContext *counters)
 {
@@ -22,12 +33,7 @@ extern "C" uint32_t bb_audio_fmod_contribute_output_counters(
     if (counters != nullptr && owner->counters_registered != 0)
         return 0;
 
-    audio::add_counter_contribution(counters, 0, output_classification, sizeof(*owner));
-    // The first contribution can overlap the mix buffer pointer or its count.
-    if (owner->mix_buffer != nullptr)
-        audio::add_counter_contribution(counters, 0, output_classification, owner->mix_buffer_contribution);
-
-    const uint32_t result = contribute_output_children(owner, counters);
+    const uint32_t result = bb_audio_fmod_contribute_output_storage(owner, counters);
     if (result != 0)
         return result;
     owner->counters_registered = counters != nullptr;

@@ -39,13 +39,11 @@ void write_output(void *destination, T value)
 }
 }  // namespace
 
-extern "C" uint32_t bb_audio_fmod_record_lock_buffer(void *callback_context,
+extern "C" uint32_t bb_audio_fmod_lock_recording_buffer(const RecordingOwner *context,
     const RecordDescriptor *record, uint32_t offset, uint32_t length, void *first_pointer,
     void *second_pointer, void *first_length, void *second_length)
 {
-    constexpr uintptr_t callback_context_offset = 0x38;
-    const uintptr_t owner = callback_context == nullptr ? 0 :
-        reinterpret_cast<uintptr_t>(callback_context) - callback_context_offset;
+    const uintptr_t owner = reinterpret_cast<uintptr_t>(context);
     const uintptr_t buffers = owner + offsetof(RecordingOwner, first_capture_buffer);
     const int32_t index = record->port_index;
     const uint32_t capacity = read_port_entry<uint32_t>(
@@ -73,4 +71,15 @@ extern "C" uint32_t bb_audio_fmod_record_lock_buffer(void *callback_context,
         write_output(second_length, uint32_t{0});
     }
     return 0;
+}
+
+extern "C" uint32_t bb_audio_fmod_record_lock_buffer(void *callback_context,
+    const RecordDescriptor *record, uint32_t offset, uint32_t length, void *first_pointer,
+    void *second_pointer, void *first_length, void *second_length)
+{
+    constexpr uintptr_t callback_context_offset = 0x38;
+    const uintptr_t owner = callback_context == nullptr ? 0 :
+        reinterpret_cast<uintptr_t>(callback_context) - callback_context_offset;
+    return bb_audio_fmod_lock_recording_buffer(reinterpret_cast<const RecordingOwner *>(owner),
+        record, offset, length, first_pointer, second_pointer, first_length, second_length);
 }

@@ -3,11 +3,10 @@
 // callback audio_fmod_close_output_ports adjusts its pointer and tail-calls this.
 #include "output_device_calls.h"
 #include "output_ports.h"
+#include "output_sample_call.h"
 #include "thread_services.h"
 
 namespace {
-// The executable's call stubs for sceAudioOutOutput and sceAudioOutClose.
-RT_ORIGINAL(0x02fbff58, sce_audio_out_output, int32_t(int32_t port, const void *samples));
 RT_ORIGINAL(0x02fbff68, sce_audio_out_close, int32_t(int32_t port));
 
 constexpr int32_t original_close_source_line = 0x107;
@@ -19,7 +18,7 @@ extern "C" uint32_t bb_audio_fmod_output_close(audio::OutputPortContext *owner)
 {
     if (owner->audio_out_port != 0) {
         // Output with no samples blocks until the queued buffer has played.
-        if (sce_audio_out_output(owner->audio_out_port, nullptr) < 0)
+        if (audio::sce_audio_out_output(owner->audio_out_port, nullptr) < 0)
             return port_error;
         if (sce_audio_out_close(owner->audio_out_port) != 0)
             return port_error;
