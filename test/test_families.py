@@ -276,6 +276,16 @@ class Tables(unittest.TestCase):
         self.assertIn('    { 0x00401000u, 16u, "returns_zero", (rt_hook_fn)bb_leaf_returns_zero },', lines)
         self.assertIn('const unsigned game_family_hook_count = 2u;', lines)
 
+    def test_only_verified_members_get_named_guest_addresses(self):
+        self.family(['returns_zero', 'leaf', '31 c0 c3', 'i64', '3', '9', 'xor eax, eax; ret'])
+        self.members([['0x00401000', '3', '16', '', 'verified'],
+                      ['0x00401010', '3', '16', '', 'edge-verified'],
+                      ['0x00401020', '3', '16', '', 'verified']])
+        entries = gen_hooks.verified_family_entries(self.d)
+        self.assertEqual([line for line in entries if ' = ' in line],
+                         ['    leaf_returns_zero_00401000 = 0x00401000u,',
+                          '    leaf_returns_zero_00401020 = 0x00401020u,'])
+
 
 class Emitter(unittest.TestCase):
     def test_one_replacement_per_value_and_the_validator_compares(self):
