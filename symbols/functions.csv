@@ -53,6 +53,7 @@ address,size,name,system,status,notes
 0x00fb6fc0,28,render_yebis_delete_linked_interface,render,edge-verified,Runs derived interface cleanup then scalar delete with the original full object pointer
 0x00fb6fe0,398,render_yebis_cleanup_linked_interface,render,edge-verified,Restores the linked-interface vtable; releases referenced storage with the saved allocator; clears instance then runs base destruction
 0x00fbc3e0,670,render_yebis_get_recursive_sample_parameters,render,verified,"YEBIS GPUTexUtil_GetRecursiveSampleParameters: blur pass count; last-pass samples and scale; the FPS patches drop its first assertion"
+0x0104e110,58,render_yebis_query_vertex_program_names,render,edge-verified,Asserts on a null owner; reloads after a returning assertion; forwards the full owner and byte selector to borrowed vertex-program name text
 0x0104e150,58,render_yebis_query_vertex_program_count,render,edge-verified,Asserts on a null owner member; reloads it after a returning assertion; forwards the full owner and low-byte selector to the vertex-program counter
 0x0104e1d0,58,render_yebis_query_fragment_program_count,render,edge-verified,Asserts on a null owner member; reloads it after a returning assertion; forwards the full owner and low-byte selector to the fragment-program counter
 0x01074780,16,render_yebis_read_vertex_count_from_owner,render,edge-verified,Loads the owner program-context pointer at +0xe0 and forwards its byte selector to the original DWORD vertex-program counter.

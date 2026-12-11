@@ -2343,6 +2343,7 @@ render_yebis_initialize_interface,recorded,,6,6,0,0,f50d8e7c8bbe9565,2026-11-17
 render_yebis_initialize_interface,edge,,41,41,0,0,f50d8e7c8bbe9565,2026-11-17
 render_yebis_query_fragment_program_count,edge,,197,197,0,0,51b983a5defe931a,2026-12-03
 render_yebis_query_vertex_program_count,edge,,202,202,0,0,21c5f995c1083ff6,2026-12-03
+render_yebis_query_vertex_program_names,edge,,240,240,0,0,4003022953a9a691,2026-12-03
 render_yebis_read_callback_object,edge,,88,88,0,0,689b4b9d4f684886,2026-12-02
 render_yebis_read_fragment_count_from_owner,edge,,217,217,0,0,a6c2a614847ff934,2026-12-02
 render_yebis_read_state_object_118,edge,,144,144,0,0,1921ba6997b097b6,2026-12-02
