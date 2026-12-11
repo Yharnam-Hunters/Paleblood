@@ -69,6 +69,19 @@ typedef struct {
     uint64_t sink;
 } gcn_guest_memory;
 
+/* Copies of guest memory in other GPU memory, which a vertex shader's loads may reach: guest addresses
+   [base, base + bytes), wholly outside the guest memory (gcn_guest_memory) and below 2^40 (a buffer
+   descriptor's base is 40 bits), read from the GPU address gpu on. The executor rewrites a buffer
+   descriptor's base into this range when the bytes the descriptor reaches have a current copy there,
+   and the program's loads through it then read the copy (any load whose address falls in the range
+   does, where outside the guest memory it would stop). Only loads reach it: a store or an atomic
+   there goes to the sink with GCN_RUNTIME_STOP_GUEST_RANGE, as one outside the guest memory does, so a
+   copy only ever holds what the guest memory held. Needs the guest memory's range; bytes 0: none. */
+typedef struct {
+    uint64_t base, bytes;
+    uint64_t gpu;
+} gcn_guest_copies;
+
 /* The run-time stop channel. Some of what a shader does is only known when it runs: a buffer
    access's data format comes from its descriptor. A shader meeting such a case it cannot do exactly
    writes a code to the 32-bit word at error_address (a GPU address, in the same space as the
@@ -95,6 +108,7 @@ enum {
     /* a read through an image whose descriptor has base address 0 but is not null (gcn_image_binding.unmapped):
        what the PS4 returns from unmapped memory is not established */
     GCN_RUNTIME_STOP_UNMAPPED_IMAGE = 7,
+    GCN_RUNTIME_STOP_WAVE_PC = 8, /* cooperative compute invocations disagree on the next block */
 };
 
 /* Images (MIMG). A shader names an image by the SGPRs holding its 8-word descriptor (T#), which the
@@ -336,6 +350,9 @@ typedef struct {
     unsigned thread_id_vgprs; /* 1=X, 2=XY, 3=XYZ; 0 preserves the existing XYZ default.
                                  Other registers retain the translator's deterministic initial value,
                                  not a hardware guarantee for disabled thread-ID inputs. */
+    unsigned workgroup_wave_votes; /* 1: full 64-thread logical-wave votes with a uniform dispatcher guard.
+                                       Requires exactly 64 local invocations and a runtime-stop word.
+                                       0 preserves native subgroup translation for other backends. */
 } gcn_compute_layout;
 
 /* User data read: a translation can report which of the user SGPRs (s0 to s(user_sgprs - 1)) the program
@@ -401,6 +418,7 @@ typedef struct {
        push-constant byte table_block_offset (Table snapshots, above) */
     const gcn_table_snapshot *table_snapshot;
     uint32_t table_block_offset;
+    gcn_guest_copies copies;  /* above; all 0: none (always for a copy shader) */
 } gcn_vertex_layout;
 
 /* Calls. A vertex shader may start by calling a fetch shader, which loads its vertex inputs:
@@ -447,6 +465,7 @@ typedef struct {
     const gcn_resource_origin *samplers;
     unsigned sampler_count;
     const uint32_t *input_controls; /* GCN_PIXEL_INPUTS SPI_PS_INPUT_CNTL words, or NULL (above) */
+    unsigned *required_inputs; /* highest logical interpolant index plus one, or zero if unused */
     uint32_t depth_export;    /* DB_SHADER_CONTROL's export enables (GCN_DEPTH_EXPORT_*), 0 when SPI_SHADER_Z_FORMAT exports nothing */
     uint32_t *user_data_read; /* when not NULL, set on success to the user SGPRs read before written (User data read, below) */
     uint32_t *sgprs_read;     /* when not NULL, set on success to GCN_SGPR_READ_WORDS words (SGPRs read, below) */
