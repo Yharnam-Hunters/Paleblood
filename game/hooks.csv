@@ -130,6 +130,7 @@ address,replacement,system,returns
 0x0111c2d0,bb_audio_fmod_owner_record_position,audio,i32
 0x0111c3c0,bb_audio_fmod_lock_recording_buffer,audio,i32
 0x01134090,bb_audio_fmod_update_output_listener,audio,i32
+0x01137800,bb_audio_fmod_read_channel_state,audio,i32
 0x011ab3a0,bb_kernel_memory_pool_free_011ab3a0,kernel,void
 0x011b3f00,bb_audio_fmod_count_registered_codecs,audio,i32
 0x011b3f30,bb_audio_fmod_get_registered_codec_id,audio,i32
