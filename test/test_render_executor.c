@@ -5350,6 +5350,10 @@ static void launch_recipe_kept_once(int fd)
         size_t made_at_launch = 9, compiled = 9;
         rt_executor_launch_pipelines(x, &made_at_launch, &compiled);
         CHECK(made_at_launch == (run ? 1u : 0u));
+        size_t shaders = 0, translated = 0, shaders_compiled = 0;
+        rt_executor_launch_compiles(x, &shaders, &translated, &shaders_compiled); /* the launch's, run 0's recipe's shaders among them */
+        if (run == 1 && !translated) /* the vertex key did not change: no window (no draw snapshots or memory for the set) */
+            fprintf(stderr, "launch_recipe_kept_once: the vertex copies' window did not open, so runs differ in nothing\n");
         uint32_t bgra[SIZE * SIZE];
         rt_render_forget(), rt_executor_reset(x);
         memset((void *)(uintptr_t)at(ONCE_TARGET), 0, SIZE * SIZE * 4);

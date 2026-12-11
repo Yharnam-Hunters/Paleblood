@@ -1454,7 +1454,7 @@ static void cache_file_path(char *path, size_t size, const char *variable, const
 static const char CATALOG_VERSION[] = "shader catalog 1";
 /* The pipeline catalog's version: it changes when the recipes' layout does (pipeline_recipe_key,
    graphics_key). */
-static const char PIPELINE_CATALOG_VERSION[] = "pipeline catalog 1";
+static const char PIPELINE_CATALOG_VERSION[] = "pipeline catalog 2";
 
 /* Opens the translation cache, and the shader catalog (BB_SHADER_CATALOG, else catalog.bin beside
    the translations): the keys of every shader made, kept across translator versions, from which
