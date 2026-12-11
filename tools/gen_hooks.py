@@ -3,7 +3,7 @@
 """Generate the hook table C source from game/hooks.csv, with sizes from functions.csv, and the
 family hook table from symbols/families.csv and symbols/families/ (tools/families.py).
 
-usage: gen_hooks.py HOOKS_CSV FUNCTIONS_CSV OUT_C
+usage: gen_hooks.py HOOKS_CSV FUNCTIONS_CSV OUT_C [OUT_FAMILY_ENTRIES_H]
 The families are read from the repository that holds FUNCTIONS_CSV (its symbols/ directory).
 """
 from __future__ import annotations
@@ -16,7 +16,7 @@ import families as fam
 
 
 def main() -> int:
-    if len(sys.argv) != 4:
+    if len(sys.argv) not in (4, 5):
         print(__doc__, file=sys.stderr)
         return 2
     with open(sys.argv[1], newline='') as f:
@@ -33,9 +33,13 @@ def main() -> int:
         returns = f'"{r["returns"]}"' if r.get('returns') else '0'
         out.append(f"    {{ {r['address']}u, {sizes[r['address']]}u, \"{r['replacement']}\", (rt_hook_fn){r['replacement']}, {returns} }},")
     out += ['    { 0, 0, 0, 0, 0 }', '};', f'const unsigned game_hook_count = {len(rows)}u;', '']
-    out += family_table(os.path.dirname(os.path.dirname(os.path.abspath(sys.argv[2]))))
+    root = os.path.dirname(os.path.dirname(os.path.abspath(sys.argv[2])))
+    out += family_table(root)
     with open(sys.argv[3], 'w') as f:
         f.write('\n'.join(out))
+    if len(sys.argv) == 5:
+        with open(sys.argv[4], 'w') as f:
+            f.write('\n'.join(verified_family_entries(root)))
     return 0
 
 
@@ -54,6 +58,21 @@ def family_table(root: str) -> list[str]:
     out += ['', 'const rt_family_hook game_family_hooks[] = {']
     out += [f'    {{ 0x{a:08x}u, {e}u, "{f}", (rt_hook_fn){s} }},' for a, e, f, s in entries]
     out += ['    { 0, 0, 0, 0 }', '};', f'const unsigned game_family_hook_count = {len(entries)}u;', '']
+    return out
+
+
+def verified_family_entries(root: str) -> list[str]:
+    """Name the distinct guest entry addresses of verified members sharing a replacement."""
+    out = ['/* SPDX-License-Identifier: GPL-2.0-or-later */',
+           '/* Generated from the verified function-family member tables. */',
+           '#pragma once', '', '#include <cstdint>', '',
+           'namespace game::family_entry {', 'enum : std::uint32_t {']
+    for family in fam.families(root):
+        for member in fam.members(root, family['family']):
+            if member['status'] == 'verified':
+                name = fam.member_name(family, member['address'])
+                out.append(f"    {name} = {member['address']}u,")
+    out += ['};', '}  // namespace game::family_entry', '']
     return out
 
 
