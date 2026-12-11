@@ -1,0 +1,9 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x011b1180,audio_fmod_set_output_flag_bits_011b1180,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/audio/fmod_set_output_flag_bits.c,80f27b0a02551699,2026-12-03
+0x011b1460,audio_fmod_set_output_flag_bits_011b1460,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/audio/fmod_set_output_flag_bits.c,80f27b0a02551699,2026-12-03
+0x011b17a0,audio_fmod_set_output_flag_bits_011b17a0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/audio/fmod_set_output_flag_bits.c,80f27b0a02551699,2026-12-03
+0x011b19a0,audio_fmod_set_output_flag_bits_011b19a0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/audio/fmod_set_output_flag_bits.c,80f27b0a02551699,2026-12-03
+0x011b2a90,audio_fmod_set_output_flag_bits_011b2a90,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/audio/fmod_set_output_flag_bits.c,80f27b0a02551699,2026-12-03
+0x011b2cb0,audio_fmod_set_output_flag_bits_011b2cb0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/audio/fmod_set_output_flag_bits.c,80f27b0a02551699,2026-12-03
+0x011b3580,audio_fmod_set_output_flag_bits_011b3580,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/audio/fmod_set_output_flag_bits.c,80f27b0a02551699,2026-12-03
+0x011b3730,audio_fmod_set_output_flag_bits_011b3730,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/audio/fmod_set_output_flag_bits.c,80f27b0a02551699,2026-12-03
