@@ -19,6 +19,7 @@
 #include <cstdint>
 
 #include "runtime/original.h"
+#include "static_guard.h"
 
 namespace {
 
@@ -58,11 +59,10 @@ static_assert(offsetof(PrintLock, enabled) == 0x48);
 
 constexpr int32_t wait_forever = -1;
 
-// A C++ static guard: its first byte is set once the object is constructed.
-using StaticGuard = uint64_t;
+using engine::StaticGuard;
+using engine::static_guard_acquire;
+using engine::static_guard_release;
 
-RT_ORIGINAL(0x02fbe538, static_guard_acquire, int32_t(StaticGuard *));
-RT_ORIGINAL(0x02fbe558, static_guard_release, void(StaticGuard *));
 RT_ORIGINAL(0x02fc08a8, c_vprintf, int32_t(const char *, va_list));
 RT_ORIGINAL(0x0247ee80, light_mutex_is_created, bool(LightMutex *));
 RT_ORIGINAL(0x02483fe0, system_mutex_create, int32_t(uint64_t *handle));
