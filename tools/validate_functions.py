@@ -77,6 +77,11 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument('--root', default=DEFAULT_ROOT)
     root = ap.parse_args().root
+    with verification.one_pass(root):    # every check below only reads: game/ is read once
+        return validate(root)
+
+
+def validate(root: str) -> int:
     errs: list[str] = []
 
     export = load(os.path.join(root, 'symbols', 'ghidra_functions.csv'), EXPORT_HEADER, errs)
@@ -432,6 +437,16 @@ def replacement_return_type(root: str, replacement: str) -> str | None:
     """The return type of `extern "C" TYPE replacement(` under game/ ('pointer' for any pointer),
     or None when no such definition is found."""
     pattern = re.compile(r'extern "C"\s+([\w ]+?)\s*(\*?)\s*\b' + re.escape(replacement) + r'\s*\(')
+    sources = verification.current_pass(root)
+    if sources is not None:
+        # only files that name bb_<x>( can match; the first match in walk order, as below
+        candidates = (sources.files_naming(replacement[3:]) if replacement.startswith('bb_')
+                      else sources.files)
+        for rel in candidates:
+            m = pattern.search(sources.text[rel])
+            if m:
+                return 'pointer' if m.group(2) else ' '.join(m.group(1).split()).replace('const ', '')
+        return None
     for dp, _, fns in os.walk(os.path.join(root, 'game')):
         for fn in fns:
             if fn.endswith(('.c', '.cc', '.cpp')):
@@ -444,6 +459,9 @@ def replacement_return_type(root: str, replacement: str) -> str | None:
 
 def defining_files(root: str, name: str) -> list[str]:
     """Files under game/ that define the replacement bb_<name>."""
+    sources = verification.current_pass(root)
+    if sources is not None:
+        return sources.files_naming(name)
     out = []
     pattern = re.compile(rf'\bbb_{re.escape(name)}\s*\(')
     for dp, _, fns in os.walk(os.path.join(root, 'game')):

@@ -29,6 +29,7 @@ place as the original's. The edge row and the independent review are still requi
 """
 from __future__ import annotations
 
+import contextlib
 import csv
 import datetime
 import fcntl
@@ -44,9 +45,86 @@ SOURCE_HASH_LENGTH = 16
 INCLUDE = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.M)
 
 
+DEFINITION = re.compile(r'\bbb_(\w+)\s*\(')
+
+
+class GameSources:
+    """One read of the C/C++ files under game/, for a pass that changes no files (one_pass):
+    the files in os.walk order, the bb_ names each one defines or calls (DEFINITION), and every
+    file read through read_bytes. Answers what a fresh scan would, without reading game/ again."""
+
+    def __init__(self, root: str):
+        self.root = root
+        self.files: list[str] = []                 # relative paths, in os.walk order
+        self.text: dict[str, str] = {}
+        self.by_name: dict[str, list[str]] = {}    # bb_ name (without bb_) -> files, walk order
+        self.bytes: dict[str, bytes] = {}
+        for dp, _, fns in os.walk(os.path.join(root, 'game')):
+            for fn in fns:
+                if fn.endswith(('.c', '.cc', '.cpp')):
+                    path = os.path.join(dp, fn)
+                    rel = os.path.relpath(path, root).replace(os.sep, '/')
+                    with open(path, errors='replace') as f:
+                        text = f.read()
+                    self.files.append(rel)
+                    self.text[rel] = text
+                    for name in dict.fromkeys(DEFINITION.findall(text)):
+                        self.by_name.setdefault(name, []).append(rel)
+
+    def files_naming(self, name: str, family: bool = False) -> list[str]:
+        """Files with bb_<name>( (with family, also bb_<name>_<anything>(), in walk order."""
+        if not family:
+            return list(self.by_name.get(name, []))
+        prefix = name + '_'
+        found = {rel for n, rels in self.by_name.items()
+                 if n == name or (n.startswith(prefix) and len(n) > len(prefix)) for rel in rels}
+        return [rel for rel in self.files if rel in found]
+
+    def read_bytes(self, path: str) -> bytes:
+        path = os.path.normpath(path)
+        if path not in self.bytes:
+            with open(path, 'rb') as f:
+                self.bytes[path] = f.read()
+        return self.bytes[path]
+
+
+_passes: dict[str, GameSources] = {}
+
+
+@contextlib.contextmanager
+def one_pass(root: str):
+    """Within the block, source lookups under root read game/ once instead of once per function.
+    Only for passes that write no source file (a check): a file changed inside the block is not
+    seen. Outside any block every lookup reads the files afresh."""
+    key = os.path.abspath(root)
+    outer = _passes.get(key)
+    if outer is None:
+        _passes[key] = GameSources(root)
+    try:
+        yield _passes[key]
+    finally:
+        if outer is None:
+            del _passes[key]
+
+
+def current_pass(root: str) -> GameSources | None:
+    return _passes.get(os.path.abspath(root))
+
+
+def read_bytes(path: str, root: str) -> bytes:
+    sources = current_pass(root)
+    if sources is not None:
+        return sources.read_bytes(path)
+    with open(path, 'rb') as f:
+        return f.read()
+
+
 def defining_files(root: str, name: str, family: bool = False) -> list[str]:
     """Files under game/ that define the replacement bb_<name> (with family, also the
     bb_<name>_<value> replacements of a parameterized family)."""
+    sources = current_pass(root)
+    if sources is not None:
+        return sorted(sources.files_naming(name, family))
     out = []
     suffix = r'(?:_\w+)?' if family else ''
     pattern = re.compile(rf'\bbb_{re.escape(name)}{suffix}\s*\(')
@@ -70,8 +148,8 @@ def source_files(root: str, name: str, family: bool = False) -> list[str]:
         if path in seen or not os.path.isfile(path):
             continue
         seen.add(path)
-        with open(path, errors='replace') as f:
-            text = f.read()
+        # decoded as a text-mode open() would: universal newlines
+        text = read_bytes(path, root).decode(errors='replace').replace('\r\n', '\n').replace('\r', '\n')
         for inc in INCLUDE.findall(text):
             for base in [os.path.dirname(path)] + search:
                 candidate = os.path.normpath(os.path.join(base, inc))
@@ -88,8 +166,7 @@ def source_hash(root: str, name: str, family: bool = False) -> str:
     h = hashlib.sha256()
     for rel in files:
         h.update(rel.encode() + b'\0')
-        with open(os.path.join(root, rel), 'rb') as f:
-            h.update(f.read() + b'\0')
+        h.update(read_bytes(os.path.join(root, rel), root) + b'\0')
     return h.hexdigest()[:SOURCE_HASH_LENGTH]
 
 
