@@ -326,6 +326,7 @@ target_compile_options(bbfamily_mutants PRIVATE -ffp-contract=off -fno-fast-math
 
 include(cmake/DarwinBootTests.cmake)
 include(cmake/BootArenaTests.cmake)
+include(cmake/DarwinGameGuestPointerTests.cmake)
 
 include(cmake/GameBridgeTests.cmake)
 include(cmake/ComputeThreadIdTests.cmake)

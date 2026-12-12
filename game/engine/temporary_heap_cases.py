@@ -82,6 +82,16 @@ def moved(function, linear_function):
     return out
 
 
+def allocate_aligned_top():
+    """Add an exact fit with no padding to absorb a one-byte size error."""
+    function = 'allocate_aligned_top'
+    cases = moved(function, function)
+    exact = lh.case(function, 'exact_room_without_padding', bottom=0x50, top=0x80, args=[0x20, 0x20])
+    exact['args']['rdi'] = INTERFACE
+    cases.append(on_thread(exact, function, exact['id']))
+    return cases
+
+
 def destroy():
     def make(cid, has_heap=True, quit_query=True, allocator=True):
         memory = [{'addr': 'buf:backing+0', 'pointer': 'vtable'}, {'addr': 'buf:vtable+112', 'guest': FREE},
@@ -133,12 +143,13 @@ WHICH = {
     'free_until': lambda: moved('free_until', 'free_until'), 'allocate': lambda: moved('allocate', 'allocate'),
     'allocate_aligned': lambda: moved('allocate_aligned', 'allocate_aligned'),
     'allocate_top': lambda: moved('allocate_top', 'allocate_top'),
-    'allocate_aligned_top': lambda: moved('allocate_aligned_top', 'allocate_aligned_top'),
+    'allocate_aligned_top': allocate_aligned_top,
     'free': lambda: moved('free', 'free'),
 }
 
 
 def main():
+    """Write the cases for the selected operation to the output directory."""
     if len(sys.argv) != 3 or sys.argv[2] not in WHICH:
         sys.exit(__doc__)
     out = sys.argv[1]

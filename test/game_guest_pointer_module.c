@@ -13,11 +13,6 @@ const rt_hook_entry game_hooks[] = {
     {RT_EBOOT_BASE, 16, "owned_guest_pointer", owned_replacement, 0},
 };
 const unsigned game_hook_count = 1;
-/* Owned empty registries resolve Mach-O module references without pending runtime archives. */
-const rt_family_hook game_family_hooks[] = {{0}};
-const unsigned game_family_hook_count = 0;
-const rt_observe_hook game_observe_hooks[] = {{0}};
-const unsigned game_observe_hook_count = 0;
 
 /* The real initializer and hook registry use these owned peripheral seams to expose the
    call order and the normal no-capture/no-probe targets. */
