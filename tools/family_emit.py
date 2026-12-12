@@ -260,6 +260,18 @@ MATCHING_TEMPLATES = {
         'shared': '',
         'single': 'void {symbol}(void)\n{{\n}}\n',
     },
+    'fmod_set_output_flag_bits': {
+        'header': '// Set bits 2 through 7 in the output byte and return success.\n',
+        'shared': STDINT,
+        'single': ('uint32_t {symbol}(void *state, uintptr_t second, uint8_t *flags)\n'
+                   '{{\n'
+                   '    (void)state;\n'
+                   '    (void)second;\n'
+                   '    const uint8_t output_flag_mask = 0xfc;\n'
+                   '    *flags |= output_flag_mask;\n'
+                   '    return 0;\n'
+                   '}}\n'),
+    },
     'returns_zero': {
         'header': '// Zero getters: `xor eax, eax; ret`. Clearing eax is how the compiler returns a 32-bit (or\n'
                   '// narrower) false, null or 0, so the C returns an int.\n',

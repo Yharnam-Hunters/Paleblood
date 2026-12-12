@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Synthetic FMOD output-label cases. Usage: SCRIPT OUT_DIR.
+"""Synthetic FMOD output-label cases. Usage: SCRIPT OUT_DIR [--address ADDRESS].
 
 Nested cases execute the original counted-copy helper. Scripted cases observe the
 caller's arguments and final store with explicitly synthetic helper effects.
 """
+import argparse
 import json
 from pathlib import Path
-import sys
 
 
 ADDRESS = "0x0111b070"
@@ -93,18 +93,20 @@ def cases():
 
 def main():
     """Write deterministic synthetic inputs with unique IDs outside the repository."""
-    if len(sys.argv) != 2:
-        print(__doc__, file=sys.stderr)
-        return 2
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("--address", choices=(ADDRESS, "0x0111b590"), default=ADDRESS)
+    args = parser.parse_args()
     generated = list(cases())
     assert len({entry["id"] for entry in generated}) == len(generated)
-    out = Path(sys.argv[1])
+    out = args.directory
     out.mkdir(parents=True, exist_ok=True)
     for entry in generated:
+        entry["address"] = args.address
         (out / (entry["id"] + ".json")).write_text(json.dumps(entry, indent=2) + "\n")
     print(f"{len(generated)} synthetic cases written")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

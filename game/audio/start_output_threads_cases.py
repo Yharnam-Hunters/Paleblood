@@ -6,13 +6,14 @@ Thread initialization is scripted; no actual threads or semaphores are created.
 Every compared owner is readable. NULL owners fault in the original and are not
 successful inputs. Callback effects below are partial owned write profiles.
 """
+import argparse
 import json
 from pathlib import Path
 import struct
-import sys
 
 
-ADDRESS = "0x0111b140"
+CALLBACK_ENTRY = "0x0111b140"
+OWNER_ENTRY = "0x0111b860"
 INITIALIZE = "0x01118420"
 CALLBACK_BIAS = 0x38
 SERVICE_CONTEXT = 0x60
@@ -40,12 +41,12 @@ def pointer_data(value):
 def entry(status, writes=()):
     """Observe only the initializer's proven logical argument positions."""
     assert status in NORMAL_STATUSES
-    return {"address": INITIALIZE, "argc": 10, "argi": [0, 1, 2, 3, 9],
+    return {"address": INITIALIZE, "argc": 10, "argi": [0, 1, 2, 3, 5, 9],
             "argu32": [4, 6, 8], "argu8": [7], "ret": hex(status),
             "writes": list(writes)}
 
 
-def case(cid, first=0, second=0, owner_offset=16, service="buf:service-a+8",
+def case(address, cid, first=0, second=0, owner_offset=16, service="buf:service-a+8",
          next_service=None, write_via_service=False, effects=False,
          fill="a5", incoming=None, stack=()):
     """Use a valid aligned owner and keep all presets and reached writes owned."""
@@ -75,12 +76,12 @@ def case(cid, first=0, second=0, owner_offset=16, service="buf:service-a+8",
             assert service == owner
         first_writes.append({"arg": 9 if write_via_service else 3,
                              "offset": SERVICE_CONTEXT, **pointer_data(next_service)})
-    args = {"rdi": buffer_pointer(owner_offset + CALLBACK_BIAS),
+    args = {"rdi": buffer_pointer(owner_offset + (CALLBACK_BIAS if address == CALLBACK_ENTRY else 0)),
             "rsi": "0xfedcba9876543210", "rdx": "0x8000000000000001",
             "rcx": "0xffffffffffffffff", "r8": "0xabcdef1234567890", "r9": "0x100000000"}
     assert not set(incoming or {}) - {"rsi", "rdx", "rcx", "r8", "r9"}
     args.update(incoming or {})
-    result = {"schema": 1, "address": ADDRESS, "id": cid, "returns": "i32",
+    result = {"schema": 1, "address": address, "id": cid, "returns": "i32",
               "args": args, "buffers": {
                   "owner": {"size": OWNER_BYTES, "bytes": fill * OWNER_BYTES},
                   "service-a": {"size": 64, "bytes": "b6" * 64},
@@ -93,57 +94,89 @@ def case(cid, first=0, second=0, owner_offset=16, service="buf:service-a+8",
     return result
 
 
-def cases():
+def status_case(address, name, owner, service, first, second):
+    """Observe full DWORD statuses and the service pointer before both calls."""
+    def location(offset):
+        return f"buf:arena+0x{offset:x}"
+
+    def observe(result, next_service, marker):
+        return {
+            "address": INITIALIZE, "argc": 10, "argi": [0, 1, 2, 3, 5, 9],
+            "argu32": [4, 6, 8], "argu8": [7], "ret": hex(result),
+            "argmem": [{"arg": 3, "offset": SERVICE_CONTEXT, "size": 8}],
+            "writes": [
+                {"arg": 3, "offset": SERVICE_CONTEXT, "bytes": struct.pack("<Q", next_service).hex()},
+                {"arg": 0, "offset": 0x118, "bytes": bytes([marker]).hex()},
+            ],
+        }
+
+    arena = bytearray(OWNER_BYTES)
+    struct.pack_into("<Q", arena, owner + SERVICE_CONTEXT, service)
+    receiver = owner + CALLBACK_BIAS if address == CALLBACK_ENTRY else owner
+    return {
+        "schema": 1, "address": address, "id": name, "returns": "i32",
+        "args": {"rdi": location(receiver)},
+        "buffers": {"arena": {"size": len(arena), "bytes": arena.hex()}},
+        "stubs": [observe(first, 0x100000321, 0xbb), observe(second, 0x456789, 0xcc)],
+    }
+
+
+def cases(address=CALLBACK_ENTRY):
     """Cover both failure positions, pointer transport and success-only re-reads."""
     paths = [(0, 0), (0, 33), (33, 0), (33, 33)]
     for offset in [0, 8, 16, 24, 32, 64]:
         for first, second in paths:
-            yield case(f"path-{offset}-{first}-{second}", first, second, owner_offset=offset)
+            yield case(address, f"path-{offset}-{first}-{second}", first, second, owner_offset=offset)
     services = ["0x0", "0x1", "0x100000000", "0x8000000000000000",
                 "0xffffffffffffffff", "0x0123456789abcdef", "buf:service-a",
                 "buf:service-a+8", "buf:service-a+63", "buf:service-b+8", "buf:owner+16"]
     for index, service in enumerate(services):
         for first, second in paths:
-            yield case(f"service-{index}-{first}-{second}", first, second, service=service)
+            yield case(address, f"service-{index}-{first}-{second}", first, second, service=service)
     for index, next_service in enumerate(services):
         for second in NORMAL_STATUSES:
-            yield case(f"reread-{index}-{second}", second=second,
+            yield case(address, f"reread-{index}-{second}", second=second,
                        next_service=next_service, effects=True)
     for second in NORMAL_STATUSES:
-        yield case(f"service-alias-write-{second}", second=second,
+        yield case(address, f"service-alias-write-{second}", second=second,
                    service="buf:owner+16", next_service="buf:service-b+16",
                    write_via_service=True, effects=True)
     for position in ["rsi", "rdx", "rcx", "r8", "r9"]:
         for index, value in enumerate(["0x0", "0x1", "0x100000000",
                                        "0x8000000000000000", "0xffffffffffffffff",
                                        "buf:owner+72"]):
-            yield case(f"ignored-{position}-{index}", incoming={position: value})
+            yield case(address, f"ignored-{position}-{index}", incoming={position: value})
     for index, values in enumerate([["0x0"] * 4, ["0xffffffffffffffff"] * 4,
                                     ["buf:owner+16", "0x100000000", "0x1", "0x8000000000000000"]]):
         for first, second in paths:
-            yield case(f"ignored-stack-{index}-{first}-{second}", first, second, stack=values)
+            yield case(address, f"ignored-stack-{index}-{first}-{second}", first, second, stack=values)
     for fill in ["00", "01", "7f", "ff"]:
         for first, second in paths:
-            yield case(f"guard-{fill}-{first}-{second}", first, second, fill=fill, effects=True)
+            yield case(address, f"guard-{fill}-{first}-{second}", first, second, fill=fill, effects=True)
     for first, second in paths:
-        yield case(f"owned-prefix-effects-{first}-{second}", first, second, effects=True)
+        yield case(address, f"owned-prefix-effects-{first}-{second}", first, second, effects=True)
+
+    for first in (0, 1, 0x100, 0x80000000, 0xffffffff, 1 << 32, 0xffffffff00000001):
+        for second in (0, 1, 0x100, 0x80000000, 0xffffffffffffffff):
+            yield status_case(address, f"start-{first:x}-{second:x}", 32, 0x9988776655, first, second)
+    for owner in (0, 8, 64, 128):
+        for service in (0, 0x100, 0x100000000, 0x1122334455667788):
+            yield status_case(address, f"owner-{owner}-service-{service:x}", owner, service, 0, 0x12)
 
 
 def main():
-    """Write deterministic synthetic inputs with hyphen-only unique filenames."""
-    if len(sys.argv) != 2:
-        print(__doc__, file=sys.stderr)
-        return 2
-    generated = list(cases())
+    """Write one synthetic original/replacement input per case."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("--address", choices=(CALLBACK_ENTRY, OWNER_ENTRY), default=CALLBACK_ENTRY)
+    args = parser.parse_args()
+    generated = list(cases(args.address))
     assert len(generated) == len({row["id"] for row in generated})
-    assert all("_" not in row["id"] for row in generated)
-    out = Path(sys.argv[1])
-    out.mkdir(parents=True, exist_ok=True)
+    args.directory.mkdir(parents=True, exist_ok=True)
     for row in generated:
-        (out / (row["id"] + ".json")).write_text(json.dumps(row, indent=2) + "\n")
-    print(f"{len(generated)} synthetic cases written")
-    return 0
+        (args.directory / (row["id"] + ".json")).write_text(json.dumps(row, indent=2) + "\n")
+    print(f"{len(generated)} synthetic FMOD thread startup cases")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()
