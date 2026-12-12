@@ -13,8 +13,9 @@
 //   parameter words to the character, and builds and drops a wide string of the character's
 //   name with the thread's allocator, as the original does (its result is not used).
 //
-// The frame-rate patches replace the frame time with a constant: 1/27 s ("30 FPS++"), 1/54 s
-// ("60 FPS++"); "Uncap FPS++" keeps the real one. BB_TARGET_FPS does the same.
+// "30 FPS++" replaces the frame time with a constant 1/27 s; "60 FPS++" and "Uncap FPS++" keep the
+// real one (in the pinned patch file "60 FPS++" no longer patches this function). BB_TARGET_FPS
+// does the same.
 #include <bit>
 #include <cstddef>
 #include <cstdint>
@@ -207,13 +208,12 @@ RT_GLOBAL(0x04d35c4a, world_chr_man_dbg_name, const char);
 RT_GLOBAL(0x0593e88a, debug_no_drop, const uint8_t);
 RT_GLOBAL(0x057e4568, thread_heap_offset, const int64_t);   // the heap pointer's place, from the thread pointer
 constexpr int32_t line_invalid_heap = 0x3e;
-constexpr uint32_t frame_time_27_bits = 0x3d17b426, frame_time_54_bits = 0x3c97b426;   // 1/27 s, 1/54 s
+constexpr uint32_t frame_time_27_bits = 0x3d17b426;   // 1/27 s
 
 float frame_time_of(const ChrIns *self)
 {
     switch (frame_timing::target_fps()) {
     case frame_timing::Target::fps30: return std::bit_cast<float>(frame_time_27_bits);
-    case frame_timing::Target::fps60: return std::bit_cast<float>(frame_time_54_bits);
     default: return self->frame_time;
     }
 }
