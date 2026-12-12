@@ -17,50 +17,18 @@
 #include <cstdint>
 
 #include "../engine/engine.h"
+#include "anim_events.h"
 #include "runtime/original.h"
 
 namespace {
 
-// The event a behavior graph queues (24 bytes).
-struct BehaviorEvent {
-    int32_t id;
-    uint32_t padding;
-    void *payload;
-    void *sender;
-};
-static_assert(sizeof(BehaviorEvent) == 0x18 && offsetof(BehaviorEvent, payload) == 0x8 &&
-              offsetof(BehaviorEvent, sender) == 0x10);
+using character::AnimEvents;
+using character::Behavior;
+using character::BehaviorEvent;
+using character::EventRing;
 
-// A ring of events: written at write_index, which wraps at the capacity.
-struct EventRing {
-    BehaviorEvent *events;
-    int32_t capacity;
-    uint8_t unknown_0x0c[0x4];
-    int32_t write_index;
-    int32_t count;
-};
-static_assert(offsetof(EventRing, capacity) == 0x8 && offsetof(EventRing, write_index) == 0x10 &&
-              offsetof(EventRing, count) == 0x14);
 constexpr int32_t ring_first_capacity = 8;
 constexpr int32_t ring_growth_factor = 2;
-
-struct BehaviorGraph {
-    uint8_t unknown_0x00[0xb8];
-    EventRing *event_ring;
-};
-static_assert(offsetof(BehaviorGraph, event_ring) == 0xb8);
-
-struct Behavior {
-    uint8_t unknown_0x00[0x18];
-    BehaviorGraph *graph;
-};
-static_assert(offsetof(Behavior, graph) == 0x18);
-
-struct AnimEvents {
-    uint8_t unknown_0x00[0x10];
-    Behavior *behavior;
-};
-static_assert(offsetof(AnimEvents, behavior) == 0x10);
 
 struct EventNameTable;   // opaque: only passed to the lookup
 

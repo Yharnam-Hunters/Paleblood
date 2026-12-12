@@ -5,26 +5,19 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "anim_events.h"
 #include "runtime/original.h"
 
 namespace character::state_data_sync {
+
+using character::EventGateHolder;
+using character::events_suppressed;
 
 struct AssociatedObject;
 struct ChrIns;
 struct ChrStateData;
 struct EffectList;
 struct EffectNode;
-
-struct EventGate {
-    uint8_t unknown_0x00[0x18];
-    uint8_t flags;
-};
-struct EventGateHolder {
-    uint8_t unknown_0x00[0x30];
-    EventGate *gate;
-};
-static_assert(offsetof(EventGate, flags) == 0x18 && offsetof(EventGateHolder, gate) == 0x30);
-constexpr uint8_t event_gate_active_bit = 0x01;
 
 // Points data module at modules +0x20: holds three signed value/limit pairs transferred into
 // ChrStateData (+0x14/+0x18, +0x20/+0x24, +0x30/+0x34). +0xf8 is HP (data_update.h) and

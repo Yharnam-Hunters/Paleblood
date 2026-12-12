@@ -103,8 +103,7 @@ extern "C" void bb_character_params_post_update(ChrParams *self, DrawTarget *tar
     const AnimEvents *events = owner->modules->anim_events;
     if (!events || !events->ready) return;
 
-    const EventGate *gate = owner->gate_holder->gate;
-    if (!(gate && (gate->flags & gate_suppress)) && target->vtable->visible(target) != 0)
+    if (!events_suppressed(owner->gate_holder) && target->vtable->visible(target) != 0)
         sync_visible_target(self, target);
     else
         handle_hidden_or_gated_target(self, target);
