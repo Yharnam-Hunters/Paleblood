@@ -52,6 +52,7 @@ struct AnimEvents {
 };
 static_assert(offsetof(AnimEvents, behavior) == 0x10 && offsetof(AnimEvents, ready) == 0x384);
 
+// The character's event gate (ChrIns +0x18 -> +0x30): bit 0 of its flags suppresses the events.
 struct EventGate {
     uint8_t unknown_0x00[0x18];
     uint8_t flags;

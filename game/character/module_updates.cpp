@@ -98,7 +98,6 @@ static_assert(offsetof(SlotHolder, slot) == 0x30 && offsetof(Link1, holder) == 0
 static_assert(offsetof(WordHolder, word) == 0x10 && offsetof(Link0, holder) == 0x20);
 constexpr int32_t no_slot = 0x7fffffff;
 
-// The object the event request goes to: ready when +0x384 is set.
 struct SuppressFlags {
     uint8_t unknown_0x00[0x10];
     uint8_t flags;
