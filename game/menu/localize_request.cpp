@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Menu: the localize request byte (0x05973810). The text input steps raise it and wait for it
 // (text_input_steps.cpp); a step of the language object (localize_language.h), from the same step
-// table as 0x01d53140 (kept original, whose text names Sys\Localize\CSLocalizeLang.cpp), clears it
-// here once both of its loads reached the same state.
+// table as the reload wait step 0x01d53140 (localize_create_steps.cpp), clears it here once both of
+// its loads reached the same state. The byte is declared in localize_request.h.
 // Two more users are kept original, too short to hook: 0x01d53530 raises the byte, 0x01d53540
 // answers whether no request is pending.
 #include <cstdint>
 
 #include "localize_language.h"
+#include "localize_request.h"
 #include "runtime/original.h"
 
 using menu::localize::LocalizeLanguage;
@@ -17,9 +18,6 @@ namespace {
 
 // The state the language object moves to once both loads are awaited (meaning not established).
 constexpr int32_t language_state_after_request = 8;
-
-// Nonzero while a request is pending (a byte, not a bool).
-RT_GLOBAL(0x05973810, localize_request_pending, uint8_t);
 
 }  // namespace
 
@@ -31,6 +29,6 @@ extern "C" void bb_menu_localize_request_finish_01d53420(LocalizeLanguage *langu
         return;
     if (language->second_load->state != load_state_awaited)
         return;
-    localize_request_pending.get() = 0;
+    menu::localize::request_pending.get() = 0;
     language->state = language_state_after_request;
 }
