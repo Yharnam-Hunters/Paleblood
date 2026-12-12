@@ -64,7 +64,11 @@ and in the issues labelled `runtime` ([docs/runtime-syscalls.md](docs/runtime-sy
 5. **Code review and refactoring.** As related functions accumulate, recover the helpers and
    accessors several functions open-code, merge duplicated struct definitions into the system's
    header, and name raw offsets; behaviour stays the same (every touched function's recorded and
-   edge sets re-run with `--record`, a fresh review for verified ones).
+   edge sets re-run with `--record`, a fresh review for verified ones). This runs on a schedule:
+   once a week, one themed refactor pull request in the top quiet subsystem from
+   `tools/refactor_map.py` (or none, when the scan finds nothing worth one); once a month, a review
+   across subsystems of the shared headers and helpers. Subsystems with open pull requests wait for
+   the next pass (CONTRIBUTING.md, "Refactoring while pull requests are open").
 
 ## Done
 
