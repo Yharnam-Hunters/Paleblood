@@ -1762,6 +1762,9 @@ menu_text_input_step_take_text_02034990,edge,,10,10,0,0,4603bd1d0071e083,2026-12
 menu_text_input_step_wait_localize_02034f40,recorded,,97,97,0,0,4603bd1d0071e083,2026-11-17
 menu_text_input_step_wait_localize_02034f40,edge,,21,21,0,0,4603bd1d0071e083,2026-12-04
 menu_text_input_update,edge,,18,18,0,0,95e2e1a30c7ff8eb,2026-11-14
+menu_title_flow_step_finish_01de0390,edge,,6,6,0,0,967b450c91a9ada5,2026-12-13
+menu_title_flow_step_init_01de0230,edge,,11,11,0,0,967b450c91a9ada5,2026-12-13
+menu_title_flow_step_wait_01de02a0,edge,,19,19,0,0,967b450c91a9ada5,2026-12-13
 menu_title_step_clear_pair_01d30c40,edge,,8,8,0,0,89aee9ee9b9f1ca9,2026-12-12
 menu_title_step_open_01d30820,edge,,18,18,0,0,89aee9ee9b9f1ca9,2026-12-12
 menu_title_step_release_members_01d30e80,edge,,20,20,0,0,89aee9ee9b9f1ca9,2026-12-12
