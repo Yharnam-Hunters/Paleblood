@@ -5,9 +5,6 @@
 //
 // - loading_rescap_holder_construct_013e67d0: builds a holder from its settings object, with as
 //   many empty buckets as the settings ask for, allocated from the settings' allocator.
-// Counting one more reference or hold on a cap that is already filed (and the texture
-// repository's own copy of add hold) is too short to hook on its own: those three are members of
-// the leaf family counts_up_dword_of_second_argument (game/leaf).
 // - loading_rescap_holder_reference_by_{key,text,name}_013e6a{70,90,b0} and
 //   loading_rescap_holder_hold_by_{key,text,name}_013e6{bd0,bf0,c10}: file a new cap unless one
 //   with the same path is already filed (the new one is then destroyed), and count a reference
@@ -16,6 +13,10 @@
 // - loading_rescap_holder_release_013e6ae0, loading_rescap_holder_release_hold_013e6c40: count
 //   one reference (hold) less; when no reference and no hold is left the cap is unfiled from its
 //   bucket and true returned, false while it is still used. A null cap counts as released.
+//
+// Counting one more reference or hold on a cap that is already filed (and the texture
+// repository's own copy of add hold) is too short to hook on its own: those three are members of
+// the leaf family counts_up_dword_of_second_argument (game/leaf).
 #include "../engine/allocator.h"
 #include "../engine/c_library.h"
 #include "../engine/engine.h"
@@ -25,7 +26,7 @@ using namespace loading::resource_cap;
 
 namespace {
 
-// The holder's vtable and the vtable of the class it derives from (their address points).
+// The vtable of the class the holder derives from, and the holder's own (their address points).
 RT_GLOBAL(0x056fd860, holder_base_vtable, const uint8_t);
 RT_GLOBAL(0x056f6570, holder_vtable, const uint8_t);
 

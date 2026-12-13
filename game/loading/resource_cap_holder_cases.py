@@ -178,8 +178,10 @@ def name_memory(c, cap, units, capacity, stale, stored, null_heap=False):
 
 
 def release_case(name, cid, count, other, position=0, units=None, capacity=None, stale=1,
-                 stored=0x5eed5eed, null_heap=False, bucket_count=7, null_cap=False):
-    """position: index of the released cap in its bucket's chain of three, or None (not filed)."""
+                 stored=0x5eed5eed, null_heap=False, bucket_count=7, null_cap=False, own_holder='holder'):
+    """position: index of the released cap in its bucket's chain of three, or None (not filed).
+    own_holder: what the released cap's holder field holds (the holder argument, another holder
+    with other buckets, or null); the release always unfiles from the holder it is given."""
     counted, uncounted = (REFERENCES, HOLDS) if name == 'release' else (HOLDS, REFERENCES)
     units = units_of('chr/c0000.chrbnd') if units is None else units
     capacity = (len(units) if len(units) >= 8 else 7) if capacity is None else capacity
@@ -215,6 +217,15 @@ def release_case(name, cid, count, other, position=0, units=None, capacity=None,
     for b in (bucket - 1, bucket + 1):
         if 0 <= b < shown:
             word(c, f'buf:buckets+{8 * b:#x}', 'decoy')
+    if own_holder == 'other':
+        other_table = bytearray(b'\x72' * 0x28)
+        struct.pack_into('<I', other_table, 0x1c, 3)
+        c['buffers']['other_holder'] = {'size': 0x28, 'bytes': other_table.hex()}
+        c['buffers']['other_buckets'] = {'size': 0x18, 'bytes': '00' * 0x18}
+        word(c, 'buf:other_holder+0x20', 'other_buckets')
+        word(c, f'buf:cap+{HOLDER:#x}', 'other_holder')
+    elif own_holder is None:
+        word(c, f'buf:cap+{HOLDER:#x}', 0)
     name_memory(c, 'cap', units, capacity, stale, stored, null_heap)
     c['memory'].append({'addr': f'buf:cap+{counted:#x}', 'bytes': u32(count)})
     c['memory'].append({'addr': f'buf:cap+{uncounted:#x}', 'bytes': u32(other)})
@@ -246,7 +257,9 @@ def release_cases(name):
             release_case(name, 'stale_byte_80', 1, 0, stale=0x80, position=0),
             release_case(name, 'one_bucket', 1, 0, bucket_count=1, position=2),
             release_case(name, 'bucket_count_ffffffff', 1, 0, units=units_of('a'), bucket_count=0xffffffff),
-            release_case(name, 'still_used_stale_name', 3, 0, stale=1)]
+            release_case(name, 'still_used_stale_name', 3, 0, stale=1),
+            release_case(name, 'own_holder_other', 1, 0, position=1, own_holder='other'),
+            release_case(name, 'own_holder_null', 1, 0, position=0, own_holder=None)]
     return out
 
 
