@@ -548,6 +548,9 @@ address,replacement,system,returns
 0x01db3de0,bb_engine_tree_free_subtree_01db3de0,engine,void
 0x01dcfbf0,bb_engine_tree_free_subtree_01dcfbf0,engine,void
 0x01dcfc50,bb_engine_tree_free_subtree_01dcfc50,engine,void
+0x01de0230,bb_menu_title_flow_step_init_01de0230,menu,void
+0x01de02a0,bb_menu_title_flow_step_wait_01de02a0,menu,void
+0x01de0390,bb_menu_title_flow_step_finish_01de0390,menu,void
 0x01e19e20,bb_character_throw_event_01e19e20,character,void
 0x01e20ec0,bb_engine_tree_free_subtree_01e20ec0,engine,void
 0x01e20f20,bb_engine_tree_free_subtree_01e20f20,engine,void
