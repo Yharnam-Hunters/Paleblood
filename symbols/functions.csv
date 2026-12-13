@@ -165,6 +165,7 @@ address,size,name,system,status,notes
 0x01314320,54,engine_entry_manager_resolve,engine,verified,Resolve an enabled low32 handle index with unsigned bounds; reject full-width handle and entry sentinels; return opaque table pointers unchanged
 0x0132c590,49,engine_release_owner_storage,engine,edge-verified,Free nonnull owner storage through its allocator before clearing the field; wider role unknown; caller 0x02713870
 0x0132c6c0,81,engine_resize_owner_storage,engine,edge-verified,Free old owner storage before clearing; reload allocator after callback and allocate requested low32 byte count aligned to 16; caller 0x02713870
+0x0135d200,165,engine_delay_delete_update_0135d200,engine,edge-verified,"delay delete manager update: lowers every entry's frame count; due entries (0 or less) are deleted with their argument, then unlinked and freed unless now the list sentinel"
 0x0135d810,81,ai_debug_draw_axes_0135d810,ai,edge-verified,"Takes the renderer lock (+0x28 slot 3, wait forever), calls renderer slot 5, draws the axis frame into the current slot (0x0135ec80), then tail-calls the lock release (slot 5)"
 0x01381580,139,frame_timing_task_manager_add_01381580,frame_timing,verified,"Task add: with both wait objects set: state 2 and hand to 0x013e7170; else group in bits 2-4 of +0x79, queue (manager+0xd8)[group] add, optional order after"
 0x01388c60,16,frame_timing_task_run_all_01388c60,frame_timing,verified,task manager: run the tasks of every group (0x01388c70 with -1)
@@ -869,6 +870,8 @@ address,size,name,system,status,notes
 0x02420560,47,trophy_step_create_handle_02420560,trophy,edge-verified,"trophy step: creates the trophy handle into +0x48 (result ignored), moves on"
 0x02420590,134,trophy_step_start_update_thread_02420590,trophy,edge-verified,"trophy step: with no update thread at +0x50, builds one in 0xc8 bytes from the resource heap and starts it (null when no memory); moves on"
 0x02420630,96,trophy_step_wait_event_02420630,trophy,edge-verified,"trophy step: waits on the event at +0x58, reads the done byte +0x71, calls event slot +0x28; moves on only when the byte was nonzero"
+0x02427250,68,engine_delay_delete_step_update_02427250,engine,edge-verified,"DelayDeleteStep STEP_Update: requires the delay delete manager singleton (reported by name when missing, read again), then runs its update"
+0x024272a0,86,engine_delay_delete_step_finish_024272a0,engine,edge-verified,"DelayDeleteStep STEP_Finish: when the manager exists, destroys it, frees it through its owning heap and clears the global; state +0x5c left at -1"
 0x02432780,233,engine_list64_push_back_02432780,engine,verified,"Engine list push_back, 64-bit value: node (0x18) from the allocator (slot 0x58, align 8), next = sentinel, prev = last, value; at max size throws; size+1, linked in"
 0x02434520,553,frame_timing_flipper_init,frame_timing,verified,SprjFlipper constructor: reads Game.FlipMode (default 4; pending default 3; clamped to 4); unset in the shipped config
 0x02434770,2124,frame_timing_pace_frame,frame_timing,verified,Frame limiter: target interval at +0x18 (1/30 or 1/60 s); spins out the frame (the sleeping wait is compiled in but unused); 32-frame ring; every FPS patch edits it
