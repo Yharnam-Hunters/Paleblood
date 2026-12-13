@@ -3418,3 +3418,184 @@ uint8_t bb_mutant_equal_always_compares(struct equal_object *object, struct equa
 }
 
 /* Mutants from #1160. */
+
+/* The resolver families (resolves_kind_and_index_then_calls_slot_*): the object the resolver
+   0x02c4f560 finds for the u16 kind at +8 and the s16 index at +0xa, then one of its table's
+   slots. These call the right resolver and the wrong slot. */
+#define MUTANT_RESOLVE 0x02c4f560u
+#define MUTANT_RESOLVED_SLOT_0x38 0x38u
+#define MUTANT_RESOLVED_SLOT_0x58 0x58u
+#define MUTANT_RESOLVED_SLOT_0x60 0x60u
+#define MUTANT_RESOLVED_SLOT_0x68 0x68u
+struct mutant_kind_and_index {
+    uint8_t unknown_0x0[8];
+    uint16_t kind;
+    int16_t index;
+};
+typedef void *(*mutant_resolve_fn)(void *context, uint16_t kind, int16_t index);
+typedef uint64_t (*mutant_resolved_slot_fn)(void *resolved, void *context);
+
+static uint64_t mutant_resolve_then_call_slot(const struct mutant_kind_and_index *reference, void *context,
+                                              uint32_t slot)
+{
+    void *resolved = ((mutant_resolve_fn)rt_guest(MUTANT_RESOLVE))(context, reference->kind, reference->index);
+    const uint8_t *table = *(const uint8_t *const *)resolved;
+    return (*(const mutant_resolved_slot_fn *)(table + slot))(resolved, context);
+}
+
+uint64_t bb_mutant_resolves_then_calls_slot_0x38(const struct mutant_kind_and_index *reference, void *context)
+{
+    return mutant_resolve_then_call_slot(reference, context, MUTANT_RESOLVED_SLOT_0x38);
+}
+
+uint64_t bb_mutant_resolves_then_calls_slot_0x58(const struct mutant_kind_and_index *reference, void *context)
+{
+    return mutant_resolve_then_call_slot(reference, context, MUTANT_RESOLVED_SLOT_0x58);
+}
+
+uint64_t bb_mutant_resolves_then_calls_slot_0x60(const struct mutant_kind_and_index *reference, void *context)
+{
+    return mutant_resolve_then_call_slot(reference, context, MUTANT_RESOLVED_SLOT_0x60);
+}
+
+uint64_t bb_mutant_resolves_then_calls_slot_0x68(const struct mutant_kind_and_index *reference, void *context)
+{
+    return mutant_resolve_then_call_slot(reference, context, MUTANT_RESOLVED_SLOT_0x68);
+}
+
+/* The hkArray clears (clears_hk_array_of_*_byte_elements): size 0, an owned buffer freed through
+   buf_free (slot 0x28) of the Havok heap at 0x058018b0 with capacity times the element size, then
+   no buffer and capacity 0x80000000. These free with another element size, or free a buffer the
+   array does not own. */
+#define MUTANT_HAVOK_HEAP 0x058018b0u
+#define MUTANT_HK_ARRAY_DONT_DEALLOCATE 0x80000000u
+#define MUTANT_HK_ELEMENT_4 4u
+#define MUTANT_HK_ELEMENT_8 8u
+#define MUTANT_HK_ELEMENT_16 16u
+#define MUTANT_HK_ELEMENT_32 32u
+#define MUTANT_HK_ELEMENT_64 64u
+struct mutant_hk_array {
+    void *data;
+    int32_t size;
+    uint32_t capacity_and_flags;
+};
+struct mutant_hk_heap;
+struct mutant_hk_heap_vtable {
+    void *unknown_slots[5];
+    void (*buf_free)(struct mutant_hk_heap *heap, void *data, int32_t bytes);
+};
+struct mutant_hk_heap {
+    const struct mutant_hk_heap_vtable *vtable;
+};
+
+static void mutant_clear_hk_array(struct mutant_hk_array *array, uint32_t element, int checks_owner)
+{
+    array->size = 0;
+    if (!checks_owner || (int32_t)array->capacity_and_flags >= 0) {
+        struct mutant_hk_heap *heap = (struct mutant_hk_heap *)rt_guest(MUTANT_HAVOK_HEAP);
+        heap->vtable->buf_free(heap, array->data, (int32_t)(array->capacity_and_flags * element));
+    }
+    array->data = 0;
+    array->capacity_and_flags = MUTANT_HK_ARRAY_DONT_DEALLOCATE;
+}
+
+void bb_mutant_hk_array_clear_4(struct mutant_hk_array *array)
+{
+    mutant_clear_hk_array(array, MUTANT_HK_ELEMENT_4, 1);
+}
+
+void bb_mutant_hk_array_clear_8(struct mutant_hk_array *array)
+{
+    mutant_clear_hk_array(array, MUTANT_HK_ELEMENT_8, 1);
+}
+
+void bb_mutant_hk_array_clear_16(struct mutant_hk_array *array)
+{
+    mutant_clear_hk_array(array, MUTANT_HK_ELEMENT_16, 1);
+}
+
+void bb_mutant_hk_array_clear_32(struct mutant_hk_array *array)
+{
+    mutant_clear_hk_array(array, MUTANT_HK_ELEMENT_32, 1);
+}
+
+void bb_mutant_hk_array_clear_64(struct mutant_hk_array *array)
+{
+    mutant_clear_hk_array(array, MUTANT_HK_ELEMENT_64, 1);
+}
+
+void bb_mutant_hk_array_4_frees_unowned(struct mutant_hk_array *array)
+{
+    mutant_clear_hk_array(array, MUTANT_HK_ELEMENT_4, 0);
+}
+
+void bb_mutant_hk_array_8_frees_unowned(struct mutant_hk_array *array)
+{
+    mutant_clear_hk_array(array, MUTANT_HK_ELEMENT_8, 0);
+}
+
+void bb_mutant_hk_array_16_frees_unowned(struct mutant_hk_array *array)
+{
+    mutant_clear_hk_array(array, MUTANT_HK_ELEMENT_16, 0);
+}
+
+void bb_mutant_hk_array_32_frees_unowned(struct mutant_hk_array *array)
+{
+    mutant_clear_hk_array(array, MUTANT_HK_ELEMENT_32, 0);
+}
+
+void bb_mutant_hk_array_64_frees_unowned(struct mutant_hk_array *array)
+{
+    mutant_clear_hk_array(array, MUTANT_HK_ELEMENT_64, 0);
+}
+
+/* calls_0x005c9770_on_member_unless_self: true when the third argument is the object, otherwise
+   the dispatcher 0x005c9770 for the member at +K with the first and third arguments. These
+   dispatch even for the object itself, or test the first argument instead of the third. */
+#define MUTANT_LISTENER_DISPATCH 0x005c9770u
+#define MUTANT_LISTENER_MEMBER_0x68 0x68u
+#define MUTANT_LISTENER_MEMBER_0x70 0x70u
+#define MUTANT_LISTENER_MEMBER_0x78 0x78u
+typedef uint8_t (*mutant_listener_dispatch_fn)(void *member, void *first, void *second);
+
+static uint8_t mutant_listener_dispatch(uint8_t *object, void *first, void *second, uint32_t member)
+{
+    return ((mutant_listener_dispatch_fn)rt_guest(MUTANT_LISTENER_DISPATCH))(object + member, first, second);
+}
+
+static uint8_t mutant_listener_tests_first(uint8_t *object, void *first, void *second, uint32_t member)
+{
+    if (object == first)
+        return 1;
+    return mutant_listener_dispatch(object, first, second, member);
+}
+
+uint8_t bb_mutant_listener_dispatches_self_0x68(uint8_t *object, void *first, void *second)
+{
+    return mutant_listener_dispatch(object, first, second, MUTANT_LISTENER_MEMBER_0x68);
+}
+
+uint8_t bb_mutant_listener_dispatches_self_0x70(uint8_t *object, void *first, void *second)
+{
+    return mutant_listener_dispatch(object, first, second, MUTANT_LISTENER_MEMBER_0x70);
+}
+
+uint8_t bb_mutant_listener_dispatches_self_0x78(uint8_t *object, void *first, void *second)
+{
+    return mutant_listener_dispatch(object, first, second, MUTANT_LISTENER_MEMBER_0x78);
+}
+
+uint8_t bb_mutant_listener_tests_first_0x68(uint8_t *object, void *first, void *second)
+{
+    return mutant_listener_tests_first(object, first, second, MUTANT_LISTENER_MEMBER_0x68);
+}
+
+uint8_t bb_mutant_listener_tests_first_0x70(uint8_t *object, void *first, void *second)
+{
+    return mutant_listener_tests_first(object, first, second, MUTANT_LISTENER_MEMBER_0x70);
+}
+
+uint8_t bb_mutant_listener_tests_first_0x78(uint8_t *object, void *first, void *second)
+{
+    return mutant_listener_tests_first(object, first, second, MUTANT_LISTENER_MEMBER_0x78);
+}

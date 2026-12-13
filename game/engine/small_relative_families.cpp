@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Twelve small engine families (symbols/families.csv), each the copies of one function that reach
+// Eighteen small engine families (symbols/families.csv), each the copies of one function that reach
 // the same functions and globals (a relative shape):
 //  - destroys_and_frees_object_through_owning_heap: destroy an object (its table's second slot),
 //    then free it through the heap that owns it;
@@ -7,11 +7,12 @@
 //    find one in, the path table (loading/path_hash_table.cpp) an object holds at +0x68;
 //  - adds_reference_on_interface_id_0x04b2f320: hand out the object for one interface id;
 //  - reports_fatal_error_line_0xad: report one fatal error;
-//  - resolves_kind_and_index_then_calls_slot_0x38 / _0x58: resolve an object by a kind and an
-//    index, then call one of its table's slots;
+//  - resolves_kind_and_index_then_calls_slot_0x38 / _0x58 / _0x60 / _0x68: resolve an object by
+//    a kind and an index, then call one of its table's slots;
 //  - stores_vtable_releases_tagged_string_0x38_then_destroys,
 //    stores_vtable_calls_slot_0x18_clears_flag_then_destroys and its deleting twin: destructors;
-//  - clears_hk_array_of_4_byte_elements: clear an hkArray and free its buffer;
+//  - clears_hk_array_of_4_byte_elements, and of 8-, 16-, 32- and 64-byte elements: clear an
+//    hkArray and free its buffer;
 //  - releases_0x18_byte_elements_at_0x18_then_empties: release an array's elements and empty it.
 #include <cstddef>
 #include <cstdint>
@@ -90,8 +91,11 @@ struct ResolvedVtable {
     uint64_t (*slot_0x38)(Resolved *, void *context);
     void *unknown_slots_0x40[3];
     uint64_t (*slot_0x58)(Resolved *, void *context);
+    uint64_t (*slot_0x60)(Resolved *, void *context);
+    uint64_t (*slot_0x68)(Resolved *, void *context);
 };
 static_assert(offsetof(ResolvedVtable, slot_0x38) == 0x38 && offsetof(ResolvedVtable, slot_0x58) == 0x58);
+static_assert(offsetof(ResolvedVtable, slot_0x60) == 0x60 && offsetof(ResolvedVtable, slot_0x68) == 0x68);
 struct Resolved {
     const ResolvedVtable *vtable;
 };
@@ -143,6 +147,26 @@ void release_and_clear_flag(FlaggedObject *object)
 }
 
 RT_GLOBAL(0x058018b0, havok_heap, engine::HkMemoryAllocator);
+
+// An hkArray element whose type is not known yet, only its size.
+template <std::size_t size> struct OpaqueElement {
+    uint8_t unknown_bytes[size];
+};
+constexpr std::size_t element_size_8 = 8, element_size_16 = 16, element_size_32 = 32, element_size_64 = 64;
+
+// Empty the array; free a buffer it owns (capacity times the element size, kept to 32 bits)
+// through the Havok heap; then no buffer, marked as not owned.
+template <typename T> void clear_hk_array(engine::HkArray<T> *array)
+{
+    array->size = 0;
+    if (engine::hk_owns_buffer(array->capacity_and_flags)) {
+        engine::HkMemoryAllocator *heap = havok_heap.address();
+        auto bytes = static_cast<int32_t>(array->capacity_and_flags * sizeof(T));
+        heap->vtable->buf_free(heap, array->data, bytes);
+    }
+    array->data = nullptr;
+    array->capacity_and_flags = engine::hk_array_dont_deallocate;
+}
 
 struct Element {
     uint8_t unknown_0x00[0x18];
@@ -208,6 +232,20 @@ extern "C" uint64_t bb_engine_resolves_kind_and_index_then_calls_slot_0x58(const
     return resolved->vtable->slot_0x58(resolved, context);
 }
 
+extern "C" uint64_t bb_engine_resolves_kind_and_index_then_calls_slot_0x60(const KindAndIndex *reference,
+                                                                           void *context)
+{
+    Resolved *resolved = resolve(context, reference->kind, reference->index);
+    return resolved->vtable->slot_0x60(resolved, context);
+}
+
+extern "C" uint64_t bb_engine_resolves_kind_and_index_then_calls_slot_0x68(const KindAndIndex *reference,
+                                                                           void *context)
+{
+    Resolved *resolved = resolve(context, reference->kind, reference->index);
+    return resolved->vtable->slot_0x68(resolved, context);
+}
+
 extern "C" void bb_engine_stores_vtable_releases_tagged_string_0x38_then_destroys(TaggedStringOwner *object)
 {
     object->vtable = rt_guest(tagged_string_owner_class + table_past_header);
@@ -228,14 +266,27 @@ extern "C" void bb_engine_stores_vtable_calls_slot_0x18_clears_flag_destroys_the
 
 extern "C" void bb_engine_clears_hk_array_of_4_byte_elements(engine::HkArray<uint32_t> *array)
 {
-    array->size = 0;
-    if (engine::hk_owns_buffer(array->capacity_and_flags)) {
-        engine::HkMemoryAllocator *heap = havok_heap.address();
-        auto bytes = static_cast<int32_t>(array->capacity_and_flags * sizeof(uint32_t));
-        heap->vtable->buf_free(heap, array->data, bytes);
-    }
-    array->data = nullptr;
-    array->capacity_and_flags = engine::hk_array_dont_deallocate;
+    clear_hk_array(array);
+}
+
+extern "C" void bb_engine_clears_hk_array_of_8_byte_elements(engine::HkArray<OpaqueElement<element_size_8>> *array)
+{
+    clear_hk_array(array);
+}
+
+extern "C" void bb_engine_clears_hk_array_of_16_byte_elements(engine::HkArray<OpaqueElement<element_size_16>> *array)
+{
+    clear_hk_array(array);
+}
+
+extern "C" void bb_engine_clears_hk_array_of_32_byte_elements(engine::HkArray<OpaqueElement<element_size_32>> *array)
+{
+    clear_hk_array(array);
+}
+
+extern "C" void bb_engine_clears_hk_array_of_64_byte_elements(engine::HkArray<OpaqueElement<element_size_64>> *array)
+{
+    clear_hk_array(array);
 }
 
 extern "C" void bb_engine_releases_0x18_byte_elements_at_0x18_then_empties(ElementArray *array)

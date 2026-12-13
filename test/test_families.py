@@ -356,6 +356,49 @@ class Sampling(unittest.TestCase):
         self.assertIsNone(family_verify.sibling_symbol(family, [], ''))
 
 
+class MutantKills(unittest.TestCase):
+    """A mutant counts as killed only by a clean witness: a case both sides ran to the end that
+    still differs. A fault or a harness error on the mutant's side is reported as faulted."""
+    MEMBER = '0x00401000'
+
+    def report(self, mutant_result: dict) -> dict:
+        from unittest import mock
+        import verify
+        family = {'family': 'synthetic', 'system': 'leaf', 'shape': 'c3', 'returns': 'i64'}
+        generator = type('Generator', (), {
+            'MUTANTS': {'synthetic': ['bb_mutant_synthetic']},
+            'cases': staticmethod(lambda name, address, value: [{'id': 'only'}])})
+        clean = {'ret': {'rax': '0x1'}, 'calls': [], 'memory': []}
+
+        def run_shards(elf, entries, jobs, timeout):
+            return {e['key']: (mutant_result if '/mutant/' in e['key'] else clean) for e in entries}
+        with mock.patch.object(family_verify, 'family_row', return_value=family), \
+                mock.patch.object(fam, 'members', return_value=[{'address': self.MEMBER, 'value': ''}]), \
+                mock.patch.object(fam, 'case_module', return_value=generator), \
+                mock.patch.object(fam, 'source_hash', return_value='0' * 16), \
+                mock.patch.object(family_verify, 'run_shards', run_shards):
+            return family_verify.verify_family('synthetic', 'elf', 'lib', 'mutants', compare=verify.compare)
+
+    def mutant(self, report: dict) -> dict:
+        (entry,) = report['mutants']
+        return entry
+
+    def test_a_clean_difference_kills(self):
+        entry = self.mutant(self.report({'ret': {'rax': '0x2'}, 'calls': [], 'memory': []}))
+        self.assertEqual((entry['killed'], entry['faulted'], entry['survivors']), (1, [], []))
+
+    def test_a_fault_or_a_harness_error_is_not_a_kill(self):
+        for result in ({'fault': 'signal 11'},
+                       {'ret': {'rax': '0x1'}, 'calls': [], 'memory': [],
+                        'errors': ['unscripted call to stubbed function 0x00500200']}):
+            entry = self.mutant(self.report(result))
+            self.assertEqual((entry['killed'], entry['faulted'], entry['survivors']), (0, [self.MEMBER], []))
+
+    def test_an_identical_result_survives(self):
+        entry = self.mutant(self.report({'ret': {'rax': '0x1'}, 'calls': [], 'memory': []}))
+        self.assertEqual((entry['killed'], entry['faulted'], entry['survivors']), (0, [], [self.MEMBER]))
+
+
 def executable_elf(path: str, start: int, code: bytes) -> None:
     """An ELF whose one executable PT_LOAD holds CODE at virtual address START."""
     offset = 0x1000

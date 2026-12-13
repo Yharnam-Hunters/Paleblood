@@ -773,6 +773,8 @@ SMALL_STACK_GUARD_SLOT = '0x057e3be0'
 
 # Stand-ins for the virtual functions fake tables point at.
 SMALL_DESTROY, SMALL_HEAP_FREE, SMALL_SLOT = '0x00500100', '0x00500200', '0x00500300'
+# The resolved object's slots, one stand-in each, so a body calling the wrong slot is seen.
+SMALL_RESOLVED_SLOTS = {0x38: SMALL_SLOT, 0x58: '0x00500400', 0x60: '0x00500500', 0x68: '0x00500600'}
 
 
 
@@ -886,7 +888,10 @@ def fatal_error_cases(address: str, value: int | None) -> list[dict]:
 def resolve_slot_cases(slot: int):
     """Kinds and indices (the index sign-extended) resolved by a stub comparing the context, the
     kind and the index; the resolved object's slot (a stub comparing it and the context) returns
-    the result."""
+    the result. Every slot the resolver families call (0x38, 0x58, 0x60, 0x68) holds its own
+    stub with its own result, so a body that calls another slot makes a recorded call the
+    original does not and returns another value."""
+    assert slot in SMALL_RESOLVED_SLOTS
     def cases(address: str, value: int | None) -> list[dict]:
         out = []
         for case_id, kind, index, seed in (('kind_2', 2, 0xfffd, 3), ('kind_8001', 0x8001, 0x7fff, 5),
@@ -896,11 +901,13 @@ def resolve_slot_cases(slot: int):
             case = small_case(address, case_id, 'i64', {'rdi': 'buf:reference', 'rsi': 'buf:context'},
                               {'reference': {'size': 0x10, 'bytes': reference.hex()},
                                'context': seeded(0x60, seed + 1), 'resolved': seeded(0x20, seed + 2),
-                               'resolved_table': {'size': 0x60}})
-            case['memory'] += [{'addr': 'buf:resolved+0x0', 'pointer': 'resolved_table'},
-                               {'addr': f'buf:resolved_table+0x{slot:x}', 'guest': SMALL_SLOT}]
-            case['stubs'] += [{'address': SMALL_RESOLVE, 'argc': 3, 'argi': [0, 1, 2], 'ret': 'buf:resolved'},
-                              {'address': SMALL_SLOT, 'argc': 2, 'argi': [0, 1], 'ret': seed << 36 | 0x5107}]
+                               'resolved_table': {'size': 0x70}})
+            case['memory'].append({'addr': 'buf:resolved+0x0', 'pointer': 'resolved_table'})
+            case['stubs'].append({'address': SMALL_RESOLVE, 'argc': 3, 'argi': [0, 1, 2], 'ret': 'buf:resolved'})
+            for offset, stand_in in SMALL_RESOLVED_SLOTS.items():
+                case['memory'].append({'addr': f'buf:resolved_table+0x{offset:x}', 'guest': stand_in})
+                case['stubs'].append({'address': stand_in, 'argc': 2, 'argi': [0, 1],
+                                      'ret': seed << 36 | offset << 8 | 0x07})
             out.append(case)
         return out
     return cases
@@ -940,12 +947,15 @@ def flagged_destructor_cases(deletes: bool):
 
 
 def hk_array_cases(address: str, value: int | None) -> list[dict]:
-    """Owned buffers (capacity 8, 8 with the 0x40000000 flag, 0) are freed through the Havok heap's
-    slot +0x28 (a stub comparing the heap, the data and the low dword of the size); a buffer the
-    array does not own (0x80000008) is not."""
+    """Owned buffers (capacity 8, 8 with the 0x40000000 flag, 0, and one whose byte count wraps
+    at 32 bits for the larger elements) are freed through the Havok heap's slot +0x28 (a stub
+    comparing the heap, the data and the low dword of the size); a buffer the array does not own
+    (0x80000008, all bits) is not. The free is scripted in every case, so a body that frees an
+    unowned buffer makes a recorded call the original does not."""
     out = []
     for case_id, capacity, seed in (('owned_8', 8, 3), ('owned_flagged', 0x40000008, 5),
-                                    ('owned_empty', 0, 7), ('not_owned', 0x80000008, 9)):
+                                    ('owned_empty', 0, 7), ('owned_wrapping', 0x0fffffff, 11),
+                                    ('not_owned', 0x80000008, 9), ('not_owned_all_bits', 0xffffffff, 13)):
         case = small_case(address, case_id, 'void', {'rdi': 'buf:array'},
                           {'array': seeded(0x18, seed), 'data': seeded(0x20, seed + 1),
                            'heap_table': {'size': 0x30}})
@@ -953,8 +963,7 @@ def hk_array_cases(address: str, value: int | None) -> list[dict]:
                            {'addr': 'buf:array+0x8', 'bytes': (5).to_bytes(4, 'little').hex() + capacity.to_bytes(4, 'little').hex()},
                            {'addr': SMALL_HAVOK_HEAP, 'pointer': 'heap_table'},
                            {'addr': 'buf:heap_table+0x28', 'guest': SMALL_HEAP_FREE}]
-        if capacity < 0x80000000:
-            case['stubs'].append({'address': SMALL_HEAP_FREE, 'argc': 2, 'argi': [0, 1], 'argu32': [2], 'ret': 0})
+        case['stubs'].append({'address': SMALL_HEAP_FREE, 'argc': 2, 'argi': [0, 1], 'argu32': [2], 'ret': 0})
         out.append(case)
     return out
 
@@ -1266,10 +1275,16 @@ CASES = {'initialize_static_wide_string': static_wide_string_cases,
          'reports_fatal_error_line_0xad': fatal_error_cases,
          'resolves_kind_and_index_then_calls_slot_0x38': resolve_slot_cases(0x38),
          'resolves_kind_and_index_then_calls_slot_0x58': resolve_slot_cases(0x58),
+         'resolves_kind_and_index_then_calls_slot_0x60': resolve_slot_cases(0x60),
+         'resolves_kind_and_index_then_calls_slot_0x68': resolve_slot_cases(0x68),
          'stores_vtable_releases_tagged_string_0x38_then_destroys': tagged_string_destructor_cases,
          'stores_vtable_calls_slot_0x18_clears_flag_then_destroys': flagged_destructor_cases(False),
          'stores_vtable_calls_slot_0x18_clears_flag_destroys_then_deletes': flagged_destructor_cases(True),
          'clears_hk_array_of_4_byte_elements': hk_array_cases,
+         'clears_hk_array_of_8_byte_elements': hk_array_cases,
+         'clears_hk_array_of_16_byte_elements': hk_array_cases,
+         'clears_hk_array_of_32_byte_elements': hk_array_cases,
+         'clears_hk_array_of_64_byte_elements': hk_array_cases,
          'releases_0x18_byte_elements_at_0x18_then_empties': element_array_cases,
          'destroys_member_0x68_then_base': member_destroying_cases(0x68, 0x0, False, False),
          'destroys_member_0x68_and_base_then_frees': member_destroying_cases(0x68, 0x0, True, False),
@@ -1726,12 +1741,20 @@ MUTANTS = {
     'finds_path_entry_by_text': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'adds_reference_on_interface_id_0x04b2f320': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'reports_fatal_error_line_0xad': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
-    'resolves_kind_and_index_then_calls_slot_0x38': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
-    'resolves_kind_and_index_then_calls_slot_0x58': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
+    # No call; and the right resolver with each other slot's stand-in called.
+    'resolves_kind_and_index_then_calls_slot_0x38': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_resolves_then_calls_slot_0x58', 'bb_mutant_resolves_then_calls_slot_0x60', 'bb_mutant_resolves_then_calls_slot_0x68'],
+    'resolves_kind_and_index_then_calls_slot_0x58': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_resolves_then_calls_slot_0x38', 'bb_mutant_resolves_then_calls_slot_0x60', 'bb_mutant_resolves_then_calls_slot_0x68'],
+    'resolves_kind_and_index_then_calls_slot_0x60': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_resolves_then_calls_slot_0x38', 'bb_mutant_resolves_then_calls_slot_0x58', 'bb_mutant_resolves_then_calls_slot_0x68'],
+    'resolves_kind_and_index_then_calls_slot_0x68': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_resolves_then_calls_slot_0x38', 'bb_mutant_resolves_then_calls_slot_0x58', 'bb_mutant_resolves_then_calls_slot_0x60'],
     'stores_vtable_releases_tagged_string_0x38_then_destroys': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'stores_vtable_calls_slot_0x18_clears_flag_then_destroys': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'stores_vtable_calls_slot_0x18_clears_flag_destroys_then_deletes': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
-    'clears_hk_array_of_4_byte_elements': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
+    # No call; the neighbouring element sizes' frees; and a free of a buffer the array does not own.
+    'clears_hk_array_of_4_byte_elements': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_hk_array_clear_8', 'bb_mutant_hk_array_4_frees_unowned'],
+    'clears_hk_array_of_8_byte_elements': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_hk_array_clear_4', 'bb_mutant_hk_array_clear_16', 'bb_mutant_hk_array_8_frees_unowned'],
+    'clears_hk_array_of_16_byte_elements': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_hk_array_clear_8', 'bb_mutant_hk_array_clear_32', 'bb_mutant_hk_array_16_frees_unowned'],
+    'clears_hk_array_of_32_byte_elements': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_hk_array_clear_16', 'bb_mutant_hk_array_clear_64', 'bb_mutant_hk_array_32_frees_unowned'],
+    'clears_hk_array_of_64_byte_elements': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_hk_array_clear_32', 'bb_mutant_hk_array_64_frees_unowned'],
     'releases_0x18_byte_elements_at_0x18_then_empties': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
 
     'destroys_member_0x68_then_base': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
@@ -3466,3 +3489,15 @@ MUTANTS.update({
 CASES['allocates_page_into_table_from_0x02795780'] = _load('arena_page_table_cases').cases
 # No call (and no write), and the neighbouring value's replacement (verify adds it).
 MUTANTS['allocates_page_into_table_from_0x02795780'] = ['bb_mutant_does_nothing', 'bb_mutant_returns_zero']
+
+
+# calls_0x005c9770_on_member_unless_self (member_listener_dispatch.h), carried from #1158.
+CASES['calls_0x005c9770_on_member_unless_self'] = _load('member_listener_cases').cases
+# No call; a dispatch for the object itself; the first argument tested instead of the third (each
+# at every member offset, so the member's own offset is among them); and the neighbouring offset's
+# replacement (verify adds it).
+MUTANTS['calls_0x005c9770_on_member_unless_self'] = [
+    'bb_mutant_does_nothing', 'bb_mutant_returns_zero',
+    'bb_mutant_listener_dispatches_self_0x68', 'bb_mutant_listener_dispatches_self_0x70',
+    'bb_mutant_listener_dispatches_self_0x78', 'bb_mutant_listener_tests_first_0x68',
+    'bb_mutant_listener_tests_first_0x70', 'bb_mutant_listener_tests_first_0x78']
