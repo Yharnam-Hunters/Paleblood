@@ -592,6 +592,20 @@ TEMPLATES['allocates_page_into_table_from_0x02795780'] = {
 }
 
 
+# Listener dispatch: unless the sender (the third argument) is the object, the member at +K's
+# listeners (0x005c9770).
+TEMPLATES['calls_0x005c9770_on_member_unless_self'] = {
+    'header': ('// Every member of calls_0x005c9770_on_member_unless_self (symbols/families.csv) is a copy\n'
+               '// of the same function: unless the sender (its third argument) is the object, it dispatches\n'
+               '// to the listeners of the member at +K. One replacement per member offset K.\n'),
+    'shared': '#include "member_listener_dispatch.h"\n',
+    'per_value': ('constexpr uint32_t member_offset_{name} = {value};\n'
+                  'extern "C" bool {symbol}(void *object, void *argument, void *sender)\n{{\n'
+                  '    return engine::member_listener_dispatch::dispatch_unless_self(object, argument, sender, '
+                  'member_offset_{name});\n}}\n'),
+}
+
+
 # Constant setters (symbols/families.csv): the field K bytes into the object, or the first field,
 # gets a fixed value instead of an argument. family: (width, C constant, instruction, value).
 CONSTANT_FIELD_FAMILIES = {

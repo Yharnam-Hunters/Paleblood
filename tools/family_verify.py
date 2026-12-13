@@ -11,7 +11,9 @@ per process, and every case still runs in its own fork of it.
 Mutation test: on a sample of members (spread over the table, and at least one per distinct
 parameter value), every mutant the family lists (test/family_mutants.c), and for a parameterized
 family the replacement of a neighbouring value, replaces the real body. Each must fail at least
-one case of every sampled member; one that passes is reported and fails the run.
+one case of every sampled member with a clean witness: a case that both the original and the
+mutant ran to the end (no fault, no harness error such as an unscripted call) and that still
+differs. A mutant that passes, or fails only by faulting, is reported and fails the run.
 
 --record writes one row per member to symbols/families/<family>.verification.csv (the
 symbols/verification.csv format, case set `edge`) and moves passing members from `replaced` to
@@ -107,6 +109,19 @@ def compare_member(compare, address: str, case_ids: list[str], results: dict, or
     return compare(doc(original_key), doc(other_key))
 
 
+def ran_cleanly(result: dict) -> bool:
+    """A run that reached its end on its own: no fault (a signal, a timeout), no harness error (an
+    unscripted call, a setup failure) and, when traced, a complete trace with no untraced
+    external execution (which the comparison reports as a difference of its own)."""
+    if 'fault' in result or result.get('errors'):
+        return False
+    trace = result.get('instruction_trace')
+    if not trace:
+        return True
+    untraced = trace.get('skipped_host_calls') or trace.get('external_transitions') or trace.get('import_observations')
+    return trace.get('complete', False) and not untraced
+
+
 def verify_family(name: str, elf: str, lib: str, mutants_lib: str, *, root: str = ROOT, jobs: int = 8,
                   sample: int = 64, timeout: int = 20, record: bool = False, compare=None) -> dict:
     family = family_row(root, name)
@@ -159,16 +174,25 @@ def verify_family(name: str, elf: str, lib: str, mutants_lib: str, *, root: str 
     for label, addresses in sorted(mutants.items()):
         killed = 0
         survivors = []
+        faulted = []
         for a in sorted(addresses):
             ids = [c['id'] for c in member_cases[a]]
             summary = compare_member(compare, a, ids, results, lambda cid: f'{a}/{cid}/original',
                                      lambda cid: f'{a}/{cid}/mutant/{label}')
-            if summary['failed']:
+            # A kill needs a clean witness: a case both sides ran to the end that still differs.
+            # A mutant that only faults or stops at a harness error is not shown wrong by the cases.
+            witnesses = [f['case'] for f in summary['failures']
+                         if ran_cleanly(results[f"{a}/{f['case']}/original"])
+                         and ran_cleanly(results[f"{a}/{f['case']}/mutant/{label}"])]
+            if witnesses:
                 killed += 1
+            elif summary['failed']:
+                faulted.append(a)
             else:
                 survivors.append(a)
         mutant_report.append({'mutant': label, 'members': len(addresses), 'killed': killed,
-                              'survivors': survivors[:MAX_FAILURES_REPORTED]})
+                              'survivors': survivors[:MAX_FAILURES_REPORTED],
+                              'faulted': faulted[:MAX_FAILURES_REPORTED]})
     total = sum(s['cases'] for s in per_member.values())
     failed = sum(s['failed'] for s in per_member.values())
     report = {'schema': SCHEMA, 'function': f'family:{name}', 'family': name, 'members': len(members),
