@@ -1651,13 +1651,17 @@ loading_path_table_find_013e68f0,edge,,52,52,0,0,372524512007a980,2026-12-12
 loading_path_token_next_02a2aca0,recorded,,58,58,0,0,d7482430d506fc6c,2026-11-12
 loading_path_token_next_02a2aca0,edge,,18,18,0,0,d7482430d506fc6c,2026-11-12
 loading_request_pointer_array_push_back_02a6c690,edge,,17,17,0,0,874f9cc7a2892e77,2026-11-17
+loading_rescap_holder_construct_013e67d0,recorded,,150,150,0,0,1f7c45dc226ef269,2026-12-13
 loading_rescap_holder_construct_013e67d0,edge,,7,7,0,0,1f7c45dc226ef269,2026-12-13
+loading_rescap_holder_hold_by_key_013e6bd0,recorded,,150,150,0,0,1f7c45dc226ef269,2026-12-13
 loading_rescap_holder_hold_by_key_013e6bd0,edge,,7,7,0,0,1f7c45dc226ef269,2026-12-13
 loading_rescap_holder_hold_by_name_013e6c10,edge,,7,7,0,0,1f7c45dc226ef269,2026-12-13
 loading_rescap_holder_hold_by_text_013e6bf0,edge,,7,7,0,0,1f7c45dc226ef269,2026-12-13
+loading_rescap_holder_reference_by_key_013e6a70,recorded,,167,167,0,0,1f7c45dc226ef269,2026-12-13
 loading_rescap_holder_reference_by_key_013e6a70,edge,,7,7,0,0,1f7c45dc226ef269,2026-12-13
 loading_rescap_holder_reference_by_name_013e6ab0,edge,,7,7,0,0,1f7c45dc226ef269,2026-12-13
 loading_rescap_holder_reference_by_text_013e6a90,edge,,7,7,0,0,1f7c45dc226ef269,2026-12-13
+loading_rescap_holder_release_013e6ae0,recorded,,111,111,0,0,1f7c45dc226ef269,2026-12-13
 loading_rescap_holder_release_013e6ae0,edge,,36,36,0,0,1f7c45dc226ef269,2026-12-13
 loading_rescap_holder_release_hold_013e6c40,edge,,36,36,0,0,1f7c45dc226ef269,2026-12-13
 loading_resource_base_construct_013e6ff0,recorded,,103,103,0,0,a4bef1106c9fa4ad,2026-11-17
