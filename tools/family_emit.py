@@ -237,7 +237,26 @@ def first_writer(width: str) -> str:
             '{{\n    object->first = value;\n}}\n')
 
 
+FMOD_PLUGIN_MANAGER = (STDINT + '\nstruct plugin_manager {\n'
+                       '    uint8_t unknown_0000[0x420];\n'
+                       '    uint8_t owning_system[sizeof(void *)];\n'
+                       '};\n')
+
 MATCHING_TEMPLATES = {
+    'fmod_set_plugin_manager_system': {
+        'header': '// Store the system pointer in the plug-in manager.\n',
+        'shared': FMOD_PLUGIN_MANAGER,
+        'single': ('uint32_t {symbol}(struct plugin_manager *manager, void *system)\n'
+                   '{{\n    __builtin_memcpy(manager->owning_system, &system, sizeof(system));\n'
+                   '    return 0;\n}}\n'),
+    },
+    'fmod_get_plugin_manager_system': {
+        'header': '// The output can overlap the stored system pointer.\n',
+        'shared': FMOD_PLUGIN_MANAGER,
+        'single': ('uint32_t {symbol}(const struct plugin_manager *manager, void *output)\n'
+                   '{{\n    __builtin_memmove(output, manager->owning_system, sizeof(manager->owning_system));\n'
+                   '    return 0;\n}}\n'),
+    },
     'fmod_single_output_driver_count': {
         'header': '// Each output reports one driver and returns success.\n',
         'shared': STDINT,
