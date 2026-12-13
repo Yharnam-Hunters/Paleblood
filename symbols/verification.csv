@@ -2023,7 +2023,8 @@ render_compose_record_encoding_fields,recorded,,19,19,0,0,c6bfe3dc4c1e12ad,2026-
 render_compose_record_encoding_fields,edge,,30,30,0,0,c6bfe3dc4c1e12ad,2026-11-12
 render_configure_record_shader,recorded,,382,382,0,0,f676035c0f6f2a49,2026-11-12
 render_configure_record_shader,edge,,18,18,0,0,f676035c0f6f2a49,2026-11-12
-render_configure_record_shader_secondary,edge,,195,195,0,0,7cb20871ee23d460,2026-11-25
+render_configure_record_shader_secondary,recorded,,899,899,0,0,7cb20871ee23d460,2026-12-13
+render_configure_record_shader_secondary,edge,,195,195,0,0,7cb20871ee23d460,2026-12-13
 render_configure_screen_scissor,recorded,,78,78,0,0,26090706b37974bd,2026-11-12
 render_configure_screen_scissor,edge,,13,13,0,0,26090706b37974bd,2026-11-12
 render_configure_viewport,recorded,,134,134,0,0,3d87385231a22e92,2026-11-12
@@ -2121,7 +2122,8 @@ render_prepare_resource_descriptor,edge,,40,40,0,0,cb1e68cd389b1119,2026-11-24
 render_prepare_swap_chain_resource_info,edge,,54,54,0,0,5750addc3ae823c5,2026-11-24
 render_present_encoding_units,recorded,,87,87,0,0,c3332eaa68fece3e,2026-11-17
 render_present_encoding_units,edge,,8,8,0,0,c3332eaa68fece3e,2026-11-10
-render_present_last_record_consume,edge,,56,56,0,0,8feb3252c4706117,2026-11-10
+render_present_last_record_consume,recorded,,50,50,0,0,8feb3252c4706117,2026-12-13
+render_present_last_record_consume,edge,,56,56,0,0,8feb3252c4706117,2026-12-13
 render_present_record_bit_width,recorded,,13,13,0,0,4cc54944f003e521,2026-11-12
 render_present_record_bit_width,edge,,10,10,0,0,4cc54944f003e521,2026-11-12
 render_present_record_consume,recorded,,2,2,0,0,04690706835c471b,2026-11-12
