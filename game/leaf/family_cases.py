@@ -422,6 +422,32 @@ def increment_cases(address: str, value: int | None) -> list[dict]:
 
 
 
+def second_argument_counter_cases(address: str, value: int | None) -> list[dict]:
+    """A DWORD counter at offset K of the second argument: counted up (wrapping) and the argument
+    returned, or a null second argument returned untouched.
+
+    The object around the counter and the first argument's bytes are distinct probes, so a count
+    at another offset, a write through the first argument or a missing count differs. Each case
+    seeds rax, so a replacement that leaves it differs too.
+    """
+    out = []
+    size = value + 0x10
+    for count in COUNTER_VALUES:
+        pattern = bytearray.fromhex(probe_bytes(41, size))
+        pattern[value:value + 4] = count.to_bytes(4, 'little')
+        case = base_case(address, f'counter_{count:08x}', 'i64')
+        case['buffers'] = {'object': {'size': size, 'bytes': pattern.hex()},
+                           'owner': {'size': PROBE_SIZE, 'bytes': probe_bytes(43)}}
+        case['args'] = {'rdi': 'buf:owner+0x0', 'rsi': 'buf:object+0x0', 'rax': hex(RAX_SEED)}
+        out.append(case)
+    for first in ('buf:owner+0x0', '0x0'):
+        case = base_case(address, f'null_object_first_{"zero" if first == "0x0" else "owner"}', 'i64')
+        case['buffers'] = {'owner': {'size': PROBE_SIZE, 'bytes': probe_bytes(47)}}
+        case['args'] = {'rdi': first, 'rsi': '0x0', 'rax': hex(RAX_SEED)}
+        out.append(case)
+    return out
+
+
 XMM0_SEED = '1e1fe00f3cc3a55a8899aabbccddeeff'
 XMM1_SEED = '00112233445566778899aabbccddeeff'
 
@@ -486,6 +512,7 @@ def signed_field_cases(address: str, value: int | None) -> list[dict]:
 
 CASES = {
     'increments_dword_field': increment_cases,
+    'counts_up_dword_of_second_argument': second_argument_counter_cases,
     'returns_nothing': returns_nothing,
     'returns_zero': returns_a_value,
     'returns_constant': returns_a_value,
@@ -557,6 +584,8 @@ CASES = {
 
 # Deliberately wrong replacements (test/family_mutants.c) every member's cases must catch.
 MUTANTS = {
+    'counts_up_dword_of_second_argument': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero',
+                                                  'bb_mutant_returns_second_argument'],
     'increments_dword_field': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero',
                                'bb_mutant_writes_first_argument'],
     'returns_nothing': ['bb_mutant_writes_first_argument', 'bb_mutant_returns_zero',

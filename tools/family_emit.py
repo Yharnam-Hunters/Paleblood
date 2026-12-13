@@ -77,6 +77,26 @@ extern "C" uint64_t {symbol}(const ObjectWithFieldAt<offset_{name}, uint32_t> *o
 }}
 ''',
     },
+    'counts_up_dword_of_second_argument': {
+        'header': '''\
+// Counters on the second argument: every member of the counts_up_dword_of_second_argument
+// family (symbols/families.csv) is `test rsi, rsi; jz; inc dword [rsi+K]; mov rax, rsi; ret`. The
+// first argument (the object the method belongs to) is not used. Its members are the resource cap
+// holder's add reference (K 0x60) and add hold (K 0x64), and the texture repository's copy of add
+// hold (game/loading/resource_cap.h describes the cap and its two counts).
+''',
+        'shared': '#include "object_field.h"\n',
+        'per_value': '''\
+constexpr std::size_t offset_{name} = {value};
+static_assert(field_is_at_offset<offset_{name}, uint32_t>);
+extern "C" void *{symbol}(void *, ObjectWithFieldAt<offset_{name}, uint32_t> *object)
+{{
+    if (object)
+        ++object->field;
+    return object;
+}}
+''',
+    },
     'reads_word_field': {
         'header': '''\
 // 16-bit field getters: every member of the reads_word_field family (symbols/families.csv) is
@@ -718,6 +738,13 @@ for family, (field_type, returns, body, what) in {
                       f'{c_returns} {{symbol}}(const struct object_pointing_at_{{name}} *object)\n'
                       f'{{{{\n    {body}\n}}}}\n'),
     }
+MATCHING_TEMPLATES['counts_up_dword_of_second_argument'] = {
+    'header': '// Counters on the second argument: `test rsi, rsi; jz; inc dword [rsi+K]; mov rax, rsi; ret`.\n',
+    'shared': STDINT,
+    'per_value': (field_struct('dword')
+                  + 'void *{symbol}(void *owner, struct object_with_dword_at_{name} *object)\n'
+                  '{{\n    (void)owner;\n    if (object)\n        ++object->field;\n    return object;\n}}\n'),
+}
 MATCHING_TEMPLATES['stores_constant_in_first_dword_returning_object'] = {
     'header': '// Tagging constructors: `mov dword [rdi], imm32; mov rax, rdi; ret`.\n',
     'shared': STDINT + '\nstruct object_starting_with_tag {\n    uint32_t tag;\n};\n',

@@ -233,6 +233,7 @@ recorded evidence, and `tools/validate_functions.py` applies the same rule in CI
 | `packs_first_dword_from_two_bit_fields` | 14 exact bytes | set the first dword to two bit fields (bits 0..9 and 28..31), the rest clear |
 | `returns_second_argument` | `48 89 f0 c3` | return the second argument |
 | `increments_dword_field` | `8b 47 08 ff c0 89 47 08 c3` | increment the DWORD at offset eight modulo 2^32, store it and return the zero-extended result; this family compares the defined machine result, while the original C++ declarations are unknown |
+| `counts_up_dword_of_second_argument` | `48 85 f6 74 03 ff 46 {u8} 48 89 f0 c3` | count up (wrapping) the DWORD at offset K of the second argument unless it is null and return the argument: the resource cap holder's add reference (K 0x60) and add hold (K 0x64, and the texture repository's copy); byte-exact with the original compiler |
 | `atomically_increments_dword_at_8` | `b8 01 00 00 00 f0 0f c1 47 08 c3` | atomic increments of the 32-bit count 8 bytes into the object, returning the old count |
 | `reads_pointer_without_low_bit` | `48 8b 47 {d8} 48 83 e0 fe c3` | getters of a 64-bit field with its low bit (a tag) cleared |
 | `clears_first_two_qwords` | 16 exact bytes | clear the first 16 bytes of the object |
