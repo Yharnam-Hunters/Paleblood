@@ -3549,53 +3549,54 @@ void bb_mutant_hk_array_64_frees_unowned(struct mutant_hk_array *array)
     mutant_clear_hk_array(array, MUTANT_HK_ELEMENT_64, 0);
 }
 
-/* calls_0x005c9770_on_member_unless_self: true when the third argument is the object, otherwise
-   the dispatcher 0x005c9770 for the member at +K with the first and third arguments. These
-   dispatch even for the object itself, or test the first argument instead of the third. */
+/* calls_0x005c9770_on_member_unless_self (object, argument, sender): true when the sender is the
+   object, otherwise the dispatcher 0x005c9770 for the member at +K with the argument and the
+   sender. These dispatch even for the object itself, or test the argument instead of the
+   sender. */
 #define MUTANT_LISTENER_DISPATCH 0x005c9770u
 #define MUTANT_LISTENER_MEMBER_0x68 0x68u
 #define MUTANT_LISTENER_MEMBER_0x70 0x70u
 #define MUTANT_LISTENER_MEMBER_0x78 0x78u
-typedef uint8_t (*mutant_listener_dispatch_fn)(void *member, void *first, void *second);
+typedef uint8_t (*mutant_listener_dispatch_fn)(void *member, void *argument, void *sender);
 
-static uint8_t mutant_listener_dispatch(uint8_t *object, void *first, void *second, uint32_t member)
+static uint8_t mutant_listener_dispatch(uint8_t *object, void *argument, void *sender, uint32_t member)
 {
-    return ((mutant_listener_dispatch_fn)rt_guest(MUTANT_LISTENER_DISPATCH))(object + member, first, second);
+    return ((mutant_listener_dispatch_fn)rt_guest(MUTANT_LISTENER_DISPATCH))(object + member, argument, sender);
 }
 
-static uint8_t mutant_listener_tests_first(uint8_t *object, void *first, void *second, uint32_t member)
+static uint8_t mutant_listener_tests_argument(uint8_t *object, void *argument, void *sender, uint32_t member)
 {
-    if (object == first)
+    if (object == argument)
         return 1;
-    return mutant_listener_dispatch(object, first, second, member);
+    return mutant_listener_dispatch(object, argument, sender, member);
 }
 
-uint8_t bb_mutant_listener_dispatches_self_0x68(uint8_t *object, void *first, void *second)
+uint8_t bb_mutant_listener_dispatches_self_0x68(uint8_t *object, void *argument, void *sender)
 {
-    return mutant_listener_dispatch(object, first, second, MUTANT_LISTENER_MEMBER_0x68);
+    return mutant_listener_dispatch(object, argument, sender, MUTANT_LISTENER_MEMBER_0x68);
 }
 
-uint8_t bb_mutant_listener_dispatches_self_0x70(uint8_t *object, void *first, void *second)
+uint8_t bb_mutant_listener_dispatches_self_0x70(uint8_t *object, void *argument, void *sender)
 {
-    return mutant_listener_dispatch(object, first, second, MUTANT_LISTENER_MEMBER_0x70);
+    return mutant_listener_dispatch(object, argument, sender, MUTANT_LISTENER_MEMBER_0x70);
 }
 
-uint8_t bb_mutant_listener_dispatches_self_0x78(uint8_t *object, void *first, void *second)
+uint8_t bb_mutant_listener_dispatches_self_0x78(uint8_t *object, void *argument, void *sender)
 {
-    return mutant_listener_dispatch(object, first, second, MUTANT_LISTENER_MEMBER_0x78);
+    return mutant_listener_dispatch(object, argument, sender, MUTANT_LISTENER_MEMBER_0x78);
 }
 
-uint8_t bb_mutant_listener_tests_first_0x68(uint8_t *object, void *first, void *second)
+uint8_t bb_mutant_listener_tests_argument_0x68(uint8_t *object, void *argument, void *sender)
 {
-    return mutant_listener_tests_first(object, first, second, MUTANT_LISTENER_MEMBER_0x68);
+    return mutant_listener_tests_argument(object, argument, sender, MUTANT_LISTENER_MEMBER_0x68);
 }
 
-uint8_t bb_mutant_listener_tests_first_0x70(uint8_t *object, void *first, void *second)
+uint8_t bb_mutant_listener_tests_argument_0x70(uint8_t *object, void *argument, void *sender)
 {
-    return mutant_listener_tests_first(object, first, second, MUTANT_LISTENER_MEMBER_0x70);
+    return mutant_listener_tests_argument(object, argument, sender, MUTANT_LISTENER_MEMBER_0x70);
 }
 
-uint8_t bb_mutant_listener_tests_first_0x78(uint8_t *object, void *first, void *second)
+uint8_t bb_mutant_listener_tests_argument_0x78(uint8_t *object, void *argument, void *sender)
 {
-    return mutant_listener_tests_first(object, first, second, MUTANT_LISTENER_MEMBER_0x78);
+    return mutant_listener_tests_argument(object, argument, sender, MUTANT_LISTENER_MEMBER_0x78);
 }

@@ -3493,11 +3493,11 @@ MUTANTS['allocates_page_into_table_from_0x02795780'] = ['bb_mutant_does_nothing'
 
 # calls_0x005c9770_on_member_unless_self (member_listener_dispatch.h), carried from #1158.
 CASES['calls_0x005c9770_on_member_unless_self'] = _load('member_listener_cases').cases
-# No call; a dispatch for the object itself; the first argument tested instead of the third (each
+# No call; a dispatch for the object itself; the argument tested instead of the sender (each
 # at every member offset, so the member's own offset is among them); and the neighbouring offset's
 # replacement (verify adds it).
 MUTANTS['calls_0x005c9770_on_member_unless_self'] = [
     'bb_mutant_does_nothing', 'bb_mutant_returns_zero',
     'bb_mutant_listener_dispatches_self_0x68', 'bb_mutant_listener_dispatches_self_0x70',
-    'bb_mutant_listener_dispatches_self_0x78', 'bb_mutant_listener_tests_first_0x68',
-    'bb_mutant_listener_tests_first_0x70', 'bb_mutant_listener_tests_first_0x78']
+    'bb_mutant_listener_dispatches_self_0x78', 'bb_mutant_listener_tests_argument_0x68',
+    'bb_mutant_listener_tests_argument_0x70', 'bb_mutant_listener_tests_argument_0x78']

@@ -387,10 +387,12 @@ class MutantKills(unittest.TestCase):
         entry = self.mutant(self.report({'ret': {'rax': '0x2'}, 'calls': [], 'memory': []}))
         self.assertEqual((entry['killed'], entry['faulted'], entry['survivors']), (1, [], []))
 
-    def test_a_fault_or_a_harness_error_is_not_a_kill(self):
+    def test_a_fault_a_harness_error_or_an_untraced_call_is_not_a_kill(self):
         for result in ({'fault': 'signal 11'},
                        {'ret': {'rax': '0x1'}, 'calls': [], 'memory': [],
-                        'errors': ['unscripted call to stubbed function 0x00500200']}):
+                        'errors': ['unscripted call to stubbed function 0x00500200']},
+                       {'ret': {'rax': '0x2'}, 'calls': [], 'memory': [],
+                        'instruction_trace': {'complete': True, 'skipped_host_calls': 1}}):
             entry = self.mutant(self.report(result))
             self.assertEqual((entry['killed'], entry['faulted'], entry['survivors']), (0, [self.MEMBER], []))
 

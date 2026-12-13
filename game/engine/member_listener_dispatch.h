@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The family calls_0x005c9770_on_member_unless_self (symbols/families.csv): copies of one
-// Scaleform function that differ only in the offset of a member. Unless its third argument is the
-// object itself (then true), it returns what 0x005c9770 gives for the member at +K with the
-// second and third arguments: the dispatch to the member's listeners, true when one handled it.
+// function that differ only in the offset of a member. Called with an object, an argument and a
+// sender: when the sender is the object itself it returns true; otherwise it returns what
+// 0x005c9770 gives for the member at +K with the argument and the sender. 0x005c9770 walks the
+// member's reference-counted listener array and calls each listener's slot 0x90: true when one
+// handled it.
 #pragma once
 
 #include <cstdint>
@@ -11,13 +13,13 @@
 
 namespace engine::member_listener_dispatch {
 
-RT_ORIGINAL(0x005c9770, dispatch_to_listeners, bool(void *listeners, void *first, void *second));
+RT_ORIGINAL(0x005c9770, dispatch_to_listeners, bool(void *listeners, void *argument, void *sender));
 
-inline bool dispatch_unless_self(void *object, void *first, void *second, uint32_t member_offset)
+inline bool dispatch_unless_self(void *object, void *argument, void *sender, uint32_t member_offset)
 {
-    if (object == second)
+    if (sender == object)
         return true;
-    return dispatch_to_listeners(static_cast<uint8_t *>(object) + member_offset, first, second);
+    return dispatch_to_listeners(static_cast<uint8_t *>(object) + member_offset, argument, sender);
 }
 
 }  // namespace engine::member_listener_dispatch

@@ -111,9 +111,15 @@ def compare_member(compare, address: str, case_ids: list[str], results: dict, or
 
 def ran_cleanly(result: dict) -> bool:
     """A run that reached its end on its own: no fault (a signal, a timeout), no harness error (an
-    unscripted call, a setup failure) and no incomplete instruction trace."""
+    unscripted call, a setup failure) and, when traced, a complete trace with no untraced
+    external execution (which the comparison reports as a difference of its own)."""
+    if 'fault' in result or result.get('errors'):
+        return False
     trace = result.get('instruction_trace')
-    return 'fault' not in result and not result.get('errors') and not (trace and not trace.get('complete', False))
+    if not trace:
+        return True
+    untraced = trace.get('skipped_host_calls') or trace.get('external_transitions') or trace.get('import_observations')
+    return trace.get('complete', False) and not untraced
 
 
 def verify_family(name: str, elf: str, lib: str, mutants_lib: str, *, root: str = ROOT, jobs: int = 8,
