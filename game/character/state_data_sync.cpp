@@ -68,8 +68,7 @@ extern "C" void bb_character_state_data_sync(ChrIns *self)
     state->value_0x20 = clamp_to_limit(points->value_0x128, state->limit_0x24);
     state->value_0x30 = clamp_to_limit(points->value_0x134, state->limit_0x34);
 
-    const EventGate *gate = self->gate_holder->gate;
-    if (gate && (gate->flags & event_gate_active_bit))
+    if (events_suppressed(self->gate_holder))
         state->flags_0x650 |= state_flag_gate_bit;
     else
         state->flags_0x650 &= static_cast<uint8_t>(~state_flag_gate_bit);

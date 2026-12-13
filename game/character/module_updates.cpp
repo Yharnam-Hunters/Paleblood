@@ -26,10 +26,14 @@
 #include "../engine/temporary_heap.h"
 #include "../engine/wide_string.h"
 #include "../frame_timing/frame_time.h"
+#include "anim_events.h"
 #include "runtime/original.h"
 
 namespace {
 
+using character::AnimEvents;
+using character::EventGateHolder;
+using character::events_suppressed;
 using frame_timing::FrameTime;
 
 struct ChrIns;
@@ -93,13 +97,6 @@ struct Link0 {
 static_assert(offsetof(SlotHolder, slot) == 0x30 && offsetof(Link1, holder) == 0x38);
 static_assert(offsetof(WordHolder, word) == 0x10 && offsetof(Link0, holder) == 0x20);
 constexpr int32_t no_slot = 0x7fffffff;
-
-// The object the event request goes to: ready when +0x384 is set.
-struct AnimEvents {
-    uint8_t unknown_0x000[0x384];
-    uint8_t ready;
-};
-static_assert(offsetof(AnimEvents, ready) == 0x384);
 
 struct SuppressFlags {
     uint8_t unknown_0x00[0x10];
@@ -198,17 +195,6 @@ struct AnimState {
 };
 static_assert(offsetof(AnimState, state) == 0xd8);
 constexpr uint8_t anim_state_hidden = 6;
-
-struct EventGate {
-    uint8_t unknown_0x00[0x18];
-    uint8_t flags;
-};
-struct EventGateHolder {
-    uint8_t unknown_0x00[0x30];
-    EventGate *gate;
-};
-static_assert(offsetof(EventGate, flags) == 0x18 && offsetof(EventGateHolder, gate) == 0x30);
-constexpr uint8_t gate_suppress = 0x1;
 
 struct TargetField {
     uint8_t unknown_0x00[0x4];
@@ -313,8 +299,7 @@ engine::Allocator *thread_allocator()
 
 bool event_suppressed(const ChrIns *chr, const ChrModules *modules)
 {
-    const EventGate *gate = chr->gate_holder->gate;
-    if (gate && (gate->flags & gate_suppress)) return true;
+    if (events_suppressed(chr->gate_holder)) return true;
     if (modules->suppress->flags & module_flags_suppress) return true;
     const ThrowState *state = modules->throw_request->state;
     return state && state->active;

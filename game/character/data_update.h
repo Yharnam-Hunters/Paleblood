@@ -6,19 +6,16 @@
 #include <cstdint>
 
 #include "../engine/vector.h"
+#include "anim_events.h"
 #include "runtime/original.h"
 
 namespace character::data_update {
 
+using character::AnimEvents;
+
 struct ChrData;
 struct ChrIns;
 struct DrawTarget;
-
-struct AnimEvents {
-    uint8_t unknown_0x000[0x384];
-    uint8_t ready;
-};
-static_assert(offsetof(AnimEvents, ready) == 0x384);
 
 struct ChrStateModule {
     uint8_t unknown_0x000[0x1d0];

@@ -27,22 +27,17 @@
 #include "../engine/wide_string.h"
 #include "../frame_timing/frame_time.h"
 #include "../frame_timing/target_fps.h"
+#include "anim_events.h"
 #include "runtime/original.h"
 
 namespace {
 
+using character::AnimEvents;
 using frame_timing::FrameTime;
 
 struct ChrIns;
 struct ChrModules;
 struct ChrModule;   // opaque: passed to the module calls
-
-// The object the throw event goes to: ready when +0x384 is set.
-struct AnimEvents {
-    uint8_t unknown_0x000[0x384];
-    uint8_t ready;
-};
-static_assert(offsetof(AnimEvents, ready) == 0x384);
 
 struct ThrowRequest {
     uint8_t unknown_0x00[0x8];
