@@ -5,32 +5,20 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "anim_events.h"
 #include "runtime/original.h"
 
 namespace character::params_post_update {
+
+using character::AnimEvents;
+using character::EventGateHolder;
+using character::events_suppressed;
 
 struct ChrData;
 struct ChrIns;
 struct ChrParams;
 struct DrawTarget;
 struct ThrowRequest;
-
-struct AnimEvents {
-    uint8_t unknown_0x000[0x384];
-    uint8_t ready;
-};
-static_assert(offsetof(AnimEvents, ready) == 0x384);
-
-struct EventGate {
-    uint8_t unknown_0x00[0x18];
-    uint8_t flags;
-};
-struct EventGateHolder {
-    uint8_t unknown_0x00[0x30];
-    EventGate *gate;
-};
-static_assert(offsetof(EventGate, flags) == 0x18 && offsetof(EventGateHolder, gate) == 0x30);
-constexpr uint8_t gate_suppress = 0x01;
 
 // Character flags module at modules +0x08:
 // - flags_0x10 bit 0 selects ActionRequestModule::bits_0x20 over bits_0x30;
