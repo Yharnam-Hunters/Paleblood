@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Synthetic cases for the FMOD output driver-count and flag callbacks."""
+"""Synthetic cases for the FMOD output callbacks and plug-in manager accessors."""
 import struct
 
-from harness import PAGE
+from harness import PAGE, SANDBOX
 
 
 DRIVER_COUNT = 'fmod_single_output_driver_count'
 OUTPUT_FLAGS = 'fmod_set_output_flag_bits'
-MUTANTS = {DRIVER_COUNT: ['bb_mutant_returns_zero'], OUTPUT_FLAGS: ['bb_mutant_returns_zero']}
+SET_SYSTEM = 'fmod_set_plugin_manager_system'
+GET_SYSTEM = 'fmod_get_plugin_manager_system'
+MUTANTS = {name: ['bb_mutant_returns_zero'] for name in (DRIVER_COUNT, OUTPUT_FLAGS, SET_SYSTEM, GET_SYSTEM)}
 
 
 def pointer(offset):
@@ -65,11 +67,36 @@ def output_flag_cases(address):
     return records
 
 
+def manager_system_cases(address, getter):
+    """Check all pointer bytes, unaligned managers, overlapping copies and a page-end field."""
+    owner_offset = 0x420
+    result = []
+    for manager in (0x20, 0x21, PAGE - owner_offset - 8):
+        field = manager + owner_offset
+        for stored in (0, 1, 0x80000000, 0x100000000, 0x7fff12003400, 0x8000000000000001,
+                       0xffffffffffffffff, SANDBOX + 0x5a0):
+            probe = bytearray((i * 37 + i // 4 * 17 + 0x73) & 255 for i in range(PAGE))
+            if getter:
+                struct.pack_into('<Q', probe, field, stored)
+                outputs = [out for out in (0x688, 0x689, field - 1, field, field + 1) if out + 8 <= PAGE]
+            else:
+                outputs = [None]
+            for out in outputs:
+                key = f'{manager:x}-{stored:x}-{out}'
+                second = pointer(out) if getter else hex(stored)
+                result.append({'schema': 1, 'id': key, 'address': address, 'returns': 'i32',
+                               'args': {'rdi': pointer(manager), 'rsi': second},
+                               'buffers': {'probe': {'size': PAGE, 'bytes': probe.hex()}}})
+    return result
+
+
 def cases(family, address, value):
-    """Generate the selected output callback's cases for one registered address."""
+    """Generate the selected audio family's cases for one registered address."""
     if value is None:
         if family == DRIVER_COUNT:
             return driver_count_cases(address)
         if family == OUTPUT_FLAGS:
             return output_flag_cases(address)
+        if family in (SET_SYSTEM, GET_SYSTEM):
+            return manager_system_cases(address, family == GET_SYSTEM)
     raise ValueError(f'Unsupported audio family {family} or parameter {value}')
