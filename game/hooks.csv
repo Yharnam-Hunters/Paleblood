@@ -853,6 +853,9 @@ address,replacement,system,returns
 0x02390550,bb_engine_list64_push_back_02390550,engine,void
 0x023a07e0,bb_engine_list64_push_back_023a07e0,engine,void
 0x023a9520,bb_engine_list32_push_back_023a9520,engine,void
+0x023df960,bb_loading_prefetch_push_file_023df960,loading,void
+0x023dfac0,bb_loading_prefetch_step_init_cache_023dfac0,loading,void
+0x023dfd20,bb_loading_prefetch_step_wait_cache_023dfd20,loading,void
 0x023fa1b0,bb_engine_tree_free_subtree_023fa1b0,engine,void
 0x02415fe0,bb_menu_text_input_destroy,menu,void
 0x02416040,bb_menu_text_input_close,menu,i8
