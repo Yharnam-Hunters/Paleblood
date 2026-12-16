@@ -2369,6 +2369,11 @@ render_yebis_release_interface,recorded,,4,4,0,0,9e83e346238d9b5e,2026-11-17
 render_yebis_release_interface,edge,,227,227,0,0,9e83e346238d9b5e,2026-11-17
 render_yebis_set_allocator,edge,,148,148,0,0,2689ae23d830ca75,2026-11-28
 render_yebis_virtual_query_is_positive,edge,,221,221,0,0,463110fb88d19832,2026-12-01
+save_data_load_step_load_options_01dc5500,edge,,28,28,0,0,e10276472d86c11d,2026-12-16
+save_data_load_step_load_slot_01dc52f0,edge,,12,12,0,0,e10276472d86c11d,2026-12-16
+save_data_load_step_next_slot_01dc54d0,edge,,7,7,0,0,e10276472d86c11d,2026-12-16
+save_data_load_step_select_storage_01dc51d0,edge,,11,11,0,0,e10276472d86c11d,2026-12-16
+save_data_load_step_wait_storage_01dc52a0,edge,,5,5,0,0,e10276472d86c11d,2026-12-16
 trophy_step_begin_024204c0,edge,,5,5,0,0,b7597e19b9b75927,2026-12-05
 trophy_step_create_context_024204f0,edge,,11,11,0,0,b7597e19b9b75927,2026-12-05
 trophy_step_create_handle_02420560,edge,,5,5,0,0,b7597e19b9b75927,2026-12-05
