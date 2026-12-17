@@ -213,7 +213,11 @@ tools/match.py family reads_qword_field --record       # or: tools/match.py fami
   `__cxx_global_var_init`), the template names the compiled function (`'function'`) and maps each
   symbol the compiler names (the member's mangled object and guard, the destructor it registers,
   `__dso_handle`) to the repository name of the game's object (`'symbol_names'`). Each reference is
-  still checked against the address that name has.
+  still checked against the address that name has. A thread-local variable in `-fPIC` code is
+  reached through `__tls_get_addr` (general dynamic); linking the executable rewrote each such
+  16-byte sequence to the initial exec form (`mov rax,fs:0; add rax,[rip+slot]`). `tools/match.py`
+  makes the same rewrite in our code and checks that the original reads the GOT slot the
+  repository names for the variable (the slot holding its offset from the thread pointer).
 - **The comparison** compiles that source once and compares the function of each value with
   **every member** that has that value, each against its own bytes in your dump. A family whose
   shape calls, jumps to or addresses a fixed place (`{rel:ADDRESS}`, [FAMILIES.md](FAMILIES.md))

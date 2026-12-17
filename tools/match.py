@@ -102,6 +102,15 @@ SHF_WRITE, SHF_STRINGS = 0x1, 0x20
 R_X86_64_64, R_X86_64_PC32, R_X86_64_PLT32 = 1, 2, 4
 R_X86_64_GOTPCREL, R_X86_64_GOTPCRELX, R_X86_64_REX_GOTPCRELX = 9, 41, 42
 GOT_LOADS = (R_X86_64_GOTPCREL, R_X86_64_GOTPCRELX, R_X86_64_REX_GOTPCRELX)
+# A thread-local variable in -fPIC code is reached through the general dynamic sequence (data16 lea
+# rdi,[rip+x@tlsgd]; data16 data16 rex64 call __tls_get_addr). Linking an executable, the linker
+# rewrites the 16 bytes in place to the initial exec form (mov rax,fs:0; add rax,[rip+x@gottpoff]),
+# whose field reaches the GOT slot holding the variable's offset from the thread pointer (x86-64
+# ELF ABI; Drepper, "ELF Handling For Thread-Local Storage", 5.5).
+R_X86_64_TLSGD, R_X86_64_GOTTPOFF = 19, 22
+TLS_GENERAL_DYNAMIC = (bytes.fromhex('66488d3d'), bytes.fromhex('666648e8'))
+TLS_INITIAL_EXEC = bytes.fromhex('64488b042500000000480305')
+TLS_SEQUENCE_SIZE = 16
 MOV_LOAD, LEA = 0x8b, 0x8d
 FIELD = 4                       # a rel32 / disp32 field
 
@@ -276,7 +285,25 @@ def object_function(path: str, symbol: str) -> tuple[bytes, dict[int, int]]:
         raise BadInput(f'{path}: {e}') from None
     code = obj.section_bytes(shndx)[value:value + size]
     relocs = {o - value: kind for o, kind, _, _ in obj.relocations.get(shndx, []) if value <= o < value + size}
-    return code, relocs
+    return relax_thread_locals(code, relocs)
+
+
+def relax_thread_locals(code: bytes, relocs: dict[int, int]) -> tuple[bytes, dict[int, int]]:
+    """Our code with each general dynamic thread-local access rewritten to the initial exec form, as
+    the linker rewrites it in an executable (TLS_GENERAL_DYNAMIC): the address field of the add
+    becomes the one relocation left in the 16 bytes."""
+    relaxed, out = bytearray(code), dict(relocs)
+    for off, kind in relocs.items():
+        if kind != R_X86_64_TLSGD:
+            continue
+        start, lea, call = off - 4, *TLS_GENERAL_DYNAMIC
+        field = start + len(TLS_INITIAL_EXEC)
+        if relaxed[start:start + 4] != lea or relaxed[start + 8:field] != call:
+            raise BadInput(f'+0x{off:x}: a TLSGD relocation outside the general dynamic sequence')
+        relaxed[start:field] = TLS_INITIAL_EXEC
+        del out[off]
+        out[field] = R_X86_64_GOTTPOFF
+    return bytes(relaxed), out
 
 
 # ---- disassembly ------------------------------------------------------------------------------
@@ -584,8 +611,15 @@ class TargetCheck:
         problems = []
         relocations = [r for r in self.obj.relocations.get(self.shndx, [])
                        if self.value <= r[0] < self.value + self.size]
+        # The __tls_get_addr call of a general dynamic sequence is gone from the relaxed code.
+        relaxed_calls = {r[0] + 8 for r in relocations if r[1] == R_X86_64_TLSGD}
         for r_offset, kind, index, addend in relocations:
             off = r_offset - self.value
+            if r_offset in relaxed_calls:
+                continue
+            if kind == R_X86_64_TLSGD:
+                problems.extend(self.check_thread_local(off, index))
+                continue
             end = self.insn_end(off)
             field, = struct.unpack_from('<i', self.original, off)
             reached = self.address + end + field         # where the original's field points
@@ -618,6 +652,18 @@ class TargetCheck:
             if problem:
                 problems.append(problem)
         return len(relocations), problems
+
+    def check_thread_local(self, off: int, index: int) -> list[str]:
+        """A relaxed thread-local access (TLS_GENERAL_DYNAMIC): the original's add must read the GOT
+        slot the repository names for our variable, the slot holding its offset from the thread
+        pointer."""
+        start = off - 4
+        field_at = start + len(TLS_INITIAL_EXEC)
+        field, = struct.unpack_from('<i', self.original, field_at)
+        theirs = ('address', self.address + start + TLS_SEQUENCE_SIZE + field)
+        label = self.obj.symbols[index][0]
+        problem = self.compare(f'+0x{off:x} {label}', self.place(index, 0), theirs)
+        return [problem] if problem else []
 
     def compare(self, where: str, ours: tuple, theirs: tuple) -> str | None:
         if ours[0] == 'problem':

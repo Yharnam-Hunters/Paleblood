@@ -292,6 +292,16 @@ class Targets(unittest.TestCase):
         _, problems = self.problems(self.assemble(), self.original(), message=b'hellO')
         self.assertTrue(problems and 'differs' in problems[0], problems)
 
+    def test_thread_local_access_is_relaxed_like_the_linker(self):
+        # General dynamic (data16 lea rdi,[rip+x@tlsgd]; data16 data16 rex64 call __tls_get_addr)
+        # becomes initial exec (mov rax,fs:0; add rax,[rip+x@gottpoff]); one field is left.
+        code = bytes.fromhex('53') + bytes.fromhex('66488d3d00000000') + bytes.fromhex('666648e800000000') + b'\xc3'
+        relaxed, relocs = match.relax_thread_locals(code, {5: match.R_X86_64_TLSGD, 13: match.R_X86_64_PLT32})
+        self.assertEqual(relaxed, bytes.fromhex('53') + match.TLS_INITIAL_EXEC + bytes(4) + b'\xc3')
+        self.assertEqual(relocs, {13: match.R_X86_64_GOTTPOFF})
+        with self.assertRaises(match.BadInput):
+            match.relax_thread_locals(bytes(17), {5: match.R_X86_64_TLSGD})
+
     def test_nid(self):
         self.assertEqual(match.nid('__stack_chk_fail'), 'Ou3iL1abvng')
 

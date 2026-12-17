@@ -2064,6 +2064,59 @@ MATCHING_TEMPLATES['initialize_static_wide_string'] = {
     'single': 'struct EmptyText;\ntemplate struct StaticWideString<EmptyText>;\n',
 }
 
+# The thread's allocator (symbols/families.csv; replacements in game/engine/thread_allocator_free.h): a thread-local
+# holder's allocator (+0x58) allocates through slot 0x10 and frees a sized block through slot 0x18. The originals
+# reach the thread-local through __tls_get_addr, which the linker relaxed (tools/match.py, TLS_GENERAL_DYNAMIC).
+THREAD_ALLOCATOR_SHARED = (STDINT + '\nstruct thread_allocator;\n'
+                           'typedef void *(*allocate_method)(struct thread_allocator *allocator, uint64_t size);\n'
+                           'typedef uint64_t (*free_sized_method)(struct thread_allocator *allocator, void *object, uint32_t size);\n\n'
+                           'struct thread_allocator_vtable {\n    uint8_t unknown_0x0[0x10];\n    allocate_method allocate;\n'
+                           '    free_sized_method free_sized;\n};\n\n'
+                           'struct thread_allocator {\n    const struct thread_allocator_vtable *vtable;\n};\n\n'
+                           'struct thread_allocator_holder {\n    uint8_t unknown_0x0[0x58];\n    struct thread_allocator *allocator;\n};\n\n'
+                           'extern __thread struct thread_allocator_holder *thread_allocator_holder;\n\n'
+                           'static struct thread_allocator *thread_allocator(void)\n{\n'
+                           '    return thread_allocator_holder->allocator;\n}\n\n'
+                           'static uint64_t free_sized(void *object, uint32_t size)\n{\n'
+                           '    struct thread_allocator *allocator = thread_allocator();\n'
+                           '    return allocator->vtable->free_sized(allocator, object, size);\n}\n')
+THREAD_ALLOCATOR_NAMES = {'thread_allocator_holder': 'thread_allocator_offset'}
+"""The thread-local holder is named by the GOT slot that holds its offset from the thread pointer."""
+
+MATCHING_TEMPLATES['frees_object_through_thread_allocator'] = {
+    'header': ('// Deleting free: hand the object back to the thread\'s allocator with its allocation size (the upper half of\n'
+               '// the header after the vtable), or the class size when that says size_default.\n'),
+    'symbol_names': THREAD_ALLOCATOR_NAMES,
+    'shared': (THREAD_ALLOCATOR_SHARED + '\nenum { size_default = 0xffff, half_bits = 16 };\n\n'
+               'struct object_header {\n    uint32_t count : half_bits;\n    uint32_t allocation_size : half_bits;\n};\n\n'
+               'struct headed_object {\n    const void *vtable;\n    struct object_header header;\n};\n\n'
+               'static uint32_t allocation_size(const struct headed_object *object, uint32_t class_size)\n{\n'
+               '    uint32_t size = object->header.allocation_size;\n'
+               '    return size != size_default ? size : class_size;\n}\n\n'
+               'static uint64_t free_object(struct headed_object *object, uint32_t class_size)\n{\n'
+               '    struct thread_allocator *allocator = thread_allocator();\n'
+               '    return allocator->vtable->free_sized(allocator, object, allocation_size(object, class_size));\n}\n'),
+    'per_value': ('enum {{ class_size_{name} = {value} }};\nuint64_t {symbol}(struct headed_object *object)\n{{\n'
+                  '    return free_object(object, class_size_{name});\n}}\n'),
+}
+
+MATCHING_TEMPLATES['deletes_sized_through_thread_allocator'] = {
+    'header': '// Sized delete: nothing for a null pointer, else free the object through the thread\'s allocator.\n',
+    'symbol_names': THREAD_ALLOCATOR_NAMES,
+    'shared': THREAD_ALLOCATOR_SHARED,
+    'per_value': ('enum {{ size_{name} = {value} }};\nvoid {symbol}(void *object)\n{{\n'
+                  '    if (object)\n        free_sized(object, size_{name});\n}}\n'),
+}
+
+MATCHING_TEMPLATES['allocates_from_thread_allocator'] = {
+    'header': '// Allocation of a fixed size from the thread\'s allocator.\n',
+    'symbol_names': THREAD_ALLOCATOR_NAMES,
+    'shared': THREAD_ALLOCATOR_SHARED,
+    'per_value': ('enum {{ size_{name} = {value} }};\nvoid *{symbol}(void)\n{{\n'
+                  '    struct thread_allocator *allocator = thread_allocator();\n'
+                  '    return allocator->vtable->allocate(allocator, size_{name});\n}}\n'),
+}
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
