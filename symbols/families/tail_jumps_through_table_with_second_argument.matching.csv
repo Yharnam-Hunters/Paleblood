@@ -1,0 +1,12 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x007fe8f0,leaf_tail_jumps_through_table_with_second_argument_007fe8f0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_jumps_through_table_with_second_argument.c,ec50ec65b8c5a1cc,2026-12-17
+0x007fe900,leaf_tail_jumps_through_table_with_second_argument_007fe900,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_jumps_through_table_with_second_argument.c,245a2ad2a74cd128,2026-12-17
+0x007fe920,leaf_tail_jumps_through_table_with_second_argument_007fe920,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_jumps_through_table_with_second_argument.c,ec50ec65b8c5a1cc,2026-12-17
+0x01f60000,leaf_tail_jumps_through_table_with_second_argument_01f60000,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_jumps_through_table_with_second_argument.c,0905353ebf9de394,2026-12-17
+0x01f758a0,leaf_tail_jumps_through_table_with_second_argument_01f758a0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_jumps_through_table_with_second_argument.c,0905353ebf9de394,2026-12-17
+0x01f8d020,leaf_tail_jumps_through_table_with_second_argument_01f8d020,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_jumps_through_table_with_second_argument.c,0905353ebf9de394,2026-12-17
+0x01f8f710,leaf_tail_jumps_through_table_with_second_argument_01f8f710,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_jumps_through_table_with_second_argument.c,0905353ebf9de394,2026-12-17
+0x01fda990,leaf_tail_jumps_through_table_with_second_argument_01fda990,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_jumps_through_table_with_second_argument.c,0905353ebf9de394,2026-12-17
+0x02030070,leaf_tail_jumps_through_table_with_second_argument_02030070,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_jumps_through_table_with_second_argument.c,0905353ebf9de394,2026-12-17
+0x0207c2d0,leaf_tail_jumps_through_table_with_second_argument_0207c2d0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_jumps_through_table_with_second_argument.c,0905353ebf9de394,2026-12-17
+0x02091470,leaf_tail_jumps_through_table_with_second_argument_02091470,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_jumps_through_table_with_second_argument.c,0905353ebf9de394,2026-12-17
