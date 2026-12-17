@@ -519,8 +519,10 @@ class TargetCheck:
     """Resolves the relocations of our function and compares them with the original's references."""
 
     def __init__(self, root: str, image: GameImage, obj: ObjectFile, name: str, address: int,
-                 original: bytes, ours_insns: list[tuple[int, bytes, str]]):
+                 original: bytes, ours_insns: list[tuple[int, bytes, str]],
+                 symbol_names: dict[str, str] | None = None):
         self.image, self.obj, self.address, self.original = image, obj, address, original
+        self.symbol_names = symbol_names or {}
         self.symbols = repository_symbols(root)
         self.names_at = {a: n for n, addrs in self.symbols.items() for a in addrs}
         self.shndx, self.value, self.size = obj.function(name)
@@ -536,6 +538,10 @@ class TargetCheck:
         """Where symbol index plus bias is in the game: ('address', A), ('import', nid),
         ('data', section, offset) for our own read-only data, or ('problem', why)."""
         name, info, shndx, value, _ = self.obj.symbols[index]
+        if name in self.symbol_names:
+            # A symbol the compiler names itself (family_emit.matching_symbol_names): defined here
+            # or not, it is the game's object the repository names, as a weak definition is.
+            return self.place_by_name(self.symbol_names[name], bias)
         if shndx == 0:
             addresses = self.symbols.get(name, set())
             if len(addresses) == 1:
@@ -565,7 +571,9 @@ class TargetCheck:
         return ('data', shndx, offset)
 
     def place_by_name(self, name: str, bias: int) -> tuple:
-        addresses = self.symbols[name]
+        addresses = self.symbols.get(name, set())
+        if not addresses:
+            return ('problem', f'{name}: not a name the repository gives an address')
         if len(addresses) > 1:
             return ('problem', f'{name} names {len(addresses)} different addresses in the repository')
         return ('address', next(iter(addresses)) + bias)
@@ -984,8 +992,9 @@ def match_family(root: str, name: str, elf: str, compiler: str = DEFAULT_COMPILE
         compiled: dict[str, tuple[bytes, dict[int, int]]] = {}
         for m in members:
             symbol = family_emit.matching_symbol(family, m['value'])
+            function = family_emit.matching_function(name, symbol)
             if symbol not in compiled:
-                compiled[symbol] = object_function(obj, symbol)
+                compiled[symbol] = object_function(obj, function)
             ours, relocs = compiled[symbol]
             address, size = int(m['address'], 16), int(m['size'])
             original = original_bytes(elf, address, size)
@@ -994,8 +1003,8 @@ def match_family(root: str, name: str, elf: str, compiler: str = DEFAULT_COMPILE
             if exact and relocs:
                 if objfile is None:
                     objfile, image = ObjectFile(obj), game_image(elf)
-                check = TargetCheck(root, image, objfile, symbol, address, original,
-                                    disassemble(ours, address, work))
+                check = TargetCheck(root, image, objfile, function, address, original,
+                                    disassemble(ours, address, work), family_emit.matching_symbol_names(name))
                 references, problems = check.run()
                 exact = not problems
             if exact:

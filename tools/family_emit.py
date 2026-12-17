@@ -860,6 +860,21 @@ def matching_flags(family: str, default: str) -> str:
     DEFAULT."""
     return MATCHING_TEMPLATES.get(family, {}).get('flags', default)
 
+
+def matching_function(family: str, symbol: str) -> str:
+    """The compiled function tools/match.py compares with the members: SYMBOL, unless the family's
+    template names the function the compiler emits under its own name ('function'), such as the
+    __cxx_global_var_init of a static object's dynamic initialization."""
+    return MATCHING_TEMPLATES.get(family, {}).get('function', symbol)
+
+
+def matching_symbol_names(family: str) -> dict[str, str]:
+    """{name in the compiled object: repository name} for the symbols the compiler names itself in a
+    family's matching source ('symbol_names'): a static member's mangled object and guard, the
+    destructor it registers and __dso_handle. tools/match.py resolves each through the repository
+    name, so every reference is still checked against the address the repository gives it."""
+    return MATCHING_TEMPLATES.get(family, {}).get('symbol_names', {})
+
 # Delegate calls (symbols/families.csv; replacements in game/leaf/delegates.cpp).
 def delegate_call_shared(handler_parameters: str, record_fields: str, argument_fields: str = '',
                          returns: str = 'void') -> str:
@@ -2013,6 +2028,42 @@ MATCHING_TEMPLATES['stores_vtable_0x05541b90_releases_member_at_8_then_deletes']
     'single': 'void {symbol}(struct counted_holder *holder)\n{{\n    destroy_counted_holder(holder);\n    operator_delete(holder);\n}}\n',
 }
 
+# The empty static wide string every translation unit that includes its header initializes (symbols/families.csv;
+# replacement in game/engine/static_wide_string_family.cpp). The string is a class template's static member, so
+# each unit emits its own guarded dynamic initialization under the compiler's name, without a frame pointer.
+MATCHING_TEMPLATES['initialize_static_wide_string'] = {
+    'header': ('// Static empty wide string: unless its guard is set, construct the class template\'s static member\n'
+               '// (take the default heap, creating it once; check the heap\'s info; empty inline text), register\n'
+               '// its destructor and set the guard. Every member is one unit\'s copy of this initializer.\n'),
+    'flags': 'ps4-o2-sspall',
+    'suffix': '.cpp',
+    'function': '__cxx_global_var_init',
+    'symbol_names': {
+        '_ZN16StaticWideStringI9EmptyTextE8instanceE': 'instance',
+        '_ZGVN16StaticWideStringI9EmptyTextE8instanceE': 'initialization_guard',
+        '_ZN10WideStringD1Ev': 'destroy_instance',
+        '__dso_handle': 'destructor_dso',
+    },
+    'shared': (STDINT + '\nstruct HeapInfo {\n    uint8_t flags;\n    uint8_t unknown_0x1[7];\n};\n\n'
+               'struct Heap;\ntypedef void (*info_method)(HeapInfo *info, Heap *heap, int32_t query);\n\n'
+               'struct Heap {\n    const info_method *virtual_table;\n};\n\n'
+               'enum { info_slot = 0x20, heap_info_valid = 0x20, invalid_heap_line = 0x3e, inline_capacity = 8 };\n\n'
+               'extern "C" Heap *default_heap;\nextern "C" Heap *acquire_default_allocator();\n'
+               'extern "C" void fatal_error(void *context, int32_t line, const char *message, ...);\n'
+               'extern "C" const char invalid_heap_message[];\n\n'
+               'struct WideString {\n    uint64_t unknown_0x00;\n    union {\n        char16_t inline_text[inline_capacity];\n'
+               '        char16_t *heap_text;\n    };\n    uint64_t size;\n    uint64_t capacity;\n    Heap *heap;\n    uint8_t owns;\n\n'
+               '    WideString()\n    {\n        Heap *default_one = default_heap;\n        if (!default_one) {\n'
+               '            default_one = acquire_default_allocator();\n            default_heap = default_one;\n        }\n'
+               '        HeapInfo info;\n        default_one->virtual_table[info_slot / sizeof(info_method)](&info, default_one, 0);\n'
+               '        if ((info.flags & heap_info_valid) == 0)\n            fatal_error(0, invalid_heap_line, invalid_heap_message);\n'
+               '        heap = default_one;\n        capacity = inline_capacity - 1;\n        size = 0;\n        inline_text[0] = u\'\\0\';\n'
+               '        owns = 1;\n    }\n    ~WideString();\n};\n\n'
+               'template <typename Text>\nstruct StaticWideString {\n    static WideString instance;\n};\n\n'
+               'template <typename Text>\nWideString StaticWideString<Text>::instance;\n'),
+    'single': 'struct EmptyText;\ntemplate struct StaticWideString<EmptyText>;\n',
+}
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
@@ -2050,3 +2101,4 @@ def main() -> int:
 
 if __name__ == '__main__':
     sys.exit(main())
+
