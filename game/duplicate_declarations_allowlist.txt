@@ -68,7 +68,6 @@
 0x02abb4a0  # game/render/record_normalization.h:report_record_normalization_error, game/render/resource_descriptor_builder.h:report_record_normalization_error, game/render/swap_chain_resource_info.h:note_offset_failure, game/render/swap_chain_setup.h:note_unit_failure
 0x02abb4f0  # game/render/record_normalization.h:record_auxiliary_predicate, game/render/resource_descriptor_builder.h:record_auxiliary_predicate
 0x02ad1f80  # game/render/present_context_scratch_prepare.h:refresh_state, game/render/present_source.h:render_present_source_flush_state
-0x02b62d00  # game/ai/area_block_step.h:wide_string_format, game/character/module_updates.cpp:wide_string_format, game/engine/text_for_slot_family.cpp:wide_string_format
 0x02bc1bb0  # game/param/map_lookups.cpp:entity_ids_push_back, game/param/row_iteration.cpp:id_array_push_back, game/physics/instance_construct.cpp:ids_push
 0x02bc1ca0  # game/param/id_array_push_back.cpp:id_array_reserve, game/physics/instance_construct.cpp:ids_reserve
 0x02c4f560  # game/engine/small_relative_families.cpp:resolve, game/engine/virtual_method_families.cpp:resolve_node_reference

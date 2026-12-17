@@ -12,6 +12,7 @@
 #include "runtime/original.h"
 #include "temporary_heap.h"
 #include "wide_string.h"
+#include "wide_string_format.h"
 
 namespace {
 
@@ -50,7 +51,7 @@ static_assert(offsetof(ThreadHeap, allocator) == 0x28);
 RT_GLOBAL(0x04dbec16, flagged_text, const char16_t);
 RT_GLOBAL(0x04dbdf48, queried_text, const char16_t);
 RT_GLOBAL(0x04dbdec8, default_text, const char16_t);
-RT_ORIGINAL(0x02b62d00, wide_string_format, void(engine::WideString *, const char16_t *format, ...));
+using engine::wide_string_format;
 
 engine::Allocator *thread_allocator()
 {

@@ -1,0 +1,8 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x02eee0e0,engine_destroys_pair_owner_with_vtable_0x0570fb90_02eee0e0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_pair_owner_with_vtable_0x0570fb90.c,8b8b0405cfb7dbe0,2026-12-17
+0x02eee140,engine_destroys_pair_owner_with_vtable_0x0570fb90_02eee140,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_pair_owner_with_vtable_0x0570fb90.c,8b8b0405cfb7dbe0,2026-12-17
+0x02eee2c0,engine_destroys_pair_owner_with_vtable_0x0570fb90_02eee2c0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_pair_owner_with_vtable_0x0570fb90.c,8b8b0405cfb7dbe0,2026-12-17
+0x02eee3f0,engine_destroys_pair_owner_with_vtable_0x0570fb90_02eee3f0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_pair_owner_with_vtable_0x0570fb90.c,8b8b0405cfb7dbe0,2026-12-17
+0x02eee520,engine_destroys_pair_owner_with_vtable_0x0570fb90_02eee520,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_pair_owner_with_vtable_0x0570fb90.c,8b8b0405cfb7dbe0,2026-12-17
+0x02eee650,engine_destroys_pair_owner_with_vtable_0x0570fb90_02eee650,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_pair_owner_with_vtable_0x0570fb90.c,8b8b0405cfb7dbe0,2026-12-17
+0x02eee780,engine_destroys_pair_owner_with_vtable_0x0570fb90_02eee780,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_pair_owner_with_vtable_0x0570fb90.c,8b8b0405cfb7dbe0,2026-12-17

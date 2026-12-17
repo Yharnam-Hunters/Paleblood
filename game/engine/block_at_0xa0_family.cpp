@@ -32,7 +32,7 @@ struct BlockOwner {
 };
 static_assert(offsetof(BlockOwner, block) == 0xa0);
 
-RT_ORIGINAL(0x00569a90, destroy_base, void(BlockOwner *));
+RT_ORIGINAL(0x00569a90, destructor_00569a90, void(BlockOwner *));
 
 void free_through_global(void *data)
 {
@@ -48,5 +48,5 @@ extern "C" void bb_engine_frees_block_at_0xa0_then_destroys_base_0x00569a90(Bloc
         free_through_global(block->data);
         free_through_global(owner->block);
     }
-    destroy_base(owner);
+    destructor_00569a90(owner);
 }

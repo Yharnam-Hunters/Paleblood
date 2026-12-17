@@ -1,0 +1,14 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x01e640c0,engine_deletes_work_holder_01e640c0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/deletes_work_holder.c,2ad6a518666fd076,2026-12-17
+0x01e65cc0,engine_deletes_work_holder_01e65cc0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/deletes_work_holder.c,2ad6a518666fd076,2026-12-17
+0x01e65de0,engine_deletes_work_holder_01e65de0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/deletes_work_holder.c,2ad6a518666fd076,2026-12-17
+0x01e65f00,engine_deletes_work_holder_01e65f00,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/deletes_work_holder.c,2ad6a518666fd076,2026-12-17
+0x02182810,engine_deletes_work_holder_02182810,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/deletes_work_holder.c,2ad6a518666fd076,2026-12-17
+0x02239bf0,engine_deletes_work_holder_02239bf0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/deletes_work_holder.c,2ad6a518666fd076,2026-12-17
+0x02276ec0,engine_deletes_work_holder_02276ec0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/deletes_work_holder.c,2ad6a518666fd076,2026-12-17
+0x02363c80,engine_deletes_work_holder_02363c80,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/deletes_work_holder.c,2ad6a518666fd076,2026-12-17
+0x02363da0,engine_deletes_work_holder_02363da0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/deletes_work_holder.c,2ad6a518666fd076,2026-12-17
+0x02363ec0,engine_deletes_work_holder_02363ec0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/deletes_work_holder.c,2ad6a518666fd076,2026-12-17
+0x023aafb0,engine_deletes_work_holder_023aafb0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/deletes_work_holder.c,2ad6a518666fd076,2026-12-17
+0x023be2b0,engine_deletes_work_holder_023be2b0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/deletes_work_holder.c,2ad6a518666fd076,2026-12-17
+0x02432a80,engine_deletes_work_holder_02432a80,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/deletes_work_holder.c,2ad6a518666fd076,2026-12-17

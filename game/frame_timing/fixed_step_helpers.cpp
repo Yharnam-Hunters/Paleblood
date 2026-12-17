@@ -28,7 +28,7 @@ RT_GLOBAL(0x04b37dc0, message_incompatible_heap, const char);
 constexpr int32_t line_incompatible_heap = 0x3e;
 
 // Formats into a wide string (printf style, wide format); its result is not used here.
-RT_ORIGINAL(0x02a295d0, wide_string_format, void(engine::WideString *out, const char16_t *format, ...));
+RT_ORIGINAL(0x02a295d0, wide_string_format_02a295d0, void(engine::WideString *out, const char16_t *format, ...));
 // Formats a debug message from an id and a wide format (not analyzed further: the step counter
 // passes its text as the format, with no arguments).
 RT_ORIGINAL(0x01385b10, debug_message, void(uint32_t id, const char16_t *format, ...));
@@ -67,7 +67,7 @@ void report_next_step_missing()
     message.size = 0;
     message.inline_text[0] = 0;
     message.owns = 1;
-    wide_string_format(&message, next_step_missing_format.address());
+    wide_string_format_02a295d0(&message, next_step_missing_format.address());
     debug_message(next_step_missing_message_id, text_of(message));
     engine::wide_string_release(&message);
 }
