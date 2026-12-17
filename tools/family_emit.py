@@ -1530,6 +1530,161 @@ MATCHING_TEMPLATES['removes_debug_menu_entry_keyed_by_object'] = {
                '    debug_menu_remove(menu, &key, menu_remove_flag_a, menu_remove_flag_b);\n'
                '    interned_name_destroy(&key.name);\n}}\n'),
 }
+MATCHING_TEMPLATES['finds_path_entry_by_text'] = {
+    'header': ('// Path entry lookup: the key {the text, hash 0, marked stale} in the table at +0x68 (path_table_find).\n'
+               '// The originals check the stack canary.\n'),
+    'flags': 'ps4-o2-sspall',
+    'shared': (STDINT + '\nstruct path_key {\n    const uint16_t *text;\n    uint32_t hash;\n    uint8_t hash_stale;\n};\n\n'
+               'struct path_table_holder {\n    char unknown_0x0[0x68];\n    char table[1];\n};\n\n'
+               'void *path_table_find(void *table, struct path_key *key);\n\nenum { hash_stale = 1 };\n'),
+    'single': ('void *{symbol}(struct path_table_holder *holder, const uint16_t *text)\n{{\n'
+               '    void *table = holder->table;\n'
+               '    struct path_key key;\n    key.text = text;\n    key.hash = 0;\n    key.hash_stale = hash_stale;\n'
+               '    return path_table_find(table, &key);\n}}\n'),
+}
+MATCHING_TEMPLATES['copies_entry_found_by_key_at_0x30'] = {
+    'header': ('// Keyed store read: 1 when the key is absent from the tree at +0x30 or *size is too small (then *size\n'
+               '// becomes the entry\'s size); else the entry\'s data is copied and 0. The originals check the stack canary.\n'),
+    'flags': 'ps4-o2-sspall',
+    'shared': (STDINT + '\nstruct node {\n    char unknown_0x0[0x20];\n    const void *data;\n    uint32_t size;\n};\n\n'
+               'struct tree {\n    char unknown_0x0[8];\n    struct node *end;\n};\n\n'
+               'struct keyed_store {\n    char unknown_0x0[0x30];\n    struct tree tree;\n};\n\n'
+               'struct iterator {\n    char unknown_0x0[0x10];\n    struct node *node;\n};\n\n'
+               'void find_entry(struct iterator *found, struct tree *tree, const void *key);\n'
+               'void *copy_bytes(void *destination, const void *source, uint64_t count);\n'),
+    'single': ('uint32_t {symbol}(struct keyed_store *store, const void *key, uint32_t *size, void *data)\n{{\n'
+               '    struct iterator found;\n    find_entry(&found, &store->tree, key);\n'
+               '    struct node *node = found.node;\n    if (node == store->tree.end)\n        return 1;\n'
+               '    uint32_t entry_size = node->size;\n'
+               '    if (*size < entry_size) {{\n        *size = entry_size;\n        return 1;\n    }}\n'
+               '    copy_bytes(data, node->data, entry_size);\n    return 0;\n}}\n'),
+}
+# Layout-sized blocks (game/engine/keyed_store_and_layout_block.cpp), the packed free: 4-byte
+# indices and 4-byte elements; the element
+# count is three per count, three per count plus two, or the count, as the layout kind (table slot
+# +0x88, its low bit ignored) asks. Blocks go back to the allocator at 0x05ac8288. The 16-byte
+# element variants and the allocations differ from the originals in instruction order only and
+# have no template yet.
+LAYOUT_BLOCK_SHARED = (STDINT + '\nstruct layout_object;\n'
+                       'typedef int32_t (*layout_kind_function)(struct layout_object *object, uint32_t part);\n\n'
+                       'enum { layout_kind_slot = 0x88 };\n\n'
+                       'struct layout_object {\n    const layout_kind_function *virtual_table;\n    uint8_t *block;\n'
+                       '    uint8_t *elements;\n    int32_t count;\n};\n\n'
+                       'extern void *block_allocator;\n'
+                                              'uint64_t free_sized(void *allocator, void *block, uint64_t size, uint64_t alignment);\n\n'
+                       'enum {\n    kind_mask = ~1,\n    kind_triples = 4,\n    kind_triples_plus_two = 6,\n'
+                       '    elements_per_count = 3,\n    extra_elements = 2,\n    whole_object = 0,\n'
+                       '    index_bytes = 4,\n    packed_alignment = 4\n};\n\n'
+                       'static int32_t layout_kind(struct layout_object *object)\n{\n'
+                       '    return object->virtual_table[layout_kind_slot / sizeof(layout_kind_function)](object, whole_object) & kind_mask;\n}\n\n'
+                       'static int32_t element_count(struct layout_object *object)\n{\n'
+                       '    if (layout_kind(object) == kind_triples)\n'
+                       '        return (int32_t)(elements_per_count * (uint32_t)object->count);\n'
+                       '    int32_t kind = layout_kind(object);\n    uint32_t count = (uint32_t)object->count;\n'
+                       '    if (kind == kind_triples_plus_two)\n'
+                       '        return (int32_t)(elements_per_count * count + extra_elements);\n'
+                       '    return (int32_t)count;\n}\n')
+MATCHING_TEMPLATES['frees_layout_block_align_4'] = {
+    'header': '// Packed layout block free: 4-byte indices and elements, 4-aligned; then no block.\n',
+    'shared': LAYOUT_BLOCK_SHARED,
+    'single': ('_Bool {symbol}(struct layout_object *object)\n{{\n    if (object->block) {{\n'
+               '        void *allocator = block_allocator;\n        int32_t elements = element_count(object);\n'
+               '        uint64_t size = ((uint64_t)(int64_t)elements + (uint64_t)(int64_t)object->count) * index_bytes;\n'
+               '        free_sized(allocator, object->block, size, packed_alignment);\n'
+               '    }}\n    object->elements = 0;\n    object->block = 0;\n    return 1;\n}}\n'),
+}
+MATCHING_TEMPLATES['forwards_to_referenced_node_slot_0x28'] = {
+    'header': '// Resolve the node by kind and index (0x02c4f560), then its slot +0x28 with the context, the argument and the\n'
+              '// flag (the low byte of the fourth argument, as the originals pass it).\n',
+    'shared': (STDINT + '\nstruct node;\ntypedef void *(*node_method)(struct node *node, void *context, void *argument, uint8_t flag);\n'
+               'struct node {\n    const node_method *virtual_table;\n};\n\n'
+               'struct node_reference {\n    char unknown_0x0[8];\n    uint16_t kind;\n    int16_t index;\n};\n\n'
+               'struct node *resolve(void *context, uint16_t kind, int16_t index);\n\nenum { forwarded_slot = 0x28 };\n'),
+    'single': ('void *{symbol}(const struct node_reference *reference, void *context, void *argument, uint32_t flag)\n{{\n'
+               '    struct node *node = resolve(context, reference->kind, reference->index);\n'
+               '    return node->virtual_table[forwarded_slot / sizeof(node_method)](node, context, argument, (uint8_t)flag);\n}}\n'),
+}
+
+# Heap buffer owners (game/engine/heap_buffer_owner_families.cpp): the destructor stores the class's
+# table (0x055b5be0, past its two header words), frees the buffer at +0x20 to the global heap
+# (0x057e7320, slot +0x68), and lets go of the handle at +8: a tagged count (low bit set) is
+# decremented in place; a counted object's 22-bit count is decremented and 0x027ee1e0 called.
+HEAP_BUFFER_OWNER_SHARED = (STDINT + '\nstruct global_heap;\ntypedef void (*heap_free)(struct global_heap *heap, void *data);\n'
+                            'struct global_heap {\n    const heap_free *virtual_table;\n};\n\n'
+                            'extern struct global_heap *global_heap;\nenum { heap_free_slot = 0x68 };\n\n'
+                            'struct counted_object {\n    char unknown_0x0[0x20];\n    uint32_t state;\n};\n\n'
+                            '#define COUNTED_OBJECT_COUNT_MASK 0x3fffffu\nenum { handle_tag = 1 };\n'
+                            'void counted_object_released(struct counted_object *object);\n\n'
+                            'struct heap_buffer_owner {\n    const uint8_t *virtual_table;\n    uint64_t handle;\n'
+                            '    char unknown_0x10[0x10];\n    void *buffer;\n};\n\n'
+                            'extern const uint8_t heap_buffer_owner_vtable[];\nenum { vtable_address_point = 0x10 };\n\n'
+                            'static void release_handle(uint64_t *handle)\n{\n    uint64_t value = *handle;\n'
+                            '    if (value == 0)\n        return;\n    if (value & handle_tag) {\n        *handle = value - 1;\n        return;\n    }\n'
+                            '    struct counted_object *object = (struct counted_object *)value;\n'
+                            '    if ((object->state & COUNTED_OBJECT_COUNT_MASK) == 0)\n        return;\n'
+                            '    object->state -= 1;\n    counted_object_released(object);\n}\n\n'
+                            'static void destroy_heap_buffer_owner(struct heap_buffer_owner *owner)\n{\n'
+                            '    owner->virtual_table = heap_buffer_owner_vtable + vtable_address_point;\n'
+                            '    void *buffer = owner->buffer;\n    struct global_heap *heap = global_heap;\n'
+                            '    heap->virtual_table[heap_free_slot / sizeof(heap_free)](heap, buffer);\n'
+                            '    release_handle(&owner->handle);\n}\n')
+
+
+def heap_buffer_owner_template(base_offset: int) -> dict:
+    reach = ('    struct heap_buffer_owner *owner = (struct heap_buffer_owner *)((char *)self - base_offset);\n'
+             if base_offset else '    struct heap_buffer_owner *owner = self;\n')
+    return {
+        'header': ('// Heap buffer owner destructor' + (f', reached from a base {hex(base_offset)} bytes in' if base_offset else '') + '.\n'),
+        'shared': HEAP_BUFFER_OWNER_SHARED + (f'\nenum {{ base_offset = {hex(base_offset)} }};\n' if base_offset else ''),
+        'single': 'void {symbol}(void *self)\n{{\n' + reach.replace('{', '{{').replace('}', '}}') + '    destroy_heap_buffer_owner(owner);\n}}\n',
+    }
+
+
+MATCHING_TEMPLATES['destroys_heap_buffer_owner_directly'] = heap_buffer_owner_template(0)
+MATCHING_TEMPLATES['destroys_heap_buffer_owner_through_base_at_0x38'] = heap_buffer_owner_template(0x38)
+MATCHING_TEMPLATES['destroys_heap_buffer_owner_through_base_at_0x48'] = heap_buffer_owner_template(0x48)
+MATCHING_TEMPLATES['posts_event_9_when_accepted'] = {
+    'header': ('// Event handling: the base handler (0x0139c240); unless the event\'s stop bits (0x90 in the byte at +0x1b)\n'
+               '// are set and when the handler accepts it (slot +0x78), post event 9 (0x0139bc30).\n'),
+    'shared': (STDINT + '\nstruct handler;\nstruct event_info {\n    char unknown_0x0[0x1b];\n    uint8_t flags_high_byte;\n};\n\n'
+               'typedef uint8_t (*accepts_event)(struct handler *handler, struct event_info *event);\n'
+               'struct handler {\n    const accepts_event *virtual_table;\n};\n\n'
+               'void handle_event_base(struct handler *handler, void *source, struct event_info *event);\n'
+               'void post_handler_event(struct handler *handler, int32_t kind, void *source, uint64_t value, struct event_info *event);\n\n'
+               'enum { accepts_slot = 0x78, event_stop_bits = 0x90, accepted_event_kind = 9, accepted_event_value = 0 };\n'),
+    'single': ('void {symbol}(struct handler *handler, void *source, struct event_info *event)\n{{\n'
+               '    handle_event_base(handler, source, event);\n'
+               '    if (event->flags_high_byte & event_stop_bits)\n        return;\n'
+               '    if (handler->virtual_table[accepts_slot / sizeof(accepts_event)](handler, event) == 0)\n        return;\n'
+               '    post_handler_event(handler, accepted_event_kind, source, accepted_event_value, event);\n}}\n'),
+}
+MATCHING_TEMPLATES['releases_0x18_byte_elements_at_0x18_then_empties'] = {
+    'header': '// Release every 0x18-byte element of the array at +0x18 (0x02fa7940), then empty it.\n',
+    'shared': ('struct element {\n    char unknown_bytes[0x18];\n};\n\n'
+               'struct element_array {\n    char unknown_0x0[0x18];\n    struct element *begin;\n    struct element *end;\n};\n\n'
+               'void release_element(struct element *element);\n'),
+    'single': ('void {symbol}(struct element_array *array)\n{{\n    struct element *element = array->begin;\n'
+               '    struct element *end = array->end;\n'
+               '    for (; element != end; ++element)\n'
+               '        release_element(element);\n    array->end = array->begin;\n}}\n'),
+}
+# Id selectors (game/engine/virtual_method_families.cpp): a selected id (+0x20), the slot it is
+# mirrored to (+0x28), a list of 0x18-byte entries with their id at +0x10 (+0x30), a locked flag.
+ID_SELECTOR_SHARED = (STDINT + '\nstruct id_entry {\n    char unknown_0x0[0x10];\n    uint32_t id;\n    char unknown_0x14[4];\n};\n\n'
+                      'struct id_list {\n    char unknown_0x0[0x18];\n    struct id_entry *begin;\n    struct id_entry *end;\n};\n\n'
+                      'struct id_selector {\n    char unknown_0x0[0xc];\n    uint8_t flags;\n    char unknown_0xd[0x13];\n'
+                      '    uint32_t id;\n    uint32_t *id_slot;\n    struct id_list *list;\n};\n\n'
+                      'enum { selector_locked = 1, no_index = -1 };\n')
+MATCHING_TEMPLATES['selects_entry_id_by_index'] = {
+    'header': '// Id selector: unless locked, select the id of the entry at the index (when in range), mirror it and apply it (0x02762360).\n',
+    'shared': ID_SELECTOR_SHARED + '\nvoid apply_selected_id(struct id_selector *selector);\n',
+    'single': ('void {symbol}(struct id_selector *selector, uint32_t index)\n{{\n'
+               '    if (selector->flags & selector_locked)\n        return;\n    uint64_t position = index;\n'
+               '    const struct id_list *list = selector->list;\n'
+               '    if (position >= (uint64_t)(list->end - list->begin))\n        return;\n'
+               '    uint32_t id = list->begin[position].id;\n    selector->id = id;\n    *selector->id_slot = id;\n'
+               '    apply_selected_id(selector);\n}}\n'),
+}
 
 
 
