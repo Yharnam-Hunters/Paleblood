@@ -2117,6 +2117,19 @@ MATCHING_TEMPLATES['allocates_from_thread_allocator'] = {
                   '    return allocator->vtable->allocate(allocator, size_{name});\n}}\n'),
 }
 
+MATCHING_TEMPLATES['deleting_destructor_freeing_0x28_bytes'] = {
+    'header': ('// Deleting destructor: the base class destructor stores its vtable (past the two header entries), then the\n'
+               '// sized delete hands the 0x28-byte object to the thread\'s allocator unless it is null.\n'),
+    'symbol_names': THREAD_ALLOCATOR_NAMES,
+    'shared': (THREAD_ALLOCATOR_SHARED + '\nenum { vtable_header_entries = 2, object_size = 0x28 };\n\n'
+               'struct object {\n    const void *const *vtable;\n};\n\n'
+               'extern const void *const deleting_destructor_base_vtable[];\n\n'
+               'static void delete_sized(void *object, uint32_t size)\n{\n    if (object)\n        free_sized(object, size);\n}\n'),
+    'single': ('void {symbol}(struct object *object)\n{{\n'
+               '    object->vtable = deleting_destructor_base_vtable + vtable_header_entries;\n'
+               '    delete_sized(object, object_size);\n}}\n'),
+}
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
