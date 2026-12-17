@@ -2993,6 +2993,46 @@ MATCHING_TEMPLATES['visits_base_pairs_and_entries_at_0x70'] = pair_visit_templat
 MATCHING_TEMPLATES['visits_base_pairs_and_entries_at_0x78'] = pair_visit_template(0x78)
 
 
+# Release an entry from the path table at +0x68 (loading/path_hash_table.cpp); on its last use free it
+# (game/engine/small_relative_families.cpp). The destroy-and-free helper checks the entry itself.
+MATCHING_TEMPLATES['releases_path_entry_then_deletes_it'] = {
+    'header': ('// Release the entry from the path table at +0x68 (path_table_release); when that was its last use and the\n'
+               '// entry is set, destroy it (table slot +0x8) and free it to the heap that owns it.\n'),
+    'shared': (STDINT + '\n' + OWNING_HEAP_SHARED + '\nenum { destroy_slot = 0x8 };\n\n'
+               'struct path_table {\n    uint8_t unknown_0x00[0x28];\n};\n\n'
+               'struct path_table_holder {\n    uint8_t unknown_0x00[0x68];\n    struct path_table table;\n};\n\n'
+               '// Drops a use of an entry; true when the entry was the last use and has left the table.\n'
+               '_Bool path_table_release(struct path_table *table, struct object *entry);\n\n'
+               'static void destroy_and_free(struct object *object)\n{\n    if (!object)\n        return;\n'
+               '    struct heap *heap = heap_owning(object);\n'
+               '    object->virtual_table[destroy_slot / sizeof(object_slot)](object);\n'
+               '    heap->virtual_table[free_slot / sizeof(heap_slot)](heap, object);\n}\n'),
+    'single': ('void {symbol}(struct path_table_holder *holder, struct object *entry)\n{{\n'
+               '    _Bool last_use = path_table_release(&holder->table, entry);\n'
+               '    if (last_use && entry)\n        destroy_and_free(entry);\n}}\n'),
+}
+
+# Keep the registry, make and register a new entry (game/engine/virtual_method_families.cpp).
+MATCHING_TEMPLATES['registers_new_entry_at_0x30'] = {
+    'header': ('// Keep the registry at +0x28, keep a new 32-byte entry (from the function allocate_entry points at,\n'
+               '// constructed when there is one) at +0x30, give it the value and register it (both fields reloaded).\n'),
+    'shared': (STDINT + '\nstruct entry;\nstruct registry;\nstruct registrant;\n\n'
+               'typedef struct entry *(*allocate_entry_function)(uint64_t bytes);\n'
+               'extern allocate_entry_function const allocate_entry;\n'
+               'void construct_entry(struct entry *entry);\n'
+               'void set_entry_value(struct entry *entry, void *value);\n'
+               'void register_entry(struct registry *registry, struct registrant *registrant, struct entry *entry);\n\n'
+               'enum { entry_bytes = 0x20 };\n\n'
+               'struct registrant {\n    uint8_t unknown_0x00[0x28];\n    struct registry *registry;\n    struct entry *entry;\n};\n\n'
+               '// A new expression: the constructed entry, or none when the allocation failed.\n'
+               'static struct entry *new_entry(void)\n{\n    struct entry *block = allocate_entry(entry_bytes);\n'
+               '    if (!block)\n        return 0;\n    construct_entry(block);\n    return block;\n}\n'),
+    'single': ('void {symbol}(struct registrant *self, void *value, struct registry *registry)\n{{\n'
+               '    self->registry = registry;\n    self->entry = new_entry();\n'
+               '    set_entry_value(self->entry, value);\n'
+               '    register_entry(self->registry, self, self->entry);\n}}\n'),
+}
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
