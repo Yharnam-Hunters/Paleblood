@@ -554,6 +554,59 @@ class Matching(unittest.TestCase):
         self.assertEqual(match.byte_exact_members(self.d, self.family), {'leaf_returns_zero_00401000'})
 
 
+@unittest.skipUnless(shutil.which('as') and shutil.which('objdump'), 'needs binutils')
+class MatchingFixedTargets(unittest.TestCase):
+    """A family whose shape reaches a fixed place ({rel:ADDRESS}) is matched with its relocations
+    resolved for each member's own address (docs/MATCHING.md, "Families")."""
+
+    TARGET, OTHER = 0x00402000, 0x00403000
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.d)
+        write_csv(os.path.join(self.d, 'symbols', 'functions.csv'), ['address', 'size', 'name', 'system', 'status', 'notes'],
+                  [[f'0x{self.TARGET:08x}', '16', 'x_target', 'x', 'original', ''],
+                   [f'0x{self.OTHER:08x}', '16', 'x_other', 'x', 'original', '']])
+        write_csv(os.path.join(self.d, 'symbols', 'families.csv'), fam.FAMILY_HEADER,
+                  [['tail_jumps_to_target', 'leaf', f'e9 {{rel:0x{self.TARGET:08x}}}', 'void', '2', '10', 'jmp target']])
+        write_csv(fam.members_path(self.d, 'tail_jumps_to_target'), fam.MEMBER_HEADER,
+                  [['0x00401000', '5', '16', '', 'edge-verified'], ['0x00401010', '5', '16', '', 'edge-verified']])
+        source = os.path.join(self.d, 'game', 'matching', 'leaf', 'tail_jumps_to_target.c')
+        os.makedirs(os.path.dirname(source))
+        with open(source, 'w') as f:
+            f.write('// assembled by the test\n')
+        code = bytearray(0x20)
+        for start in (0x00401000, 0x00401010):
+            off = start - 0x00401000
+            code[off] = 0xe9
+            struct.pack_into('<i', code, off + 1, self.TARGET - (start + 5))
+        self.elf = os.path.join(self.d, 'eboot.elf')
+        executable_elf(self.elf, 0x00401000, bytes(code))
+
+    def matched(self, callee: str) -> list[str]:
+        assembly = os.path.join(self.d, f'{callee}.s')
+        with open(assembly, 'w') as f:
+            f.write('.intel_syntax noprefix\n.text\n.globl leaf_tail_jumps_to_target\n'
+                    '.type leaf_tail_jumps_to_target,@function\nleaf_tail_jumps_to_target:\n'
+                    f'  jmp {callee}\n.size leaf_tail_jumps_to_target, .-leaf_tail_jumps_to_target\n')
+
+        def assemble(compiler, flags, source, out):
+            subprocess.run(['as', '--64', assembly, '-o', out], check=True)
+        old = match.compile_source
+        match.compile_source = assemble
+        try:
+            summary = match.match_family(self.d, 'tail_jumps_to_target', self.elf)
+        finally:
+            match.compile_source = old
+        return [r['byte_exact'] for r in summary['results']]
+
+    def test_each_member_reaches_the_named_target(self):
+        self.assertEqual(self.matched('x_target'), ['yes', 'yes'])
+
+    def test_a_wrong_target_is_not_byte_exact(self):
+        self.assertEqual(self.matched('x_other'), ['no', 'no'])
+
+
 class MatchingValues(unittest.TestCase):
     def test_a_changed_value_makes_the_row_stale(self):
         d = tempfile.mkdtemp()

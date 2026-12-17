@@ -1,0 +1,8 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x02afdea0,engine_destroys_with_0x02afee40_then_deletes_02afdea0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_with_0x02afee40_then_deletes.c,5ce6f34a9015dcbc,2026-12-16
+0x02aff080,engine_destroys_with_0x02afee40_then_deletes_02aff080,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_with_0x02afee40_then_deletes.c,5ce6f34a9015dcbc,2026-12-16
+0x02aff2d0,engine_destroys_with_0x02afee40_then_deletes_02aff2d0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_with_0x02afee40_then_deletes.c,5ce6f34a9015dcbc,2026-12-16
+0x02aff380,engine_destroys_with_0x02afee40_then_deletes_02aff380,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_with_0x02afee40_then_deletes.c,5ce6f34a9015dcbc,2026-12-16
+0x02aff430,engine_destroys_with_0x02afee40_then_deletes_02aff430,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_with_0x02afee40_then_deletes.c,5ce6f34a9015dcbc,2026-12-16
+0x02aff4e0,engine_destroys_with_0x02afee40_then_deletes_02aff4e0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_with_0x02afee40_then_deletes.c,5ce6f34a9015dcbc,2026-12-16
+0x02aff590,engine_destroys_with_0x02afee40_then_deletes_02aff590,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_with_0x02afee40_then_deletes.c,5ce6f34a9015dcbc,2026-12-16
