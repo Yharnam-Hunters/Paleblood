@@ -14,6 +14,8 @@ from the member's address and its shape parameter.
 from __future__ import annotations
 
 import copy
+import csv
+import os
 
 import hashlib
 
@@ -295,13 +297,13 @@ def object_bytes(seed: int, size: int) -> str:
     return b''.join(blocks)[:size].hex()
 
 
-def field_cases(address: str, value: int | None) -> list[dict]:
+def field_cases(address: str, value: int | None, room: int = 0) -> list[dict]:
     """A getter of the field at offset VALUE (0 for the first-field families): rdi points at an
     object buffer of distinct bytes, so a read at any other offset or width returns another
     value; the object starts at the buffer and 16 bytes into it, with two byte patterns. The
     other arguments point into a probe buffer and are compared after the call; rax is seeded."""
     out = []
-    size = object_size(value or 0)
+    size = object_size(max(value or 0, room))
     for case_id, seed, start in (('object_a', 3, 0), ('object_b', 101, 0), ('object_shifted', 57, SHIFTED_START)):
         case = base_case(address, case_id, 'i64')
         case['buffers'] = {'object': {'size': size, 'bytes': object_bytes(seed, size)},
@@ -339,14 +341,14 @@ def constant_setter_cases(address: str, value: int | None) -> list[dict]:
     return out
 
 
-def setter_cases(address: str, value: int | None) -> list[dict]:
+def setter_cases(address: str, value: int | None, room: int = 0) -> list[dict]:
     """A setter of the field at offset VALUE (0 for the first-field setters) from rsi: rdi points
     at an object of distinct bytes, and rsi holds the bitwise complement of the eight bytes at the
     field, so a store of any width at the field changes every byte it covers and a store at any
     other offset changes other bytes. rax is seeded (a setter leaves it), the other arguments point
     into a probe buffer, and the argument registers are compared."""
     offset = value or 0
-    size = object_size(offset)
+    size = object_size(max(offset, room))
     out = []
     for case_id, seed, start in (('object_a', 5, 0), ('object_b', 133, 0), ('object_shifted', 71, SHIFTED_START)):
         pattern = bytes.fromhex(object_bytes(seed, size))
@@ -1066,7 +1068,10 @@ def cases(family: str, address: str, value: int | None) -> list[dict]:
 
 
 # The far field families are the field getters and setters with a 32-bit displacement (an offset
-# of 0x80 or more): the same cases, with the object sized for the offset, and the same mutants.
+# of 0x80 or more): the same cases and mutants, with the object sized for the offset and for the
+# neighbouring value's field. tools/family_verify.py runs the neighbouring-value mutant with the
+# family's next larger offset (sibling_symbol); an object that ends at the member's own field
+# makes that mutant fault instead of leaving a wrong value to compare.
 FAR_FIELD_FAMILIES = {
     'reads_far_qword_field': 'reads_qword_field',
     'reads_far_dword_field': 'reads_dword_field',
@@ -1078,8 +1083,30 @@ FAR_FIELD_FAMILIES = {
     'writes_far_word_field': 'writes_word_field',
     'writes_far_byte_field': 'writes_byte_field',
 }
+
+
+def family_offsets(family: str) -> list[int]:
+    """The family's distinct offsets (symbols/families/<family>.csv, value column), ascending."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'symbols', 'families',
+                        f'{family}.csv')
+    with open(path, newline='') as f:
+        return sorted({int(row['value'], 16) for row in csv.DictReader(f) if row['value']})
+
+
+def neighbouring_offset(family: str, offset: int) -> int:
+    """The next larger offset in the family (the neighbouring-value mutant's), or 0 for the
+    largest, whose neighbour is the smaller previous offset."""
+    return next((other for other in family_offsets(family) if other > offset), 0)
+
+
+def far_field_cases(family: str, near_cases):
+    def cases(address: str, value: int | None) -> list[dict]:
+        return near_cases(address, value, room=neighbouring_offset(family, value or 0))
+    return cases
+
+
 for far, near in FAR_FIELD_FAMILIES.items():
-    CASES[far] = CASES[near]
+    CASES[far] = far_field_cases(far, CASES[near])
     MUTANTS[far] = MUTANTS[near]
 
 

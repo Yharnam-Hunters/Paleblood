@@ -678,5 +678,25 @@ class MatchingSources(unittest.TestCase):
                 family_emit.render_matching(root, 'unsupported_counter')
 
 
+class FarFieldCaseRoom(unittest.TestCase):
+    """The far-field cases size their object for the offset the neighbouring-value mutant uses
+    (tools/family_verify.py sibling_symbol), so that mutant leaves a wrong value instead of a fault."""
+
+    def test_room_covers_the_sibling_offset(self):
+        cases = fam.case_module(ROOT, 'leaf')
+        for far in cases.FAR_FIELD_FAMILIES:
+            family = next(f for f in fam.families(ROOT) if f['family'] == far)
+            members = fam.members(ROOT, far)
+            values = sorted({m['value'] for m in members if m['value']}, key=lambda v: int(v, 16))
+            for value in values:
+                sibling = family_verify.sibling_symbol(family, values, value)
+                if sibling is None:
+                    continue
+                sibling_offset = int(next(v for v in values if fam.replacement(family, v) == sibling), 16)
+                size = cases.CASES[far]('0x00400000', int(value, 16))[0]['buffers']['object']['size']
+                with self.subTest(family=far, value=value):
+                    self.assertGreaterEqual(size, cases.SHIFTED_START + sibling_offset + 8)
+
+
 if __name__ == '__main__':
     unittest.main()
