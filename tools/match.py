@@ -956,7 +956,7 @@ def member_digest(source_digest: str, value: str) -> str:
 
 
 def match_family(root: str, name: str, elf: str, compiler: str = DEFAULT_COMPILER,
-                 flags: str = DEFAULT_FLAGS) -> dict:
+                 flags: str | None = None) -> dict:
     """Compiles the family's generated matching source once and compares the function of each
     value with every member that has that value, each against its own bytes in the dump. A family
     whose shape calls or reaches a fixed place ({rel:ADDRESS}) leaves relocations in the compiled
@@ -969,6 +969,8 @@ def match_family(root: str, name: str, elf: str, compiler: str = DEFAULT_COMPILE
         raise BadInput(f'{name}: not in symbols/families.csv')
     family = rows[0]
     source = family_emit.matching_source(family)
+    if flags is None:
+        flags = family_emit.matching_flags(name, DEFAULT_FLAGS)
     path = os.path.join(root, source)
     if not os.path.isfile(path):
         raise BadInput(f'{source}: no such file (tools/family_emit.py {name} --matching)')
@@ -1076,6 +1078,9 @@ def check_family(root: str, family: dict, members: list[dict]) -> list[str]:
             errs.append(f"{where}: name must be {fam.member_name(family, r['address'])}")
         if r['compiler'] not in TOOLCHAINS or r['flags'] not in FLAG_SETS:
             errs.append(f'{where}: unknown compiler or flags')
+        elif r['flags'] != family_emit.matching_flags(family['family'], DEFAULT_FLAGS):
+            errs.append(f"{where}: flags must be {family_emit.matching_flags(family['family'], DEFAULT_FLAGS)}, "
+                        f"the family's template's")
         if not PERCENT.match(r['match_percent']) or r['objdiff_percent']:
             errs.append(f"{where}: match_percent must be 0.0 to 100.0 and objdiff_percent empty")
         if r['byte_exact'] not in ('yes', 'no') or (r['byte_exact'] == 'yes') != (r['match_percent'] == '100.0'):

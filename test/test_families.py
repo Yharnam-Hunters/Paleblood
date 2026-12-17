@@ -635,6 +635,53 @@ class MatchingValues(unittest.TestCase):
         self.assertTrue(any("member's value changed" in e for e in errs))
 
 
+class MatchingFlagsAndSuffix(unittest.TestCase):
+    """A template may name the flag set its family compiles with (a family whose originals check
+    the stack canary) and a C++ suffix (a family whose originals use a pointer to member)."""
+
+    def test_the_template_chooses_flags_and_suffix(self):
+        self.assertEqual(family_emit.matching_flags('posts_event_to_delegate_at_0x50', 'ps4-o2'), 'ps4-o2-sspall')
+        self.assertEqual(family_emit.matching_flags('returns_all_bits', 'ps4-o2'), 'ps4-o2')
+        family = {'family': 'posts_event_to_delegate_at_0x50', 'system': 'engine'}
+        self.assertEqual(family_emit.matching_source(family), 'game/matching/engine/posts_event_to_delegate_at_0x50.cpp')
+        self.assertTrue(family_emit.matching_path('/r', family).endswith('posts_event_to_delegate_at_0x50.cpp'))
+        self.assertEqual(family_emit.matching_source({'family': 'returns_all_bits', 'system': 'leaf'}),
+                         'game/matching/leaf/returns_all_bits.c')
+
+    def test_match_family_compiles_with_the_templates_flags(self):
+        seen = []
+
+        def compile_stub(compiler, flags, source, out):
+            seen.append(flags)
+            raise match.BadInput('stop after the flags are chosen')
+        old = match.compile_source
+        match.compile_source = compile_stub
+        try:
+            with self.assertRaises(match.BadInput):
+                match.match_family(ROOT, 'removes_debug_menu_entry_keyed_by_object', '/nonexistent.elf')
+        finally:
+            match.compile_source = old
+        self.assertEqual(seen, ['ps4-o2-sspall'])
+
+    def test_a_row_with_other_flags_than_the_templates_fails_the_check(self):
+        family = next(f for f in fam.families(ROOT) if f['family'] == 'removes_debug_menu_entry_keyed_by_object')
+        members = fam.members(ROOT, family['family'])
+        self.assertEqual(match.check_family(ROOT, family, members), [])
+        with tempfile.TemporaryDirectory() as d:
+            for rel in (fam.FAMILIES_TABLE, os.path.relpath(fam.members_path(ROOT, family['family']), ROOT),
+                        os.path.relpath(match.family_table(ROOT, family['family']), ROOT),
+                        family_emit.matching_source(family)):
+                os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True)
+                shutil.copy(os.path.join(ROOT, rel), os.path.join(d, rel))
+            table = match.family_table(d, family['family'])
+            with open(table) as f:
+                text = f.read()
+            with open(table, 'w') as f:
+                f.write(text.replace(',ps4-o2-sspall,', ',ps4-o2,'))
+            errs = match.check_family(d, family, members)
+        self.assertTrue(any("flags must be ps4-o2-sspall, the family's template's" in e for e in errs))
+
+
 class MatchingSources(unittest.TestCase):
     def test_every_registered_family_has_a_matching_template_and_its_symbols(self):
         # A focused tooling prerequisite can add support before its family is registered.
