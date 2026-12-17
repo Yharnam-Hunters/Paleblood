@@ -1271,10 +1271,10 @@ MATCHING_TEMPLATES['thunk_minus_0x20_destroys_with_0x005696e0_then_frees'] = {
 
 
 def release_member_template(offset: int) -> dict:
-    """`... mov rdi, [rbx+K]; test; je; call 0x01401720; mov qword [rbx+K], 0`: release the member
+    """`... mov rdi, [rbx+K]; test; je; call <release>; mov qword [rbx+K], 0`: release the member
     at +K when it is set, then clear it (game/engine/member_release_destructors.cpp)."""
     return {
-        'header': f'// Member release: the handle at +{hex(offset)} through 0x01401720 when set, then cleared.\n',
+        'header': f'// Member release: the handle at +{hex(offset)} through release_member_through_0x01401720 when set, then cleared.\n',
         'shared': (f'void release_member_through_0x01401720(void *member);\n\n'
                    f'struct holder {{\n    char unknown_0x0[{hex(offset)}];\n    void *member;\n}};\n'),
         'single': ('void {symbol}(struct holder *holder)\n{{\n    if (holder->member) {{\n'
@@ -1347,7 +1347,7 @@ def resolve_then_call_slot_template(slot: int) -> dict:
 MATCHING_TEMPLATES.update((f'resolves_kind_and_index_then_calls_slot_{hex(slot)}', resolve_then_call_slot_template(slot))
                           for slot in (0x38, 0x58, 0x60, 0x68))
 
-# Objects freed to the heap that owns their block (0x0247b720): the destructor slot, then the
+# Objects freed to the heap that owns their block (heap_owning): the destructor slot, then the
 # heap's free slot +0x70 (game/engine/small_relative_families.cpp, release_and_free_thunks.cpp).
 OWNING_HEAP_SHARED = ('struct heap;\ntypedef void (*heap_slot)(struct heap *heap, void *block);\n'
                       'struct heap {\n    const heap_slot *virtual_table;\n};\n\n'
@@ -1453,7 +1453,7 @@ NAMED_RESOURCE_SHARED = (STDINT + '\nstruct registry;\nextern struct registry *n
 
 
 def named_resource_template(held_offset: int) -> dict:
-    """menu_named_resource_release_0238a210's copies (game/menu/named_resource_release.cpp): when held,
+    """Copies of the menu's named resource release (game/menu/named_resource_release.cpp): when held,
     release the handle; while the registry exists, release its entry for the name and empty the
     name; then mark it not loaded."""
     pad = hex(held_offset)
@@ -1496,7 +1496,7 @@ MATCHING_TEMPLATES['posts_event_to_delegate_at_0x50'] = {
                   '    (delegate.object->*delegate.handler)(&event, delegate.context);\n}}\n'),
 }
 MATCHING_TEMPLATES['posts_text_event_to_delegate_at_0x50'] = {
-    'header': ('// Text event: assign the text at +0x48 to the wide string (0x02a2a310), then post {2, unset, the string}\n'
+    'header': ('// Text event: assign the text at +0x48 to the wide string (wide_string_assign), then post {2, unset, the string}\n'
                '// to the delegate at +0x50 when it is set. The originals check the stack canary.\n'),
     'flags': 'ps4-o2-sspall',
     'suffix': '.cpp',
