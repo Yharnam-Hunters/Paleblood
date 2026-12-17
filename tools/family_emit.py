@@ -1976,6 +1976,32 @@ COUNTED_HOLDER_SHARED = (STDINT + '\nstruct member;\ntypedef void (*release_meth
                          '    holder->virtual_table = counted_holder_vtable + vtable_address_point;\n'
                          '    if (holder->member)\n'
                          '        holder->member->virtual_table[release_slot / sizeof(release_method)](holder->member);\n}\n')
+# The derived counted holder keeps a second counted object at +0x10; its destructor releases that one
+# under its own vtable, then runs the base holder's destructor.
+DERIVED_COUNTED_HOLDER_SHARED = (STDINT + '\nstruct member;\ntypedef void (*release_method)(struct member *member);\n\n'
+                                 'struct member {\n    const release_method *virtual_table;\n};\n\n'
+                                 'struct counted_holder {\n    const uint8_t *virtual_table;\n    struct member *member;\n'
+                                 '    struct member *derived_member;\n};\n\n'
+                                 'extern const uint8_t counted_holder_vtable[];\nextern const uint8_t derived_counted_holder_vtable[];\n'
+                                 'enum { vtable_address_point = 0x10, release_slot = 0x18 };\n\n'
+                                 'static void release(struct member *member)\n{\n    if (member)\n'
+                                 '        member->virtual_table[release_slot / sizeof(release_method)](member);\n}\n\n'
+                                 'static void destroy_derived_counted_holder(struct counted_holder *holder)\n{\n'
+                                 '    holder->virtual_table = derived_counted_holder_vtable + vtable_address_point;\n'
+                                 '    release(holder->derived_member);\n'
+                                 '    holder->virtual_table = counted_holder_vtable + vtable_address_point;\n'
+                                 '    release(holder->member);\n}\n')
+MATCHING_TEMPLATES['stores_vtable_0x05541c80_releases_members_0x10_and_0x8'] = {
+    'header': '// Derived counted holder destructor: release the member at +0x10, then the base holder\'s at +8.\n',
+    'shared': DERIVED_COUNTED_HOLDER_SHARED,
+    'single': 'void {symbol}(struct counted_holder *holder)\n{{\n    destroy_derived_counted_holder(holder);\n}}\n',
+}
+MATCHING_TEMPLATES['stores_vtable_0x05541c80_releases_members_then_deletes'] = {
+    'header': '// Derived counted holder deleting destructor: destroy it, then operator delete.\n',
+    'shared': DERIVED_COUNTED_HOLDER_SHARED + '\nvoid operator_delete(void *object);\n',
+    'single': ('void {symbol}(struct counted_holder *holder)\n{{\n    destroy_derived_counted_holder(holder);\n'
+               '    operator_delete(holder);\n}}\n'),
+}
 MATCHING_TEMPLATES['stores_vtable_0x05541b90_then_releases_member_at_8'] = {
     'header': '// Counted holder destructor: store the vtable, release the member at +8.\n',
     'shared': COUNTED_HOLDER_SHARED,

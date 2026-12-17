@@ -19,7 +19,7 @@
 #include <cstdint>
 
 #include "allocator.h"
-#include "runtime/guest.h"
+#include "counted_holder.h"
 #include "runtime/original.h"
 
 namespace {
@@ -61,8 +61,8 @@ struct CountedHolder {
 static_assert(offsetof(CountedHolder, base_member) == 0x8);
 static_assert(offsetof(CountedHolder, derived_member) == 0x10);
 
-constexpr uint32_t counted_holder_class = 0x05541b90;
-constexpr uint32_t derived_counted_holder_class = 0x05541c80;
+using engine::counted_holder::counted_holder_vtable;
+using engine::counted_holder::derived_counted_holder_vtable;
 
 void release(Counted *member)
 {
@@ -72,13 +72,13 @@ void release(Counted *member)
 
 void destroy_counted_holder(CountedHolder *object)
 {
-    object->vtable = rt_guest(counted_holder_class + table_past_header);
+    object->vtable = &counted_holder_vtable.get() + table_past_header;
     release(object->base_member);
 }
 
 void destroy_derived_counted_holder(CountedHolder *object)
 {
-    object->vtable = rt_guest(derived_counted_holder_class + table_past_header);
+    object->vtable = &derived_counted_holder_vtable.get() + table_past_header;
     release(object->derived_member);
     destroy_counted_holder(object);
 }

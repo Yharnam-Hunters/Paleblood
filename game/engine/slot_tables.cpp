@@ -12,6 +12,8 @@
 
 namespace {
 
+using engine::block_addresses::block_address_a;
+using engine::block_addresses::block_address_b;
 using engine::block_addresses::block_address_one;
 using engine::block_addresses::block_address_six;
 
@@ -31,8 +33,6 @@ RT_GLOBAL(0x05ac74a4, slot_bytes_05ac74a4, const uint8_t);
 RT_GLOBAL(0x05ac74a5, slot_bytes_05ac74a5, const uint8_t);
 RT_GLOBAL(0x05ac74a7, slot_bytes_05ac74a7, const uint8_t);
 RT_GLOBAL(0x05ac74a9, slot_bytes_05ac74a9, const uint8_t);
-RT_GLOBAL(0x05acd1bc, block_address_b, const uint8_t);
-RT_GLOBAL(0x05acd45c, block_address_a, const uint8_t);
 RT_GLOBAL(0x05acee04, slot_bytes_05acee04, const uint8_t);
 
 uint64_t fill_slots(void *owner, SlotTable *table, std::initializer_list<const uint8_t *> pointers)

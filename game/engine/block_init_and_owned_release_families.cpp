@@ -35,6 +35,8 @@
 
 namespace {
 
+using engine::block_addresses::block_address_a;
+using engine::block_addresses::block_address_b;
 using engine::block_addresses::block_address_one;
 using engine::block_addresses::block_address_six;
 
@@ -47,8 +49,6 @@ struct OwnerBlock {
 static_assert(offsetof(OwnerBlock, owner) == 0x78);
 
 // The addresses the block members store (only their addresses are used).
-RT_GLOBAL(0x05acd45c, block_address_first, const uint8_t);
-RT_GLOBAL(0x05acd1bc, block_address_second, const uint8_t);
 
 constexpr std::size_t six_pointers = 6;
 constexpr int32_t block_filled = 0;
@@ -171,7 +171,7 @@ extern "C" int32_t bb_engine_initializes_owner_block_six_pointers_to_0x05ac5cac(
 extern "C" int32_t bb_engine_initializes_owner_block_pointers_to_0x05acd45c_and_0x05acd1bc(void *owner,
                                                                                             OwnerBlock *block)
 {
-    const void *const pointers[] = {block_address_first.address(), block_address_second.address()};
+    const void *const pointers[] = {block_address_a.address(), block_address_b.address()};
     return fill(owner, block, pointers, sizeof pointers / sizeof *pointers);
 }
 

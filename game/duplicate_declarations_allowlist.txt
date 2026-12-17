@@ -184,5 +184,3 @@
 0x05aa573f  # game/engine/debug_print.cpp:light_mutex_constructed, game/loading/transfer_task_callees.cpp:light_mutex_constructed
 0x05aa5740  # game/engine/debug_print.cpp:light_mutex_guard, game/loading/transfer_task_callees.cpp:light_mutex_guard
 0x05ac8288  # game/engine/allocator_forward_and_equality_families.cpp:engine_allocator, game/engine/keyed_store_and_layout_block.cpp:block_allocator, game/engine/kind_sized_dword_free_family.cpp:storage_allocator, game/engine/kind_sized_storage.cpp:storage_allocator, game/engine/member_release_destructors.cpp:object_allocator, game/engine/owner_of_two_family.cpp:owner_allocator, game/engine/release_and_free_thunks.cpp:block_allocator
-0x05acd1bc  # game/engine/block_init_and_owned_release_families.cpp:block_address_second, game/engine/owner_block_families.cpp:block_address_b
-0x05acd45c  # game/engine/block_init_and_owned_release_families.cpp:block_address_first, game/engine/owner_block_families.cpp:block_address_a

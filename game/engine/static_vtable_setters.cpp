@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "counted_holder.h"
 #include "runtime/original.h"
 
 namespace {
@@ -58,7 +59,7 @@ struct OwningObject {
     Member *member;
 };
 
-RT_GLOBAL(0x05541b90, counted_holder_vtable, const uint8_t);
+using engine::counted_holder::counted_holder_vtable;
 constexpr std::size_t release_slot = 0x18;
 
 }  // namespace
