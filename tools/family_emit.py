@@ -2130,6 +2130,61 @@ MATCHING_TEMPLATES['deleting_destructor_freeing_0x28_bytes'] = {
                '    delete_sized(object, object_size);\n}}\n'),
 }
 
+# Engine arrays (symbols/families.csv; replacements in game/engine/array_reserve.h). A failed allocation inside a
+# transaction (thread-local flag) long-jumps to the thread's transaction buffer, else it is a fatal error.
+TRANSACTION_SHARED = ('\nextern __thread int32_t transaction_active;\nextern __thread uint8_t transaction_jump_buffer[];\n'
+                      'extern void c_longjmp(void *buffer, int32_t value) __attribute__((noreturn));\n'
+                      'extern void fatal_error(void *context, int32_t line, const char *message, ...);\n'
+                      'extern const char transaction_failed_message[];\n\nenum { transaction_failed_line = 0x109 };\n\n'
+                      'static void report_failed_allocation(void)\n{\n    if (transaction_active)\n'
+                      '        c_longjmp(transaction_jump_buffer, 1);\n'
+                      '    fatal_error(0, transaction_failed_line, transaction_failed_message);\n}\n')
+TRANSACTION_NAMES = {'transaction_active': 'transaction_active_offset',
+                     'transaction_jump_buffer': 'transaction_jump_buffer_offset'}
+"""The thread-locals are named by the GOT slots holding their offsets from the thread pointer."""
+
+ARRAY_ALLOCATOR_SHARED = ('\nstruct allocator;\n'
+                          'typedef void *(*allocate_method)(struct allocator *allocator, uint64_t size, uint64_t alignment);\n'
+                          'typedef void (*free_method)(struct allocator *allocator, void *block);\n\n'
+                          'struct allocator_vtable {\n    uint8_t unknown_0x0[0x58];\n    allocate_method allocate;\n'
+                          '    uint8_t unknown_0x60[0x10];\n    free_method free;\n};\n\n'
+                          'struct allocator {\n    const struct allocator_vtable *vtable;\n};\n')
+
+def array_reserve_template(element_declaration: str, element: str, description: str) -> dict:
+    """Array reserve for one element type: allocate room for the capacity (aligned to 8), copy the elements over
+    (each placement checks its address), free the old block and set begin, end and the capacity end. The
+    copy takes the bounds by value, so begin and end are read again after it, as in the originals."""
+    return {
+        'header': f'// Array reserve of {description}.\n',
+        'symbol_names': TRANSACTION_NAMES,
+        'shared': (STDINT + ARRAY_ALLOCATOR_SHARED + TRANSACTION_SHARED + element_declaration +
+                   f'\nenum {{ element_alignment = 8 }};\n\n'
+                   f'struct element_array {{\n    uint64_t unknown_0x0;\n    {element} *begin;\n    {element} *end;\n'
+                   f'    {element} *capacity_end;\n    struct allocator *allocator;\n}};\n\n'
+                   f'static void copy_elements({element} const *from, {element} const *last, {element} *to)\n{{\n'
+                   '    for (; from != last; ++to, ++from)\n        if (to)\n            *to = *from;\n}\n'),
+        'single': ('void {symbol}(struct element_array *array, uint64_t capacity)\n{{\n'
+                   f'    {element} *buffer = array->allocator->vtable->allocate(array->allocator, capacity * sizeof({element}), element_alignment);\n'
+                   '    if (!buffer)\n        report_failed_allocation();\n'
+                   '    copy_elements(array->begin, array->end, buffer);\n'
+                   f'    {element} *begin = array->begin;\n    uint64_t count = array->end - begin;\n'
+                   '    if (begin)\n        array->allocator->vtable->free(array->allocator, begin);\n'
+                   '    array->capacity_end = buffer + capacity;\n    array->end = buffer + count;\n    array->begin = buffer;\n}}\n'),
+    }
+
+
+MATCHING_TEMPLATES['reallocates_array64'] = array_reserve_template('', 'void *', 'pointers')
+MATCHING_TEMPLATES['reallocates_array_of_16_byte_elements'] = array_reserve_template(
+    '\nstruct element {\n    uint64_t first;\n    uint64_t second;\n};\n', 'struct element', '16-byte elements')
+
+MATCHING_TEMPLATES['reallocates_array_of_24_byte_handle_records'] = {
+    'header': ('// Array reserve of handle records: copy-construct each handle into the new block (each placement checks\n'
+               '// its address), destroy the old handles, free the old block and set begin, end and the capacity end.\n'),
+    'symbol_names': TRANSACTION_NAMES,
+    'shared': STDINT + ARRAY_ALLOCATOR_SHARED + TRANSACTION_SHARED + '\nstruct handle {\n    uint64_t unknown_0x0;\n    uint64_t unknown_0x8;\n};\n\nstruct handle_record {\n    struct handle handle;\n    uint32_t value;\n};\n\nextern void handle_copy_construct(struct handle *handle, const struct handle *from);\nextern void handle_destroy(struct handle *handle);\n\nenum { element_alignment = 8 };\n\nstruct record_array {\n    uint64_t unknown_0x0;\n    struct handle_record *begin;\n    struct handle_record *end;\n    struct handle_record *capacity_end;\n    struct allocator *allocator;\n};\n\nstatic void copy_records(const struct handle_record *from, const struct handle_record *last, struct handle_record *to)\n{\n    for (; from != last; ++to, ++from)\n        if (to) {\n            handle_copy_construct(&to->handle, &from->handle);\n            to->value = from->value;\n        }\n}\n\nstatic void destroy_records(struct handle_record *from, struct handle_record *last)\n{\n    for (; from != last; ++from)\n        handle_destroy(&from->handle);\n}\n\n',
+    'single': 'void {symbol}(struct record_array *array, uint64_t capacity)\n{{\n    struct handle_record *buffer = array->allocator->vtable->allocate(array->allocator, capacity * sizeof(struct handle_record), element_alignment);\n    if (!buffer)\n        report_failed_allocation();\n    copy_records(array->begin, array->end, buffer);\n    uint64_t count = array->end - array->begin;\n    if (array->begin) {{\n        destroy_records(array->begin, array->end);\n        array->allocator->vtable->free(array->allocator, array->begin);\n    }}\n    array->capacity_end = buffer + capacity;\n    array->end = buffer + count;\n    array->begin = buffer;\n}}\n',
+}
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
