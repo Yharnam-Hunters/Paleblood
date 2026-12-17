@@ -1,0 +1,3 @@
+address,name,date,reviewer,verdict,notes
+0x00b680d0,leaf_stores_one_in_first_byte_00b680d0,2026-12-17,independent AI review session,approved,"Template unchanged; the commit only adds the missing .matching.csv. 2/2 byte-exact; disasm `mov byte [rdi],1; ret`; source object->first = 1. Mutants (value table): store 2 0/2; word store 0/2. Edge 6/6."
+0x00d1cef0,leaf_stores_one_in_first_byte_00d1cef0,2026-12-17,independent AI review session,approved,"Template unchanged; the commit only adds the missing .matching.csv. 2/2 byte-exact; disasm `mov byte [rdi],1; ret`; source object->first = 1. Mutants (value table): store 2 0/2; word store 0/2. Edge 6/6."
