@@ -3057,6 +3057,16 @@ MATCHING_TEMPLATES['tail_calls_slot_0_of_nth_node_at_0x30'] = {
                '        if (position == index)\n            return node->virtual_table[0](node);\n    return 0;\n}}\n'),
 }
 
+# Copy a holder's wide string on the thread's heap (game/engine/variant_string_pool_families.cpp).
+MATCHING_TEMPLATES['copies_wide_string_at_0x28_on_thread_heap'] = {
+    'header': ('// Copy-construct the source\'s wide string at +0x28 on the thread\'s heap (checked), assign its text\n'
+               '// (taken before the heap is fetched) and copy the owns flag; return the copy. The originals check the\n'
+               '// stack canary.\n'),
+    'flags': 'ps4-o2-sspall',
+    'shared': STDINT + '\n' + 'struct heap_info {\n    uint8_t flags;\n    uint8_t unknown_0x1[7];\n};\nstruct heap;\ntypedef void (*info_method)(struct heap_info *info, struct heap *heap, int32_t query);\nstruct heap_vtable {\n    uint8_t unknown_0x0[0x20];\n    info_method info;\n};\nstruct heap {\n    const struct heap_vtable *vtable;\n};\nextern struct heap *thread_heap_allocator(void);\nextern void fatal_error(const char *file, int32_t line, const char *format, ...);\nextern const char invalid_heap_message[];\nenum { heap_info_valid = 0x20, invalid_heap_line = 0x3e, inline_capacity = 8 };\nstruct wide_string {\n    uint64_t unknown_0x00;\n    union {\n        uint16_t inline_text[inline_capacity];\n        uint16_t *heap_text;\n    } text;\n    uint64_t size;\n    uint64_t capacity;\n    struct heap *heap;\n    uint8_t owns;\n};\nextern void wide_string_assign(struct wide_string *string, const uint16_t *text, uint64_t length);\nstruct wide_string_holder {\n    uint8_t unknown_0x00[0x28];\n    struct wide_string text;\n};\nstatic const uint16_t *wide_string_text(const struct wide_string *string)\n{\n    return string->capacity >= inline_capacity ? string->text.heap_text : string->text.inline_text;\n}\nstatic void check_heap(struct heap *heap)\n{\n    struct heap_info info;\n    heap->vtable->info(&info, heap, 0);\n    if ((info.flags & heap_info_valid) == 0)\n        fatal_error(0, invalid_heap_line, invalid_heap_message);\n}\n',
+    'single': 'struct wide_string *{symbol}(struct wide_string *copy, const struct wide_string_holder *source)\n{{\n    const uint16_t *characters = wide_string_text(&source->text);\n    uint64_t size = source->text.size;\n    struct heap *heap = thread_heap_allocator();\n    check_heap(heap);\n    copy->heap = heap;\n    copy->capacity = inline_capacity - 1;\n    copy->size = 0;\n    copy->text.inline_text[0] = 0;\n    wide_string_assign(copy, characters, size);\n    copy->owns = source->text.owns;\n    return copy;\n}}\n',
+}
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
