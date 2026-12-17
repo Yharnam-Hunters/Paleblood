@@ -3033,6 +3033,30 @@ MATCHING_TEMPLATES['registers_new_entry_at_0x30'] = {
                '    register_entry(self->registry, self, self->entry);\n}}\n'),
 }
 
+# Lists whose first node is at +0x30 and whose nodes link through +0x10 (game/leaf/keys_and_lists.cpp,
+# game/leaf/virtual_records.cpp): walk to the node with the given index.
+LIST_AT_0x30_SHARED = (STDINT + '\nstruct list_node;\ntypedef uint64_t (*list_node_slot)(struct list_node *node);\n\n'
+                       'struct list_node {\n    const list_node_slot *virtual_table;\n    uint8_t unknown_0x08[0x8];\n'
+                       '    struct list_node *next;\n    uint32_t value;\n};\n\n'
+                       'struct object_with_list {\n    uint8_t unknown_0x00[0x30];\n    struct list_node *first;\n};\n')
+MATCHING_TEMPLATES['reads_nth_list_node_dword'] = {
+    'header': '// The 32-bit value (+0x18) of node index of the list at +0x30 (next at +0x10); 0 past its end.\n',
+    'shared': LIST_AT_0x30_SHARED,
+    'single': ('uint32_t {symbol}(const struct object_with_list *object, int32_t index)\n{{\n'
+               '    const struct list_node *node = object->first;\n'
+               '    for (int32_t position = 0; node; ++position, node = node->next)\n'
+               '        if (position == index)\n            return node->value;\n    return 0;\n}}\n'),
+}
+MATCHING_TEMPLATES['tail_calls_slot_0_of_nth_node_at_0x30'] = {
+    'header': ('// Call table slot 0 of node index of the list at +0x30 (next at +0x10); 0 past its end. The slot\n'
+               '// takes the node only: the second argument register holds the spent index (0) at the call.\n'),
+    'shared': LIST_AT_0x30_SHARED,
+    'single': ('uint64_t {symbol}(const struct object_with_list *object, int32_t index)\n{{\n'
+               '    struct list_node *node = object->first;\n'
+               '    for (int32_t position = 0; node; ++position, node = node->next)\n'
+               '        if (position == index)\n            return node->virtual_table[0](node);\n    return 0;\n}}\n'),
+}
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
