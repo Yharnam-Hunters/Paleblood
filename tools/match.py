@@ -298,7 +298,8 @@ def relax_thread_locals(code: bytes, relocs: dict[int, int]) -> tuple[bytes, dic
             continue
         start, lea, call = off - 4, *TLS_GENERAL_DYNAMIC
         field = start + len(TLS_INITIAL_EXEC)
-        if relaxed[start:start + 4] != lea or relaxed[start + 8:field] != call:
+        if start < 0 or start + TLS_SEQUENCE_SIZE > len(relaxed) or relaxed[start:start + 4] != lea \
+                or relaxed[start + 8:field] != call:
             raise BadInput(f'+0x{off:x}: a TLSGD relocation outside the general dynamic sequence')
         relaxed[start:field] = TLS_INITIAL_EXEC
         del out[off]

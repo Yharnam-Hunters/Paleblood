@@ -40,13 +40,13 @@ enum { element_alignment = 8 };
 
 struct element_array {
     uint64_t unknown_0x0;
-    void * *begin;
-    void * *end;
-    void * *capacity_end;
+    void **begin;
+    void **end;
+    void **capacity_end;
     struct allocator *allocator;
 };
 
-static void copy_elements(void * const *from, void * const *last, void * *to)
+static void copy_elements(void * const *from, void * const *last, void **to)
 {
     for (; from != last; ++to, ++from)
         if (to)
@@ -55,11 +55,11 @@ static void copy_elements(void * const *from, void * const *last, void * *to)
 
 void engine_reallocates_array64(struct element_array *array, uint64_t capacity)
 {
-    void * *buffer = array->allocator->vtable->allocate(array->allocator, capacity * sizeof(void *), element_alignment);
+    void **buffer = array->allocator->vtable->allocate(array->allocator, capacity * sizeof(void *), element_alignment);
     if (!buffer)
         report_failed_allocation();
     copy_elements(array->begin, array->end, buffer);
-    void * *begin = array->begin;
+    void **begin = array->begin;
     uint64_t count = array->end - begin;
     if (begin)
         array->allocator->vtable->free(array->allocator, begin);

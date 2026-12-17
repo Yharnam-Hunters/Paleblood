@@ -2150,24 +2150,27 @@ ARRAY_ALLOCATOR_SHARED = ('\nstruct allocator;\n'
                           '    uint8_t unknown_0x60[0x10];\n    free_method free;\n};\n\n'
                           'struct allocator {\n    const struct allocator_vtable *vtable;\n};\n')
 
+
 def array_reserve_template(element_declaration: str, element: str, description: str) -> dict:
     """Array reserve for one element type: allocate room for the capacity (aligned to 8), copy the elements over
     (each placement checks its address), free the old block and set begin, end and the capacity end. The
     copy takes the bounds by value, so begin and end are read again after it, as in the originals."""
+    pointer = element + '*' if element.endswith('*') else element + ' *'
+    pointer_to_const = element + ' const *'
     return {
         'header': f'// Array reserve of {description}.\n',
         'symbol_names': TRANSACTION_NAMES,
         'shared': (STDINT + ARRAY_ALLOCATOR_SHARED + TRANSACTION_SHARED + element_declaration +
                    f'\nenum {{ element_alignment = 8 }};\n\n'
-                   f'struct element_array {{\n    uint64_t unknown_0x0;\n    {element} *begin;\n    {element} *end;\n'
-                   f'    {element} *capacity_end;\n    struct allocator *allocator;\n}};\n\n'
-                   f'static void copy_elements({element} const *from, {element} const *last, {element} *to)\n{{\n'
+                   f'struct element_array {{\n    uint64_t unknown_0x0;\n    {pointer}begin;\n    {pointer}end;\n'
+                   f'    {pointer}capacity_end;\n    struct allocator *allocator;\n}};\n\n'
+                   f'static void copy_elements({pointer_to_const}from, {pointer_to_const}last, {pointer}to)\n{{\n'
                    '    for (; from != last; ++to, ++from)\n        if (to)\n            *to = *from;\n}\n'),
         'single': ('void {symbol}(struct element_array *array, uint64_t capacity)\n{{\n'
-                   f'    {element} *buffer = array->allocator->vtable->allocate(array->allocator, capacity * sizeof({element}), element_alignment);\n'
+                   f'    {pointer}buffer = array->allocator->vtable->allocate(array->allocator, capacity * sizeof({element}), element_alignment);\n'
                    '    if (!buffer)\n        report_failed_allocation();\n'
                    '    copy_elements(array->begin, array->end, buffer);\n'
-                   f'    {element} *begin = array->begin;\n    uint64_t count = array->end - begin;\n'
+                   f'    {pointer}begin = array->begin;\n    uint64_t count = array->end - begin;\n'
                    '    if (begin)\n        array->allocator->vtable->free(array->allocator, begin);\n'
                    '    array->capacity_end = buffer + capacity;\n    array->end = buffer + count;\n    array->begin = buffer;\n}}\n'),
     }
