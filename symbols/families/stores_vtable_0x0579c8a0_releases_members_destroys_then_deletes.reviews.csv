@@ -1,0 +1,7 @@
+address,name,date,reviewer,verdict,notes
+0x01f75fc0,engine_stores_vtable_0x0579c8a0_releases_members_destroys_then_deletes_01f75fc0,2026-12-17,independent AI review session,approved,"Byte-exact 6/6, 96 cases pass, 3/3 mutants killed"
+0x01f8a910,engine_stores_vtable_0x0579c8a0_releases_members_destroys_then_deletes_01f8a910,2026-12-17,independent AI review session,approved,"Byte-exact 6/6, 96 cases pass, 3/3 mutants killed"
+0x01f948c0,engine_stores_vtable_0x0579c8a0_releases_members_destroys_then_deletes_01f948c0,2026-12-17,independent AI review session,approved,"Byte-exact 6/6, 96 cases pass, 3/3 mutants killed"
+0x01fa5d80,engine_stores_vtable_0x0579c8a0_releases_members_destroys_then_deletes_01fa5d80,2026-12-17,independent AI review session,approved,"Byte-exact 6/6, 96 cases pass, 3/3 mutants killed"
+0x01fe0820,engine_stores_vtable_0x0579c8a0_releases_members_destroys_then_deletes_01fe0820,2026-12-17,independent AI review session,approved,"Byte-exact 6/6, 96 cases pass, 3/3 mutants killed"
+0x01feba40,engine_stores_vtable_0x0579c8a0_releases_members_destroys_then_deletes_01feba40,2026-12-17,independent AI review session,approved,"Byte-exact 6/6, 96 cases pass, 3/3 mutants killed"
