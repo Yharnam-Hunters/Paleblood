@@ -1,0 +1,11 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x006d7f80,engine_destroys_heap_buffer_owner_through_base_at_0x38_006d7f80,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_heap_buffer_owner_through_base_at_0x38.c,759eac3e83701247,2026-12-17
+0x006d80d0,engine_destroys_heap_buffer_owner_through_base_at_0x38_006d80d0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_heap_buffer_owner_through_base_at_0x38.c,759eac3e83701247,2026-12-17
+0x006dcbd0,engine_destroys_heap_buffer_owner_through_base_at_0x38_006dcbd0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_heap_buffer_owner_through_base_at_0x38.c,759eac3e83701247,2026-12-17
+0x006dcc40,engine_destroys_heap_buffer_owner_through_base_at_0x38_006dcc40,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_heap_buffer_owner_through_base_at_0x38.c,759eac3e83701247,2026-12-17
+0x006e19b0,engine_destroys_heap_buffer_owner_through_base_at_0x38_006e19b0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_heap_buffer_owner_through_base_at_0x38.c,759eac3e83701247,2026-12-17
+0x006e1a90,engine_destroys_heap_buffer_owner_through_base_at_0x38_006e1a90,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_heap_buffer_owner_through_base_at_0x38.c,759eac3e83701247,2026-12-17
+0x028a2210,engine_destroys_heap_buffer_owner_through_base_at_0x38_028a2210,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_heap_buffer_owner_through_base_at_0x38.c,759eac3e83701247,2026-12-17
+0x028a2280,engine_destroys_heap_buffer_owner_through_base_at_0x38_028a2280,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_heap_buffer_owner_through_base_at_0x38.c,759eac3e83701247,2026-12-17
+0x028a2dd0,engine_destroys_heap_buffer_owner_through_base_at_0x38_028a2dd0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_heap_buffer_owner_through_base_at_0x38.c,759eac3e83701247,2026-12-17
+0x028a2e40,engine_destroys_heap_buffer_owner_through_base_at_0x38_028a2e40,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_heap_buffer_owner_through_base_at_0x38.c,759eac3e83701247,2026-12-17
