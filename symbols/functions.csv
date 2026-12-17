@@ -191,7 +191,16 @@ address,size,name,system,status,notes
 0x013d68b0,105,frame_timing_listener_take_resource_013d68b0,frame_timing,edge-verified,"Listener and a named resource: with the registry and a resource, an empty label (+0x58) takes the text of slot 7's label source (its slot 5); empty text: length 0, no wcslen"
 0x013daac0,96,frame_timing_listener_list_notify_013daac0,frame_timing,verified,"Runs the list preparation 0x013dab20, then passes the frame-time descriptor to each listener (vtable slot 2), re-reading the list after every call"
 0x013dab20,210,frame_timing_listener_list_prepare_013dab20,frame_timing,verified,"Hands the list's owner (when set) to every listener, then the resource the named resource registry holds under the list's name"
-0x013e68f0,177,loading_path_table_find_013e68f0,loading,verified,"FD4 hashed table find by path key: hash (x*0x89, ASCII letters folded, backslash as slash) cached in the key, bucket chain at +0x58, compare 0x02db46f0"
+0x013e67d0,146,loading_rescap_holder_construct_013e67d0,loading,verified,"Resource cap holder (FD4ResCapHolder) constructor: base then holder vtable, settings slots 0x18/0x20/0x38/0x30, bucket array from the settings' allocator (slot 0x50), cleared"
+0x013e68f0,177,loading_path_table_find_013e68f0,loading,verified,"Resource cap holder (FD4ResCapHolder) find by path key: hash (x*0x89, ASCII letters folded, backslash as slash) cached in the key, bucket chain at +0x58, compare 0x02db46f0"
+0x013e6a70,21,loading_rescap_holder_reference_by_key_013e6a70,loading,verified,Files a new cap under a path key unless one is filed (0x02db4c10) and counts a reference (+0x60) on the filed one; null candidate -> null
+0x013e6a90,21,loading_rescap_holder_reference_by_text_013e6a90,loading,edge-verified,Files a new cap under another cap's name text unless one is filed (0x02db4d20) and counts a reference (+0x60); null candidate -> null
+0x013e6ab0,21,loading_rescap_holder_reference_by_name_013e6ab0,loading,edge-verified,Files a new cap under a copy of another cap's name unless one is filed (0x02db4ea0) and counts a reference (+0x60); null candidate -> null
+0x013e6ae0,234,loading_rescap_holder_release_013e6ae0,loading,verified,"Counts one reference less; with no reference and no hold (+0x64 <= 0) left, unfiles the cap from its hash bucket (clears next and holder) and returns true"
+0x013e6bd0,21,loading_rescap_holder_hold_by_key_013e6bd0,loading,verified,Files a new cap under a path key unless one is filed (0x02db4c10) and counts a hold (+0x64); null candidate -> null
+0x013e6bf0,21,loading_rescap_holder_hold_by_text_013e6bf0,loading,edge-verified,Files a new cap under another cap's name text unless one is filed (0x02db4d20) and counts a hold (+0x64); null candidate -> null
+0x013e6c10,21,loading_rescap_holder_hold_by_name_013e6c10,loading,edge-verified,Files a new cap under a copy of another cap's name unless one is filed (0x02db4ea0) and counts a hold (+0x64); null candidate -> null
+0x013e6c40,234,loading_rescap_holder_release_hold_013e6c40,loading,edge-verified,"Counts one hold less; with no hold and no reference (+0x60 <= 0) left, unfiles the cap from its hash bucket (clears next and holder) and returns true"
 0x013e6ff0,91,loading_resource_base_construct_013e6ff0,loading,verified,"Resource base: builds the object base with the heap reference, then its vtable, an empty file handle, its state bytes and the heap reference's word"
 0x013e7090,56,loading_resource_base_destroy_013e7090,loading,verified,"Resource base: writes its vtable back, lets go of the handle's file, destroys the handle and then the object base"
 0x013e9040,113,engine_fd4_handle_is_valid_013e9040,engine,verified,"FD4 handle check: nonzero handle, index <= table's last index (inclusive), entry (0xe0 B) generation byte at +0x2c equals the handle's"
@@ -1213,7 +1222,7 @@ address,size,name,system,status,notes
 0x02ab18c0,99,render_resource_info_submit_pending_commands_02ab18c0,render,verified,"Submits the packets since the buffer start as one range (low 32-bit byte count, whole words) to the queue at +0x58, then sets the start to the cursor"
 0x02ab1930,96,render_resource_info_write_completion_label_02ab1930,render,verified,Takes the next label from the services counter (again if it equals the 64-bit reserved value) and writes a compute-done release-memory packet storing it
 0x02ab5a70,1236,render_present_record_consume,render,verified,Track a resource range or emit record commands; preserve cached tokens; index wrap and final state resets.
-0x02ab6810,1174,render_present_last_record_consume,render,edge-verified,Consume the final record range; or update its tracking bank when commands are not admitted.
+0x02ab6810,1174,render_present_last_record_consume,render,verified,Consume the final record range; or update its tracking bank when commands are not admitted.
 0x02ab7310,1032,render_record_translate_selector,render,verified,Map supported selectors to one output DWORD; unsupported selectors return status 12 and zero the output.
 0x02ab7720,184,render_translate_record_secondary_02ab7720,render,verified,"Selector to secondary value: 0x13-0x16 and 0x27-0x2b give 3, 0x35-0x3b give 1 (status 0); other codes store 0 and return 12"
 0x02ab78a0,184,render_translate_record_tertiary_02ab78a0,render,verified,"Selector to tertiary value: 0x13-0x16 give 1, 0x27-0x2b and 0x35-0x3b give 0 (status 0); other codes store 0 and return 12"
@@ -1231,7 +1240,7 @@ address,size,name,system,status,notes
 0x02abba10,22,render_reset_present_context_state_b518,render,verified,Reset the first 64-bit field to zero and the second to the packed invalid-value sentinel.
 0x02acd190,601,render_reset_present_context_shader_state,render,verified,"Clear the conditional command flag; then preserve the sentinel stores around each distinct state-fill call."
 0x02ace1e0,1017,render_configure_record_shader,render,verified,"Populate sparse primary and optional shader bindings; update special-slot caches; bind VS/PS programs; and emit up to 32 PS link words."
-0x02ace5e0,5692,render_configure_record_shader_secondary,render,edge-verified,"Consume two sparse shader binding banks; emit descriptor and address packets; copy selected upload spans; and update shared upload caches."
+0x02ace5e0,5692,render_configure_record_shader_secondary,render,verified,"Consume two sparse shader binding banks; emit descriptor and address packets; copy selected upload spans; and update shared upload caches."
 0x02acfc20,207,render_finish_record_shader,render,verified,"Finalize two dirty-state passes using cached event flags; clear the source dirty flags; then read the current command mode and apply a pending mode change."
 0x02ad1e30,55,render_restore_color_target_from_bank,render,verified,Restore one color target from the bank selected by flag bit 0. Keep the preparation cache unchanged while delegating the register writes.
 0x02ad1e70,61,render_restore_depth_target_from_bank,render,verified,"Restore the depth target from the bank selected by flag bit 1; independently of the color-target bank in flag bit 0."
