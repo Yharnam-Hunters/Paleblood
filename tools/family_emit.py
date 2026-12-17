@@ -1463,6 +1463,50 @@ MEMBER_0x68_FAMILIES = (
         ('adjusts_0x68_destroys_member_0x68_and_base_then_frees', 0x68, True))
 MATCHING_TEMPLATES.update((family, destroy_member_0x68_template(adjustment, frees))
                           for family, adjustment, frees in MEMBER_0x68_FAMILIES)
+
+# Destructors of objects with a member at +0x70 (same file): destroy the member, store the class's two tables (at +0
+# and at the secondary base at +0x20; the base class's destructor, inlined), release the member at +0x68 when set,
+# then the base destructor 0x005696e0, reached from the object or from a base ADJUSTMENT bytes into it.
+MEMBER_0x70_SHARED = ('void destroy_member(void *member);\nvoid release_member(void *member);\n'
+                      'void destructor_005696e0(void *object);\n'
+                      'extern const void *const member_0x70_class_tables[];\n\n'
+                      'enum { primary_table = 0x10, secondary_table = 0xe8 };\n\n'
+                      'struct object_with_member {\n    const void *const *vtable;\n    char unknown_0x8[0x18];\n'
+                      '    const void *const *secondary_vtable;\n    char unknown_0x28[0x40];\n    void *released;\n'
+                      '    char member[1];\n};\n\n'
+                      'static void destroy_object(struct object_with_member *object)\n{\n'
+                      '    destroy_member(object->member);\n'
+                      '    object->vtable = member_0x70_class_tables + primary_table / sizeof(void *);\n'
+                      '    object->secondary_vtable = member_0x70_class_tables + secondary_table / sizeof(void *);\n'
+                      '    if (object->released)\n        release_member(object->released);\n'
+                      '    destructor_005696e0(object);\n}\n')
+
+
+def destroy_member_0x70_template(adjustment: int, frees: bool) -> dict:
+    reach = ('    struct object_with_member *object = (struct object_with_member *)((char *)base - base_offset);\n'
+             if adjustment else '    struct object_with_member *object = base;\n')
+    body = reach + '    destroy_object(object);\n'
+    if frees:
+        body += ('    struct allocator *allocator = global_allocator;\n'
+                 '    return allocator->virtual_table[free_slot / sizeof(free_function)](allocator, object);\n')
+    returns = 'uint64_t' if frees else 'void'
+    return {
+        'header': (f'// Destructors: the member at +0x70, the class\'s tables, the member at +0x68, then the base destructor'
+                   + (f', from a base {hex(adjustment)} bytes in' if adjustment else '')
+                   + ('; then the global allocator\'s free' if frees else '') + '.\n'),
+        'shared': ((GLOBAL_ALLOCATOR_FREE + '\n' if frees else '') + MEMBER_0x70_SHARED
+                   + (f'\nenum {{ base_offset = {hex(adjustment)} }};\n' if adjustment else '')),
+        'single': f'{returns} {{symbol}}(void *base)\n{{{{\n' + body.replace('{', '{{').replace('}', '}}') + '}}\n',
+    }
+
+
+MATCHING_TEMPLATES.update((family, destroy_member_0x70_template(adjustment, frees)) for family, adjustment, frees in (
+        ('destroys_member_0x70_releases_0x68_then_base', 0, False),
+        ('destroys_member_0x70_releases_0x68_and_base_then_frees', 0, True),
+        ('adjusts_0x20_destroys_member_0x70_releases_0x68_then_base', 0x20, False),
+        ('adjusts_0x20_destroys_member_0x70_releases_0x68_and_base_then_frees', 0x20, True),
+        ('adjusts_0x70_destroys_member_0x70_releases_0x68_then_base', 0x70, False),
+        ('adjusts_0x70_destroys_member_0x70_releases_0x68_and_base_then_frees', 0x70, True)))
 MATCHING_TEMPLATES['thunk_minus_0x20_destroys_with_0x005696e0_then_frees'] = {
     'header': '// Deleting thunk: the object 0x20 bytes before the argument, its destructor 0x005696e0, then the global allocator\'s free.\n',
     'shared': GLOBAL_ALLOCATOR_FREE + '\nvoid destructor_005696e0(void *object);\n\nenum { subobject_offset = 0x20 };\n',
