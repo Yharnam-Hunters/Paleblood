@@ -30,6 +30,7 @@ struct entry_array {
 enum { pending_state_bits = 0x70000000, listed_state_bit = 0x08000000 };
 
 extern void visit_base(void *self, struct visitor *visitor);
+
 struct visited_pair {
     uint8_t unknown_0x00[0x18];
 };

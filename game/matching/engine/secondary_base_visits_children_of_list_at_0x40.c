@@ -33,8 +33,6 @@ struct visitor {
     struct child_list *list;
 };
 
-enum { secondary_base_offset = 0x48 };
-
 extern void pass_child(struct child *child, struct visitor_part *part);
 
 static void visit_children(struct visitor *visitor)
@@ -50,6 +48,8 @@ static void visit_children(struct visitor *visitor)
         visitor->vtable->visit_child(visitor, child);
     }
 }
+
+enum { secondary_base_offset = 0x48 };
 
 void engine_secondary_base_visits_children_of_list_at_0x40(uint8_t *secondary_base)
 {

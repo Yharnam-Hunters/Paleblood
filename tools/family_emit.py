@@ -1013,13 +1013,6 @@ MATCHING_TEMPLATES['counts_list_nodes'] = {
                '    for (const struct list_node *node = object->first; node; node = node->next)\n'
                '        count++;\n    return count;\n}}\n'),
 }
-MATCHING_TEMPLATES['reads_nth_list_node_dword'] = {
-    'header': '// List lookups: the dword at +0x18 of node INDEX of the list at +0x30, or 0.\n',
-    'shared': LIST_SHARED,
-    'single': ('uint32_t {symbol}(const struct object_with_list *object, uint32_t index)\n'
-               '{{\n    for (const struct list_node *node = object->first; node; node = node->next, index--)\n'
-               '        if (index == 0)\n            return node->value;\n    return 0;\n}}\n'),
-}
 
 
 def render_matching(root: str, name: str) -> str:
@@ -1175,11 +1168,6 @@ MATCHING_TEMPLATES['resets_wide_string_at_0x10'] = {
 }
 
 # More records that call virtual functions (game/leaf/virtual_records.cpp).
-MATCHING_TEMPLATES['tail_calls_slot_0_of_nth_node_at_0x30'] = {
-    'header': '// Records that call virtual functions: tail-call slot 0 of the nth node of the list at +0x30 (next pointers at +0x10), or return 0.\n',
-    'shared': STDINT + '#include <stddef.h>\n\nenum { heap_capacity = 8, inline_capacity = 7 };\n\nstruct wide_string {\n    union {\n        uint16_t inline_text[heap_capacity];\n        uint16_t *heap_text;\n    } text;\n    uint64_t size;\n    uint64_t capacity;\n};\n\ntypedef uint64_t (*slot_function)(void *, ...);\n\nstatic slot_function virtual_slot(const void *object, size_t offset)\n{\n    return *(const slot_function *)(*(const uint8_t *const *)object + offset);\n}\n' + '\ntypedef uint64_t (*six_argument_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\nstruct list_node {\n    uint8_t unknown_0x0[0x10];\n    struct list_node *next;\n};\n\nstruct object {\n    uint8_t unknown_0x0[0x30];\n    struct list_node *first;\n};\n',
-    'single': 'uint64_t {symbol}(struct object *object, uint64_t index, uint64_t third, uint64_t fourth, uint64_t fifth,\n                  uint64_t sixth)\n{{\n    struct list_node *node = object->first;\n    if (node == 0)\n        return 0;\n    for (uint32_t steps = (uint32_t)index; steps != 0; --steps) {{\n        node = node->next;\n        if (node == 0)\n            return 0;\n    }}\n    return ((six_argument_function)virtual_slot(node, 0))(node, 0, third, fourth, fifth, sixth);\n}}\n',
-}
 MATCHING_TEMPLATES['shifts_arguments_into_virtual_0x88'] = {
     'header': ('// Drop the second argument and tail-call slot 0x88 with the next three, the flag in the sixth (a bool, which is\n'
                '// why it is zero-extended), and 0.\n'),
@@ -2925,7 +2913,7 @@ CHILD_VISIT_SHARED = (STDINT + '\nstruct child;\n\nstruct child_list {\n    uint
                       '    void (*visit_child)(struct visitor *visitor, struct child *child);\n};\n\n'
                       'struct visitor {\n    const struct visitor_vtable *vtable;\n    uint8_t unknown_0x08[0x8];\n    struct visitor_part part;\n'
                       '    struct child_list *list;\n};\n\n'
-                      'enum { secondary_base_offset = 0x48 };\n\n'
+                      
                       'extern void pass_child(struct child *child, struct visitor_part *part);\n\n'
                       'static void visit_children(struct visitor *visitor)\n{\n    const struct child_list *list = visitor->list;\n'
                       '    if (!list)\n        return;\n    int32_t count = list->count;\n'
@@ -2941,7 +2929,7 @@ MATCHING_TEMPLATES['visits_children_of_list_at_0x40'] = {
 }
 MATCHING_TEMPLATES['secondary_base_visits_children_of_list_at_0x40'] = {
     'header': '// The visit above, entered through the secondary base 0x48 bytes into the object (an integer adjustment,\n// as a this-adjusting thunk makes).\n',
-    'shared': CHILD_VISIT_SHARED,
+    'shared': CHILD_VISIT_SHARED + '\nenum { secondary_base_offset = 0x48 };\n',
     'single': ('void {symbol}(uint8_t *secondary_base)\n{{\n'
                '    visit_children((struct visitor *)((uintptr_t)secondary_base - secondary_base_offset));\n}}\n'),
 }
@@ -2957,7 +2945,7 @@ PAIR_VISIT_SHARED = (STDINT + '\n// A list node: its two links (previous, next) 
                      'struct visitor {\n    uint8_t unknown_0x0[0x58];\n    struct visited_entry *list;\n};\n\n'
                      'struct entry_array {\n    struct visited_entry **data;\n    uint64_t count;\n};\n\n'
                      'enum { pending_state_bits = 0x70000000, listed_state_bit = 0x08000000 };\n\n'
-                     'extern void visit_base(void *self, struct visitor *visitor);\n'
+                     'extern void visit_base(void *self, struct visitor *visitor);\n\n'
                      'struct visited_pair {\n    uint8_t unknown_0x00[0x18];\n};\n\n'
                      'extern void visit_pair(struct visited_pair *pair, struct visitor *visitor);\n\n'
                      'static void visit_entry(struct visited_entry *entry, struct visitor *visitor)\n{\n'
