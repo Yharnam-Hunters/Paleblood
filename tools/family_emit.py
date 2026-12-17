@@ -1385,6 +1385,33 @@ FILL_SLOTS_FAMILIES = (
         ('fills_1_slot_with_05acd1bc', 'block_address_b', 1))
 MATCHING_TEMPLATES.update((family, fill_slots_template(name, filled)) for family, name, filled in FILL_SLOTS_FAMILIES)
 
+
+def fill_distinct_slots_template(first: str, second: str) -> dict:
+    """Slot tables whose first two entries point at different bytes: FIRST, then SECOND; the other
+    13 are null (stored from the last down), the first argument goes to +0x78, and it returns 0."""
+    return {
+        'header': f'// Slot tables: {first} and {second}, the rest null, the owner at +0x78.\n',
+        'shared': (STDINT + '\nenum { table_entries = 15, filled_entries = 2 };\n\n'
+                   'struct slot_table {\n    const void *entries[table_entries];\n    void *owner;\n};\n\n'
+                   f'extern const char {first}[];\nextern const char {second}[];\n'),
+        'single': ('uint64_t {symbol}(void *owner, struct slot_table *table)\n{{\n'
+                   f'    table->entries[0] = {first};\n    table->entries[1] = {second};\n'
+                   '    for (int entry = table_entries - 1; entry >= filled_entries; entry--)\n'
+                   '        table->entries[entry] = 0;\n    table->owner = owner;\n    return 0;\n}}\n'),
+    }
+
+
+MATCHING_TEMPLATES.update((family, fill_slots_template(name, 1)) for family, name in (
+    ('fills_1_slot_with_05ac5f5b', 'slot_bytes_05ac5f5b'),
+    ('fills_1_slot_with_05ac5e6b', 'slot_bytes_05ac5e6b'),
+    ('fills_1_slot_with_05acee04', 'slot_bytes_05acee04'),
+    ('fills_1_slot_with_05ac5dfd', 'slot_bytes_05ac5dfd')))
+MATCHING_TEMPLATES.update((family, fill_distinct_slots_template(first, second)) for family, first, second in (
+    ('fills_2_slots_05ac74a9_05ac5cac', 'slot_bytes_05ac74a9', 'block_address_six'),
+    ('fills_2_slots_05ac74a7_05ac5cac', 'slot_bytes_05ac74a7', 'block_address_six'),
+    ('fills_2_slots_05ac74a5_05ac74a3', 'slot_bytes_05ac74a5', 'block_address_one'),
+    ('fills_2_slots_05ac74a4_05ac74a3', 'slot_bytes_05ac74a4', 'block_address_one')))
+
 # Destructors of objects with a member at +0x68 (game/engine/member_destroying_destructors.cpp):
 # destroy_member (0x005c9010) on the member, then the base destructor 0x005696e0, reached from the
 # object or from a base ADJUSTMENT bytes into it; the _then_frees ones then free the object through
@@ -1769,25 +1796,40 @@ MATCHING_TEMPLATES['forwards_to_referenced_node_slot_0x28'] = {
 # table (0x055b5be0, past its two header words), frees the buffer at +0x20 to the global heap
 # (0x057e7320, slot +0x68), and lets go of the handle at +8: a tagged count (low bit set) is
 # decremented in place; a counted object's 22-bit count is decremented and 0x027ee1e0 called.
-HEAP_BUFFER_OWNER_SHARED = (STDINT + '\nstruct global_heap;\ntypedef void (*heap_free)(struct global_heap *heap, void *data);\n'
-                            'struct global_heap {\n    const heap_free *virtual_table;\n};\n\n'
-                            'extern struct global_heap *global_heap;\nenum { heap_free_slot = 0x68 };\n\n'
-                            'struct counted_object {\n    char unknown_0x0[0x20];\n    uint32_t state;\n};\n\n'
-                            '#define COUNTED_OBJECT_COUNT_MASK 0x3fffffu\nenum { handle_tag = 1 };\n'
-                            'void counted_object_released(struct counted_object *object);\n\n'
+# A counted handle (heap buffer owners, member holders): 0, a tagged value (bit 0 set) that is
+# decremented in place, or a counted object whose 22-bit count at +0x20 is decremented before
+# counted_object_released is called with it. global_heap's slot 0x68 frees.
+COUNTED_HANDLE_DECLARATIONS = (STDINT + '\nstruct global_heap;\ntypedef void (*heap_free)(struct global_heap *heap, void *data);\n'
+                               'struct global_heap {\n    const heap_free *virtual_table;\n};\n\n'
+                               'extern struct global_heap *global_heap;\nenum { heap_free_slot = 0x68 };\n\n'
+                               'struct counted_object {\n    char unknown_0x0[0x20];\n    uint32_t state;\n};\n\n'
+                               '#define COUNTED_OBJECT_COUNT_MASK 0x3fffffu\nenum { handle_tag = 1 };\n'
+                               'void counted_object_released(struct counted_object *object);\n\n')
+RELEASE_HANDLE = ('static void release_handle(uint64_t *handle)\n{\n    uint64_t value = *handle;\n'
+                  '    if (value == 0)\n        return;\n    if (value & handle_tag) {\n        *handle = value - 1;\n        return;\n    }\n'
+                  '    struct counted_object *object = (struct counted_object *)value;\n'
+                  '    if ((object->state & COUNTED_OBJECT_COUNT_MASK) == 0)\n        return;\n'
+                  '    object->state -= 1;\n    counted_object_released(object);\n}\n\n')
+HEAP_BUFFER_OWNER_SHARED = (COUNTED_HANDLE_DECLARATIONS +
                             'struct heap_buffer_owner {\n    const uint8_t *virtual_table;\n    uint64_t handle;\n'
                             '    char unknown_0x10[0x10];\n    void *buffer;\n};\n\n'
                             'extern const uint8_t heap_buffer_owner_vtable[];\nenum { vtable_address_point = 0x10 };\n\n'
-                            'static void release_handle(uint64_t *handle)\n{\n    uint64_t value = *handle;\n'
-                            '    if (value == 0)\n        return;\n    if (value & handle_tag) {\n        *handle = value - 1;\n        return;\n    }\n'
-                            '    struct counted_object *object = (struct counted_object *)value;\n'
-                            '    if ((object->state & COUNTED_OBJECT_COUNT_MASK) == 0)\n        return;\n'
-                            '    object->state -= 1;\n    counted_object_released(object);\n}\n\n'
+                            + RELEASE_HANDLE +
                             'static void destroy_heap_buffer_owner(struct heap_buffer_owner *owner)\n{\n'
                             '    owner->virtual_table = heap_buffer_owner_vtable + vtable_address_point;\n'
                             '    void *buffer = owner->buffer;\n    struct global_heap *heap = global_heap;\n'
                             '    heap->virtual_table[heap_free_slot / sizeof(heap_free)](heap, buffer);\n'
                             '    release_handle(&owner->handle);\n}\n')
+# Member holders (game/engine/scaleform_member_release.cpp): the destructor stores the class's vtable,
+# releases the counted handle at +0xc0, then runs the base class's destructor.
+MEMBER_HOLDER_SHARED = (COUNTED_HANDLE_DECLARATIONS +
+                        'struct member_holder {\n    const uint8_t *virtual_table;\n    char unknown_0x8[0xb8];\n    uint64_t member;\n};\n\n'
+                        'extern const uint8_t member_holder_vtable[];\nenum { vtable_address_point = 0x10 };\n'
+                        'void destroy_member_holder_base(struct member_holder *holder);\n\n'
+                        + RELEASE_HANDLE +
+                        'static void destroy_member_holder(struct member_holder *holder)\n{\n'
+                        '    holder->virtual_table = member_holder_vtable + vtable_address_point;\n'
+                        '    release_handle(&holder->member);\n    destroy_member_holder_base(holder);\n}\n')
 
 
 def heap_buffer_owner_template(base_offset: int) -> dict:
@@ -1803,6 +1845,18 @@ def heap_buffer_owner_template(base_offset: int) -> dict:
 MATCHING_TEMPLATES['destroys_heap_buffer_owner_directly'] = heap_buffer_owner_template(0)
 MATCHING_TEMPLATES['destroys_heap_buffer_owner_through_base_at_0x38'] = heap_buffer_owner_template(0x38)
 MATCHING_TEMPLATES['destroys_heap_buffer_owner_through_base_at_0x48'] = heap_buffer_owner_template(0x48)
+MATCHING_TEMPLATES['releases_member_at_0xc0_then_destroys_base'] = {
+    'header': '// Member holder destructor: release the handle at +0xc0, then destroy the base.\n',
+    'shared': MEMBER_HOLDER_SHARED,
+    'single': 'void {symbol}(struct member_holder *holder)\n{{\n    destroy_member_holder(holder);\n}}\n',
+}
+MATCHING_TEMPLATES['releases_member_at_0xc0_then_destroys_and_frees'] = {
+    'header': '// Member holder deleting destructor: destroy it, then give it back to the global heap (slot 0x68).\n',
+    'shared': MEMBER_HOLDER_SHARED,
+    'single': ('void {symbol}(struct member_holder *holder)\n{{\n    destroy_member_holder(holder);\n'
+               '    struct global_heap *heap = global_heap;\n'
+               '    heap->virtual_table[heap_free_slot / sizeof(heap_free)](heap, holder);\n}}\n'),
+}
 MATCHING_TEMPLATES['posts_event_9_when_accepted'] = {
     'header': ('// Event handling: the base handler (0x0139c240); unless the event\'s stop bits (0x90 in the byte at +0x1b)\n'
                '// are set and when the handler accepts it (slot +0x78), post event 9 (0x0139bc30).\n'),
@@ -1846,6 +1900,118 @@ MATCHING_TEMPLATES['selects_entry_id_by_index'] = {
                '    apply_selected_id(selector);\n}}\n'),
 }
 
+
+
+def static_vtable_setter_template(object_name: str) -> dict:
+    """The guarded initialization the compiler emits for one static object of a class with virtual
+    functions: unless the guard's first byte says it is done, store the vtable past its header (offset
+    to top and type info) and set the guard. The object, its guard and its vtable are external, so
+    each address comes from the global offset table (relaxed to lea by the linker)."""
+    return {
+        'header': f'// Guarded static initializer: give {object_name} its vtable once.\n',
+        'shared': (STDINT + '\nunion static_guard {\n    uint64_t value;\n    uint8_t initialized;\n};\n\n'
+                   'struct static_object {\n    const void *const *vtable;\n};\n\n'
+                   'enum { vtable_header_entries = 2 };\n\n'
+                   f'extern struct static_object {object_name};\n'
+                   f'extern union static_guard {object_name}_guard;\n'
+                   f'extern const void *const {object_name}_vtable[];\n'),
+        'single': ('void {symbol}(void)\n{{\n'
+                   f'    if ({object_name}_guard.initialized)\n        return;\n'
+                   f'    {object_name}.vtable = {object_name}_vtable + vtable_header_entries;\n'
+                   f'    {object_name}_guard.value = 1;\n}}}}\n'),
+    }
+
+
+MATCHING_TEMPLATES['sets_static_vtable_at_0x05ac59b0'] = static_vtable_setter_template('static_object_05ac59b0')
+MATCHING_TEMPLATES['sets_static_vtable_at_0x05ac59c0'] = static_vtable_setter_template('static_object_05ac59c0')
+MATCHING_TEMPLATES['sets_static_vtable_at_0x05ac59d0'] = static_vtable_setter_template('static_object_05ac59d0')
+
+
+MATCHING_TEMPLATES['calls_delegate_at_0x18_else_virtual_0x80'] = {
+    'header': ('// Delegate call with a fallback: when the handler at +0x30 is set, tail-call it on the object at +0x18 with the\n'
+               '// second argument and the dword at +0x40; else tail-call slot 0x80 of the second argument with the text "(none)".\n'),
+    'suffix': '.cpp',
+    'shared': (STDINT + '\nstruct Target;\ntypedef uint64_t (*describe_method)(Target *target, const char16_t *text);\n\n'
+               'struct Target {\n    const describe_method *virtual_table;\n};\n\n'
+               'struct Listener;\ntypedef uint64_t (Listener::*Handler)(Target *target, uint32_t context);\n\n'
+               'struct Record {\n    char unknown_0x0[0x18];\n    Listener *object;\n    char unknown_0x20[0x10];\n'
+               '    Handler handler;\n    uint32_t context;\n};\n\n'
+               'extern const char16_t none_text[];\nenum { describe_slot = 0x80 };\n'),
+    'single': ('extern "C" uint64_t {symbol}(const Record *record, Target *target)\n{{\n'
+               '    if (record->handler)\n        return (record->object->*record->handler)(target, record->context);\n'
+               '    return target->virtual_table[describe_slot / sizeof(describe_method)](target, none_text);\n}}\n'),
+}
+
+
+MATCHING_TEMPLATES['posts_record_event_to_delegate_at_0x8'] = {
+    'header': ('// Record event: when the record and its two pointers are set and the delegate at +8 has an object, build an\n'
+               '// event on the stack (base constructor, then its vtable and the pointers), pass it to the delegate with its\n'
+               '// context, and destroy it. The originals check the stack canary.\n'),
+    'flags': 'ps4-o2-sspall',
+    'suffix': '.cpp',
+    'shared': (STDINT + '\nstruct Record {\n    void *first;\n    char unknown_0x8[0x8];\n    void *second;\n};\n\n'
+               'struct RecordEvent {\n    const uint8_t *vtable;\n    char unknown_0x8[0x18];\n    void *second;\n    void *first;\n};\n\n'
+               'struct Listener;\ntypedef void (Listener::*Handler)(RecordEvent *event, uint32_t context);\n\n'
+               'struct Delegate {\n    Listener *object;\n    Handler handler;\n    uint32_t context;\n};\n\n'
+               'struct Poster {\n    char unknown_0x0[0x8];\n    Delegate delegate;\n};\n\n'
+               'extern "C" void construct_event_base(RecordEvent *event);\nextern "C" void destroy_event(RecordEvent *event);\n'
+               'extern "C" const uint8_t record_event_vtable[];\nenum { vtable_address_point = 0x10 };\n'),
+    'single': ('extern "C" void {symbol}(const Poster *poster, const Record *record)\n{{\n'
+               '    if (!record)\n        return;\n    void *second = record->second;\n    if (!second)\n        return;\n'
+               '    void *first = record->first;\n    if (!first || !poster->delegate.object)\n        return;\n'
+               '    const Delegate &delegate = poster->delegate;\n    RecordEvent event;\n    construct_event_base(&event);\n'
+               '    event.vtable = record_event_vtable + vtable_address_point;\n'
+               '    event.second = second;\n    event.first = first;\n'
+               '    (delegate.object->*delegate.handler)(&event, delegate.context);\n    destroy_event(&event);\n}}\n'),
+}
+
+
+# The counted holder (game/engine/static_vtable_setters.cpp, release_and_free_thunks.cpp): its destructor
+# stores the class's vtable, then releases the member at +8 (slot 0x18, which takes only the member).
+COUNTED_HOLDER_SHARED = (STDINT + '\nstruct member;\ntypedef void (*release_method)(struct member *member);\n\n'
+                         'struct member {\n    const release_method *virtual_table;\n};\n\n'
+                         'struct counted_holder {\n    const uint8_t *virtual_table;\n    struct member *member;\n};\n\n'
+                         'extern const uint8_t counted_holder_vtable[];\nenum { vtable_address_point = 0x10, release_slot = 0x18 };\n\n'
+                         'static void destroy_counted_holder(struct counted_holder *holder)\n{\n'
+                         '    holder->virtual_table = counted_holder_vtable + vtable_address_point;\n'
+                         '    if (holder->member)\n'
+                         '        holder->member->virtual_table[release_slot / sizeof(release_method)](holder->member);\n}\n')
+# The derived counted holder keeps a second counted object at +0x10; its destructor releases that one
+# under its own vtable, then runs the base holder's destructor.
+DERIVED_COUNTED_HOLDER_SHARED = (STDINT + '\nstruct member;\ntypedef void (*release_method)(struct member *member);\n\n'
+                                 'struct member {\n    const release_method *virtual_table;\n};\n\n'
+                                 'struct counted_holder {\n    const uint8_t *virtual_table;\n    struct member *member;\n'
+                                 '    struct member *derived_member;\n};\n\n'
+                                 'extern const uint8_t counted_holder_vtable[];\nextern const uint8_t derived_counted_holder_vtable[];\n'
+                                 'enum { vtable_address_point = 0x10, release_slot = 0x18 };\n\n'
+                                 'static void release(struct member *member)\n{\n    if (member)\n'
+                                 '        member->virtual_table[release_slot / sizeof(release_method)](member);\n}\n\n'
+                                 'static void destroy_derived_counted_holder(struct counted_holder *holder)\n{\n'
+                                 '    holder->virtual_table = derived_counted_holder_vtable + vtable_address_point;\n'
+                                 '    release(holder->derived_member);\n'
+                                 '    holder->virtual_table = counted_holder_vtable + vtable_address_point;\n'
+                                 '    release(holder->member);\n}\n')
+MATCHING_TEMPLATES['stores_vtable_0x05541c80_releases_members_0x10_and_0x8'] = {
+    'header': '// Derived counted holder destructor: release the member at +0x10, then the base holder\'s at +8.\n',
+    'shared': DERIVED_COUNTED_HOLDER_SHARED,
+    'single': 'void {symbol}(struct counted_holder *holder)\n{{\n    destroy_derived_counted_holder(holder);\n}}\n',
+}
+MATCHING_TEMPLATES['stores_vtable_0x05541c80_releases_members_then_deletes'] = {
+    'header': '// Derived counted holder deleting destructor: destroy it, then operator delete.\n',
+    'shared': DERIVED_COUNTED_HOLDER_SHARED + '\nvoid operator_delete(void *object);\n',
+    'single': ('void {symbol}(struct counted_holder *holder)\n{{\n    destroy_derived_counted_holder(holder);\n'
+               '    operator_delete(holder);\n}}\n'),
+}
+MATCHING_TEMPLATES['stores_vtable_0x05541b90_then_releases_member_at_8'] = {
+    'header': '// Counted holder destructor: store the vtable, release the member at +8.\n',
+    'shared': COUNTED_HOLDER_SHARED,
+    'single': 'void {symbol}(struct counted_holder *holder)\n{{\n    destroy_counted_holder(holder);\n}}\n',
+}
+MATCHING_TEMPLATES['stores_vtable_0x05541b90_releases_member_at_8_then_deletes'] = {
+    'header': '// Counted holder deleting destructor: destroy it, then operator delete.\n',
+    'shared': COUNTED_HOLDER_SHARED + '\nvoid operator_delete(void *object);\n',
+    'single': 'void {symbol}(struct counted_holder *holder)\n{{\n    destroy_counted_holder(holder);\n    operator_delete(holder);\n}}\n',
+}
 
 
 def main() -> int:

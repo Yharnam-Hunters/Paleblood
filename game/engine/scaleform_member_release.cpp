@@ -10,15 +10,14 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "runtime/guest.h"
 #include "runtime/original.h"
 
 namespace {
 
 RT_ORIGINAL(0x027ee1e0, release_counted, void(void *object));
-RT_ORIGINAL(0x006f92f0, destroy_base, void(void *object));
+RT_ORIGINAL(0x006f92f0, destroy_member_holder_base, void(void *object));
 
-constexpr uint32_t class_vtable = 0x055b8100;
+RT_GLOBAL(0x055b8100, member_holder_vtable, const uint8_t);
 constexpr std::size_t vtable_header = 0x10;   // offset to top and type info before the entries
 constexpr uintptr_t tag_bit = 1;
 constexpr uint32_t count_mask = 0x3fffff;      // the low 22 bits of the dword at +0x20
@@ -47,7 +46,7 @@ RT_GLOBAL(0x057e7320, object_allocator, Allocator *const);
 void release_member_and_destroy(void *object)
 {
     auto *holder = static_cast<Holder *>(object);
-    holder->vtable = static_cast<const uint8_t *>(rt_guest(class_vtable)) + vtable_header;
+    holder->vtable = &member_holder_vtable.get() + vtable_header;
     const uintptr_t member = holder->member;
     if (member != 0) {
         if (member & tag_bit) {
@@ -60,7 +59,7 @@ void release_member_and_destroy(void *object)
             }
         }
     }
-    destroy_base(object);
+    destroy_member_holder_base(object);
 }
 
 }  // namespace
