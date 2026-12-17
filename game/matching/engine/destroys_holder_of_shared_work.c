@@ -48,14 +48,6 @@ struct work_holder {
 UNIT_DATA uint8_t work_holder_base_vtable[];
 enum { last_user = 1 };
 
-static void let_go_of_work(struct work_holder *holder, struct shared_work *work)
-{
-    if (__atomic_fetch_sub(&work->users, 1, __ATOMIC_SEQ_CST) <= last_user)
-        condition_signal_set(&work->done, 1);
-    if ((work = holder->work))
-        release(&work->base);
-}
-
 void engine_destroys_holder_of_shared_work(struct work_holder *holder)
 {
     holder->vtable = work_holder_base_vtable;

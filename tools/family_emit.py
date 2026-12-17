@@ -2301,7 +2301,8 @@ MATCHING_TEMPLATES['frees_kind_sized_dword_storage_through_0x05ac8288'] = {
 }
 
 
-VECTOR_LAYOUT_SHARED = (LAYOUT_BLOCK_SHARED + '\nenum { vector_bytes = 16, vector_alignment = 16 };\n\n'
+VECTOR_LAYOUT_TYPES = LAYOUT_BLOCK_SHARED + '\nenum { vector_bytes = 16, vector_alignment = 16 };\n'
+VECTOR_LAYOUT_SHARED = (VECTOR_LAYOUT_TYPES + '\n'
                         '// 4-byte indices rounded up to 16 bytes, then 16-byte elements.\n'
                         'static uint64_t vector_block_size(int64_t elements, int64_t count)\n{\n'
                         '    uint64_t element_bytes = (uint64_t)elements * vector_bytes;\n'
@@ -2349,7 +2350,7 @@ def allocate_layout_template(vector: bool, stores_count: bool) -> dict:
     return {
         'header': ('// Layout block allocation' + (' for a new count' if stores_count else '') + ': '
                    + ('16-byte elements, 16-aligned' if vector else '4-byte elements, 4-aligned') + '.\n'),
-        'shared': (VECTOR_LAYOUT_SHARED if vector else LAYOUT_BLOCK_SHARED) + LAYOUT_ALLOCATE_SHARED,
+        'shared': (VECTOR_LAYOUT_TYPES if vector else LAYOUT_BLOCK_SHARED) + LAYOUT_ALLOCATE_SHARED,
         'single': ('_Bool {symbol}(' + parameters + ')\n{{\n'
                    + ('    object->count = count;\n' if stores_count else '')
                    + '    void *allocator = block_allocator;\n    int32_t elements = element_count(object);\n'
@@ -2432,11 +2433,11 @@ WORK_HOLDER_SHARED = (STDINT + '\n' + REF_OBJECT_SHARED +
                       '    int32_t users;\n};\n\n'
                       'struct work_holder {\n    const void *vtable;\n    struct shared_work *work;\n};\n'
                       'UNIT_DATA uint8_t work_holder_base_vtable[];\n'
-                      'enum { last_user = 1 };\n\n'
-                      'static void let_go_of_work(struct work_holder *holder, struct shared_work *work)\n{\n'
-                      '    if (__atomic_fetch_sub(&work->users, 1, __ATOMIC_SEQ_CST) <= last_user)\n'
-                      '        condition_signal_set(&work->done, 1);\n'
-                      '    if ((work = holder->work))\n        release(&work->base);\n}\n')
+                      'enum { last_user = 1 };\n')
+LET_GO_OF_WORK = ('\nstatic void let_go_of_work(struct work_holder *holder, struct shared_work *work)\n{\n'
+                  '    if (__atomic_fetch_sub(&work->users, 1, __ATOMIC_SEQ_CST) <= last_user)\n'
+                  '        condition_signal_set(&work->done, 1);\n'
+                  '    if ((work = holder->work))\n        release(&work->base);\n}\n')
 MATCHING_TEMPLATES['destroys_holder_of_shared_work'] = {
     'header': '// Destroy a work holder in place: the base vtable, then let go of the work; the pointer is cleared\n// once its reference is released.\n',
     'shared': WORK_HOLDER_SHARED,
@@ -2451,7 +2452,7 @@ MATCHING_TEMPLATES['destroys_holder_of_shared_work'] = {
 }
 MATCHING_TEMPLATES['deletes_work_holder'] = {
     'header': '// Delete a work holder: the base vtable, let go of the work, then operator delete.\n',
-    'shared': WORK_HOLDER_SHARED + '\nextern void operator_delete(void *block);\n',
+    'shared': WORK_HOLDER_SHARED + '\nextern void operator_delete(void *block);\n' + LET_GO_OF_WORK,
     'single': ('void {symbol}(struct work_holder *holder)\n{{\n'
                '    holder->vtable = work_holder_base_vtable;\n'
                '    if (holder->work)\n        let_go_of_work(holder, holder->work);\n    operator_delete(holder);\n}}\n'),
@@ -2891,6 +2892,29 @@ MATCHING_TEMPLATES['syncs_selected_id_and_index'] = {
                '        if (begin[index].id == id)\n            break;\n'
                '    if (index >= count)\n        index = (uint32_t)no_index;\n'
                '    apply_selected_index(selector, (int32_t)index);\n}}\n'),
+}
+
+
+# Id follower (game/engine/changed_id_index_family.cpp): the same search as syncs_selected_id_and_index.
+MATCHING_TEMPLATES['selects_index_of_changed_id_with_0x01348fe0'] = {
+    'header': ('// When the followed id differs from the one last seen, keep it and hand the index of the first table entry\n'
+               '// with that id (-1 when none has it) to 0x01348fe0 with the owner\'s target at +0x110 and 0.\n'),
+    'shared': (STDINT + '\nstruct id_entry {\n    uint8_t unknown_0x00[0x10];\n    int32_t id;\n    uint8_t unknown_0x14[0x4];\n};\n\n'
+               'struct id_table {\n    uint8_t unknown_0x00[0x18];\n    struct id_entry *begin;\n    struct id_entry *end;\n};\n\n'
+               'struct selection_target;\n\nstruct selection_owner {\n    uint8_t unknown_0x000[0x110];\n'
+               '    struct selection_target *target;\n};\n\n'
+               'struct id_follower {\n    uint8_t unknown_0x00[0x18];\n    struct selection_owner *owner;\n    int32_t seen_id;\n'
+               '    uint8_t unknown_0x24[0x4];\n    const int32_t *followed_id;\n    struct id_table *table;\n};\n\n'
+               'extern void apply_index(struct selection_target *target, uint32_t index, uint32_t option);\n\n'
+               'enum { no_index = -1 };\n'),
+    'single': ('void {symbol}(struct id_follower *follower)\n{{\n    const int32_t *followed = follower->followed_id;\n'
+               '    if (!followed || *followed == follower->seen_id)\n        return;\n    int32_t id = *followed;\n'
+               '    follower->seen_id = id;\n    const struct id_table *table = follower->table;\n'
+               '    uint32_t count = (uint32_t)(table->end - table->begin);\n'
+               '    uint32_t index = (uint32_t)no_index;\n    while (++index < count)\n'
+               '        if (table->begin[index].id == id)\n            break;\n'
+               '    if (index >= count)\n        index = (uint32_t)no_index;\n'
+               '    apply_index(follower->owner->target, index, 0);\n}}\n'),
 }
 
 

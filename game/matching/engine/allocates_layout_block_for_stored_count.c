@@ -49,14 +49,6 @@ static int32_t element_count(struct layout_object *object)
 }
 
 enum { vector_bytes = 16, vector_alignment = 16 };
-
-// 4-byte indices rounded up to 16 bytes, then 16-byte elements.
-static uint64_t vector_block_size(int64_t elements, int64_t count)
-{
-    uint64_t element_bytes = (uint64_t)elements * vector_bytes;
-    uint64_t indices = ((uint64_t)count * index_bytes + vector_alignment - 1) & ~(uint64_t)(vector_alignment - 1);
-    return indices + element_bytes;
-}
 extern void *allocate_from(void *allocator, uint64_t size, uint64_t alignment);
 
 _Bool engine_allocates_layout_block_for_stored_count(struct layout_object *object)

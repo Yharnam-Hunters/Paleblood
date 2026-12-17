@@ -80,6 +80,13 @@ struct Iterator {
     Node *node;
 };
 
+// What the insert writes: the entry's position and whether it was added (a byte after it).
+struct InsertResult {
+    Iterator position;
+    uint8_t inserted;
+};
+static_assert(offsetof(InsertResult, inserted) == 0x18);
+
 struct Entry {
     uint8_t key[key_size];
     const void *data;
@@ -91,7 +98,7 @@ static_assert(offsetof(Entry, size) == 0x18);
 RT_ORIGINAL(0x02fbe638, compare_bytes, int32_t(const void *left, const void *right, uint64_t count));
 RT_ORIGINAL(0x02fbe578, copy_bytes, void *(void *destination, const void *source, uint64_t count));
 RT_ORIGINAL(0x02e3b0f0, find_entry, void(Iterator *found, Tree *tree, const void *key));
-RT_ORIGINAL(0x02e3b210, insert_entry, void(Iterator *inserted, Tree *tree, const Entry *entry));
+RT_ORIGINAL(0x02e3b210, insert_entry, void(InsertResult *result, Tree *tree, const Entry *entry));
 
 template <typename Key>
 bool same_key(const void *key, const Key &known_key)
@@ -230,9 +237,9 @@ extern "C" uint32_t bb_engine_stores_entry_by_key_at_0x30(KeyedStore *store, con
     if (node == store->tree.end) {
         Entry entry{};
         std::memcpy(entry.key, key, key_size);
-        Iterator inserted;
-        insert_entry(&inserted, &store->tree, &entry);
-        node = inserted.node;
+        InsertResult result;
+        insert_entry(&result, &store->tree, &entry);
+        node = result.position.node;
     }
     node->data = data;
     node->size = size;
