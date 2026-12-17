@@ -1531,7 +1531,7 @@ MATCHING_TEMPLATES['removes_debug_menu_entry_keyed_by_object'] = {
                '    interned_name_destroy(&key.name);\n}}\n'),
 }
 MATCHING_TEMPLATES['finds_path_entry_by_text'] = {
-    'header': ('// Path entry lookup: the key {the text, hash 0, marked stale} in the table at +0x68 (0x013e68f0).\n'
+    'header': ('// Path entry lookup: the key {the text, hash 0, marked stale} in the table at +0x68 (path_table_find).\n'
                '// The originals check the stack canary.\n'),
     'flags': 'ps4-o2-sspall',
     'shared': (STDINT + '\nstruct path_key {\n    const uint16_t *text;\n    uint32_t hash;\n    uint8_t hash_stale;\n};\n\n'
