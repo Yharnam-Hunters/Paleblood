@@ -1076,6 +1076,85 @@ for family, (cpp_type, c_type, kind, instruction, what) in TYPED_FIELD_FAMILIES.
                       f'{parameter})\n{{{{\n    {statement}\n}}}}\n'),
     }
 
+# Deleting destructors (symbols/families.csv; replacements in game/engine/deleting_destructors.cpp).
+# Their callees are the names the replacement declares with RT_ORIGINAL; tools/match.py resolves
+# each call for every member's own address.
+MATCHING_TEMPLATES['destroys_then_deletes'] = {
+    'header': '// Deleting destructors: the shared destructor 0x024b5a60, then operator delete.\n',
+    'shared': 'void shared_destructor(void *object);\nvoid operator_delete(void *object);\n',
+    'single': 'void {symbol}(void *object)\n{{\n    shared_destructor(object);\n    operator_delete(object);\n}}\n',
+}
+MATCHING_TEMPLATES['calls_virtual_0x28_then_deletes_if_asked'] = {
+    'header': '// Deleting destructors: slot 0x28 of the object\'s table, then operator delete when the low byte\n'
+              '// of the second argument is set.\n',
+    'shared': (STDINT + '\ntypedef void (*virtual_destructor)(void *);\n\n'
+               'struct object_with_virtual_table {\n    const virtual_destructor *virtual_table;\n};\n\n'
+               'enum { destructor_slot = 0x28 };\n\nvoid operator_delete(void *object);\n'),
+    'single': ('void {symbol}(struct object_with_virtual_table *object, uint8_t delete_object)\n{{\n'
+               '    object->virtual_table[destructor_slot / sizeof(virtual_destructor)](object);\n'
+               '    if (delete_object)\n        operator_delete(object);\n}}\n'),
+}
+
+
+
+def destroy_then_delete_template(destructor: str) -> dict:
+    """Deleting destructors `55 48 89 e5 53 50 48 89 fb e8 {rel:D} 48 89 df 48 83 c4 08 5b 5d e9
+    {rel:0x02fbe588}`: the destructor D, then operator delete."""
+    return {
+        'header': f'// Deleting destructors: {destructor}, then operator delete.\n',
+        'shared': f'void {destructor}(void *object);\nvoid operator_delete(void *object);\n',
+        'single': f'void {{symbol}}(void *object)\n{{{{\n    {destructor}(object);\n    operator_delete(object);\n}}}}\n',
+    }
+
+
+for _family, _destructor in (
+        ('calls_empty_destructor_then_deletes', 'leaf_returns_nothing_01401600'),
+        ('destroys_with_0x01402180_then_deletes', 'destructor_01402180'),
+        ('destroys_with_0x010e7ca0_then_deletes', 'destructor_010e7ca0'),
+        ('destroys_with_0x01401dc0_then_deletes', 'destructor_01401dc0'),
+        ('destroys_with_0x01640e70_then_deletes', 'destructor_01640e70'),
+        ('destroys_with_0x0139c4f0_then_deletes', 'destructor_0139c4f0'),
+        ('destroys_with_0x010ee390_then_deletes', 'destructor_010ee390'),
+        ('destroys_with_0x016ea820_then_deletes', 'destructor_016ea820'),
+        ('destroys_with_0x02afd720_then_deletes', 'destructor_02afd720'),
+        ('destroys_with_0x0274a7f0_then_deletes', 'destructor_0274a7f0'),
+        ('destroys_with_0x010f6190_then_deletes', 'destroy_0x010f6190'),
+        ('destroys_with_0x02afee40_then_deletes', 'destroy_0x02afee40'),
+        ('destroys_with_0x02afc240_then_deletes', 'destroy_0x02afc240'),
+        ('destroys_with_0x02af9940_then_deletes', 'destroy_0x02af9940'),
+        ('destroys_with_0x02af8220_then_deletes', 'destroy_0x02af8220'),
+        ('destroys_with_0x02af6d40_then_deletes', 'destroy_0x02af6d40'),
+        ('destroys_with_0x02af4240_then_deletes', 'destroy_0x02af4240'),
+        ('destroys_with_0x02af2b00_then_deletes', 'destroy_0x02af2b00')):
+    MATCHING_TEMPLATES[_family] = destroy_then_delete_template(_destructor)
+
+# The allocator the global 0x057e7320 points at, freeing through its slot 0x68.
+GLOBAL_ALLOCATOR_FREE = (STDINT + '\nstruct allocator;\n\n'
+                         'typedef uint64_t (*free_function)(struct allocator *, void *);\n\n'
+                         'struct allocator {\n    const free_function *virtual_table;\n};\n\n'
+                         'enum { free_slot = 0x68 };\n\nextern struct allocator *global_allocator;\n')
+
+
+def destroy_then_free_template(destructor: str) -> dict:
+    """`55 48 89 e5 53 50 48 89 fb e8 {rel:D} 48 8d 05 {rel:0x057e7320} 48 8b 38 48 8b 07 48 8b 40 68
+    48 89 de 48 83 c4 08 5b 5d ff e0`: the destructor D, then the global allocator's free."""
+    return {
+        'header': f'// Deleting destructors: {destructor}, then the free (slot 0x68) of the allocator 0x057e7320 points at.\n',
+        'shared': GLOBAL_ALLOCATOR_FREE + f'\nvoid {destructor}(void *object);\n',
+        'single': (f'uint64_t {{symbol}}(void *object)\n{{{{\n    {destructor}(object);\n'
+                   '    struct allocator *allocator = global_allocator;\n'
+                   '    return allocator->virtual_table[free_slot / sizeof(free_function)](allocator, object);\n}}\n'),
+    }
+
+
+for _family, _destructor in (
+        ('destroys_with_0x007164e0_then_frees', 'destructor_007164e0'),
+        ('destroys_with_0x005696e0_then_frees', 'destructor_005696e0'),
+        ('destroys_with_0x006fa840_then_frees', 'destructor_006fa840'),
+        ('destroys_with_0x0045a480_then_frees', 'destructor_0045a480'),
+        ('destroys_with_0x006fbd50_then_frees', 'destructor_006fbd50')):
+    MATCHING_TEMPLATES[_family] = destroy_then_free_template(_destructor)
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('family')

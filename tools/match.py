@@ -958,9 +958,10 @@ def member_digest(source_digest: str, value: str) -> str:
 def match_family(root: str, name: str, elf: str, compiler: str = DEFAULT_COMPILER,
                  flags: str = DEFAULT_FLAGS) -> dict:
     """Compiles the family's generated matching source once and compares the function of each
-    value with every member that has that value, each against its own bytes in the dump. A member
-    has no relocations (tools/family_scan.py refuses them), so a function the compiler leaves any
-    relocation in is not byte-exact; with none, every reference (there are none) is checked."""
+    value with every member that has that value, each against its own bytes in the dump. A family
+    whose shape calls or reaches a fixed place ({rel:ADDRESS}) leaves relocations in the compiled
+    function: each is resolved for the member's own address exactly as for a named function
+    (TargetCheck), so a member is byte-exact only when every reference goes to the same place."""
     import families as fam
     import family_emit
     rows = [f for f in fam.families(root) if f['family'] == name]
@@ -977,6 +978,7 @@ def match_family(root: str, name: str, elf: str, compiler: str = DEFAULT_COMPILE
     with tempfile.TemporaryDirectory(prefix='pb-match-family-') as work:
         obj = os.path.join(work, 'ours.o')
         compile_source(compiler, flags, path, obj)
+        objfile = image = None
         compiled: dict[str, tuple[bytes, dict[int, int]]] = {}
         for m in members:
             symbol = family_emit.matching_symbol(family, m['value'])
@@ -985,7 +987,15 @@ def match_family(root: str, name: str, elf: str, compiler: str = DEFAULT_COMPILE
             ours, relocs = compiled[symbol]
             address, size = int(m['address'], 16), int(m['size'])
             original = original_bytes(elf, address, size)
-            exact = not relocs and ours == original and shape.matches(original)
+            exact = masked_equal(original, ours, relocs) and shape.matches(original, address)
+            references, problems = 0, []
+            if exact and relocs:
+                if objfile is None:
+                    objfile, image = ObjectFile(obj), game_image(elf)
+                check = TargetCheck(root, image, objfile, symbol, address, original,
+                                    disassemble(ours, address, work))
+                references, problems = check.run()
+                exact = not problems
             if exact:
                 percent = 100.0
             else:
@@ -994,7 +1004,8 @@ def match_family(root: str, name: str, elf: str, compiler: str = DEFAULT_COMPILE
                 percent = min(99.9, 100.0 * difflib.SequenceMatcher(None, o_norm, c_norm, autojunk=False).ratio())
             results.append({'address': m['address'], 'function': fam.member_name(family, m['address']),
                             'symbol': symbol, 'value': m['value'], 'match_percent': f'{percent:.1f}',
-                            'byte_exact': 'yes' if exact else 'no', 'targets_checked': 'yes' if exact else 'no'})
+                            'byte_exact': 'yes' if exact else 'no', 'targets_checked': 'yes' if exact else 'no',
+                            'references': references, 'target_problems': problems})
     exact = sum(r['byte_exact'] == 'yes' for r in results)
     return {'family': name, 'source': source, 'compiler': compiler, 'flags': flags, 'members': len(results),
             'byte_exact': exact, 'functions': len(compiled), 'results': results}
@@ -1118,6 +1129,8 @@ def run_families(names: list[str], elf: str, record_rows: bool, as_json: bool) -
                   f"({summary['functions']} function(s), [{summary['compiler']} {summary['flags']}, {summary['source']}])")
             for r in missed[:10]:
                 print(f"  {r['function']}: {r['match_percent']}%")
+                for problem in r.get('target_problems', [])[:3]:
+                    print(f'    target: {problem}')
         if record_rows:
             record_family(ROOT, summary)
         if missed:
