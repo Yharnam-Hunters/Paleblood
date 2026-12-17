@@ -1,10 +1,7 @@
 # Files under game/ that add a constant offset to a byte-pointer cast (STYLE.md "Structs, not offsets"), found when
 # the check was added. This list may only shrink: describe the object as a struct with named fields, then remove its line.
 game/engine/child_list_visit_family.cpp
-game/engine/delegate_record_event.cpp
 game/engine/deleting_destructor.cpp
-game/engine/scaleform_member_release.cpp
-game/engine/static_vtable_setters.cpp
 game/engine/variant_string_pool_families.cpp
 game/leaf/small_objects.cpp
 game/leaf/virtual_call.h

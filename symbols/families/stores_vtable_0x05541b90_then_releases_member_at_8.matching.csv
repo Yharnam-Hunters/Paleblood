@@ -1,0 +1,15 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x027b7580,engine_stores_vtable_0x05541b90_then_releases_member_at_8_027b7580,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/stores_vtable_0x05541b90_then_releases_member_at_8.c,b55529cad93e7082,2026-12-17
+0x027b7810,engine_stores_vtable_0x05541b90_then_releases_member_at_8_027b7810,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/stores_vtable_0x05541b90_then_releases_member_at_8.c,b55529cad93e7082,2026-12-17
+0x027b8630,engine_stores_vtable_0x05541b90_then_releases_member_at_8_027b8630,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/stores_vtable_0x05541b90_then_releases_member_at_8.c,b55529cad93e7082,2026-12-17
+0x027b8890,engine_stores_vtable_0x05541b90_then_releases_member_at_8_027b8890,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/stores_vtable_0x05541b90_then_releases_member_at_8.c,b55529cad93e7082,2026-12-17
+0x027b89d0,engine_stores_vtable_0x05541b90_then_releases_member_at_8_027b89d0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/stores_vtable_0x05541b90_then_releases_member_at_8.c,b55529cad93e7082,2026-12-17
+0x027b8a60,engine_stores_vtable_0x05541b90_then_releases_member_at_8_027b8a60,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/stores_vtable_0x05541b90_then_releases_member_at_8.c,b55529cad93e7082,2026-12-17
+0x027b8af0,engine_stores_vtable_0x05541b90_then_releases_member_at_8_027b8af0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/stores_vtable_0x05541b90_then_releases_member_at_8.c,b55529cad93e7082,2026-12-17
+0x027b8b80,engine_stores_vtable_0x05541b90_then_releases_member_at_8_027b8b80,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/stores_vtable_0x05541b90_then_releases_member_at_8.c,b55529cad93e7082,2026-12-17
+0x027b8c10,engine_stores_vtable_0x05541b90_then_releases_member_at_8_027b8c10,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/stores_vtable_0x05541b90_then_releases_member_at_8.c,b55529cad93e7082,2026-12-17
+0x027b8ca0,engine_stores_vtable_0x05541b90_then_releases_member_at_8_027b8ca0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/stores_vtable_0x05541b90_then_releases_member_at_8.c,b55529cad93e7082,2026-12-17
+0x027b8e30,engine_stores_vtable_0x05541b90_then_releases_member_at_8_027b8e30,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/stores_vtable_0x05541b90_then_releases_member_at_8.c,b55529cad93e7082,2026-12-17
+0x027b8ec0,engine_stores_vtable_0x05541b90_then_releases_member_at_8_027b8ec0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/stores_vtable_0x05541b90_then_releases_member_at_8.c,b55529cad93e7082,2026-12-17
+0x027b9040,engine_stores_vtable_0x05541b90_then_releases_member_at_8_027b9040,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/stores_vtable_0x05541b90_then_releases_member_at_8.c,b55529cad93e7082,2026-12-17
+0x027b90d0,engine_stores_vtable_0x05541b90_then_releases_member_at_8_027b90d0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/stores_vtable_0x05541b90_then_releases_member_at_8.c,b55529cad93e7082,2026-12-17

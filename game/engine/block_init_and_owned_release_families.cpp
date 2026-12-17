@@ -29,10 +29,14 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "block_addresses.h"
 #include "engine.h"
 #include "runtime/original.h"
 
 namespace {
+
+using engine::block_addresses::block_address_one;
+using engine::block_addresses::block_address_six;
 
 // The owner blocks.
 constexpr std::size_t block_qwords = 15;  // +0x0 up to +0x78
@@ -43,10 +47,8 @@ struct OwnerBlock {
 static_assert(offsetof(OwnerBlock, owner) == 0x78);
 
 // The addresses the block members store (only their addresses are used).
-RT_GLOBAL(0x05ac5cac, block_address_six, const uint8_t);
 RT_GLOBAL(0x05acd45c, block_address_first, const uint8_t);
 RT_GLOBAL(0x05acd1bc, block_address_second, const uint8_t);
-RT_GLOBAL(0x05ac74a3, block_address_one, const uint8_t);
 
 constexpr std::size_t six_pointers = 6;
 constexpr int32_t block_filled = 0;

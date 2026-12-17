@@ -7,9 +7,13 @@
 #include <cstdint>
 #include <initializer_list>
 
-#include "runtime/guest.h"
+#include "block_addresses.h"
+#include "runtime/original.h"
 
 namespace {
+
+using engine::block_addresses::block_address_one;
+using engine::block_addresses::block_address_six;
 
 constexpr std::size_t table_entries = 15;
 
@@ -20,24 +24,22 @@ struct SlotTable {
 static_assert(offsetof(SlotTable, owner) == 0x78);
 
 // The fixed bytes the entries point at.
-constexpr uint32_t bytes_05ac5cac = 0x05ac5cac;
-constexpr uint32_t bytes_05ac5dfd = 0x05ac5dfd;
-constexpr uint32_t bytes_05ac5e6b = 0x05ac5e6b;
-constexpr uint32_t bytes_05ac5f5b = 0x05ac5f5b;
-constexpr uint32_t bytes_05ac74a3 = 0x05ac74a3;
-constexpr uint32_t bytes_05ac74a4 = 0x05ac74a4;
-constexpr uint32_t bytes_05ac74a5 = 0x05ac74a5;
-constexpr uint32_t bytes_05ac74a7 = 0x05ac74a7;
-constexpr uint32_t bytes_05ac74a9 = 0x05ac74a9;
-constexpr uint32_t bytes_05acd1bc = 0x05acd1bc;
-constexpr uint32_t bytes_05acd45c = 0x05acd45c;
-constexpr uint32_t bytes_05acee04 = 0x05acee04;
+RT_GLOBAL(0x05ac5dfd, slot_bytes_05ac5dfd, const uint8_t);
+RT_GLOBAL(0x05ac5e6b, slot_bytes_05ac5e6b, const uint8_t);
+RT_GLOBAL(0x05ac5f5b, slot_bytes_05ac5f5b, const uint8_t);
+RT_GLOBAL(0x05ac74a4, slot_bytes_05ac74a4, const uint8_t);
+RT_GLOBAL(0x05ac74a5, slot_bytes_05ac74a5, const uint8_t);
+RT_GLOBAL(0x05ac74a7, slot_bytes_05ac74a7, const uint8_t);
+RT_GLOBAL(0x05ac74a9, slot_bytes_05ac74a9, const uint8_t);
+RT_GLOBAL(0x05acd1bc, block_address_b, const uint8_t);
+RT_GLOBAL(0x05acd45c, block_address_a, const uint8_t);
+RT_GLOBAL(0x05acee04, slot_bytes_05acee04, const uint8_t);
 
-uint64_t fill_slots(void *owner, SlotTable *table, std::initializer_list<uint32_t> pointers)
+uint64_t fill_slots(void *owner, SlotTable *table, std::initializer_list<const uint8_t *> pointers)
 {
     std::size_t entry = 0;
-    for (uint32_t address : pointers)
-        table->entries[entry++] = rt_guest(address);
+    for (const uint8_t *pointer : pointers)
+        table->entries[entry++] = pointer;
     for (; entry < table_entries; ++entry)
         table->entries[entry] = nullptr;
     table->owner = owner;
@@ -48,80 +50,80 @@ uint64_t fill_slots(void *owner, SlotTable *table, std::initializer_list<uint32_
 
 extern "C" uint64_t bb_engine_fills_3_slots_with_05ac5cac(void *owner, void *table)
 {
-    return fill_slots(owner, static_cast<SlotTable *>(table), {bytes_05ac5cac, bytes_05ac5cac, bytes_05ac5cac});
+    return fill_slots(owner, static_cast<SlotTable *>(table), {&block_address_six.get(), &block_address_six.get(), &block_address_six.get()});
 }
 
 extern "C" uint64_t bb_engine_fills_1_slot_with_05ac5e6b(void *owner, void *table)
 {
-    return fill_slots(owner, static_cast<SlotTable *>(table), {bytes_05ac5e6b});
+    return fill_slots(owner, static_cast<SlotTable *>(table), {&slot_bytes_05ac5e6b.get()});
 }
 
 extern "C" uint64_t bb_engine_fills_1_slot_with_05ac5cac(void *owner, void *table)
 {
-    return fill_slots(owner, static_cast<SlotTable *>(table), {bytes_05ac5cac});
+    return fill_slots(owner, static_cast<SlotTable *>(table), {&block_address_six.get()});
 }
 
 extern "C" uint64_t bb_engine_fills_4_slots_with_05ac5cac(void *owner, void *table)
 {
-    return fill_slots(owner, static_cast<SlotTable *>(table), {bytes_05ac5cac, bytes_05ac5cac, bytes_05ac5cac, bytes_05ac5cac});
+    return fill_slots(owner, static_cast<SlotTable *>(table), {&block_address_six.get(), &block_address_six.get(), &block_address_six.get(), &block_address_six.get()});
 }
 
 extern "C" uint64_t bb_engine_fills_5_slots_with_05ac5cac(void *owner, void *table)
 {
-    return fill_slots(owner, static_cast<SlotTable *>(table), {bytes_05ac5cac, bytes_05ac5cac, bytes_05ac5cac, bytes_05ac5cac, bytes_05ac5cac});
+    return fill_slots(owner, static_cast<SlotTable *>(table), {&block_address_six.get(), &block_address_six.get(), &block_address_six.get(), &block_address_six.get(), &block_address_six.get()});
 }
 
 extern "C" uint64_t bb_engine_fills_1_slot_with_05acd45c(void *owner, void *table)
 {
-    return fill_slots(owner, static_cast<SlotTable *>(table), {bytes_05acd45c});
+    return fill_slots(owner, static_cast<SlotTable *>(table), {&block_address_a.get()});
 }
 
 extern "C" uint64_t bb_engine_fills_1_slot_with_05acd1bc(void *owner, void *table)
 {
-    return fill_slots(owner, static_cast<SlotTable *>(table), {bytes_05acd1bc});
+    return fill_slots(owner, static_cast<SlotTable *>(table), {&block_address_b.get()});
 }
 
 extern "C" uint64_t bb_engine_fills_2_slots_with_05acd45c(void *owner, void *table)
 {
-    return fill_slots(owner, static_cast<SlotTable *>(table), {bytes_05acd45c, bytes_05acd45c});
+    return fill_slots(owner, static_cast<SlotTable *>(table), {&block_address_a.get(), &block_address_a.get()});
 }
 
 extern "C" uint64_t bb_engine_fills_2_slots_with_05ac5cac(void *owner, void *table)
 {
-    return fill_slots(owner, static_cast<SlotTable *>(table), {bytes_05ac5cac, bytes_05ac5cac});
+    return fill_slots(owner, static_cast<SlotTable *>(table), {&block_address_six.get(), &block_address_six.get()});
 }
 
 extern "C" uint64_t bb_engine_fills_1_slot_with_05acee04(void *owner, void *table)
 {
-    return fill_slots(owner, static_cast<SlotTable *>(table), {bytes_05acee04});
+    return fill_slots(owner, static_cast<SlotTable *>(table), {&slot_bytes_05acee04.get()});
 }
 
 extern "C" uint64_t bb_engine_fills_1_slot_with_05ac5dfd(void *owner, void *table)
 {
-    return fill_slots(owner, static_cast<SlotTable *>(table), {bytes_05ac5dfd});
+    return fill_slots(owner, static_cast<SlotTable *>(table), {&slot_bytes_05ac5dfd.get()});
 }
 
 extern "C" uint64_t bb_engine_fills_1_slot_with_05ac5f5b(void *owner, void *table)
 {
-    return fill_slots(owner, static_cast<SlotTable *>(table), {bytes_05ac5f5b});
+    return fill_slots(owner, static_cast<SlotTable *>(table), {&slot_bytes_05ac5f5b.get()});
 }
 
 extern "C" uint64_t bb_engine_fills_2_slots_05ac74a5_05ac74a3(void *owner, void *table)
 {
-    return fill_slots(owner, static_cast<SlotTable *>(table), {bytes_05ac74a5, bytes_05ac74a3});
+    return fill_slots(owner, static_cast<SlotTable *>(table), {&slot_bytes_05ac74a5.get(), &block_address_one.get()});
 }
 
 extern "C" uint64_t bb_engine_fills_2_slots_05ac74a7_05ac5cac(void *owner, void *table)
 {
-    return fill_slots(owner, static_cast<SlotTable *>(table), {bytes_05ac74a7, bytes_05ac5cac});
+    return fill_slots(owner, static_cast<SlotTable *>(table), {&slot_bytes_05ac74a7.get(), &block_address_six.get()});
 }
 
 extern "C" uint64_t bb_engine_fills_2_slots_05ac74a4_05ac74a3(void *owner, void *table)
 {
-    return fill_slots(owner, static_cast<SlotTable *>(table), {bytes_05ac74a4, bytes_05ac74a3});
+    return fill_slots(owner, static_cast<SlotTable *>(table), {&slot_bytes_05ac74a4.get(), &block_address_one.get()});
 }
 
 extern "C" uint64_t bb_engine_fills_2_slots_05ac74a9_05ac5cac(void *owner, void *table)
 {
-    return fill_slots(owner, static_cast<SlotTable *>(table), {bytes_05ac74a9, bytes_05ac5cac});
+    return fill_slots(owner, static_cast<SlotTable *>(table), {&slot_bytes_05ac74a9.get(), &block_address_six.get()});
 }
