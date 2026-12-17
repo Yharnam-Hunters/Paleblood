@@ -2918,6 +2918,81 @@ MATCHING_TEMPLATES['selects_index_of_changed_id_with_0x01348fe0'] = {
 }
 
 
+# Child list visits (game/engine/child_list_visit_family.cpp).
+CHILD_VISIT_SHARED = (STDINT + '\nstruct child;\n\nstruct child_list {\n    uint8_t unknown_0x00[0xa0];\n    struct child **children;\n'
+                      '    int32_t count;\n};\n\nstruct visitor;\n\nstruct visitor_part {\n    uint8_t unknown_0x00[0x30];\n};\n\n'
+                      'struct visitor_vtable {\n    uint8_t unknown_0x00[0x28];\n'
+                      '    void (*visit_child)(struct visitor *visitor, struct child *child);\n};\n\n'
+                      'struct visitor {\n    const struct visitor_vtable *vtable;\n    uint8_t unknown_0x08[0x8];\n    struct visitor_part part;\n'
+                      '    struct child_list *list;\n};\n\n'
+                      'enum { secondary_base_offset = 0x48 };\n\n'
+                      'extern void pass_child(struct child *child, struct visitor_part *part);\n\n'
+                      'static void visit_children(struct visitor *visitor)\n{\n    const struct child_list *list = visitor->list;\n'
+                      '    if (!list)\n        return;\n    int32_t count = list->count;\n'
+                      '    struct visitor_part *part = &visitor->part;\n'
+                      '    for (int32_t index = 0; index < count; ++index) {\n'
+                      '        struct child *child = visitor->list->children[index];\n        pass_child(child, part);\n'
+                      '        visitor->vtable->visit_child(visitor, child);\n    }\n}\n')
+MATCHING_TEMPLATES['visits_children_of_list_at_0x40'] = {
+    'header': ('// Pass each child of the list at +0x40 to 0x00b69e20 with the part at +0x10, then to slot 0x28; the list is\n'
+               '// read again for every child.\n'),
+    'shared': CHILD_VISIT_SHARED,
+    'single': 'void {symbol}(struct visitor *visitor)\n{{\n    visit_children(visitor);\n}}\n',
+}
+MATCHING_TEMPLATES['secondary_base_visits_children_of_list_at_0x40'] = {
+    'header': '// The visit above, entered through the secondary base 0x48 bytes into the object (an integer adjustment,\n// as a this-adjusting thunk makes).\n',
+    'shared': CHILD_VISIT_SHARED,
+    'single': ('void {symbol}(uint8_t *secondary_base)\n{{\n'
+               '    visit_children((struct visitor *)((uintptr_t)secondary_base - secondary_base_offset));\n}}\n'),
+}
+
+
+# Visits (game/engine/scaleform_visit_dispatch.cpp): the base, two pairs, then every entry of the array, each visit
+# counted and a listed entry with pending bits moved to just after the visitor's current entry.
+PAIR_VISIT_SHARED = (STDINT + '\n// A list node: its two links (previous, next) and its visit state. The visitor\'s list is a sentinel node whose\n'
+                     '// previous link is the current (last) entry.\n'
+                     'enum { previous_link, next_link, link_count };\n\n'
+                     'struct visited_entry {\n    uint8_t unknown_0x0[0x8];\n    struct visited_entry *links[link_count];\n'
+                     '    uint32_t state;\n};\n\n'
+                     'struct visitor {\n    uint8_t unknown_0x0[0x58];\n    struct visited_entry *list;\n};\n\n'
+                     'struct entry_array {\n    struct visited_entry **data;\n    uint64_t count;\n};\n\n'
+                     'enum { pending_state_bits = 0x70000000, listed_state_bit = 0x08000000 };\n\n'
+                     'extern void visit_base(void *self, struct visitor *visitor);\n'
+                     'struct visited_pair {\n    uint8_t unknown_0x00[0x18];\n};\n\n'
+                     'extern void visit_pair(struct visited_pair *pair, struct visitor *visitor);\n\n'
+                     'static void visit_entry(struct visited_entry *entry, struct visitor *visitor)\n{\n'
+                     '    uint32_t state = entry->state + 1;\n    entry->state = state;\n'
+                     '    if (!(state & pending_state_bits))\n        return;\n    entry->state = state & ~pending_state_bits;\n'
+                     '    if (!(state & listed_state_bit))\n        return;\n'
+                     '    entry->links[next_link]->links[previous_link] = entry->links[previous_link];\n'
+                     '    entry->links[previous_link]->links[next_link] = entry->links[next_link];\n'
+                     '    entry->links[next_link] = visitor->list->links[previous_link]->links[next_link];\n'
+                     '    entry->links[previous_link] = visitor->list->links[previous_link];\n'
+                     '    visitor->list->links[previous_link]->links[next_link] = entry;\n'
+                     '    visitor->list->links[previous_link] = entry;\n}\n')
+
+
+def pair_visit_template(first_pair: int) -> dict:
+    return {
+        'header': (f'// Visit the base (0x027fd2c0), the pairs at {first_pair:#x} and {first_pair + 0x18:#x} (0x027fe500), then every\n'
+                   f'// entry of the array at {first_pair + 0x30:#x} (read again for every entry; the count once).\n'),
+        'shared': PAIR_VISIT_SHARED + (f'\nstruct visited_object {{\n    uint8_t unknown_0x00[{first_pair:#x}];\n'
+                                       '    struct visited_pair first_pair;\n    struct visited_pair second_pair;\n'
+                                       '    struct entry_array *entries;\n};\n'),
+        'single': ('void {symbol}(struct visited_object *self, struct visitor *visitor)\n{{\n'
+                   '    visit_base(self, visitor);\n    visit_pair(&self->first_pair, visitor);\n'
+                   '    visit_pair(&self->second_pair, visitor);\n    if (!self->entries)\n        return;\n'
+                   '    uint64_t count = self->entries->count;\n'
+                   '    for (uint64_t index = 0; index < count; ++index) {{\n'
+                   '        struct visited_entry *entry = self->entries->data[index];\n'
+                   '        if (entry)\n            visit_entry(entry, visitor);\n    }}\n}}\n'),
+    }
+
+
+MATCHING_TEMPLATES['visits_base_pairs_and_entries_at_0x70'] = pair_visit_template(0x70)
+MATCHING_TEMPLATES['visits_base_pairs_and_entries_at_0x78'] = pair_visit_template(0x78)
+
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
