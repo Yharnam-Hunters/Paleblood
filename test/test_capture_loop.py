@@ -276,5 +276,20 @@ class PromoteQuarantine(unittest.TestCase):
         self.assertFalse(self.run_with(['old'], 'edge')[0])
 
 
+class PromoteWritesOnlyChangedRows(unittest.TestCase):
+    """promote.py rewrites only the rows it promotes: the other lines of symbols/functions.csv
+    keep their exact bytes (csv.writer alone would drop quotes it does not need)."""
+
+    def test_other_lines_keep_their_bytes(self):
+        import csv
+        import io
+        import promote
+        text = 'address,name,status,notes\n0x1,a,edge-verified,"plain"\n0x2,b,edge-verified,"x, y"\n'
+        rows = list(csv.reader(io.StringIO(text)))
+        rows[2][2] = 'verified'
+        out = promote.with_rows_changed(text, rows, {id(rows[2])})
+        self.assertEqual(out, 'address,name,status,notes\n0x1,a,edge-verified,"plain"\n0x2,b,verified,"x, y"\n')
+
+
 if __name__ == '__main__':
     unittest.main()
