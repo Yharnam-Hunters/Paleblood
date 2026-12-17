@@ -3365,10 +3365,20 @@ def owning_heap_cases(address: str, value: int | None) -> list[dict]:
     return out
 
 
+# The derived holder cases keep both members inside the holder's buffer so a release stub can
+# compare the holder (its table and both member pointers) when it is called.
+HOLDER_WITH_MEMBERS = 0x40
+HOLDER_MEMBER_AT = {'derived': 0x20, 'base': 0x30}
+HOLDER_COMPARED = 0x18
+
+
 def counted_holder_cases(derived: bool, deletes: bool):
     """The members at +0x8 and (DERIVED) +0x10 set or null; each set one is released through its
     own table's slot 0x18 (a stub comparing it), the derived member first; DELETES: operator
-    delete (a stub comparing the holder and its table and members then) comes last."""
+    delete (a stub comparing the holder and its table and members then) comes last. In the
+    DERIVED cases the members live inside the holder's buffer (+0x20 and +0x30), so each release
+    stub also compares the holder's table and members at the moment of its call: the derived
+    member must be released under the derived table, the base member under the base table."""
     combos = ((True, True), (True, False), (False, True), (False, False)) if derived else ((True, None), (False, None))
 
     def cases(address: str, value: int | None) -> list[dict]:
@@ -3376,7 +3386,7 @@ def counted_holder_cases(derived: bool, deletes: bool):
         for n, (base, member) in enumerate(combos):
             seed = 3 + 2 * n
             case_id = f"base_{'set' if base else 'null'}" + ('' if member is None else f"_derived_{'set' if member else 'null'}")
-            buffers = {'holder': thunk_filled(seed, 0x20)}
+            buffers = {'holder': thunk_filled(seed, HOLDER_WITH_MEMBERS if derived else 0x20)}
             case = thunk_case(address, case_id, 'void', {'rdi': 'buf:holder'}, buffers)
             for name, offset, present, stand_in in (('derived', 0x10, member, THUNK_RELEASE_DERIVED),
                                                     ('base', 0x8, base, THUNK_RELEASE_BASE)):
@@ -3385,12 +3395,19 @@ def counted_holder_cases(derived: bool, deletes: bool):
                 if not present:
                     case['memory'].append({'addr': f'buf:holder+0x{offset:x}', 'bytes': '00' * 8})
                     continue
-                buffers[name] = thunk_filled(seed + offset, 0x10)
                 buffers[f'{name}_table'] = {'size': 0x20}
-                case['memory'] += [{'addr': f'buf:holder+0x{offset:x}', 'pointer': name},
-                                   {'addr': f'buf:{name}+0x0', 'pointer': f'{name}_table'},
+                stub = {'address': stand_in, 'argc': 1, 'argi': [0], 'ret': seed << 8 | offset}
+                if derived:
+                    inside = HOLDER_MEMBER_AT[name]
+                    target, table_slot = f'holder+0x{inside:x}', f'buf:holder+0x{inside:x}'
+                    stub['argmem'] = [{'arg': 0, 'offset': -inside, 'size': HOLDER_COMPARED}]
+                else:
+                    buffers[name] = thunk_filled(seed + offset, 0x10)
+                    target, table_slot = name, f'buf:{name}+0x0'
+                case['memory'] += [{'addr': f'buf:holder+0x{offset:x}', 'pointer': target},
+                                   {'addr': table_slot, 'pointer': f'{name}_table'},
                                    {'addr': f'buf:{name}_table+0x18', 'guest': stand_in}]
-                case['stubs'].append({'address': stand_in, 'argc': 1, 'argi': [0], 'ret': seed << 8 | offset})
+                case['stubs'].append(stub)
             if deletes:
                 case['stubs'].append({'address': THUNK_OPERATOR_DELETE, 'argc': 1, 'argi': [0],
                                       'argmem': [{'arg': 0, 'size': 0x18}], 'ret': 0})
