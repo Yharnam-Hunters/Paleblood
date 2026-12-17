@@ -34,7 +34,7 @@ static void release(struct owned_object *object)
     object->vtable->release(object);
 }
 
-void engine_destroys_pair_owner_with_vtable_0x0570fb90(struct pair_owner *owner)
+static void destroy_pair_owner(struct pair_owner *owner)
 {
     owner->vtable = pair_owner_vtable + vtable_header_entries;
     if (!owner->first)
@@ -48,4 +48,9 @@ void engine_destroys_pair_owner_with_vtable_0x0570fb90(struct pair_owner *owner)
     }
     owner->second = 0;
     owner->first = 0;
+}
+
+void engine_destroys_pair_owner_with_vtable_0x0570fb90(struct pair_owner *owner)
+{
+    destroy_pair_owner(owner);
 }
