@@ -204,7 +204,11 @@ tools/match.py family reads_qword_field --record       # or: tools/match.py fami
   (`MATCHING_TEMPLATES`) and the values in its member table. It holds one C function per value,
   named like the replacement without `bb_` (`leaf_reads_qword_field_0x8`, or `leaf_returns_nothing`
   for a family without a parameter). `tools/validate_functions.py` refuses a matching source that
-  differs from the generator's output.
+  differs from the generator's output. A template may name the flag set its family compiles with
+  (`'flags': 'ps4-o2-sspall'`, for a family whose originals check the stack canary, as for a named
+  function) and a C++ source (`'suffix': '.cpp'`, for a family whose originals use a C++
+  construct such as a pointer to member function; its functions are `extern "C"`). The record's
+  `flags` must be the template's.
 - **The comparison** compiles that source once and compares the function of each value with
   **every member** that has that value, each against its own bytes in your dump. A family whose
   shape calls, jumps to or addresses a fixed place (`{rel:ADDRESS}`, [FAMILIES.md](FAMILIES.md))

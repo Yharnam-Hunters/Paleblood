@@ -1,0 +1,17 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x00827140,engine_clears_hk_array_of_4_byte_elements_00827140,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_hk_array_of_4_byte_elements.c,b44d5ff12e253fd1,2026-12-16
+0x00827190,engine_clears_hk_array_of_4_byte_elements_00827190,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_hk_array_of_4_byte_elements.c,b44d5ff12e253fd1,2026-12-16
+0x008271e0,engine_clears_hk_array_of_4_byte_elements_008271e0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_hk_array_of_4_byte_elements.c,b44d5ff12e253fd1,2026-12-16
+0x00827230,engine_clears_hk_array_of_4_byte_elements_00827230,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_hk_array_of_4_byte_elements.c,b44d5ff12e253fd1,2026-12-16
+0x00827290,engine_clears_hk_array_of_4_byte_elements_00827290,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_hk_array_of_4_byte_elements.c,b44d5ff12e253fd1,2026-12-16
+0x008272e0,engine_clears_hk_array_of_4_byte_elements_008272e0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_hk_array_of_4_byte_elements.c,b44d5ff12e253fd1,2026-12-16
+0x00844580,engine_clears_hk_array_of_4_byte_elements_00844580,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_hk_array_of_4_byte_elements.c,b44d5ff12e253fd1,2026-12-16
+0x00844680,engine_clears_hk_array_of_4_byte_elements_00844680,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_hk_array_of_4_byte_elements.c,b44d5ff12e253fd1,2026-12-16
+0x009a69d0,engine_clears_hk_array_of_4_byte_elements_009a69d0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_hk_array_of_4_byte_elements.c,b44d5ff12e253fd1,2026-12-16
+0x009a6b50,engine_clears_hk_array_of_4_byte_elements_009a6b50,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_hk_array_of_4_byte_elements.c,b44d5ff12e253fd1,2026-12-16
+0x009aced0,engine_clears_hk_array_of_4_byte_elements_009aced0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_hk_array_of_4_byte_elements.c,b44d5ff12e253fd1,2026-12-16
+0x009ad550,engine_clears_hk_array_of_4_byte_elements_009ad550,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_hk_array_of_4_byte_elements.c,b44d5ff12e253fd1,2026-12-16
+0x009ad680,engine_clears_hk_array_of_4_byte_elements_009ad680,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_hk_array_of_4_byte_elements.c,b44d5ff12e253fd1,2026-12-16
+0x00c922b0,engine_clears_hk_array_of_4_byte_elements_00c922b0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_hk_array_of_4_byte_elements.c,b44d5ff12e253fd1,2026-12-16
+0x00cc16c0,engine_clears_hk_array_of_4_byte_elements_00cc16c0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_hk_array_of_4_byte_elements.c,b44d5ff12e253fd1,2026-12-16
+0x00f46790,engine_clears_hk_array_of_4_byte_elements_00f46790,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_hk_array_of_4_byte_elements.c,b44d5ff12e253fd1,2026-12-16
