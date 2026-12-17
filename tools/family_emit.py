@@ -493,9 +493,15 @@ TEMPLATES['calls_member_at_8_with_constant'] = {
     'per_value': 'constexpr uint32_t constant_{name} = {value};\nextern "C" uint64_t {symbol}(void *object)\n{{\n    void *member = member_at<member_offset>(object);\n    return virtual_function<constant_call_slot, MethodTakingConstant>(member)(member, constant_{name});\n}}\n',
 }
 MATCHING_TEMPLATES['calls_member_at_8_with_constant'] = {
-    'header': '// Forwarding thunks: calls_member_at_8_with_constant.\n',
-    'shared': STDINT + '\n' + 'typedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\nstruct object_with_virtual_table {\n    const forwarded_function *virtual_table;\n};\n' + '\nenum { member_offset = 8, constant_call_slot = 0x40 };\ntypedef uint64_t (*method_taking_constant)(void *, uint32_t);\n',
-    'per_value': 'enum {{ constant_{name} = {value} }};\nuint64_t {symbol}(struct object_with_virtual_table *object)\n{{\n    struct object_with_virtual_table *member = *(struct object_with_virtual_table **)((uint8_t *)object + member_offset);\n    return ((method_taking_constant)member->virtual_table[constant_call_slot / sizeof(forwarded_function)])(member, constant_{name});\n}}\n',
+    'header': ('// Call slot 0x40 of the member at +8 with the constant K and return its result. The unit was built\n'
+               '// without sibling calls: the call stays a call, then the epilogue.\n'),
+    'flags': 'ps4-o2-nosibling',
+    'shared': (STDINT + '\nstruct member;\ntypedef uint64_t (*constant_method)(struct member *member, int32_t constant);\n\n'
+               'struct member_vtable {\n    uint8_t unknown_0x00[0x40];\n    constant_method take_constant;\n};\n\n'
+               'struct member {\n    const struct member_vtable *vtable;\n};\n\n'
+               'struct owner {\n    uint8_t unknown_0x00[0x8];\n    struct member *member;\n};\n'),
+    'per_value': ('enum {{ constant_{name} = {value} }};\n\nuint64_t {symbol}(struct owner *owner)\n{{\n'
+                  '    return owner->member->vtable->take_constant(owner->member, constant_{name});\n}}\n'),
 }
 MATCHING_TEMPLATES['exports_member_at_0x20_and_tail_calls_it'] = {
     'header': ('// Store the member at +0x20 through the second argument, then tail-call its slot 0x8 with only the member\n'

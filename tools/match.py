@@ -89,6 +89,9 @@ COMMON_FLAGS = ['-target', 'x86_64-unknown-freebsd', '-march=btver2', '-O2', '-f
 FLAG_SETS = {
     'ps4-o2': COMMON_FLAGS + ['-fstack-protector'],
     'ps4-o2-sspall': COMMON_FLAGS + ['-fstack-protector-all'],
+    # Some units were built without sibling-call optimization: a call in tail position stays a call
+    # followed by the epilogue (call; pop rbp; ret) instead of becoming a jump.
+    'ps4-o2-nosibling': COMMON_FLAGS + ['-fstack-protector', '-fno-optimize-sibling-calls'],
 }
 DEFAULT_FLAGS = 'ps4-o2'
 LANGUAGE_FLAGS = {'.c': ['-x', 'c', '-std=gnu99'], '.cpp': ['-x', 'c++', '-std=gnu++11', '-fno-rtti']}

@@ -31,14 +31,15 @@ obtain or use it.** Its public facts are enough to reproduce its output with ups
   3.5.2 and 16 for 3.3.
 
 Clang 3.4 has no `-fstack-protector-strong`; Sony carried it as a downstream patch, and it reached
-upstream in 3.5. So `tools/match.py` has two flag sets:
+upstream in 3.5. So `tools/match.py` has these flag sets:
 
 | flags | adds | use for |
 |---|---|---|
 | `ps4-o2` | `-fstack-protector` | almost everything: like `-strong`, it leaves functions without arrays or address-taken locals alone |
 | `ps4-o2-sspall` | `-fstack-protector-all` | a function whose original checks the stack canary (`-strong` would protect it) |
+| `ps4-o2-nosibling` | `-fstack-protector -fno-optimize-sibling-calls` | a function from a unit built without sibling calls: its original ends a call in tail position with `call; pop rbp; ret`, never a jump |
 
-Both use `-target x86_64-unknown-freebsd -march=btver2 -O2 -fPIC -fno-omit-frame-pointer
+All use `-target x86_64-unknown-freebsd -march=btver2 -O2 -fPIC -fno-omit-frame-pointer
 -momit-leaf-frame-pointer -fno-exceptions`. C sources add `-std=gnu99`; C++ sources add
 `-std=gnu++11 -fno-rtti`. FreeBSD is the closest upstream target: `x86_64-scei-ps4` only arrived
 in clang 3.7.
@@ -175,7 +176,7 @@ bytes or disassembly.
 |---|---|
 | `address`, `name` | the function, as in `symbols/functions.csv` |
 | `compiler` | `clang-3.4.2` |
-| `flags` | the flag set (`ps4-o2`, `ps4-o2-sspall`) |
+| `flags` | the flag set (`ps4-o2`, `ps4-o2-sspall`, `ps4-o2-nosibling`) |
 | `match_percent` | instruction similarity, one decimal; `100.0` only when byte-exact |
 | `objdiff_percent` | objdiff's score when it was run, otherwise empty |
 | `byte_exact` | `yes` or `no` |
