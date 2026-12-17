@@ -1,0 +1,14 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x02ae1b20,leaf_calls_0x78_stores_dword_at_0x20_calls_0xa8_02ae1b20,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/calls_0x78_stores_dword_at_0x20_calls_0xa8.c,47cf3730cf2a7789,2026-12-17
+0x02ae4f30,leaf_calls_0x78_stores_dword_at_0x20_calls_0xa8_02ae4f30,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/calls_0x78_stores_dword_at_0x20_calls_0xa8.c,47cf3730cf2a7789,2026-12-17
+0x02ae5620,leaf_calls_0x78_stores_dword_at_0x20_calls_0xa8_02ae5620,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/calls_0x78_stores_dword_at_0x20_calls_0xa8.c,47cf3730cf2a7789,2026-12-17
+0x02ae63d0,leaf_calls_0x78_stores_dword_at_0x20_calls_0xa8_02ae63d0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/calls_0x78_stores_dword_at_0x20_calls_0xa8.c,47cf3730cf2a7789,2026-12-17
+0x02ae6990,leaf_calls_0x78_stores_dword_at_0x20_calls_0xa8_02ae6990,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/calls_0x78_stores_dword_at_0x20_calls_0xa8.c,47cf3730cf2a7789,2026-12-17
+0x02ae7670,leaf_calls_0x78_stores_dword_at_0x20_calls_0xa8_02ae7670,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/calls_0x78_stores_dword_at_0x20_calls_0xa8.c,47cf3730cf2a7789,2026-12-17
+0x02ae7b60,leaf_calls_0x78_stores_dword_at_0x20_calls_0xa8_02ae7b60,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/calls_0x78_stores_dword_at_0x20_calls_0xa8.c,47cf3730cf2a7789,2026-12-17
+0x02ae8720,leaf_calls_0x78_stores_dword_at_0x20_calls_0xa8_02ae8720,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/calls_0x78_stores_dword_at_0x20_calls_0xa8.c,47cf3730cf2a7789,2026-12-17
+0x02b02730,leaf_calls_0x78_stores_dword_at_0x20_calls_0xa8_02b02730,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/calls_0x78_stores_dword_at_0x20_calls_0xa8.c,47cf3730cf2a7789,2026-12-17
+0x02b03140,leaf_calls_0x78_stores_dword_at_0x20_calls_0xa8_02b03140,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/calls_0x78_stores_dword_at_0x20_calls_0xa8.c,47cf3730cf2a7789,2026-12-17
+0x02b03ad0,leaf_calls_0x78_stores_dword_at_0x20_calls_0xa8_02b03ad0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/calls_0x78_stores_dword_at_0x20_calls_0xa8.c,47cf3730cf2a7789,2026-12-17
+0x02b04460,leaf_calls_0x78_stores_dword_at_0x20_calls_0xa8_02b04460,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/calls_0x78_stores_dword_at_0x20_calls_0xa8.c,47cf3730cf2a7789,2026-12-17
+0x02b04c50,leaf_calls_0x78_stores_dword_at_0x20_calls_0xa8_02b04c50,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/calls_0x78_stores_dword_at_0x20_calls_0xa8.c,47cf3730cf2a7789,2026-12-17

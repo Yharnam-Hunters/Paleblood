@@ -257,6 +257,30 @@ def first_writer(width: str) -> str:
             '{{\n    object->first = value;\n}}\n')
 
 
+OWNED_WIDE_STRING = (STDINT + '\nenum { heap_capacity = 8, inline_capacity = 7, free_slot = 0x70 };\n\n'
+                     'struct allocator;\ntypedef void (*free_method)(struct allocator *allocator, void *block);\n\n'
+                     'struct allocator {\n    const free_method *virtual_table;\n};\n\n'
+                     'struct wide_string {\n    union {\n        uint16_t inline_text[heap_capacity];\n        uint16_t *heap_text;\n'
+                     '    } text;\n    uint64_t size;\n    uint64_t capacity;\n};\n\n'
+                     'static const uint16_t *wide_string_text(const struct wide_string *string)\n{\n'
+                     '    if (string->capacity >= heap_capacity)\n        return string->text.heap_text;\n'
+                     '    return string->text.inline_text;\n}\n\n'
+                     'struct owned_wide_string {\n    struct wide_string string;\n    struct allocator *allocator;\n};\n\n'
+                     'static void owned_wide_string_reset(struct owned_wide_string *owned)\n{\n'
+                     '    if (owned->string.capacity >= heap_capacity)\n'
+                     '        owned->allocator->virtual_table[free_slot / sizeof(free_method)](owned->allocator, owned->string.text.heap_text);\n'
+                     '    owned->string.capacity = inline_capacity;\n    owned->string.size = 0;\n    owned->string.text.inline_text[0] = 0;\n}\n')
+"""A wide string (UTF-16 text inline up to seven characters, else on the heap) with the allocator that owns
+its heap text; free_slot is the allocator's free."""
+
+TEXT_SINK = ('\nstruct sink;\ntypedef uint64_t (*write_method)(struct sink *sink, const uint16_t *format, ...);\n\n'
+             'struct sink {\n    const write_method *virtual_table;\n};\n\n'
+             'struct record;\ntypedef uint64_t (*value_method)(struct record *record);\n\n'
+             'enum { value_slot = 0x60, write_slot = 0x90 };\n')
+"""A text sink's formatted write (slot 0x90; variadic, as the zeroed al before the jump shows) and the record's
+value (slot 0x60), for the writes_*_to_sink families."""
+
+
 MATCHING_TEMPLATES = {
     'fmod_single_output_driver_count': {
         'header': '// Each output reports one driver and returns success.\n',
@@ -414,9 +438,11 @@ TEMPLATES['tail_jumps_through_virtual_slot'] = {
     'per_value': 'constexpr std::size_t slot_{name} = {value};\nextern "C" uint64_t {symbol}(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n{{\n    BB_TAIL_CALL return virtual_function<slot_{name}>(object)(object, second, third, fourth, fifth, sixth);\n}}\n',
 }
 MATCHING_TEMPLATES['tail_jumps_through_virtual_slot'] = {
-    'header': '// Forwarding thunks: tail_jumps_through_virtual_slot.\n',
-    'shared': STDINT + '\n' + 'typedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\nstruct object_with_virtual_table {\n    const forwarded_function *virtual_table;\n};\n' + '',
-    'per_value': 'enum {{ slot_{name} = {value} }};\nuint64_t {symbol}(struct object_with_virtual_table *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n{{\n    return object->virtual_table[slot_{name} / sizeof(forwarded_function)](object, second, third, fourth, fifth, sixth);\n}}\n',
+    'header': ('// Forwarding thunks: tail_jumps_through_virtual_slot. The jump goes through the table entry itself, which this\n'
+               '// compiler only folds when the call passes nothing but the object, so the slot takes no other argument.\n'),
+    'shared': STDINT + '\nstruct object;\ntypedef uint64_t (*method)(struct object *);\n\nstruct object {\n    const method *virtual_table;\n};\n',
+    'per_value': ('enum {{ slot_{name} = {value} }};\nuint64_t {symbol}(struct object *object)\n{{\n'
+                  '    return object->virtual_table[slot_{name} / sizeof(method)](object);\n}}\n'),
 }
 TEMPLATES['passes_flag_to_virtual_function'] = {
     'header': "// Forwarding thunks: every member of the passes_flag_to_virtual_function family (symbols/families.csv) is\n// `48 8b 07 48 8b 40 {d8} ba 01 00 00 00 ff e0`: it tail-calls slot K of its object's virtual table with the third argument set to 1.\n// One replacement per value of K.\n",
@@ -454,9 +480,12 @@ TEMPLATES['passes_dword_argument_to_member_at_8'] = {
     'per_value': 'constexpr std::size_t slot_{name} = {value};\nextern "C" uint64_t {symbol}(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n{{\n    void *member = member_at<member_offset>(object);\n    const uint64_t value = *reinterpret_cast<const uint32_t *>(second);\n    BB_TAIL_CALL return virtual_function<slot_{name}>(member)(member, value, third, fourth, fifth, sixth);\n}}\n',
 }
 MATCHING_TEMPLATES['passes_dword_argument_to_member_at_8'] = {
-    'header': '// Forwarding thunks: passes_dword_argument_to_member_at_8.\n',
-    'shared': STDINT + '\n' + 'typedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\nstruct object_with_virtual_table {\n    const forwarded_function *virtual_table;\n};\n' + '\nenum { member_offset = 8 };\n',
-    'per_value': 'enum {{ slot_{name} = {value} }};\nuint64_t {symbol}(struct object_with_virtual_table *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n{{\n    struct object_with_virtual_table *member = *(struct object_with_virtual_table **)((uint8_t *)object + member_offset);\n    return member->virtual_table[slot_{name} / sizeof(forwarded_function)](member, *(const uint32_t *)second, third, fourth, fifth, sixth);\n}}\n',
+    'header': '// Forwarding thunks: read the dword the second argument points at, then tail-call slot K of the member at +8 with it.\n',
+    'shared': (STDINT + '\nstruct object;\ntypedef uint64_t (*method)(struct object *, uint32_t);\n\nstruct object {\n    const method *virtual_table;\n};\n\n'
+               'struct owner {\n    uint8_t unknown_0x0[0x8];\n    struct object *member;\n};\n'),
+    'per_value': ('enum {{ slot_{name} = {value} }};\nuint64_t {symbol}(const struct owner *owner, const uint32_t *argument)\n{{\n'
+                  '    uint32_t value = *argument;\n    struct object *member = owner->member;\n'
+                  '    return member->virtual_table[slot_{name} / sizeof(method)](member, value);\n}}\n'),
 }
 TEMPLATES['calls_member_at_8_with_constant'] = {
     'header': '// Forwarding thunks: every member of the calls_member_at_8_with_constant family (symbols/families.csv) is\n// `55 48 89 e5 48 8b 7f 08 48 8b 07 be {u32} ff 50 40 5d c3`: it calls slot 0x40 of the object the pointer at +8 points at with the constant K and returns its result.\n// One replacement per value of K.\n',
@@ -469,9 +498,13 @@ MATCHING_TEMPLATES['calls_member_at_8_with_constant'] = {
     'per_value': 'enum {{ constant_{name} = {value} }};\nuint64_t {symbol}(struct object_with_virtual_table *object)\n{{\n    struct object_with_virtual_table *member = *(struct object_with_virtual_table **)((uint8_t *)object + member_offset);\n    return ((method_taking_constant)member->virtual_table[constant_call_slot / sizeof(forwarded_function)])(member, constant_{name});\n}}\n',
 }
 MATCHING_TEMPLATES['exports_member_at_0x20_and_tail_calls_it'] = {
-    'header': '// Forwarding thunks: exports_member_at_0x20_and_tail_calls_it.\n',
-    'shared': STDINT + '\n' + 'typedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\nstruct object_with_virtual_table {\n    const forwarded_function *virtual_table;\n};\n' + '\nenum { exported_member_offset = 0x20, exported_slot = 8 };\n',
-    'single': 'uint64_t {symbol}(struct object_with_virtual_table *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n{{\n    struct object_with_virtual_table *member = *(struct object_with_virtual_table **)((uint8_t *)object + exported_member_offset);\n    *(struct object_with_virtual_table **)second = member;\n    return member->virtual_table[exported_slot / sizeof(forwarded_function)](member, second, third, fourth, fifth, sixth);\n}}\n',
+    'header': ('// Store the member at +0x20 through the second argument, then tail-call its slot 0x8 with only the member\n'
+               '// (the member is read again after the store, which may alias it).\n'),
+    'shared': (STDINT + '\nstruct object;\ntypedef uint64_t (*method)(struct object *);\n\nstruct object {\n    const method *virtual_table;\n};\n\n'
+               'struct owner {\n    uint8_t unknown_0x0[0x20];\n    struct object *member;\n};\n\nenum { exported_slot = 0x8 };\n'),
+    'single': ('uint64_t {symbol}(const struct owner *owner, struct object **exported)\n{{\n'
+               '    *exported = owner->member;\n'
+               '    return owner->member->virtual_table[exported_slot / sizeof(method)](owner->member);\n}}\n'),
 }
 
 # More forwarding thunks: null-checked, through members at 8 and 0x10, far slots and a table.
@@ -491,9 +524,12 @@ TEMPLATES['tail_jumps_through_member_at_8'] = {
     'per_value': 'constexpr std::size_t slot_{name} = {value};\nextern "C" uint64_t {symbol}(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n{{\n    void *member = member_at<member_offset>(object);\n    BB_TAIL_CALL return virtual_function<slot_{name}>(member)(member, second, third, fourth, fifth, sixth);\n}}\n',
 }
 MATCHING_TEMPLATES['tail_jumps_through_member_at_8'] = {
-    'header': '// Forwarding thunks: tail_jumps_through_member_at_8.\n',
-    'shared': STDINT + '\n' + 'typedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\nstruct object_with_virtual_table {\n    const forwarded_function *virtual_table;\n};\n' + '\nenum { member_offset = 8 };\n',
-    'per_value': 'enum {{ slot_{name} = {value} }};\nuint64_t {symbol}(struct object_with_virtual_table *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n{{\n    struct object_with_virtual_table *member = *(struct object_with_virtual_table **)((uint8_t *)object + member_offset);\n    return member->virtual_table[slot_{name} / sizeof(forwarded_function)](member, second, third, fourth, fifth, sixth);\n}}\n',
+    'header': ('// Forwarding thunks: tail_jumps_through_member_at_8. The jump goes through the table entry itself, which this\n'
+               '// compiler only folds when the call passes nothing but the member, so the slot takes no other argument.\n'),
+    'shared': (STDINT + '\nstruct object;\ntypedef uint64_t (*method)(struct object *);\n\nstruct object {\n    const method *virtual_table;\n};\n\n'
+               'struct owner {\n    uint8_t unknown_0x0[0x8];\n    struct object *member;\n};\n'),
+    'per_value': ('enum {{ slot_{name} = {value} }};\nuint64_t {symbol}(const struct owner *owner)\n{{\n'
+                  '    return owner->member->virtual_table[slot_{name} / sizeof(method)](owner->member);\n}}\n'),
 }
 TEMPLATES['tail_jumps_through_member_at_0x10'] = {
     'header': '// Forwarding thunks: every member of the tail_jumps_through_member_at_0x10 family (symbols/families.csv) is\n// `48 8b 7f 10 48 8b 07 ff 60 {d8}`: it tail-calls slot K of the object the pointer at +0x10 points at, with the other arguments it got (`jmp [rax+K]`).\n// One replacement per value of K.\n',
@@ -501,9 +537,12 @@ TEMPLATES['tail_jumps_through_member_at_0x10'] = {
     'per_value': 'constexpr std::size_t slot_{name} = {value};\nextern "C" uint64_t {symbol}(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n{{\n    void *member = member_at<member_offset>(object);\n    BB_TAIL_CALL return virtual_function<slot_{name}>(member)(member, second, third, fourth, fifth, sixth);\n}}\n',
 }
 MATCHING_TEMPLATES['tail_jumps_through_member_at_0x10'] = {
-    'header': '// Forwarding thunks: tail_jumps_through_member_at_0x10.\n',
-    'shared': STDINT + '\n' + 'typedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\nstruct object_with_virtual_table {\n    const forwarded_function *virtual_table;\n};\n' + '\nenum { member_offset = 0x10 };\n',
-    'per_value': 'enum {{ slot_{name} = {value} }};\nuint64_t {symbol}(struct object_with_virtual_table *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n{{\n    struct object_with_virtual_table *member = *(struct object_with_virtual_table **)((uint8_t *)object + member_offset);\n    return member->virtual_table[slot_{name} / sizeof(forwarded_function)](member, second, third, fourth, fifth, sixth);\n}}\n',
+    'header': ('// Forwarding thunks: tail_jumps_through_member_at_0x10. The jump goes through the table entry itself, which this\n'
+               '// compiler only folds when the call passes nothing but the member, so the slot takes no other argument.\n'),
+    'shared': (STDINT + '\nstruct object;\ntypedef uint64_t (*method)(struct object *);\n\nstruct object {\n    const method *virtual_table;\n};\n\n'
+               'struct owner {\n    uint8_t unknown_0x0[0x10];\n    struct object *member;\n};\n'),
+    'per_value': ('enum {{ slot_{name} = {value} }};\nuint64_t {symbol}(const struct owner *owner)\n{{\n'
+                  '    return owner->member->virtual_table[slot_{name} / sizeof(method)](owner->member);\n}}\n'),
 }
 TEMPLATES['tail_calls_member_at_8'] = {
     'header': '// Forwarding thunks: every member of the tail_calls_member_at_8 family (symbols/families.csv) is\n// `48 8b 7f 08 48 8b 07 48 8b 40 {d8} ff e0`: it tail-calls slot K of the object the pointer at +8 points at, with the other arguments it got.\n// One replacement per value of K.\n',
@@ -531,9 +570,11 @@ TEMPLATES['tail_jumps_through_far_virtual_slot'] = {
     'per_value': 'constexpr std::size_t slot_{name} = {value};\nextern "C" uint64_t {symbol}(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n{{\n    BB_TAIL_CALL return virtual_function<slot_{name}>(object)(object, second, third, fourth, fifth, sixth);\n}}\n',
 }
 MATCHING_TEMPLATES['tail_jumps_through_far_virtual_slot'] = {
-    'header': '// Forwarding thunks: tail_jumps_through_far_virtual_slot.\n',
-    'shared': STDINT + '\n' + 'typedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\nstruct object_with_virtual_table {\n    const forwarded_function *virtual_table;\n};\n' + '',
-    'per_value': 'enum {{ slot_{name} = {value} }};\nuint64_t {symbol}(struct object_with_virtual_table *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n{{\n    return object->virtual_table[slot_{name} / sizeof(forwarded_function)](object, second, third, fourth, fifth, sixth);\n}}\n',
+    'header': ('// Forwarding thunks: tail_jumps_through_far_virtual_slot. The jump goes through the table entry itself, which this\n'
+               '// compiler only folds when the call passes nothing but the object, so the slot takes no other argument.\n'),
+    'shared': STDINT + '\nstruct object;\ntypedef uint64_t (*method)(struct object *);\n\nstruct object {\n    const method *virtual_table;\n};\n',
+    'per_value': ('enum {{ slot_{name} = {value} }};\nuint64_t {symbol}(struct object *object)\n{{\n'
+                  '    return object->virtual_table[slot_{name} / sizeof(method)](object);\n}}\n'),
 }
 TEMPLATES['tail_jumps_through_table_with_second_argument'] = {
     'header': "// Forwarding thunks: every member of the tail_jumps_through_table_with_second_argument family (symbols/families.csv) is\n// `48 89 f8 48 89 f7 ff 60 {d8}`: it tail-calls entry K of the function table its first argument points at, with its second argument as that function's first and second.\n// One replacement per value of K.\n",
@@ -541,9 +582,10 @@ TEMPLATES['tail_jumps_through_table_with_second_argument'] = {
     'per_value': 'constexpr std::size_t slot_{name} = {value};\nextern "C" uint64_t {symbol}(void *table, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n{{\n    void *receiver = reinterpret_cast<void *>(second);\n    BB_TAIL_CALL return table_entry<slot_{name}>(table)(receiver, second, third, fourth, fifth, sixth);\n}}\n',
 }
 MATCHING_TEMPLATES['tail_jumps_through_table_with_second_argument'] = {
-    'header': '// Forwarding thunks: tail_jumps_through_table_with_second_argument.\n',
-    'shared': STDINT + '\n' + 'typedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\nstruct object_with_virtual_table {\n    const forwarded_function *virtual_table;\n};\n' + '',
-    'per_value': 'enum {{ slot_{name} = {value} }};\nuint64_t {symbol}(const forwarded_function *table, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n{{\n    return table[slot_{name} / sizeof(forwarded_function)]((void *)second, second, third, fourth, fifth, sixth);\n}}\n',
+    'header': '// Forwarding thunks: tail-call entry K of the table in the first argument with the second argument alone.\n',
+    'shared': STDINT + '\ntypedef uint64_t (*entry)(uint64_t);\n',
+    'per_value': ('enum {{ slot_{name} = {value} }};\nuint64_t {symbol}(const entry *table, uint64_t argument)\n{{\n'
+                  '    return table[slot_{name} / sizeof(entry)](argument);\n}}\n'),
 }
 
 
@@ -778,28 +820,26 @@ MATCHING_TEMPLATES['adjusts_pointer_at_8_unless_null'] = {
                '{{\n    return object->owner ? (uint8_t *)object->owner + OWNER_BASE_SUBOBJECT : 0;\n}}\n'),
 }
 MATCHING_TEMPLATES['reads_wide_string_text_at_0x30'] = {
-    'header': '// Wide string text: inline at +8 below capacity 8 (at +0x20), else the heap text pointer at +8.\n',
-    'shared': (STDINT + '\nenum {{ inline_capacity = 8 }};\n\nstruct wide_string {\n    uint64_t unknown_before_text;\n'
-               '    union {\n        uint16_t inline_text[inline_capacity];\n        uint16_t *heap_text;\n    }} text;\n'
-               '    uint64_t length;\n    uint64_t capacity;\n}};\n\n'
-               'struct object_with_wide_string {\n    uint8_t unknown_before_string[0x30];\n'
-               '    struct wide_string *string;\n}};\n').replace('{{', '{').replace('}}', '}'),
-    'single': ('const uint16_t *{symbol}(const struct object_with_wide_string *object)\n'
-               '{{\n    const struct wide_string *string = object->string;\n'
-               '    return string->capacity < inline_capacity ? string->text.inline_text : string->text.heap_text;\n}}\n'),
+    'header': '// Return the text of the wide string at +8 of what +0x30 points at.\n',
+    'shared': OWNED_WIDE_STRING + ('\nstruct string_at_8 {\n    uint64_t unknown_0x0;\n    struct wide_string string;\n};\n\n'
+                                   'struct object_with_wide_string {\n    uint8_t unknown_0x0[0x30];\n    const struct string_at_8 *string;\n};\n'),
+    'single': ('const uint16_t *{symbol}(const struct object_with_wide_string *object)\n{{\n'
+               '    return wide_string_text(&object->string->string);\n}}\n'),
 }
 BIT_FIELDS = (STDINT + '\nenum { low_bits = 10, middle_bits = 18, top_bits = 4 };\n\n'
               'struct packed_bits {\n    uint32_t low : low_bits;\n    uint32_t middle : middle_bits;\n'
               '    uint32_t top : top_bits;\n};\n')
 MATCHING_TEMPLATES['writes_top_four_bits_of_first_dword'] = {
-    'header': '// Bit-field setters: bits 28..31 of the first dword.\n',
-    'shared': BIT_FIELDS,
-    'single': 'void {symbol}(struct packed_bits *bits, uint32_t value)\n{{\n    bits->top = value;\n}}\n',
+    'header': '// Replace the top four bits of the first dword with the value, keeping the low 28.\n',
+    'shared': STDINT + '\nenum { top_shift = 28, kept_bits = 0x0fffffff };\n',
+    'single': ('void {symbol}(uint32_t *word, uint32_t value)\n{{\n'
+               '    *word = (*word & kept_bits) | (value << top_shift);\n}}\n'),
 }
 MATCHING_TEMPLATES['writes_low_ten_bits_of_first_dword'] = {
-    'header': '// Bit-field setters: bits 0..9 of the first dword.\n',
-    'shared': BIT_FIELDS,
-    'single': 'void {symbol}(struct packed_bits *bits, uint32_t value)\n{{\n    bits->low = value;\n}}\n',
+    'header': '// Replace the low ten bits of the first dword with those of the value, keeping the rest.\n',
+    'shared': STDINT + '\nenum { low_bits = 0x3ff };\n',
+    'single': ('void {symbol}(uint32_t *word, uint32_t value)\n{{\n'
+               '    *word = (*word & ~(uint32_t)low_bits) | (value & low_bits);\n}}\n'),
 }
 MATCHING_TEMPLATES['packs_first_dword_from_two_bit_fields'] = {
     'header': '// Bit-field packers: bits 0..9 and 28..31 of the first dword, the middle clear.\n',
@@ -821,55 +861,114 @@ def matching_flags(family: str, default: str) -> str:
     return MATCHING_TEMPLATES.get(family, {}).get('flags', default)
 
 # Delegate calls (symbols/families.csv; replacements in game/leaf/delegates.cpp).
+def delegate_call_shared(handler_parameters: str, record_fields: str, argument_fields: str = '',
+                         returns: str = 'void') -> str:
+    """The C++ declarations of a delegate-call family: a delegate is an object and a pointer to one of its
+    member functions (the handler); bound() is the check that both are set. Calling through the pointer to
+    member lets the compiler load the handler as one value, as the originals do."""
+    text = (STDINT + '\nstruct Listener;\n'
+            f'typedef {returns} (Listener::*Handler)({handler_parameters});\n\n'
+            'struct Delegate {\n    Listener *object;\n    Handler handler;\n};\n\n'
+            'static inline bool bound(const Delegate &delegate)\n{\n'
+            '    return delegate.handler != 0 && delegate.object != 0;\n}\n\n'
+            f'struct Record {{\n{record_fields}}};\n')
+    if argument_fields:
+        text += f'\nstruct Argument {{\n{argument_fields}}};\n'
+    return text
+
+
 MATCHING_TEMPLATES['calls_delegate_with_argument_field_0x10'] = {
-    'header': '// Delegate calls: when set: the delegate at +8 with the qword at +0x10 of the second argument and the dword at +0x28.\n',
-    'shared': STDINT + '\n' + 'struct member_function_pointer {\n    uintptr_t function;\n    intptr_t adjustment;\n};\n\ntypedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\nenum { virtual_member_function = 1 };\n\nstruct record {\n    uint8_t unknown_0x0[0x8];\n    void *object;\n    struct member_function_pointer method;\n    uint8_t unknown_0x20[0x8];\n    uint32_t value;\n};\n\nstruct argument {\n    uint8_t unknown_0x0[0x10];\n    uint64_t value;\n};\n',
-    'single': 'void {symbol}(const struct record *record, const struct argument *argument, uint64_t third, uint64_t fourth,\n              uint64_t fifth, uint64_t sixth)\n{{\n    if (record->method.function == 0 || record->object == 0)\n        return;\n    uint8_t *target = (uint8_t *)record->object + record->method.adjustment;\n    forwarded_function function = (forwarded_function)record->method.function;\n    if (record->method.function & virtual_member_function)\n        function = *(forwarded_function *)(*(uint8_t **)target + record->method.function - virtual_member_function);\n    function(target, argument->value, record->value, fourth, fifth, sixth);\n}}\n',
+    'header': '// Delegate calls: when the delegate at +8 is bound, call it with the qword at +0x10 of the second argument and the dword at +0x28.\n',
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t value, uint32_t context',
+                                   '    char unknown_0x0[0x8];\n    Delegate delegate;\n    char unknown_0x20[0x8];\n    uint32_t context;\n',
+                                   '    char unknown_0x0[0x10];\n    uint64_t value;\n'),
+    'single': ('extern "C" void {symbol}(const Record *record, const Argument *argument)\n{{\n'
+               '    if (bound(record->delegate))\n'
+               '        (record->delegate.object->*record->delegate.handler)(argument->value, record->context);\n}}\n'),
 }
 MATCHING_TEMPLATES['calls_delegate_with_argument_field_8'] = {
-    'header': '// Delegate calls: when set: the delegate at +8 with the qword at +8 of the second argument and the dword at +0x28.\n',
-    'shared': STDINT + '\n' + 'struct member_function_pointer {\n    uintptr_t function;\n    intptr_t adjustment;\n};\n\ntypedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\nenum { virtual_member_function = 1 };\n\nstruct record {\n    uint8_t unknown_0x0[0x8];\n    void *object;\n    struct member_function_pointer method;\n    uint8_t unknown_0x20[0x8];\n    uint32_t value;\n};\n\nstruct argument {\n    uint8_t unknown_0x0[0x8];\n    uint64_t value;\n};\n',
-    'single': 'void {symbol}(const struct record *record, const struct argument *argument, uint64_t third, uint64_t fourth,\n              uint64_t fifth, uint64_t sixth)\n{{\n    if (record->method.function == 0 || record->object == 0)\n        return;\n    uint8_t *target = (uint8_t *)record->object + record->method.adjustment;\n    forwarded_function function = (forwarded_function)record->method.function;\n    if (record->method.function & virtual_member_function)\n        function = *(forwarded_function *)(*(uint8_t **)target + record->method.function - virtual_member_function);\n    function(target, argument->value, record->value, fourth, fifth, sixth);\n}}\n',
+    'header': '// Delegate calls: when the delegate at +8 is bound, call it with the qword at +8 of the second argument and the dword at +0x28.\n',
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t value, uint32_t context',
+                                   '    char unknown_0x0[0x8];\n    Delegate delegate;\n    char unknown_0x20[0x8];\n    uint32_t context;\n',
+                                   '    char unknown_0x0[0x8];\n    uint64_t value;\n'),
+    'single': ('extern "C" void {symbol}(const Record *record, const Argument *argument)\n{{\n'
+               '    if (bound(record->delegate))\n'
+               '        (record->delegate.object->*record->delegate.handler)(argument->value, record->context);\n}}\n'),
 }
 MATCHING_TEMPLATES['calls_delegate_with_dword_at_0x20'] = {
-    'header': '// Delegate calls: when set: the delegate at +8 with the dword at +0x20.\n',
-    'shared': STDINT + '\n' + 'struct member_function_pointer {\n    uintptr_t function;\n    intptr_t adjustment;\n};\n\ntypedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\nenum { virtual_member_function = 1 };\n\nstruct record {\n    uint8_t unknown_0x0[0x8];\n    void *object;\n    struct member_function_pointer method;\n    uint32_t value;\n};\n',
-    'single': 'void {symbol}(const struct record *record, uint64_t second, uint64_t third, uint64_t fourth,\n              uint64_t fifth, uint64_t sixth)\n{{\n    if (record->method.function == 0 || record->object == 0)\n        return;\n    uint8_t *target = (uint8_t *)record->object + record->method.adjustment;\n    forwarded_function function = (forwarded_function)record->method.function;\n    if (record->method.function & virtual_member_function)\n        function = *(forwarded_function *)(*(uint8_t **)target + record->method.function - virtual_member_function);\n    function(target, record->value, third, fourth, fifth, sixth);\n}}\n',
+    'header': '// Delegate calls: when the delegate at +8 is bound, call it with the dword at +0x20.\n',
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint32_t context',
+                                   '    char unknown_0x0[0x8];\n    Delegate delegate;\n    uint32_t context;\n'),
+    'single': ('extern "C" void {symbol}(const Record *record)\n{{\n'
+               '    if (bound(record->delegate))\n'
+               '        (record->delegate.object->*record->delegate.handler)(record->context);\n}}\n'),
 }
 MATCHING_TEMPLATES['calls_delegate_at_0x18_with_dword_at_0x40'] = {
-    'header': '// Delegate calls: when set: the delegate at +0x18 with the second argument and the dword at +0x40.\n',
-    'shared': STDINT + '\n' + 'struct member_function_pointer {\n    uintptr_t function;\n    intptr_t adjustment;\n};\n\ntypedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\nenum { virtual_member_function = 1 };\n\nstruct record {\n    uint8_t unknown_0x0[0x18];\n    void *object;\n    struct member_function_pointer method;\n    uint8_t unknown_0x30[0x10];\n    uint32_t value;\n};\n',
-    'single': 'void {symbol}(const struct record *record, uint64_t second, uint64_t third, uint64_t fourth,\n              uint64_t fifth, uint64_t sixth)\n{{\n    if (record->method.function == 0)\n        return;\n    uint8_t *target = (uint8_t *)record->object + record->method.adjustment;\n    forwarded_function function = (forwarded_function)record->method.function;\n    if (record->method.function & virtual_member_function)\n        function = *(forwarded_function *)(*(uint8_t **)target + record->method.function - virtual_member_function);\n    function(target, second, record->value, fourth, fifth, sixth);\n}}\n',
+    'header': '// Delegate calls: when the delegate at +0x18 has a handler, call it with the second argument and the dword at +0x40.\n',
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t value, uint32_t context',
+                                   '    char unknown_0x0[0x18];\n    Delegate delegate;\n    char unknown_0x30[0x10];\n    uint32_t context;\n'),
+    'single': ('extern "C" void {symbol}(const Record *record, uint64_t value)\n{{\n'
+               '    if (record->delegate.handler)\n'
+               '        (record->delegate.object->*record->delegate.handler)(value, record->context);\n}}\n'),
 }
 MATCHING_TEMPLATES['calls_flagged_delegate_with_dword_at_0x18'] = {
-    'header': '// Delegate calls: when the flag 0x40 at +0xb is set: the method at +0x20 on the object at +0x10 with the dword at +0x18.\n',
-    'shared': STDINT + '\n' + 'struct member_function_pointer {\n    uintptr_t function;\n    intptr_t adjustment;\n};\n\ntypedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\nenum { virtual_member_function = 1 };\nenum { record_call_flag = 0x40 };\n\nstruct record {\n    uint8_t unknown_0x0[0xb];\n    uint8_t flags;\n    uint8_t unknown_0xc[0x4];\n    void *object;\n    uint32_t value;\n    uint8_t unknown_0x1c[0x4];\n    struct member_function_pointer method;\n};\n',
-    'single': 'void {symbol}(const struct record *record, uint64_t second, uint64_t third, uint64_t fourth,\n              uint64_t fifth, uint64_t sixth)\n{{\n    if ((record->flags & record_call_flag) == 0)\n        return;\n    uint8_t *target = (uint8_t *)record->object + record->method.adjustment;\n    forwarded_function function = (forwarded_function)record->method.function;\n    if (record->method.function & virtual_member_function)\n        function = *(forwarded_function *)(*(uint8_t **)target + record->method.function - virtual_member_function);\n    function(target, record->value, third, fourth, fifth, sixth);\n}}\n',
+    'header': '// Delegate calls: when the flag 0x40 at +0xb is set, call the handler at +0x20 on the object at +0x10 with the dword at +0x18.\n',
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint32_t context',
+                                   '    char unknown_0x0[0xb];\n    uint8_t flags;\n    char unknown_0xc[0x4];\n    Listener *object;\n'
+                                   '    uint32_t context;\n    char unknown_0x1c[0x4];\n    Handler handler;\n') + '\nenum { record_call_flag = 0x40 };\n',
+    'single': ('extern "C" void {symbol}(const Record *record)\n{{\n'
+               '    if (record->flags & record_call_flag)\n'
+               '        (record->object->*record->handler)(record->context);\n}}\n'),
 }
 MATCHING_TEMPLATES['calls_delegate_with_part_of_argument_target'] = {
-    'header': '// Delegate calls: when set: the delegate at +8 with the part 0x28 into what the second argument points at, and the dword at +0x20.\n',
-    'shared': STDINT + '\n' + 'struct member_function_pointer {\n    uintptr_t function;\n    intptr_t adjustment;\n};\n\ntypedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\nenum { virtual_member_function = 1 };\nenum { argument_part_offset = 0x28 };\n\nstruct record {\n    uint8_t unknown_0x0[0x8];\n    void *object;\n    struct member_function_pointer method;\n    uint32_t value;\n};\n\nstruct argument {\n    uint8_t unknown_0x0[0x8];\n    uint8_t *target;\n};\n',
-    'single': 'void {symbol}(const struct record *record, const struct argument *argument, uint64_t third, uint64_t fourth,\n              uint64_t fifth, uint64_t sixth)\n{{\n    if (argument == 0 || argument->target == 0 || record->object == 0)\n        return;\n    uint8_t *target = (uint8_t *)record->object + record->method.adjustment;\n    forwarded_function function = (forwarded_function)record->method.function;\n    if (record->method.function & virtual_member_function)\n        function = *(forwarded_function *)(*(uint8_t **)target + record->method.function - virtual_member_function);\n    function(target, (uint64_t)(argument->target + argument_part_offset), record->value, fourth, fifth, sixth);\n}}\n',
+    'header': ('// Delegate calls: when the second argument and its target are set and the delegate at +8 has an object, call it\n'
+               '// with the part 0x28 into the target and the dword at +0x20.\n'),
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint8_t *part, uint32_t context',
+                                   '    char unknown_0x0[0x8];\n    Delegate delegate;\n    uint32_t context;\n',
+                                   '    char unknown_0x0[0x8];\n    uint8_t *target;\n') + '\nenum { argument_part_offset = 0x28 };\n',
+    'single': ('extern "C" void {symbol}(const Record *record, const Argument *argument)\n{{\n'
+               '    if (!argument || !argument->target || !record->delegate.object)\n        return;\n'
+               '    (record->delegate.object->*record->delegate.handler)(argument->target + argument_part_offset, record->context);\n}}\n'),
 }
 MATCHING_TEMPLATES['forwards_to_delegate_at_0x10'] = {
-    'header': '// Delegate calls: tail-call the delegate at +0x10 with the same other arguments.\n',
-    'shared': STDINT + '\n' + 'struct member_function_pointer {\n    uintptr_t function;\n    intptr_t adjustment;\n};\n\ntypedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\nenum { virtual_member_function = 1 };\n\nstruct record {\n    uint8_t unknown_0x0[0x10];\n    void *object;\n    struct member_function_pointer method;\n};\n',
-    'single': 'uint64_t {symbol}(const struct record *record, uint64_t second, uint64_t third, uint64_t fourth,\n                  uint64_t fifth, uint64_t sixth)\n{{\n    uint8_t *target = (uint8_t *)record->object + record->method.adjustment;\n    forwarded_function function = (forwarded_function)record->method.function;\n    if (record->method.function & virtual_member_function)\n        function = *(forwarded_function *)(*(uint8_t **)target + record->method.function - virtual_member_function);\n    return function(target, second, third, fourth, fifth, sixth);\n}}\n',
+    'header': ('// Delegate calls: tail-call the delegate at +0x10 with the other arguments. The target is held in rcx, so the\n'
+               '// handler takes at most two arguments besides its object.\n'),
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t second, uint64_t third', '    char unknown_0x0[0x10];\n    Delegate delegate;\n', returns='uint64_t'),
+    'single': ('extern "C" uint64_t {symbol}(const Record *record, uint64_t second, uint64_t third)\n{{\n'
+               '    return (record->delegate.object->*record->delegate.handler)(second, third);\n}}\n'),
 }
 MATCHING_TEMPLATES['forwards_to_delegate_at_0x18'] = {
-    'header': '// Delegate calls: tail-call the delegate at +0x18 with the same other arguments.\n',
-    'shared': STDINT + '\n' + 'struct member_function_pointer {\n    uintptr_t function;\n    intptr_t adjustment;\n};\n\ntypedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\nenum { virtual_member_function = 1 };\n\nstruct record {\n    uint8_t unknown_0x0[0x18];\n    void *object;\n    struct member_function_pointer method;\n};\n',
-    'single': 'uint64_t {symbol}(const struct record *record, uint64_t second, uint64_t third, uint64_t fourth,\n                  uint64_t fifth, uint64_t sixth)\n{{\n    uint8_t *target = (uint8_t *)record->object + record->method.adjustment;\n    forwarded_function function = (forwarded_function)record->method.function;\n    if (record->method.function & virtual_member_function)\n        function = *(forwarded_function *)(*(uint8_t **)target + record->method.function - virtual_member_function);\n    return function(target, second, third, fourth, fifth, sixth);\n}}\n',
+    'header': ('// Delegate calls: tail-call the delegate at +0x18 with the other arguments. The target is held in rcx, so the\n'
+               '// handler takes at most two arguments besides its object.\n'),
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t second, uint64_t third', '    char unknown_0x0[0x18];\n    Delegate delegate;\n', returns='uint64_t'),
+    'single': ('extern "C" uint64_t {symbol}(const Record *record, uint64_t second, uint64_t third)\n{{\n'
+               '    return (record->delegate.object->*record->delegate.handler)(second, third);\n}}\n'),
 }
 MATCHING_TEMPLATES['forwards_to_delegate_at_0x20'] = {
-    'header': '// Delegate calls: tail-call the delegate at +0x20 with the same other arguments.\n',
-    'shared': STDINT + '\n' + 'struct member_function_pointer {\n    uintptr_t function;\n    intptr_t adjustment;\n};\n\ntypedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\nenum { virtual_member_function = 1 };\n\nstruct record {\n    uint8_t unknown_0x0[0x20];\n    void *object;\n    struct member_function_pointer method;\n};\n',
-    'single': 'uint64_t {symbol}(const struct record *record, uint64_t second, uint64_t third, uint64_t fourth,\n                  uint64_t fifth, uint64_t sixth)\n{{\n    uint8_t *target = (uint8_t *)record->object + record->method.adjustment;\n    forwarded_function function = (forwarded_function)record->method.function;\n    if (record->method.function & virtual_member_function)\n        function = *(forwarded_function *)(*(uint8_t **)target + record->method.function - virtual_member_function);\n    return function(target, second, third, fourth, fifth, sixth);\n}}\n',
+    'header': ('// Delegate calls: tail-call the delegate at +0x20 with the other arguments. The target is held in rcx, so the\n'
+               '// handler takes at most two arguments besides its object.\n'),
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t second, uint64_t third', '    char unknown_0x0[0x20];\n    Delegate delegate;\n', returns='uint64_t'),
+    'single': ('extern "C" uint64_t {symbol}(const Record *record, uint64_t second, uint64_t third)\n{{\n'
+               '    return (record->delegate.object->*record->delegate.handler)(second, third);\n}}\n'),
 }
 MATCHING_TEMPLATES['calls_delegate_at_0x50_when_argument_flagged'] = {
-    'header': '// Delegate calls: when the flag 0x10 at +0x3d of the second argument is set: the delegate at +0x50 with the dword at +0x68.\n',
-    'shared': STDINT + '\n' + 'struct member_function_pointer {\n    uintptr_t function;\n    intptr_t adjustment;\n};\n\ntypedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\nenum { virtual_member_function = 1 };\nenum { argument_call_flag = 0x10 };\n\nstruct record {\n    uint8_t unknown_0x0[0x50];\n    void *object;\n    struct member_function_pointer method;\n    uint32_t value;\n};\n\nstruct argument {\n    uint8_t unknown_0x0[0x3d];\n    uint8_t flags;\n};\n',
-    'single': 'void {symbol}(const struct record *record, const struct argument *argument, uint64_t third, uint64_t fourth,\n              uint64_t fifth, uint64_t sixth)\n{{\n    if ((argument->flags & argument_call_flag) == 0)\n        return;\n    uint8_t *target = (uint8_t *)record->object + record->method.adjustment;\n    forwarded_function function = (forwarded_function)record->method.function;\n    if (record->method.function & virtual_member_function)\n        function = *(forwarded_function *)(*(uint8_t **)target + record->method.function - virtual_member_function);\n    function(target, record->value, third, fourth, fifth, sixth);\n}}\n',
+    'header': '// Delegate calls: when the flag 0x10 at +0x3d of the second argument is set, call the delegate at +0x50 with the dword at +0x68.\n',
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint32_t context',
+                                   '    char unknown_0x0[0x50];\n    Delegate delegate;\n    uint32_t context;\n',
+                                   '    char unknown_0x0[0x3d];\n    uint8_t flags;\n') + '\nenum { argument_call_flag = 0x10 };\n',
+    'single': ('extern "C" void {symbol}(const Record *record, const Argument *argument)\n{{\n'
+               '    if (argument->flags & argument_call_flag)\n'
+               '        (record->delegate.object->*record->delegate.handler)(record->context);\n}}\n'),
 }
 
 
@@ -998,39 +1097,66 @@ def render(root: str, name: str) -> str:
 
 # Records that call virtual functions (symbols/families.csv; game/leaf/virtual_records.cpp).
 MATCHING_TEMPLATES['writes_wide_string_at_0x28_to_sink'] = {
-    'header': "// Records that call virtual functions: write the text of the wide string at +0x28 and the record's slot 0x60 value through the sink's slot 0x90.\n",
-    'shared': STDINT + '#include <stddef.h>\n\nenum { heap_capacity = 8, inline_capacity = 7 };\n\nstruct wide_string {\n    union {\n        uint16_t inline_text[heap_capacity];\n        uint16_t *heap_text;\n    } text;\n    uint64_t size;\n    uint64_t capacity;\n};\n\ntypedef uint64_t (*slot_function)(void *, ...);\n\nstatic slot_function virtual_slot(const void *object, size_t offset)\n{\n    return *(const slot_function *)(*(const uint8_t *const *)object + offset);\n}\n' + '\nenum { value_slot = 0x60, write_slot = 0x90 };\n\nstruct record {\n    uint8_t unknown_0x0[0x28];\n    struct wide_string string;\n};\n',
-    'single': 'uint64_t {symbol}(struct record *record, void *sink)\n{{\n    slot_function write = virtual_slot(sink, write_slot);\n    const uint16_t *text = record->string.capacity < heap_capacity ? record->string.text.inline_text\n                                                                    : record->string.text.heap_text;\n    return write(sink, text, virtual_slot(record, value_slot)(record));\n}}\n',
+    'header': '// Write the wide string at +0x28 to the sink (its slot 0x90) with the value of the record\'s slot 0x60.\n',
+    'shared': OWNED_WIDE_STRING + TEXT_SINK + ('\nstruct record {\n    const value_method *virtual_table;\n    uint8_t unknown_0x8[0x20];\n'
+                                               '    struct wide_string string;\n};\n'),
+    'single': ('uint64_t {symbol}(struct record *record, struct sink *sink)\n{{\n'
+               '    write_method write = sink->virtual_table[write_slot / sizeof(write_method)];\n'
+               '    const uint16_t *text = wide_string_text(&record->string);\n'
+               '    return write(sink, text, record->virtual_table[value_slot / sizeof(value_method)](record));\n}}\n'),
 }
 MATCHING_TEMPLATES['writes_wide_string_through_0x20_to_sink'] = {
-    'header': '// Records that call virtual functions: the same with the wide string the pointer at +0x20 points at.\n',
-    'shared': STDINT + '#include <stddef.h>\n\nenum { heap_capacity = 8, inline_capacity = 7 };\n\nstruct wide_string {\n    union {\n        uint16_t inline_text[heap_capacity];\n        uint16_t *heap_text;\n    } text;\n    uint64_t size;\n    uint64_t capacity;\n};\n\ntypedef uint64_t (*slot_function)(void *, ...);\n\nstatic slot_function virtual_slot(const void *object, size_t offset)\n{\n    return *(const slot_function *)(*(const uint8_t *const *)object + offset);\n}\n' + '\nenum { value_slot = 0x60, write_slot = 0x90 };\n\nstruct string_at_8 {\n    uint64_t unknown_0x0;\n    struct wide_string string;\n};\n\nstruct record {\n    uint8_t unknown_0x0[0x20];\n    struct string_at_8 *string;\n};\n',
-    'single': 'uint64_t {symbol}(struct record *record, void *sink)\n{{\n    slot_function write = virtual_slot(sink, write_slot);\n    struct wide_string *string = &record->string->string;\n    const uint16_t *text = string->capacity < heap_capacity ? string->text.inline_text : string->text.heap_text;\n    return write(sink, text, virtual_slot(record, value_slot)(record));\n}}\n',
+    'header': '// Write the wide string at +8 of what +0x20 points at to the sink (its slot 0x90) with the value of the record\'s slot 0x60.\n',
+    'shared': OWNED_WIDE_STRING + TEXT_SINK + ('\nstruct string_at_8 {\n    uint64_t unknown_0x0;\n    struct wide_string string;\n};\n\n'
+                                               'struct record {\n    const value_method *virtual_table;\n    uint8_t unknown_0x8[0x18];\n'
+                                               '    struct string_at_8 *string;\n};\n'),
+    'single': ('uint64_t {symbol}(struct record *record, struct sink *sink)\n{{\n'
+               '    write_method write = sink->virtual_table[write_slot / sizeof(write_method)];\n'
+               '    const uint16_t *text = wide_string_text(&record->string->string);\n'
+               '    return write(sink, text, record->virtual_table[value_slot / sizeof(value_method)](record));\n}}\n'),
 }
 MATCHING_TEMPLATES['writes_text_at_0x20_to_sink'] = {
-    'header': '// Records that call virtual functions: the same with the text pointer at +0x20.\n',
-    'shared': STDINT + '#include <stddef.h>\n\nenum { heap_capacity = 8, inline_capacity = 7 };\n\nstruct wide_string {\n    union {\n        uint16_t inline_text[heap_capacity];\n        uint16_t *heap_text;\n    } text;\n    uint64_t size;\n    uint64_t capacity;\n};\n\ntypedef uint64_t (*slot_function)(void *, ...);\n\nstatic slot_function virtual_slot(const void *object, size_t offset)\n{\n    return *(const slot_function *)(*(const uint8_t *const *)object + offset);\n}\n' + '\nenum { value_slot = 0x60, write_slot = 0x90 };\n\nstruct record {\n    uint8_t unknown_0x0[0x20];\n    const uint16_t *text;\n};\n',
-    'single': 'uint64_t {symbol}(struct record *record, void *sink)\n{{\n    slot_function write = virtual_slot(sink, write_slot);\n    const uint16_t *text = record->text;\n    return write(sink, text, virtual_slot(record, value_slot)(record));\n}}\n',
+    'header': '// Write the text at +0x20 to the sink (its slot 0x90) with the value of the record\'s slot 0x60.\n',
+    'shared': STDINT + TEXT_SINK + ('\nstruct record {\n    const value_method *virtual_table;\n    uint8_t unknown_0x8[0x18];\n'
+                                    '    const uint16_t *text;\n};\n'),
+    'single': ('uint64_t {symbol}(struct record *record, struct sink *sink)\n{{\n'
+               '    write_method write = sink->virtual_table[write_slot / sizeof(write_method)];\n'
+               '    const uint16_t *text = record->text;\n'
+               '    return write(sink, text, record->virtual_table[value_slot / sizeof(value_method)](record));\n}}\n'),
 }
 MATCHING_TEMPLATES['toggles_flag_at_8_through_first_virtual'] = {
-    'header': '// Records that call virtual functions: switch on (second argument not 0) or off through slot 0 and keep the state in the byte at +8.\n',
-    'shared': STDINT + '#include <stddef.h>\n\nenum { heap_capacity = 8, inline_capacity = 7 };\n\nstruct wide_string {\n    union {\n        uint16_t inline_text[heap_capacity];\n        uint16_t *heap_text;\n    } text;\n    uint64_t size;\n    uint64_t capacity;\n};\n\ntypedef uint64_t (*slot_function)(void *, ...);\n\nstatic slot_function virtual_slot(const void *object, size_t offset)\n{\n    return *(const slot_function *)(*(const uint8_t *const *)object + offset);\n}\n' + '\nenum { state_offset = 0x8, switch_slot = 0 };\n',
-    'single': 'uint64_t {symbol}(uint8_t *object, uint64_t on)\n{{\n    if (on != 0 && object[state_offset] != 0)\n        return 0;\n    uint64_t result = virtual_slot(object, switch_slot)(object, on);\n    if ((uint32_t)result != 0)\n        return result;\n    object[state_offset] = on != 0;\n    return 0;\n}}\n',
+    'header': ('// Switch on (a nonzero second argument) unless already on, or off, through slot 0; when it returns 0, record\n'
+               '// the new state in the byte at +8.\n'),
+    'shared': (STDINT + '#include <stdbool.h>\n\nstruct switchable;\ntypedef int (*switch_method)(struct switchable *object, uint64_t on);\n\n'
+               'struct switchable {\n    const switch_method *virtual_table;\n    bool active;\n};\n'),
+    'single': ('int {symbol}(struct switchable *object, uint64_t on)\n{{\n'
+               '    if (on) {{\n        if (object->active)\n            return 0;\n'
+               '        int result = object->virtual_table[0](object, on);\n        if (result)\n            return result;\n'
+               '        object->active = true;\n    }} else {{\n'
+               '        int result = object->virtual_table[0](object, on);\n        if (result)\n            return result;\n'
+               '        object->active = false;\n    }}\n    return 0;\n}}\n'),
 }
 MATCHING_TEMPLATES['toggles_flag_at_0x20_through_first_virtual'] = {
-    'header': '// Records that call virtual functions: the same with the state in the byte at +0x20.\n',
-    'shared': STDINT + '#include <stddef.h>\n\nenum { heap_capacity = 8, inline_capacity = 7 };\n\nstruct wide_string {\n    union {\n        uint16_t inline_text[heap_capacity];\n        uint16_t *heap_text;\n    } text;\n    uint64_t size;\n    uint64_t capacity;\n};\n\ntypedef uint64_t (*slot_function)(void *, ...);\n\nstatic slot_function virtual_slot(const void *object, size_t offset)\n{\n    return *(const slot_function *)(*(const uint8_t *const *)object + offset);\n}\n' + '\nenum { state_offset = 0x20, switch_slot = 0 };\n',
-    'single': 'uint64_t {symbol}(uint8_t *object, uint64_t on)\n{{\n    if (on != 0 && object[state_offset] != 0)\n        return 0;\n    uint64_t result = virtual_slot(object, switch_slot)(object, on);\n    if ((uint32_t)result != 0)\n        return result;\n    object[state_offset] = on != 0;\n    return 0;\n}}\n',
+    'header': ('// Switch on (a nonzero second argument) unless already on, or off, through slot 0; when it returns 0, record\n'
+               '// the new state in the byte at +0x20.\n'),
+    'shared': (STDINT + '#include <stdbool.h>\n\nstruct switchable;\ntypedef int (*switch_method)(struct switchable *object, uint64_t on);\n\n'
+               'struct switchable {\n    const switch_method *virtual_table;\n    uint8_t unknown_0x8[0x18];\n    bool active;\n};\n'),
+    'single': ('int {symbol}(struct switchable *object, uint64_t on)\n{{\n'
+               '    if (on) {{\n        if (object->active)\n            return 0;\n'
+               '        int result = object->virtual_table[0](object, on);\n        if (result)\n            return result;\n'
+               '        object->active = true;\n    }} else {{\n'
+               '        int result = object->virtual_table[0](object, on);\n        if (result)\n            return result;\n'
+               '        object->active = false;\n    }}\n    return 0;\n}}\n'),
 }
 MATCHING_TEMPLATES['resets_wide_string_at_8'] = {
-    'header': '// Records that call virtual functions: free the heap text of the wide string at +8 through its allocator and empty it.\n',
-    'shared': STDINT + '#include <stddef.h>\n\nenum { heap_capacity = 8, inline_capacity = 7 };\n\nstruct wide_string {\n    union {\n        uint16_t inline_text[heap_capacity];\n        uint16_t *heap_text;\n    } text;\n    uint64_t size;\n    uint64_t capacity;\n};\n\ntypedef uint64_t (*slot_function)(void *, ...);\n\nstatic slot_function virtual_slot(const void *object, size_t offset)\n{\n    return *(const slot_function *)(*(const uint8_t *const *)object + offset);\n}\n' + '\nenum { string_offset = 0x8, free_slot = 0x70 };\n\nstruct owned_wide_string {\n    struct wide_string string;\n    void *allocator;\n};\n',
-    'single': 'void {symbol}(uint8_t *object)\n{{\n    struct owned_wide_string *owned = (struct owned_wide_string *)(object + string_offset);\n    if (owned->string.capacity >= heap_capacity)\n        virtual_slot(owned->allocator, free_slot)(owned->allocator, owned->string.text.heap_text);\n    owned->string.capacity = inline_capacity;\n    owned->string.size = 0;\n    owned->string.text.inline_text[0] = 0;\n}}\n',
+    'header': '// Free the heap text of the owned wide string at +8 and leave it empty.\n',
+    'shared': OWNED_WIDE_STRING + '\nstruct object {\n    uint64_t unknown_0x0;\n    struct owned_wide_string string;\n};\n',
+    'single': 'void {symbol}(struct object *object)\n{{\n    owned_wide_string_reset(&object->string);\n}}\n',
 }
 MATCHING_TEMPLATES['resets_wide_string_at_0x10'] = {
-    'header': '// Records that call virtual functions: the same with the wide string at +0x10.\n',
-    'shared': STDINT + '#include <stddef.h>\n\nenum { heap_capacity = 8, inline_capacity = 7 };\n\nstruct wide_string {\n    union {\n        uint16_t inline_text[heap_capacity];\n        uint16_t *heap_text;\n    } text;\n    uint64_t size;\n    uint64_t capacity;\n};\n\ntypedef uint64_t (*slot_function)(void *, ...);\n\nstatic slot_function virtual_slot(const void *object, size_t offset)\n{\n    return *(const slot_function *)(*(const uint8_t *const *)object + offset);\n}\n' + '\nenum { string_offset = 0x10, free_slot = 0x70 };\n\nstruct owned_wide_string {\n    struct wide_string string;\n    void *allocator;\n};\n',
-    'single': 'void {symbol}(uint8_t *object)\n{{\n    struct owned_wide_string *owned = (struct owned_wide_string *)(object + string_offset);\n    if (owned->string.capacity >= heap_capacity)\n        virtual_slot(owned->allocator, free_slot)(owned->allocator, owned->string.text.heap_text);\n    owned->string.capacity = inline_capacity;\n    owned->string.size = 0;\n    owned->string.text.inline_text[0] = 0;\n}}\n',
+    'header': '// Free the heap text of the owned wide string at +0x10 and leave it empty.\n',
+    'shared': OWNED_WIDE_STRING + '\nstruct object {\n    uint8_t unknown_0x0[0x10];\n    struct owned_wide_string string;\n};\n',
+    'single': 'void {symbol}(struct object *object)\n{{\n    owned_wide_string_reset(&object->string);\n}}\n',
 }
 
 # More records that call virtual functions (game/leaf/virtual_records.cpp).
@@ -1040,31 +1166,65 @@ MATCHING_TEMPLATES['tail_calls_slot_0_of_nth_node_at_0x30'] = {
     'single': 'uint64_t {symbol}(struct object *object, uint64_t index, uint64_t third, uint64_t fourth, uint64_t fifth,\n                  uint64_t sixth)\n{{\n    struct list_node *node = object->first;\n    if (node == 0)\n        return 0;\n    for (uint32_t steps = (uint32_t)index; steps != 0; --steps) {{\n        node = node->next;\n        if (node == 0)\n            return 0;\n    }}\n    return ((six_argument_function)virtual_slot(node, 0))(node, 0, third, fourth, fifth, sixth);\n}}\n',
 }
 MATCHING_TEMPLATES['shifts_arguments_into_virtual_0x88'] = {
-    'header': '// Records that call virtual functions: tail-call slot 0x88 with the second argument dropped, the low byte of the sixth and 0.\n',
-    'shared': STDINT + '#include <stddef.h>\n\nenum { heap_capacity = 8, inline_capacity = 7 };\n\nstruct wide_string {\n    union {\n        uint16_t inline_text[heap_capacity];\n        uint16_t *heap_text;\n    } text;\n    uint64_t size;\n    uint64_t capacity;\n};\n\ntypedef uint64_t (*slot_function)(void *, ...);\n\nstatic slot_function virtual_slot(const void *object, size_t offset)\n{\n    return *(const slot_function *)(*(const uint8_t *const *)object + offset);\n}\n' + '\ntypedef uint64_t (*six_argument_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\nenum { shifted_slot = 0x88 };\n',
-    'single': 'uint64_t {symbol}(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth,\n                  uint64_t sixth)\n{{\n    (void)second;\n    six_argument_function shifted = (six_argument_function)virtual_slot(object, shifted_slot);\n    return shifted(object, third, fourth, fifth, (uint8_t)sixth, 0);\n}}\n',
+    'header': ('// Drop the second argument and tail-call slot 0x88 with the next three, the flag in the sixth (a bool, which is\n'
+               '// why it is zero-extended), and 0.\n'),
+    'shared': (STDINT + '#include <stdbool.h>\n\nstruct object;\n'
+               'typedef uint64_t (*shifted_method)(struct object *, uint64_t, uint64_t, uint64_t, bool, uint64_t);\n\n'
+               'struct object {\n    const shifted_method *virtual_table;\n};\n\nenum { shifted_slot = 0x88 };\n'),
+    'single': ('uint64_t {symbol}(struct object *object, uint64_t dropped, uint64_t first, uint64_t second, uint64_t third, bool flag)\n{{\n'
+               '    (void)dropped;\n'
+               '    return object->virtual_table[shifted_slot / sizeof(shifted_method)](object, first, second, third, flag, 0);\n}}\n'),
 }
 MATCHING_TEMPLATES['calls_0x78_stores_dword_at_0x20_calls_0xa8'] = {
-    'header': '// Records that call virtual functions: call slot 0x78 with 0, store a dword at +0x20, call slot 0xa8, set the byte at +8.\n',
-    'shared': STDINT + '#include <stddef.h>\n\nenum { heap_capacity = 8, inline_capacity = 7 };\n\nstruct wide_string {\n    union {\n        uint16_t inline_text[heap_capacity];\n        uint16_t *heap_text;\n    } text;\n    uint64_t size;\n    uint64_t capacity;\n};\n\ntypedef uint64_t (*slot_function)(void *, ...);\n\nstatic slot_function virtual_slot(const void *object, size_t offset)\n{\n    return *(const slot_function *)(*(const uint8_t *const *)object + offset);\n}\n' + '\nenum { stop_slot = 0x78, start_slot = 0xa8 };\n\nstruct restartable {\n    uint64_t virtual_table;\n    uint8_t started;\n    uint8_t unknown_0x9[0x17];\n    uint32_t setting;\n};\n',
-    'single': 'uint64_t {symbol}(struct restartable *object, uint64_t setting)\n{{\n    virtual_slot(object, stop_slot)(object, (uint64_t)0);\n    object->setting = (uint32_t)setting;\n    uint64_t result = virtual_slot(object, start_slot)(object);\n    object->started = 1;\n    return result;\n}}\n',
+    'header': '// Restart: stop through slot 0x78 (with 0), store the setting at +0x20, start through slot 0xa8, then mark it started.\n',
+    'shared': (STDINT + '\nstruct restartable;\ntypedef void (*stop_method)(struct restartable *object, uint32_t argument);\n'
+               'typedef void (*start_method)(struct restartable *object);\n\n'
+               'struct restartable_table {\n    uint8_t unknown_0x0[0x78];\n    stop_method stop;\n    uint8_t unknown_0x80[0x28];\n    start_method start;\n};\n\n'
+               'struct restartable {\n    const struct restartable_table *virtual_table;\n    uint8_t started;\n    uint8_t unknown_0x9[0x17];\n'
+               '    uint32_t setting;\n};\n'),
+    'single': ('void {symbol}(struct restartable *object, uint32_t setting)\n{{\n'
+               '    object->virtual_table->stop(object, 0);\n    object->setting = setting;\n'
+               '    object->virtual_table->start(object);\n    object->started = 1;\n}}\n'),
 }
 MATCHING_TEMPLATES['flushes_pending_through_member_at_0x40'] = {
-    'header': '// Records that call virtual functions: when the object behind +0x40 has work and is not busy, call its slots 0x18 and 0x20 and clear its count.\n',
-    'shared': STDINT + '#include <stddef.h>\n\nenum { heap_capacity = 8, inline_capacity = 7 };\n\nstruct wide_string {\n    union {\n        uint16_t inline_text[heap_capacity];\n        uint16_t *heap_text;\n    } text;\n    uint64_t size;\n    uint64_t capacity;\n};\n\ntypedef uint64_t (*slot_function)(void *, ...);\n\nstatic slot_function virtual_slot(const void *object, size_t offset)\n{\n    return *(const slot_function *)(*(const uint8_t *const *)object + offset);\n}\n' + '\nenum { prepare_slot = 0x18, flush_slot = 0x20, has_work = 1, flushing = 2 };\n\nstruct pending {\n    uint64_t virtual_table;\n    uint32_t unknown_0x8;\n    uint8_t flags;\n    uint8_t unknown_0xd[3];\n    uint32_t count;\n};\n\nstruct holder {\n    uint8_t unknown_0x0[0x40];\n    struct pending **pending;\n};\n',
-    'single': 'void {symbol}(struct holder *object, uint64_t argument)\n{{\n    if (object->pending == 0)\n        return;\n    struct pending *pending = *object->pending;\n    if (pending == 0 || !(pending->flags & has_work) || pending->count == 0 || (pending->flags & flushing))\n        return;\n    pending->flags |= flushing;\n    virtual_slot(pending, prepare_slot)(pending, argument);\n    virtual_slot(pending, flush_slot)(pending, argument);\n    pending->flags &= (uint8_t)~flushing;\n    pending->count = 0;\n}}\n',
+    'header': ('// When the pending work the member at +0x40 points at has work and a count and is not already flushing: mark it\n'
+               '// flushing, call its prepare (slot 0x18) and flush (slot 0x20) with the argument, then clear the mark and the count.\n'),
+    'shared': (STDINT + '\nstruct pending;\ntypedef void (*pending_method)(struct pending *pending, uint64_t argument);\n\n'
+               'enum { prepare_slot = 0x18, flush_slot = 0x20 };\n\n'
+               'struct pending {\n    const pending_method *virtual_table;\n    uint32_t unknown_0x8;\n    uint8_t has_work : 1;\n'
+               '    uint8_t flushing : 1;\n    uint8_t unknown_0xd[3];\n    uint32_t count;\n};\n\n'
+               'struct holder {\n    uint8_t unknown_0x0[0x40];\n    struct pending **pending;\n};\n'),
+    'single': ('void {symbol}(const struct holder *holder, uint64_t argument)\n{{\n'
+               '    if (!holder->pending)\n        return;\n    struct pending *pending = *holder->pending;\n'
+               '    if (!pending || !pending->has_work || !pending->count || pending->flushing)\n        return;\n'
+               '    pending->flushing = 1;\n'
+               '    pending->virtual_table[prepare_slot / sizeof(pending_method)](pending, argument);\n'
+               '    pending->virtual_table[flush_slot / sizeof(pending_method)](pending, argument);\n'
+               '    pending->flushing = 0;\n    pending->count = 0;\n}}\n'),
 }
 MATCHING_TEMPLATES['tail_calls_0x68_of_what_0x38_returns'] = {
-    'header': '// Records that call virtual functions: call slot 0x38, then tail-call slot 0x68 of the object it returned with the second argument.\n',
-    'shared': STDINT + '#include <stddef.h>\n\nenum { heap_capacity = 8, inline_capacity = 7 };\n\nstruct wide_string {\n    union {\n        uint16_t inline_text[heap_capacity];\n        uint16_t *heap_text;\n    } text;\n    uint64_t size;\n    uint64_t capacity;\n};\n\ntypedef uint64_t (*slot_function)(void *, ...);\n\nstatic slot_function virtual_slot(const void *object, size_t offset)\n{\n    return *(const slot_function *)(*(const uint8_t *const *)object + offset);\n}\n' + '\nenum { inner_slot = 0x38, outer_slot = 0x68 };\n\ntypedef void *(*inner_function)(void *, uint64_t);\n',
-    'single': 'uint64_t {symbol}(void *object, uint64_t second)\n{{\n    void *inner = ((inner_function)virtual_slot(object, inner_slot))(object, second);\n    return virtual_slot(inner, outer_slot)(inner, second);\n}}\n',
+    'header': '// Ask the object (slot 0x38) for an inner object with the argument, then tail-call the inner object\'s slot 0x68 with it.\n',
+    'shared': (STDINT + '\nstruct inner;\ntypedef uint64_t (*inner_method)(struct inner *inner, uint64_t argument);\n\n'
+               'struct inner {\n    const inner_method *virtual_table;\n};\n\n'
+               'struct outer;\ntypedef struct inner *(*outer_method)(struct outer *outer, uint64_t argument);\n\n'
+               'struct outer {\n    const outer_method *virtual_table;\n};\n\nenum { inner_slot = 0x38, call_slot = 0x68 };\n'),
+    'single': ('uint64_t {symbol}(struct outer *outer, uint64_t argument)\n{{\n'
+               '    struct inner *inner = outer->virtual_table[inner_slot / sizeof(outer_method)](outer, argument);\n'
+               '    return inner->virtual_table[call_slot / sizeof(inner_method)](inner, argument);\n}}\n'),
 }
 
 # Tree erases (game/leaf/virtual_records.cpp).
 MATCHING_TEMPLATES['erases_subtree_with_wide_string_at_0x28'] = {
-    'header': '// Records that call virtual functions: the same, resetting the wide string at +0x28 of each node first.\n',
-    'shared': STDINT + '#include <stddef.h>\n\nenum { heap_capacity = 8, inline_capacity = 7 };\n\nstruct wide_string {\n    union {\n        uint16_t inline_text[heap_capacity];\n        uint16_t *heap_text;\n    } text;\n    uint64_t size;\n    uint64_t capacity;\n};\n\ntypedef uint64_t (*slot_function)(void *, ...);\n\nstatic slot_function virtual_slot(const void *object, size_t offset)\n{\n    return *(const slot_function *)(*(const uint8_t *const *)object + offset);\n}\n' + '\nenum { free_slot = 0x70 };\n\nstruct tree_node {\n    struct tree_node *left;\n    struct tree_node *parent;\n    struct tree_node *right;\n    uint8_t color;\n    uint8_t is_nil;\n    uint8_t unknown_0x1a[0xe];\n    struct wide_string string;\n    void *allocator;\n};\n\nstruct tree {\n    uint8_t unknown_0x0[0x18];\n    void *allocator;\n};\n',
-    'single': 'void {symbol}(struct tree *tree, struct tree_node *node)\n{{\n    while (!node->is_nil) {{\n        {symbol}(tree, node->right);\n        struct tree_node *left = node->left;\n        if (node->string.capacity >= heap_capacity)\n            virtual_slot(node->allocator, free_slot)(node->allocator, node->string.text.heap_text);\n        node->string.capacity = inline_capacity;\n        node->string.size = 0;\n        node->string.text.inline_text[0] = 0;\n        virtual_slot(tree->allocator, free_slot)(tree->allocator, node);\n        node = left;\n    }}\n}}\n',
+    'header': ('// Tree erase: free every node below this one, right subtree first (recursively), then the node: reset its\n'
+               '// owned wide string at +0x28 and give the node back to the tree\'s allocator (slot 0x70).\n'),
+    'shared': OWNED_WIDE_STRING + ('\nstruct tree_node {\n    struct tree_node *left;\n    struct tree_node *parent;\n    struct tree_node *right;\n'
+                                   '    uint8_t color;\n    uint8_t is_nil;\n    uint8_t unknown_0x1a[0xe];\n    struct owned_wide_string string;\n};\n\n'
+                                   'struct tree {\n    uint8_t unknown_0x0[0x18];\n    struct allocator *allocator;\n};\n'),
+    'single': ('void {symbol}(struct tree *tree, struct tree_node *node)\n{{\n'
+               '    while (!node->is_nil) {{\n        {symbol}(tree, node->right);\n        struct tree_node *left = node->left;\n'
+               '        owned_wide_string_reset(&node->string);\n'
+               '        tree->allocator->virtual_table[free_slot / sizeof(free_method)](tree->allocator, node);\n'
+               '        node = left;\n    }}\n}}\n'),
 }
 
 
