@@ -1053,7 +1053,12 @@ Instead:
         Vulkan's base vertex for that reason). So the executor copies the first two words, on the
         GPU, into a per-batch buffer whose entries have first vertex and instance 0, and draws them
         with `vkCmdDrawIndirect`. A vertex shader that takes instance indexes, and SGPRs named for
-        the start vertex or instance, stop by name. Compute shaders' **images** are executor-owned Vulkan images
+        the start vertex or instance, stop by name. `0x014742f0` and `0x014744d0` have replacements
+        now (`game/render/emit_set_base.cpp`, `game/render/emit_draw_indirect.cpp`), which skip
+        their library observers, so each replacement reports its packet itself with the same values.
+        Without those reports (from November 2026 until 19 December 2026) loading Iosefka's Clinic
+        stopped at the first indirect dispatch or draw ("an indirect dispatch with no indirect base
+        set"). Compute shaders' **images** are executor-owned Vulkan images
         found by their descriptor's address and shape: an image the GPU writes stays there and is
         never tiled back into guest memory; a new image whose first use writes it starts cleared.
         An image no shader has written holds the guest memory's texels, detiled with
