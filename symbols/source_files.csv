@@ -1,6 +1,7 @@
 address,last,functions,bytes,library,file,evidence,confidence
 0x00400170,0x00740310,12181,3335267,scaleform,,extent,medium
 0x007a3c30,0x007acdb0,65,39611,zlib,,extent,medium
+0x007ad8b0,0x007c6dc0,194,102291,libjpeg,,extent,medium
 0x007c71c0,0x007e1690,368,105679,libpng,,extent,medium
 0x007e33e0,0x007fb740,23,100108,pcre,,extent,medium
 0x007fbbe0,0x008182c0,257,115155,expat,,extent,medium
@@ -2047,7 +2048,8 @@ address,last,functions,bytes,library,file,evidence,confidence
 0x02a1ca50,0x02a1ca50,1,633,engine,Dantelion2/ClassLibrary/Core/Compression/Source/EdgeCompressionStream.cpp,direct,high
 0x02a1ccd0,0x02a1e050,30,4778,engine,,range,low
 0x02a1e060,0x02a1e060,1,180,engine,Dantelion2/ClassLibrary/Core/Compression/Source/EdgeStreamUtil.cpp,direct,high
-0x02a1e120,0x02a242f0,39,25069,engine,,range,low
+0x02a1e120,0x02a1e1a0,5,144,engine,,range,low
+0x02a1e1d0,0x02a242f0,34,24925,zlib,,extent,medium
 0x02a24400,0x02a24400,1,596,engine,Dantelion2/ClassLibrary/Core/Compression/Source/ZlibCompressionStream.cpp,direct,high
 0x02a24660,0x02a26bf0,76,9043,engine,,range,low
 0x02a26c20,0x02a26c20,1,425,engine,Dantelion2/ClassLibrary/Core/Compression/Source/ZlibSeekableDecompressionStream.cpp,direct,high
