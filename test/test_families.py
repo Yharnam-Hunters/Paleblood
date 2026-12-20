@@ -186,6 +186,58 @@ class ScannerGates(unittest.TestCase):
         self.assertEqual(scanner(code, functions, relocated={0x400ff8}).classify(0, self.SHAPE)[0], 'member')
 
 
+class Census(unittest.TestCase):
+    """relative-census groups unclaimed functions by relative shape; growth finds a family's new
+    members. Three copies of `call TARGET; ret` at 0x401000, 0x401010 and 0x401020."""
+    TARGET = 0x500000
+
+    def copies(self):
+        code = b''
+        for i in range(3):
+            at = 0x401000 + 0x10 * i
+            code += b'\xe8' + struct.pack('<i', self.TARGET - (at + 5)) + b'\xc3' + b'\x90' * 10
+        code += b'\xcc' * 16
+        return code, [(0x401000 + 0x10 * i, 6) for i in range(4)]
+
+    def root(self, family_rows=(), members=None):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        write_csv(os.path.join(root, fam.FAMILIES_TABLE), fam.FAMILY_HEADER,
+                  [[r[k] for k in fam.FAMILY_HEADER] for r in family_rows])
+        for name, rows in (members or {}).items():
+            write_csv(fam.members_path(root, name), fam.MEMBER_HEADER, [[r[k] for k in fam.MEMBER_HEADER] for r in rows])
+        return root
+
+    def test_relative_shape_of_writes_calls_out_as_fields(self):
+        code, _ = self.copies()
+        shape = family_scan.relative_shape_of(family_scan.disassembler(), code[0x10:0x16], 0x401010)
+        self.assertEqual(shape, 'e8 {rel:0x00500000} c3')
+
+    def test_census_groups_copies_and_skips_family_members(self):
+        code, functions = self.copies()
+        s = scanner(code, functions)
+        s.root = self.root()
+        rows = family_scan.relative_census(s, 64, 2, 0)
+        self.assertEqual([(r['members'], r['size'], r['shape']) for r in rows], [(3, 6, 'e8 {rel:0x00500000} c3')])
+        member = {'address': '0x00401000', 'size': '6', 'extent': '16', 'value': '', 'status': 'verified'}
+        family = {'family': 'calls_target', 'system': 'leaf', 'shape': 'e8 {rel:0x00500000} c3', 'returns': 'void',
+                  'members': '1', 'bytes': '6', 'notes': 'x'}
+        s.root = self.root([family], {'calls_target': [member]})
+        self.assertEqual(family_scan.relative_census(s, 64, 2, 0)[0]['addresses'], [0x401010, 0x401020])
+        self.assertEqual(family_scan.relative_census(s, 64, 3, 0), [])
+
+    def test_growth_lists_members_the_table_lacks(self):
+        code, functions = self.copies()
+        s = scanner(code, functions, named={0x401020})
+        member = {'address': '0x00401000', 'size': '6', 'extent': '16', 'value': '', 'status': 'verified'}
+        family = {'family': 'calls_target', 'system': 'leaf', 'shape': 'e8 {rel:0x00500000} c3', 'returns': 'void',
+                  'members': '1', 'bytes': '6', 'notes': 'x'}
+        s.root = self.root([family], {'calls_target': [member]})
+        groups = family_scan.growth(s)
+        self.assertEqual([(g['family'], g['listed'], [r['address'] for r in g['new']]) for g in groups],
+                         [('calls_target', 1, ['0x00401010'])])
+
+
 class Tables(unittest.TestCase):
     """validate_functions.check_families on a synthetic repository."""
 

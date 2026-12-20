@@ -91,6 +91,17 @@ family's name). Its members are as large as that function, so the recorder's hoo
 they reach verified through recordings like a hand replacement, and a relative family has no
 matching template in `tools/family_emit.py`.
 
+### Finding families
+
+- `family_scan.py relative-census` groups every function that could still become a member (in no
+  family, not named, padded like a member) by its relative shape and lists the groups with the
+  largest byte totals: the candidates for new families.
+- `family_scan.py growth` scans every family's shape again and lists the members its table lacks.
+  A table holds the members of the function list it was written against; when
+  `symbols/ghidra_functions.csv` grows, a family can gain members.
+
+Pass `--patches` with the pinned community patch XML to both, as `write` requires.
+
 ## Verification
 
 ```
