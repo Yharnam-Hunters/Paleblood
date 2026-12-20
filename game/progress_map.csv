@@ -6,4 +6,6 @@ fmod,Middleware and Sony SDK libraries,Middleware,FMOD (audio),FMOD
 yebis,Middleware and Sony SDK libraries,Middleware,YEBIS (post-processing),YEBIS
 havokscript,Middleware and Sony SDK libraries,Middleware,HavokScript,HavokScript
 sce-gnmx,Middleware and Sony SDK libraries,Middleware,Sony GNMX,GNMX
+zlib,Open-source libraries,Open source,zlib 1.2.7 (compression),zlib
+libpng,Open-source libraries,Open source,libpng 1.5.13 (PNG images),libpng
 ,Not attributed to a library yet,Unattributed,Not attributed to a library yet,Unattributed
