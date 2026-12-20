@@ -493,15 +493,17 @@ TEMPLATES['calls_member_at_8_with_constant'] = {
     'per_value': 'constexpr uint32_t constant_{name} = {value};\nextern "C" uint64_t {symbol}(void *object)\n{{\n    void *member = member_at<member_offset>(object);\n    return virtual_function<constant_call_slot, MethodTakingConstant>(member)(member, constant_{name});\n}}\n',
 }
 MATCHING_TEMPLATES['calls_member_at_8_with_constant'] = {
-    'header': ('// Call slot 0x40 of the member at +8 with the constant K and return its result. The unit was built\n'
-               '// without sibling calls: the call stays a call, then the epilogue.\n'),
-    'flags': 'ps4-o2-nosibling',
-    'shared': (STDINT + '\nstruct member;\ntypedef uint64_t (*constant_method)(struct member *member, int32_t constant);\n\n'
+    'header': ('// Call slot 0x40 of the member at +8 with the constant K and return its one-byte reply. The\n'
+               '// method returns a byte the caller wraps in a one-byte struct: the return types differ, so the\n'
+               '// call stays a call followed by the epilogue instead of a tail jump.\n'),
+    'shared': (STDINT + '\nstruct member;\ntypedef uint8_t (*constant_method)(struct member *member, int32_t constant);\n\n'
                'struct member_vtable {\n    uint8_t unknown_0x00[0x40];\n    constant_method take_constant;\n};\n\n'
                'struct member {\n    const struct member_vtable *vtable;\n};\n\n'
-               'struct owner {\n    uint8_t unknown_0x00[0x8];\n    struct member *member;\n};\n'),
-    'per_value': ('enum {{ constant_{name} = {value} }};\n\nuint64_t {symbol}(struct owner *owner)\n{{\n'
-                  '    return owner->member->vtable->take_constant(owner->member, constant_{name});\n}}\n'),
+               'struct owner {\n    uint8_t unknown_0x00[0x8];\n    struct member *member;\n};\n\n'
+               'struct reply {\n    uint8_t value;\n};\n'),
+    'per_value': ('enum {{ constant_{name} = {value} }};\n\nstruct reply {symbol}(struct owner *owner)\n{{\n'
+                  '    struct reply reply = {{ owner->member->vtable->take_constant(owner->member, constant_{name}) }};\n'
+                  '    return reply;\n}}\n'),
 }
 MATCHING_TEMPLATES['exports_member_at_0x20_and_tail_calls_it'] = {
     'header': ('// Store the member at +0x20 through the second argument, then tail-call its slot 0x8 with only the member\n'
