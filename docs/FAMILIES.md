@@ -165,6 +165,7 @@ recorded evidence, and `tools/validate_functions.py` applies the same rule in CI
 | `field_address` | `48 8d 47 {d8} c3` | the address of a member or base-class part, K bytes into the object |
 | `tail_calls_virtual_function` | `48 8b 07 48 8b 40 {d8} ff e0` | tail-call slot K of the object's virtual table with the same arguments |
 | `tail_jumps_through_virtual_slot` | `48 8b 07 ff 60 {d8}` | tail-call slot K of the object's virtual table with the same arguments (`jmp [rax+K]`) |
+| `tail_jumps_through_first_virtual_slot` | `48 8b 07 ff 20` | the same for the first slot (`jmp [rax]`) |
 | `passes_flag_to_virtual_function` | `48 8b 07 48 8b 40 {d8} ba 01 00 00 00 ff e0` | tail-call slot K of the object's virtual table with the third argument 1 |
 | `passes_part_at_0xe8_to_virtual_0x68` | `48 8b 07 48 8b 40 68 48 81 c6 e8 00 00 00 ff e0` | tail-call slot 0x68 with the second argument plus 0xe8 |
 | `adjusts_base_and_passes_part_at_0xe8` | `48 8b 47 e0 48 83 c7 e0 48 8b 40 68 48 81 c6 e8 00 00 00 ff e0` | from a base 0x20 into the object: tail-call its slot 0x68 with the second argument plus 0xe8 |

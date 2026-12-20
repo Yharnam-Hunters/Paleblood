@@ -432,6 +432,12 @@ MATCHING_TEMPLATES['tail_calls_virtual_function'] = {
     'shared': STDINT + '\n' + 'typedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\nstruct object_with_virtual_table {\n    const forwarded_function *virtual_table;\n};\n' + '',
     'per_value': 'enum {{ slot_{name} = {value} }};\nuint64_t {symbol}(struct object_with_virtual_table *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n{{\n    return object->virtual_table[slot_{name} / sizeof(forwarded_function)](object, second, third, fourth, fifth, sixth);\n}}\n',
 }
+MATCHING_TEMPLATES['tail_jumps_through_first_virtual_slot'] = {
+    'header': ('// Forwarding thunks: tail_jumps_through_first_virtual_slot, the first slot (tail_jumps_through_virtual_slot\n'
+               '// explains why the slot takes no other argument).\n'),
+    'shared': STDINT + '\nstruct object;\ntypedef uint64_t (*method)(struct object *);\n\nstruct object {\n    const method *virtual_table;\n};\n',
+    'single': 'uint64_t {symbol}(struct object *object)\n{{\n    return object->virtual_table[0](object);\n}}\n',
+}
 TEMPLATES['tail_jumps_through_virtual_slot'] = {
     'header': "// Forwarding thunks: every member of the tail_jumps_through_virtual_slot family (symbols/families.csv) is\n// `48 8b 07 ff 60 {d8}`: it tail-calls slot K of its object's virtual table with the arguments it got (`jmp [rax+K]`).\n// One replacement per value of K.\n",
     'shared': '#include "virtual_call.h"\n',
