@@ -36,9 +36,9 @@ address,size,extent,value,status
 0x02393e20,166,176,,verified
 0x0239b370,166,176,,verified
 0x023a0730,166,176,,verified
-0x023a4480,166,176,,edge-verified
+0x023a4480,166,176,,verified
 0x023a9470,166,176,,verified
-0x023ae820,166,176,,edge-verified
+0x023ae820,166,176,,verified
 0x023b26a0,166,176,,verified
 0x023d8f50,166,176,,verified
 0x023fdf80,166,176,,verified

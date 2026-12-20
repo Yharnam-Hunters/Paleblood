@@ -8,7 +8,7 @@ address,size,extent,value,status
 0x011c8250,3,16,,verified
 0x013e9ea0,3,16,,verified
 0x014898b0,3,16,,verified
-0x0169c050,3,16,,edge-verified
+0x0169c050,3,16,,verified
 0x016b6310,3,16,,verified
 0x016b6320,3,16,,verified
 0x016b6460,3,16,,verified
@@ -18,7 +18,7 @@ address,size,extent,value,status
 0x020ce7c0,3,16,,verified
 0x0216a240,3,16,,verified
 0x021e1170,3,16,,verified
-0x02379ff0,3,16,,edge-verified
+0x02379ff0,3,16,,verified
 0x0247eb70,3,16,,verified
 0x02b3b310,3,16,,verified
 0x02b43890,3,16,,verified
