@@ -5,7 +5,6 @@ game/engine/variant_string_pool_families.cpp
 game/leaf/small_objects.cpp
 game/leaf/virtual_call.h
 game/leaf/virtual_records.cpp
-game/matching/leaf/calls_member_at_8_with_constant.c
 game/matching/leaf/tail_calls_member_at_0x10.c
 game/matching/leaf/tail_calls_member_at_8.c
 game/render/tests/depth_target_observer.cpp

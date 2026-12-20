@@ -860,7 +860,8 @@ def owning_heap_delete_cases(address: str, value: int | None) -> list[dict]:
 
 def path_entry_release_cases(address: str, value: int | None) -> list[dict]:
     """The release (a stub comparing the table at +0x68 and the entry) says last use or not, for an
-    entry and for null; only a set entry at its last use is destroyed and freed."""
+    entry and for null; only a set entry at its last use is destroyed and freed (the destroy and
+    free stubs are there for every set entry)."""
     out = []
     for case_id, entry, last_use, seed in (('last_use', True, 1, 3), ('still_used', True, 0, 5),
                                            ('null_last_use', False, 1, 7), ('null_still_used', False, 0, 9)):
@@ -869,8 +870,8 @@ def path_entry_release_cases(address: str, value: int | None) -> list[dict]:
         case['stubs'].append({'address': SMALL_PATH_TABLE_RELEASE, 'argc': 2, 'argi': [0, 1], 'ret': last_use})
         if entry:
             case['buffers']['entry'] = seeded(0x68, seed + 1)
-            if last_use:
-                add_destroy_and_free(case, 'entry', seed)
+            # Set up for every entry, so a release that ignores the answer shows as extra calls.
+            add_destroy_and_free(case, 'entry', seed)
         out.append(case)
     return out
 
@@ -1785,7 +1786,9 @@ MUTANTS = {
     'destroys_then_frees_0x10_bytes_through_0x05ac8288': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
 
     'destroys_and_frees_object_through_owning_heap': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
-    'releases_path_entry_then_deletes_it': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
+    'releases_path_entry_then_deletes_it': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero',
+                                            'bb_mutant_path_entry_ignores_last_use', 'bb_mutant_path_entry_not_freed',
+                                            'bb_mutant_path_entry_not_destroyed'],
     'finds_path_entry_by_text': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'adds_reference_on_interface_id_0x04b2f320': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'reports_fatal_error_line_0xad': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],

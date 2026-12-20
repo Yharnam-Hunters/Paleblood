@@ -22,7 +22,7 @@
 #include "buffer_release.h"
 #include "engine.h"
 #include "havok.h"
-#include "runtime/guest.h"
+#include "interface_keys.h"
 #include "runtime/original.h"
 
 namespace {
@@ -77,8 +77,8 @@ struct Interface {
     const InterfaceVtable *vtable;
 };
 RT_ORIGINAL(0x02fbe638, compare_memory, int32_t(const void *left, const void *right, uint64_t size));   // memcmp
-RT_GLOBAL(0x04b2f320, handed_out_interface_id, const uint8_t);
-constexpr uint64_t interface_id_size = 0x10;
+using engine::interface_keys::handed_out_interface_id;
+using engine::interface_keys::key_size;
 constexpr uint32_t no_interface = 0x80000004;   // returned whether or not the id matched
 
 RT_GLOBAL(0x04b38390, fatal_error_message, const char);
@@ -115,7 +115,7 @@ struct TaggedStringOwner {
     uintptr_t name;
 };
 static_assert(offsetof(TaggedStringOwner, name) == 0x38);
-constexpr uint32_t tagged_string_owner_class = 0x05686720;
+RT_GLOBAL(0x05686720, tagged_string_owner_vtable, const uint8_t);
 constexpr uint32_t table_past_header = 0x10;
 RT_ORIGINAL(0x00d5f020, destroy_tagged_string_owner_base, void(TaggedStringOwner *));
 
@@ -132,14 +132,14 @@ struct FlaggedObject {
     uint8_t flags;
 };
 static_assert(offsetof(FlaggedObject, flags) == 0xb);
-RT_GLOBAL(0x057b9530, flagged_object_table, const FlaggedObjectVtable);
+RT_GLOBAL(0x057b9520, flagged_object_vtable, const uint8_t);
 RT_ORIGINAL(0x0271a600, destroy_flagged_object_base, void(FlaggedObject *));
 RT_ORIGINAL(0x02fbe588, operator_delete, void(void *object));
 constexpr uint8_t flag_released = 0x40;
 
 void release_and_clear_flag(FlaggedObject *object)
 {
-    const FlaggedObjectVtable *table = flagged_object_table.address();
+    const auto *table = reinterpret_cast<const FlaggedObjectVtable *>(&flagged_object_vtable.get() + table_past_header);
     object->vtable = table;
     table->release(object);
     object->flags &= static_cast<uint8_t>(~flag_released);
@@ -206,7 +206,7 @@ extern "C" void *bb_engine_finds_path_entry_by_text(PathTableHolder *holder, con
 extern "C" uint32_t bb_engine_adds_reference_on_interface_id_0x04b2f320(Interface *object, const void *id,
                                                                          Interface **out)
 {
-    if (compare_memory(id, handed_out_interface_id.address(), interface_id_size) == 0) {
+    if (compare_memory(id, handed_out_interface_id.address(), key_size) == 0) {
         object->vtable->add_reference(object);
         *out = object;
     }
@@ -248,7 +248,7 @@ extern "C" uint64_t bb_engine_resolves_kind_and_index_then_calls_slot_0x68(const
 
 extern "C" void bb_engine_stores_vtable_releases_tagged_string_0x38_then_destroys(TaggedStringOwner *object)
 {
-    object->vtable = rt_guest(tagged_string_owner_class + table_past_header);
+    object->vtable = &tagged_string_owner_vtable.get() + table_past_header;
     loading::fios::tagged_string_release(&object->name);
     destroy_tagged_string_owner_base(object);
 }

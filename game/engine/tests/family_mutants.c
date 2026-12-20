@@ -3601,6 +3601,58 @@ uint8_t bb_mutant_listener_tests_argument_0x78(uint8_t *object, void *argument, 
     return mutant_listener_tests_argument(object, argument, sender, MUTANT_LISTENER_MEMBER_0x78);
 }
 
+/* releases_path_entry_then_deletes_it (game/engine/small_relative_families.cpp): release the
+   entry from the path table at +0x68 (0x013e6ae0); at its last use a set entry is destroyed
+   (table slot 1) and freed to the heap that owns it (0x0247b720, free slot 14). */
+#define PATH_TABLE_RELEASE 0x013e6ae0u
+#define PATH_HEAP_OWNING 0x0247b720u
+#define PATH_TABLE_OFFSET 0x68u
+#define PATH_DESTROY_SLOT 1
+#define PATH_FREE_SLOT 14
+
+struct path_entry {
+    void (**vtable)(struct path_entry *);
+};
+
+struct path_heap {
+    void (**vtable)(struct path_heap *, void *);
+};
+
+typedef int (*path_table_release_call)(void *table, struct path_entry *entry);
+typedef struct path_heap *(*path_heap_owning_call)(void *block);
+
+/* What the mutant gets wrong. */
+#define PATH_IGNORES_LAST_USE 1  /* destroys and frees a set entry that is still in use */
+#define PATH_NO_FREE 2  /* destroys the entry without freeing it */
+#define PATH_NO_DESTROY 4  /* frees the entry without destroying it */
+
+static void path_entry_release_with(uint8_t *holder, struct path_entry *entry, int wrong)
+{
+    int last_use = ((path_table_release_call)rt_guest(PATH_TABLE_RELEASE))(holder + PATH_TABLE_OFFSET, entry);
+    if (!entry || (!last_use && !(wrong & PATH_IGNORES_LAST_USE)))
+        return;
+    struct path_heap *heap = ((path_heap_owning_call)rt_guest(PATH_HEAP_OWNING))(entry);
+    if (!(wrong & PATH_NO_DESTROY))
+        entry->vtable[PATH_DESTROY_SLOT](entry);
+    if (!(wrong & PATH_NO_FREE))
+        heap->vtable[PATH_FREE_SLOT](heap, entry);
+}
+
+void bb_mutant_path_entry_ignores_last_use(uint8_t *holder, struct path_entry *entry)
+{
+    path_entry_release_with(holder, entry, PATH_IGNORES_LAST_USE);
+}
+
+void bb_mutant_path_entry_not_freed(uint8_t *holder, struct path_entry *entry)
+{
+    path_entry_release_with(holder, entry, PATH_NO_FREE);
+}
+
+void bb_mutant_path_entry_not_destroyed(uint8_t *holder, struct path_entry *entry)
+{
+    path_entry_release_with(holder, entry, PATH_NO_DESTROY);
+}
+
 /* deletes_object calls operator delete and destroys_with_0x024b5a60 the shared destructor, each
    once with the object; each of these calls the other one (both are stubs in the cases). */
 #define MUTANT_SHARED_DESTRUCTOR 0x024b5a60u

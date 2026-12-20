@@ -16,7 +16,7 @@
 #include <cstdint>
 #include <cstring>
 
-#include "runtime/guest.h"
+#include "interface_keys.h"
 #include "runtime/original.h"
 
 namespace {
@@ -36,10 +36,10 @@ RT_GLOBAL(0x057e7320, object_allocator, Allocator *const);
 
 // ---- interface query and the keyed store ----------------------------------------------------
 
-constexpr uint64_t key_size = 0x10;
-constexpr uint32_t first_interface_key = 0x04b2f0f0;
-constexpr uint32_t second_interface_key = 0x04b2f320;
-constexpr uint32_t default_entry_key = 0x04b2ed90;
+using engine::interface_keys::default_entry_key;
+using engine::interface_keys::first_interface_key;
+using engine::interface_keys::handed_out_interface_id;
+using engine::interface_keys::key_size;
 constexpr uint32_t no_interface = 0x80000004;
 
 struct Interface;
@@ -80,6 +80,13 @@ struct Iterator {
     Node *node;
 };
 
+// What the insert writes: the entry's position and whether it was added (a byte after it).
+struct InsertResult {
+    Iterator position;
+    uint8_t inserted;
+};
+static_assert(offsetof(InsertResult, inserted) == 0x18);
+
 struct Entry {
     uint8_t key[key_size];
     const void *data;
@@ -91,11 +98,12 @@ static_assert(offsetof(Entry, size) == 0x18);
 RT_ORIGINAL(0x02fbe638, compare_bytes, int32_t(const void *left, const void *right, uint64_t count));
 RT_ORIGINAL(0x02fbe578, copy_bytes, void *(void *destination, const void *source, uint64_t count));
 RT_ORIGINAL(0x02e3b0f0, find_entry, void(Iterator *found, Tree *tree, const void *key));
-RT_ORIGINAL(0x02e3b210, insert_entry, void(Iterator *inserted, Tree *tree, const Entry *entry));
+RT_ORIGINAL(0x02e3b210, insert_entry, void(InsertResult *result, Tree *tree, const Entry *entry));
 
-bool same_key(const void *key, uint32_t known_key)
+template <typename Key>
+bool same_key(const void *key, const Key &known_key)
 {
-    return compare_bytes(key, rt_guest(known_key), key_size) == 0;
+    return compare_bytes(key, known_key.address(), key_size) == 0;
 }
 
 // ---- the layout-sized block -----------------------------------------------------------------
@@ -194,7 +202,7 @@ extern "C" uint32_t bb_engine_queries_interface_0x04b2f0f0_or_0x04b2f320(Interfa
     uint32_t result = 0;
     if (!same_key(key, first_interface_key)) {
         result = no_interface;
-        if (!same_key(key, second_interface_key))
+        if (!same_key(key, handed_out_interface_id))
             return result;
     }
     object->vtable->add_reference(object);
@@ -229,9 +237,9 @@ extern "C" uint32_t bb_engine_stores_entry_by_key_at_0x30(KeyedStore *store, con
     if (node == store->tree.end) {
         Entry entry{};
         std::memcpy(entry.key, key, key_size);
-        Iterator inserted;
-        insert_entry(&inserted, &store->tree, &entry);
-        node = inserted.node;
+        InsertResult result;
+        insert_entry(&result, &store->tree, &entry);
+        node = result.position.node;
     }
     node->data = data;
     node->size = size;

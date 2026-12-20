@@ -500,9 +500,17 @@ TEMPLATES['calls_member_at_8_with_constant'] = {
     'per_value': 'constexpr uint32_t constant_{name} = {value};\nextern "C" uint64_t {symbol}(void *object)\n{{\n    void *member = member_at<member_offset>(object);\n    return virtual_function<constant_call_slot, MethodTakingConstant>(member)(member, constant_{name});\n}}\n',
 }
 MATCHING_TEMPLATES['calls_member_at_8_with_constant'] = {
-    'header': '// Forwarding thunks: calls_member_at_8_with_constant.\n',
-    'shared': STDINT + '\n' + 'typedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\nstruct object_with_virtual_table {\n    const forwarded_function *virtual_table;\n};\n' + '\nenum { member_offset = 8, constant_call_slot = 0x40 };\ntypedef uint64_t (*method_taking_constant)(void *, uint32_t);\n',
-    'per_value': 'enum {{ constant_{name} = {value} }};\nuint64_t {symbol}(struct object_with_virtual_table *object)\n{{\n    struct object_with_virtual_table *member = *(struct object_with_virtual_table **)((uint8_t *)object + member_offset);\n    return ((method_taking_constant)member->virtual_table[constant_call_slot / sizeof(forwarded_function)])(member, constant_{name});\n}}\n',
+    'header': ('// Call slot 0x40 of the member at +8 with the constant K and return its one-byte reply. The\n'
+               '// method returns a byte the caller wraps in a one-byte struct: the return types differ, so the\n'
+               '// call stays a call followed by the epilogue instead of a tail jump.\n'),
+    'shared': (STDINT + '\nstruct member;\ntypedef uint8_t (*constant_method)(struct member *member, int32_t constant);\n\n'
+               'struct member_vtable {\n    uint8_t unknown_0x00[0x40];\n    constant_method take_constant;\n};\n\n'
+               'struct member {\n    const struct member_vtable *vtable;\n};\n\n'
+               'struct owner {\n    uint8_t unknown_0x00[0x8];\n    struct member *member;\n};\n\n'
+               'struct reply {\n    uint8_t value;\n};\n'),
+    'per_value': ('enum {{ constant_{name} = {value} }};\n\nstruct reply {symbol}(struct owner *owner)\n{{\n'
+                  '    struct reply reply = {{ owner->member->vtable->take_constant(owner->member, constant_{name}) }};\n'
+                  '    return reply;\n}}\n'),
 }
 MATCHING_TEMPLATES['exports_member_at_0x20_and_tail_calls_it'] = {
     'header': ('// Store the member at +0x20 through the second argument, then tail-call its slot 0x8 with only the member\n'
@@ -1020,13 +1028,6 @@ MATCHING_TEMPLATES['counts_list_nodes'] = {
                '    for (const struct list_node *node = object->first; node; node = node->next)\n'
                '        count++;\n    return count;\n}}\n'),
 }
-MATCHING_TEMPLATES['reads_nth_list_node_dword'] = {
-    'header': '// List lookups: the dword at +0x18 of node INDEX of the list at +0x30, or 0.\n',
-    'shared': LIST_SHARED,
-    'single': ('uint32_t {symbol}(const struct object_with_list *object, uint32_t index)\n'
-               '{{\n    for (const struct list_node *node = object->first; node; node = node->next, index--)\n'
-               '        if (index == 0)\n            return node->value;\n    return 0;\n}}\n'),
-}
 
 
 def render_matching(root: str, name: str) -> str:
@@ -1182,11 +1183,6 @@ MATCHING_TEMPLATES['resets_wide_string_at_0x10'] = {
 }
 
 # More records that call virtual functions (game/leaf/virtual_records.cpp).
-MATCHING_TEMPLATES['tail_calls_slot_0_of_nth_node_at_0x30'] = {
-    'header': '// Records that call virtual functions: tail-call slot 0 of the nth node of the list at +0x30 (next pointers at +0x10), or return 0.\n',
-    'shared': STDINT + '#include <stddef.h>\n\nenum { heap_capacity = 8, inline_capacity = 7 };\n\nstruct wide_string {\n    union {\n        uint16_t inline_text[heap_capacity];\n        uint16_t *heap_text;\n    } text;\n    uint64_t size;\n    uint64_t capacity;\n};\n\ntypedef uint64_t (*slot_function)(void *, ...);\n\nstatic slot_function virtual_slot(const void *object, size_t offset)\n{\n    return *(const slot_function *)(*(const uint8_t *const *)object + offset);\n}\n' + '\ntypedef uint64_t (*six_argument_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\nstruct list_node {\n    uint8_t unknown_0x0[0x10];\n    struct list_node *next;\n};\n\nstruct object {\n    uint8_t unknown_0x0[0x30];\n    struct list_node *first;\n};\n',
-    'single': 'uint64_t {symbol}(struct object *object, uint64_t index, uint64_t third, uint64_t fourth, uint64_t fifth,\n                  uint64_t sixth)\n{{\n    struct list_node *node = object->first;\n    if (node == 0)\n        return 0;\n    for (uint32_t steps = (uint32_t)index; steps != 0; --steps) {{\n        node = node->next;\n        if (node == 0)\n            return 0;\n    }}\n    return ((six_argument_function)virtual_slot(node, 0))(node, 0, third, fourth, fifth, sixth);\n}}\n',
-}
 MATCHING_TEMPLATES['shifts_arguments_into_virtual_0x88'] = {
     'header': ('// Drop the second argument and tail-call slot 0x88 with the next three, the flag in the sixth (a bool, which is\n'
                '// why it is zero-extended), and 0.\n'),
@@ -1845,12 +1841,11 @@ MATCHING_TEMPLATES['copies_entry_found_by_key_at_0x30'] = {
                '    if (*size < entry_size) {{\n        *size = entry_size;\n        return 1;\n    }}\n'
                '    copy_bytes(data, node->data, entry_size);\n    return 0;\n}}\n'),
 }
-# Layout-sized blocks (game/engine/keyed_store_and_layout_block.cpp), the packed free: 4-byte
-# indices and 4-byte elements; the element
-# count is three per count, three per count plus two, or the count, as the layout kind (table slot
-# +0x88, its low bit ignored) asks. Blocks go back to the allocator at 0x05ac8288. The 16-byte
-# element variants and the allocations differ from the originals in instruction order only and
-# have no template yet.
+# Layout-sized blocks (game/engine/keyed_store_and_layout_block.cpp, game/engine/kind_sized_storage.cpp):
+# 4-byte indices, then 4-byte or 16-byte elements; the element count is three per count, three per
+# count plus two, or the count, as the layout kind (table slot +0x88, its low bit ignored) asks.
+# Blocks come from and go back to the allocator at 0x05ac8288. The 16-byte sizes sign-extend both
+# counts before scaling either, as the originals do (vector_block_size).
 LAYOUT_BLOCK_SHARED = (STDINT + '\nstruct layout_object;\n'
                        'typedef int32_t (*layout_kind_function)(struct layout_object *object, uint32_t part);\n\n'
                        'enum { layout_kind_slot = 0x88 };\n\n'
@@ -2235,17 +2230,18 @@ ARRAY_ALLOCATOR_SHARED = ('\nstruct allocator;\n'
                           'struct allocator {\n    const struct allocator_vtable *vtable;\n};\n')
 
 
-def array_reserve_template(element_declaration: str, element: str, description: str) -> dict:
+def array_reserve_template(element_declaration: str, element: str, description: str, alignment: int = 8) -> dict:
     """Array reserve for one element type: allocate room for the capacity (aligned to 8), copy the elements over
     (each placement checks its address), free the old block and set begin, end and the capacity end. The
-    copy takes the bounds by value, so begin and end are read again after it, as in the originals."""
+    copy takes the bounds by value, so begin and end are read again after it, as in the originals. ALIGNMENT is the
+    allocation's alignment."""
     pointer = element + '*' if element.endswith('*') else element + ' *'
     pointer_to_const = element + ' const *'
     return {
         'header': f'// Array reserve of {description}.\n',
         'symbol_names': TRANSACTION_NAMES,
         'shared': (STDINT + ARRAY_ALLOCATOR_SHARED + TRANSACTION_SHARED + element_declaration +
-                   f'\nenum {{ element_alignment = 8 }};\n\n'
+                   f'\nenum {{ element_alignment = {alignment} }};\n\n'
                    f'struct element_array {{\n    uint64_t unknown_0x0;\n    {pointer}begin;\n    {pointer}end;\n'
                    f'    {pointer}capacity_end;\n    struct allocator *allocator;\n}};\n\n'
                    f'static void copy_elements({pointer_to_const}from, {pointer_to_const}last, {pointer}to)\n{{\n'
@@ -2270,6 +2266,885 @@ MATCHING_TEMPLATES['reallocates_array_of_24_byte_handle_records'] = {
     'symbol_names': TRANSACTION_NAMES,
     'shared': STDINT + ARRAY_ALLOCATOR_SHARED + TRANSACTION_SHARED + '\nstruct handle {\n    uint64_t unknown_0x0;\n    uint64_t unknown_0x8;\n};\n\nstruct handle_record {\n    struct handle handle;\n    uint32_t value;\n};\n\nextern void handle_copy_construct(struct handle *handle, const struct handle *from);\nextern void handle_destroy(struct handle *handle);\n\nenum { element_alignment = 8 };\n\nstruct record_array {\n    uint64_t unknown_0x0;\n    struct handle_record *begin;\n    struct handle_record *end;\n    struct handle_record *capacity_end;\n    struct allocator *allocator;\n};\n\nstatic void copy_records(const struct handle_record *from, const struct handle_record *last, struct handle_record *to)\n{\n    for (; from != last; ++to, ++from)\n        if (to) {\n            handle_copy_construct(&to->handle, &from->handle);\n            to->value = from->value;\n        }\n}\n\nstatic void destroy_records(struct handle_record *from, struct handle_record *last)\n{\n    for (; from != last; ++from)\n        handle_destroy(&from->handle);\n}\n\n',
     'single': 'void {symbol}(struct record_array *array, uint64_t capacity)\n{{\n    struct handle_record *buffer = array->allocator->vtable->allocate(array->allocator, capacity * sizeof(struct handle_record), element_alignment);\n    if (!buffer)\n        report_failed_allocation();\n    copy_records(array->begin, array->end, buffer);\n    uint64_t count = array->end - array->begin;\n    if (array->begin) {{\n        destroy_records(array->begin, array->end);\n        array->allocator->vtable->free(array->allocator, array->begin);\n    }}\n    array->capacity_end = buffer + capacity;\n    array->end = buffer + count;\n    array->begin = buffer;\n}}\n',
+}
+
+# Interface query (symbols/families.csv; replacement in game/engine/keyed_store_and_layout_block.cpp, keys in
+# game/engine/interface_keys.h): hand the object out for the first interface key (0) or for the handed-out id
+# (no_interface all the same); any other key answers no_interface without a reference.
+MATCHING_TEMPLATES['queries_interface_0x04b2f0f0_or_0x04b2f320'] = {
+    'header': '// Interface query: hand the object out for either of two 16-byte keys, answering 0 only for the first.\n',
+    'shared': (STDINT + '\nstruct interface;\ntypedef void (*add_reference_method)(struct interface *object);\n\n'
+               'struct interface_vtable {\n    void *unknown_0x0;\n    add_reference_method add_reference;\n};\n\n'
+               'struct interface {\n    const struct interface_vtable *vtable;\n};\n\n'
+               'extern int compare_bytes(const void *left, const void *right, uint64_t count);\n'
+               'extern const uint8_t first_interface_key[];\nextern const uint8_t handed_out_interface_id[];\n\n'
+               'enum { key_size = 0x10, no_interface = 0x80000004 };\n\n'
+               'static void hand_out(struct interface *object, struct interface **out)\n{\n'
+               '    object->vtable->add_reference(object);\n    *out = object;\n}\n'),
+    'single': ('uint32_t {symbol}(struct interface *object, const void *key, struct interface **out)\n{{\n'
+               '    if (compare_bytes(key, first_interface_key, key_size) == 0) {{\n        hand_out(object, out);\n        return 0;\n    }}\n'
+               '    if (compare_bytes(key, handed_out_interface_id, key_size) == 0)\n        hand_out(object, out);\n'
+               '    return no_interface;\n}}\n'),
+}
+
+# Destructors in game/engine/small_relative_families.cpp: the class's table is stored past its two header entries.
+FLAGGED_OBJECT_SHARED = (STDINT + '\nstruct flagged_object;\ntypedef void (*release_method)(struct flagged_object *object);\n\n'
+                         'struct flagged_object {\n    const release_method *vtable;\n    uint8_t unknown_0x8[0x3];\n    uint8_t flags;\n};\n\n'
+                         'extern const release_method flagged_object_vtable[];\n'
+                         'void destroy_flagged_object_base(struct flagged_object *object);\nvoid operator_delete(void *object);\n\n'
+                         'enum { vtable_header_entries = 2, release_slot = 0x18, flag_released = 0x40 };\n\n'
+                         'static void destroy_flagged_object(struct flagged_object *object)\n{\n'
+                         '    const release_method *table = flagged_object_vtable + vtable_header_entries;\n'
+                         '    object->vtable = table;\n    table[release_slot / sizeof(release_method)](object);\n'
+                         '    object->flags &= ~flag_released;\n    destroy_flagged_object_base(object);\n}\n')
+MATCHING_TEMPLATES['stores_vtable_calls_slot_0x18_clears_flag_then_destroys'] = {
+    'header': '// Destructor: store the class\'s table, call its own slot 0x18, clear the released flag, destroy the base.\n',
+    'shared': FLAGGED_OBJECT_SHARED,
+    'single': 'void {symbol}(struct flagged_object *object)\n{{\n    destroy_flagged_object(object);\n}}\n',
+}
+MATCHING_TEMPLATES['stores_vtable_calls_slot_0x18_clears_flag_destroys_then_deletes'] = {
+    'header': '// Deleting destructor: the destructor above, then operator delete.\n',
+    'shared': FLAGGED_OBJECT_SHARED,
+    'single': 'void {symbol}(struct flagged_object *object)\n{{\n    destroy_flagged_object(object);\n    operator_delete(object);\n}}\n',
+}
+MATCHING_TEMPLATES['stores_vtable_releases_tagged_string_0x38_then_destroys'] = {
+    'header': '// Destructor: store the class\'s table, release the tagged string at +0x38, destroy the base.\n',
+    'shared': (STDINT + '\nstruct tagged_string_owner {\n    const void *const *vtable;\n    uint8_t unknown_0x8[0x30];\n'
+               '    uintptr_t name;\n};\n\nextern const void *const tagged_string_owner_vtable[];\n'
+               'void tagged_string_release(uintptr_t *name);\n'
+               'void destroy_tagged_string_owner_base(struct tagged_string_owner *object);\n\n'
+               'enum { vtable_header_entries = 2 };\n'),
+    'single': ('void {symbol}(struct tagged_string_owner *object)\n{{\n'
+               '    object->vtable = tagged_string_owner_vtable + vtable_header_entries;\n'
+               '    tagged_string_release(&object->name);\n    destroy_tagged_string_owner_base(object);\n}}\n'),
+}
+
+# The text formatter (symbols/families.csv; replacement in game/engine/text_for_slot_family.cpp).
+MATCHING_TEMPLATES['formats_one_of_three_texts_for_slot_0x80'] = {
+    'header': ('// When enabled, format one of three texts into a wide string on the thread\'s heap, hand its text to the\n'
+               '// target\'s slot 0x80 and free the heap text.\n'),
+    'flags': 'ps4-o2-sspall',
+    'symbol_names': {'thread_heap': 'thread_heap_offset'},
+    'shared': '#include <stdint.h>\n\nstruct heap_info {\n    uint8_t flags;\n    uint8_t unknown_0x1[7];\n};\nstruct heap;\ntypedef void (*info_method)(struct heap_info *info, struct heap *heap, int32_t query);\ntypedef void (*free_method)(struct heap *heap, void *block);\n\nstruct heap_vtable {\n    uint8_t unknown_0x0[0x20];\n    info_method info;\n    uint8_t unknown_0x28[0x48];\n    free_method free;\n};\n\nstruct heap {\n    const struct heap_vtable *vtable;\n};\n\nstruct thread_heap {\n    uint8_t unknown_0x0[0x28];\n    struct heap allocator;\n};\nextern __thread struct thread_heap *thread_heap;\nextern void create_for_thread(void);\nextern void fatal_error(void *context, int32_t line, const char *message, ...);\nextern const char invalid_heap_message[];\nenum { heap_info_valid = 0x20, invalid_heap_line = 0x3e, inline_capacity = 8 };\n\nstruct wide_string {\n    uint64_t unknown_0x00;\n    union {\n        uint16_t inline_text[inline_capacity];\n        uint16_t *heap_text;\n    } text;\n    uint64_t size;\n    uint64_t capacity;\n    struct heap *heap;\n    uint8_t owns;\n};\nextern void wide_string_format(struct wide_string *out, const uint16_t *format, ...);\n// The unit\'s own texts: the originals address them directly, not through the global offset table.\n#define UNIT_TEXT extern const uint16_t __attribute__((visibility("hidden")))\nUNIT_TEXT flagged_text[];\nUNIT_TEXT queried_text[];\nUNIT_TEXT default_text[];\nstruct text_source;\ntypedef _Bool (*query_method)(struct text_source *source);\n\nstruct text_source_vtable {\n    uint8_t unknown_0x0[0x20];\n    query_method query;\n};\n\nstruct text_source {\n    const struct text_source_vtable *vtable;\n    uint8_t unknown_0x8[0x60];\n    uint8_t enabled;\n};\nstruct text_target;\ntypedef void (*take_text_method)(struct text_target *target, const uint16_t *text);\n\nstruct text_target_vtable {\n    uint8_t unknown_0x0[0x80];\n    take_text_method take_text;\n};\n\nstruct text_target {\n    const struct text_target_vtable *vtable;\n};\n\nstatic struct heap *thread_allocator(void)\n{\n    if (!thread_heap)\n        create_for_thread();\n    return &thread_heap->allocator;\n}\n\nstatic void format_text(struct wide_string *text, struct text_source *source, int32_t flagged)\n{\n    if (flagged)\n        wide_string_format(text, flagged_text);\n    else if (source->vtable->query(source))\n        wide_string_format(text, queried_text);\n    else\n        wide_string_format(text, default_text);\n}\n\nstatic const uint16_t *wide_string_text(const struct wide_string *string)\n{\n    return string->capacity >= inline_capacity ? string->text.heap_text : string->text.inline_text;\n}\n',
+    'single': 'void {symbol}(struct text_source *source, struct text_target *target, int32_t flagged)\n{{\n    if (!source->enabled)\n        return;\n    struct heap *heap = thread_allocator();\n    struct wide_string text;\n    struct heap_info info;\n    heap->vtable->info(&info, heap, 0);\n    if ((info.flags & heap_info_valid) == 0)\n        fatal_error(0, invalid_heap_line, invalid_heap_message);\n    text.heap = heap;\n    text.capacity = inline_capacity - 1;\n    text.size = 0;\n    text.text.inline_text[0] = 0;\n    text.owns = 1;\n    format_text(&text, source, flagged);\n    target->vtable->take_text(target, wide_string_text(&text));\n    if (text.capacity >= inline_capacity)\n        text.heap->vtable->free(text.heap, text.text.heap_text);\n}}\n',
+}
+
+# Keyed store (symbols/families.csv; replacement in game/engine/keyed_store_and_layout_block.cpp, keys in
+# game/engine/interface_keys.h): a tree of 16-byte keys at +0x30 whose nodes hold a data pointer and a size.
+MATCHING_TEMPLATES['stores_entry_by_key_at_0x30'] = {
+    'header': ('// Keyed store: find the key\'s node, inserting an empty entry when it is absent, store the data and its\n'
+               '// size there, and keep the data at +0x18 as well for the default key.\n'),
+    'flags': 'ps4-o2-sspall',
+    'shared': (STDINT + '\nstruct key {\n    uint64_t first;\n    uint64_t second;\n};\n\n'
+               'struct node {\n    uint8_t unknown_0x0[0x20];\n    const void *data;\n    uint32_t size;\n};\n\n'
+               'struct tree {\n    uint8_t unknown_0x0[0x8];\n    struct node *end;\n};\n\n'
+               'struct keyed_store {\n    uint8_t unknown_0x0[0x18];\n    const void *default_data;\n'
+               '    uint8_t unknown_0x20[0x10];\n    struct tree tree;\n};\n\n'
+               'struct iterator {\n    uint8_t unknown_0x0[0x10];\n    struct node *node;\n};\n\n'
+               'struct entry {\n    struct key key;\n    const void *data;\n    uint32_t size;\n};\n\n'
+               'extern void find_entry(struct iterator *found, struct tree *tree, const void *key);\n'
+               'struct insert_result {\n    struct iterator position;\n    uint8_t inserted;\n};\n\n'
+               'extern void insert_entry(struct insert_result *result, struct tree *tree, const struct entry *entry);\n'
+               'extern int compare_bytes(const void *left, const void *right, uint64_t count);\n'
+               'extern const uint8_t default_entry_key[];\n\nenum { key_size = sizeof(struct key) };\n\n'
+               'static void insert_empty_entry(struct iterator *found, struct tree *tree, const void *key)\n{\n'
+               '    struct entry entry = { *(const struct key *)key, 0, 0 };\n'
+               '    struct insert_result result;\n    insert_entry(&result, tree, &entry);\n'
+               '    *found = result.position;\n}\n'),
+    'single': ('uint32_t {symbol}(struct keyed_store *store, const void *key, uint32_t size, const void *data)\n{{\n'
+               '    struct iterator found;\n    find_entry(&found, &store->tree, key);\n'
+               '    if (found.node == store->tree.end)\n        insert_empty_entry(&found, &store->tree, key);\n'
+               '    found.node->data = data;\n    found.node->size = size;\n'
+               '    if (compare_bytes(key, default_entry_key, key_size) == 0)\n        store->default_data = data;\n'
+               '    return 0;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['calls_0x022dc040_then_sets_byte_0x60'] = {
+    'header': '// Call 0x022dc040 with the object, then set the flag byte at +0x60.\n',
+    'shared': STDINT + 'struct flagged_object {\n'
+                      '    uint8_t unknown_0x0[0x60];\n'
+                      '    uint8_t flag;\n};\n'
+                      'extern void call_0x022dc040(struct flagged_object *object);\n'
+                      'enum { flag_set = 1 };\n',
+    'single': 'void {symbol}(struct flagged_object *object)\n'
+              '{{\n    call_0x022dc040(object);\n    object->flag = flag_set;\n}}\n',
+}
+
+
+MATCHING_TEMPLATES['frees_kind_sized_dword_storage_through_0x05ac8288'] = {
+    'header': '// Packed layout block free with no block check: 4-byte indices and elements, 4-aligned.\n',
+    'shared': LAYOUT_BLOCK_SHARED,
+    'single': ('void {symbol}(struct layout_object *object)\n{{\n'
+               '    void *allocator = block_allocator;\n    int32_t elements = element_count(object);\n'
+               '    uint64_t size = ((uint64_t)(int64_t)elements + (uint64_t)(int64_t)object->count) * index_bytes;\n'
+               '    free_sized(allocator, object->block, size, packed_alignment);\n}}\n'),
+}
+
+
+VECTOR_LAYOUT_TYPES = LAYOUT_BLOCK_SHARED + '\nenum { vector_bytes = 16, vector_alignment = 16 };\n'
+VECTOR_LAYOUT_SHARED = (VECTOR_LAYOUT_TYPES + '\n'
+                        '// 4-byte indices rounded up to 16 bytes, then 16-byte elements.\n'
+                        'static uint64_t vector_block_size(int64_t elements, int64_t count)\n{\n'
+                        '    uint64_t element_bytes = (uint64_t)elements * vector_bytes;\n'
+                        '    uint64_t indices = ((uint64_t)count * index_bytes + vector_alignment - 1)'
+                        ' & ~(uint64_t)(vector_alignment - 1);\n'
+                        '    return indices + element_bytes;\n}\n')
+MATCHING_TEMPLATES['frees_kind_sized_vec4_storage_through_0x05ac8288'] = {
+    'header': '// Layout block free with no block check: 16-byte elements, 16-aligned.\n',
+    'shared': VECTOR_LAYOUT_SHARED,
+    'single': ('void {symbol}(struct layout_object *object)\n{{\n'
+               '    void *allocator = block_allocator;\n    int32_t elements = element_count(object);\n'
+               '    uint64_t size = vector_block_size(elements, object->count);\n'
+               '    free_sized(allocator, object->block, size, vector_alignment);\n}}\n'),
+}
+MATCHING_TEMPLATES['frees_layout_block_align_16'] = {
+    'header': '// Layout block free: 16-byte elements, 16-aligned; then no block.\n',
+    'shared': VECTOR_LAYOUT_SHARED,
+    'single': ('_Bool {symbol}(struct layout_object *object)\n{{\n    if (object->block) {{\n'
+               '        void *allocator = block_allocator;\n        int32_t elements = element_count(object);\n'
+               '        uint64_t size = vector_block_size(elements, object->count);\n'
+               '        free_sized(allocator, object->block, size, vector_alignment);\n'
+               '    }}\n    object->elements = 0;\n    object->block = 0;\n    return 1;\n}}\n'),
+}
+
+
+LAYOUT_ALLOCATE_SHARED = 'extern void *allocate_from(void *allocator, uint64_t size, uint64_t alignment);\n'
+
+
+def allocate_layout_template(vector: bool, stores_count: bool) -> dict:
+    """Layout block allocations: the indices, then the elements (16-byte vectors after the indices
+    rounded up to 16 bytes, or packed 4-byte elements), from the allocator 0x05ac8288 points at;
+    the element pointer goes past the indices. False when the allocation fails. The packed variant
+    that stores a new count first (sets_count_and_allocates_kind_sized_dword_storage_through_0x05ac8288)
+    keeps the scaled count across the call in its original and has no template yet."""
+    if vector:
+        sizes = ('    uint64_t element_bytes = (uint64_t)wide_elements * vector_bytes;\n'
+                 '    uint64_t indices = ((uint64_t)wide_count * index_bytes + vector_alignment - 1)'
+                 ' & ~(uint64_t)(vector_alignment - 1);\n'
+                 '    uint8_t *block = allocate_from(allocator, element_bytes + indices, vector_alignment);\n')
+    else:
+        sizes = ('    uint64_t indices = (uint64_t)wide_count * index_bytes;\n'
+                 '    uint8_t *block = allocate_from(allocator, (uint64_t)wide_elements * index_bytes + indices,'
+                 ' packed_alignment);\n')
+    parameters = 'struct layout_object *object, int32_t count' if stores_count else 'struct layout_object *object'
+    return {
+        'header': ('// Layout block allocation' + (' for a new count' if stores_count else '') + ': '
+                   + ('16-byte elements, 16-aligned' if vector else '4-byte elements, 4-aligned') + '.\n'),
+        'shared': (VECTOR_LAYOUT_TYPES if vector else LAYOUT_BLOCK_SHARED) + LAYOUT_ALLOCATE_SHARED,
+        'single': ('_Bool {symbol}(' + parameters + ')\n{{\n'
+                   + ('    object->count = count;\n' if stores_count else '')
+                   + '    void *allocator = block_allocator;\n    int32_t elements = element_count(object);\n'
+                   '    int64_t wide_elements = elements;\n    int64_t wide_count = object->count;\n'
+                   + sizes.replace('{', '{{').replace('}', '}}') +
+                   '    if (!block)\n        return 0;\n'
+                   '    object->block = block;\n    object->elements = block + indices;\n    return 1;\n}}\n'),
+    }
+
+
+MATCHING_TEMPLATES['allocates_layout_block_for_count'] = allocate_layout_template(True, True)
+MATCHING_TEMPLATES['allocates_layout_block_for_stored_count'] = allocate_layout_template(True, False)
+MATCHING_TEMPLATES['allocates_kind_sized_dword_storage_through_0x05ac8288'] = allocate_layout_template(False, False)
+
+
+# Two 15-bit reference counts and a flag in one word at +8 (game/engine/counted_member_release_family.cpp,
+# game/engine/virtual_method_families.cpp): a strong count whose end destroys the object (slot 0x18)
+# while the flag is set, and a weak count whose end restarts it at 0x7fff and frees the object (slot 0x20).
+COUNTED_SHARED = (STDINT + '\nenum { count_bits = 15 };\n\nstruct counted_object;\n'
+                  'typedef void (*count_ended_method)(struct counted_object *object);\n\n'
+                  'struct counted_vtable {\n    void *unknown_slots[3];\n'
+                  '    count_ended_method destroy;\n    count_ended_method free;\n};\n\n'
+                  'struct counted_object {\n    const struct counted_vtable *vtable;\n'
+                  '    uint32_t strong_count : count_bits;\n    uint32_t weak_count : count_bits;\n    uint32_t destroy_pending : 1;\n};\n\n'
+                  'enum { count_restart = 0x7fff };\n\n'
+                  'static void release_counted(struct counted_object *object)\n{\n'
+                  '    if (--object->strong_count == 0 && object->destroy_pending) {\n'
+                  '        object->vtable->destroy(object);\n'
+                  '        object->destroy_pending = 0;\n    }\n'
+                  '    if (--object->weak_count == 0) {\n'
+                  '        object->weak_count = count_restart;\n'
+                  '        object->vtable->free(object);\n    }\n}\n')
+
+
+def release_counted_member_template(member_offset: int, base: str, base_address: str) -> dict:
+    """Release the counted object at member_offset, clear it and the qword at +0x28, then tail-call
+    the base release (base, at base_address)."""
+    if member_offset == 0x30:
+        members = '    uint8_t unknown_0x00[0x28];\n    uint64_t unknown_0x28;\n    struct counted_object *counted;\n'
+    else:
+        members = (f'    uint8_t unknown_0x00[{member_offset:#x}];\n    struct counted_object *counted;\n'
+                   '    uint64_t unknown_0x28;\n')
+    return {
+        'header': (f'// Release the counted object at {member_offset:#x}, clear it and +0x28, then release the base '
+                   f'({base_address}).\n'),
+        'shared': (COUNTED_SHARED + '\nstruct counted_owner {\n' + members + '};\n'
+                   f'extern void {base}(struct counted_owner *owner);\n'),
+        'single': ('void {symbol}(struct counted_owner *owner)\n{{\n'
+                   '    if (owner->counted) {{\n        release_counted(owner->counted);\n        owner->counted = 0;\n    }}\n'
+                   f'    owner->unknown_0x28 = 0;\n    {base}(owner);\n}}}}\n'.replace('}}}}', '}}')),
+    }
+
+
+MATCHING_TEMPLATES['releases_counted_member_at_0x30_then_base'] = release_counted_member_template(
+    0x30, 'release_base_members', '0x02751f90')
+MATCHING_TEMPLATES['releases_counted_reference_at_0x20'] = release_counted_member_template(
+    0x20, 'release_base', '0x02759cc0')
+
+
+# Reference-counted objects (game/engine/ref_object.h, DLReferenceCountObject): the last reference
+# destroys the object through its first slot; a count already at 0 or below is reported.
+REF_OBJECT_SHARED = ('struct ref_object;\ntypedef void (*destroy_method)(struct ref_object *object);\n\n'
+                     'struct ref_object {\n    const destroy_method *vtable;\n    int32_t references;\n};\n\n'
+                     'extern void fatal_error(const char *file, int32_t line, const char *format, ...);\n'
+                     '// The unit\'s own data: the originals address it directly, not through the global offset table.\n'
+                     '#define UNIT_DATA extern const __attribute__((visibility("hidden")))\n'
+                     'UNIT_DATA char message_invalid_unref[];\n'
+                     'enum { line_invalid_unref = 0x3e };\n\n'
+                     'static void release(struct ref_object *object)\n{\n'
+                     '    int32_t before = __atomic_fetch_sub(&object->references, 1, __ATOMIC_SEQ_CST);\n'
+                     '    if (before == 1)\n        object->vtable[0](object);\n'
+                     '    else if (before <= 0)\n        fatal_error(0, line_invalid_unref, message_invalid_unref);\n}\n')
+# Holders of one reference to shared work (game/engine/shared_work_holder_family.cpp,
+# game/engine/work_holder_delete_family.cpp): one user less (the last sets the work's signal), then
+# one reference less, with the work read again.
+WORK_HOLDER_SHARED = (STDINT + '\n' + REF_OBJECT_SHARED +
+                      '\nstruct condition_signal {\n    uint8_t unknown_0x00[0x20];\n};\n'
+                      'extern uint64_t condition_signal_set(struct condition_signal *signal, _Bool signalled);\n\n'
+                      'struct shared_work {\n    struct ref_object base;\n    struct condition_signal done;\n'
+                      '    int32_t users;\n};\n\n'
+                      'struct work_holder {\n    const void *vtable;\n    struct shared_work *work;\n};\n'
+                      'UNIT_DATA uint8_t work_holder_base_vtable[];\n'
+                      'enum { last_user = 1 };\n')
+LET_GO_OF_WORK = ('\nstatic void let_go_of_work(struct work_holder *holder, struct shared_work *work)\n{\n'
+                  '    if (__atomic_fetch_sub(&work->users, 1, __ATOMIC_SEQ_CST) <= last_user)\n'
+                  '        condition_signal_set(&work->done, 1);\n'
+                  '    if ((work = holder->work))\n        release(&work->base);\n}\n')
+MATCHING_TEMPLATES['destroys_holder_of_shared_work'] = {
+    'header': '// Destroy a work holder in place: the base vtable, then let go of the work; the pointer is cleared\n// once its reference is released.\n',
+    'shared': WORK_HOLDER_SHARED,
+    'single': ('void {symbol}(struct work_holder *holder)\n{{\n'
+               '    holder->vtable = work_holder_base_vtable;\n'
+               '    struct shared_work *work = holder->work;\n'
+               '    if (work) {{\n'
+               '        if (__atomic_fetch_sub(&work->users, 1, __ATOMIC_SEQ_CST) <= last_user)\n'
+               '            condition_signal_set(&work->done, 1);\n'
+               '        if ((work = holder->work)) {{\n            release(&work->base);\n            holder->work = 0;\n        }}\n'
+               '    }}\n}}\n'),
+}
+MATCHING_TEMPLATES['deletes_work_holder'] = {
+    'header': '// Delete a work holder: the base vtable, let go of the work, then operator delete.\n',
+    'shared': WORK_HOLDER_SHARED + '\nextern void operator_delete(void *block);\n' + LET_GO_OF_WORK,
+    'single': ('void {symbol}(struct work_holder *holder)\n{{\n'
+               '    holder->vtable = work_holder_base_vtable;\n'
+               '    if (holder->work)\n        let_go_of_work(holder, holder->work);\n    operator_delete(holder);\n}}\n'),
+}
+
+
+MATCHING_TEMPLATES['frees_block_at_0xa0_then_destroys_base_0x00569a90'] = {
+    'header': '// Free the block at +0xa0 (its data first, then the block) through the allocator 0x057e7320 points at,\n'
+              '// then run the base destructor 0x00569a90.\n',
+    'shared': (GLOBAL_ALLOCATOR_FREE + '\nstruct block {\n    void *data;\n};\n\n'
+               'struct block_owner {\n    uint8_t unknown_0x00[0xa0];\n    struct block *block;\n};\n\n'
+               'extern void destructor_00569a90(struct block_owner *owner);\n\n'
+               'static void free_through_global(void *data)\n{\n'
+               '    struct allocator *allocator = global_allocator;\n'
+               '    allocator->virtual_table[free_slot / sizeof(free_function)](allocator, data);\n}\n'),
+    'single': ('void {symbol}(struct block_owner *owner)\n{{\n'
+               '    if (owner->block) {{\n        free_through_global(owner->block->data);\n'
+               '        free_through_global(owner->block);\n    }}\n    destructor_00569a90(owner);\n}}\n'),
+}
+
+
+# A Scaleform page table (game/engine/arena_page_table.h): its slots grow from the table's arena
+# (0x02795780), doubled with the counted slots copied over or 16 new slots, then a page of K bytes
+# goes into the index's slot.
+MATCHING_TEMPLATES['allocates_page_into_table_from_0x02795780'] = {
+    'header': '// Add a page of K bytes from the arena at the index, growing the slots first when needed.\n',
+    'shared': (STDINT + '\nstruct page_table {\n    void *arena;\n    uint64_t unknown_0x8;\n'
+               '    uint64_t count;\n    uint64_t capacity;\n    void **pages;\n};\n\n'
+               'extern void *arena_allocate(void *arena, uint64_t bytes);\n'
+               'extern void *copy_bytes(void *destination, const void *source, uint64_t bytes);\n\n'
+               'enum { first_capacity = 16, growth_factor = 2 };\n'),
+    'per_value': ('enum {{ page_bytes_{name} = {value} }};\nvoid {symbol}(struct page_table *table, uint64_t index)\n{{\n'
+                  '    if (table->capacity <= index) {{\n'
+                  '        if (table->pages) {{\n'
+                  '            void **grown = arena_allocate(table->arena, table->capacity * growth_factor * sizeof(void *));\n'
+                  '            copy_bytes(grown, table->pages, table->count * sizeof(void *));\n'
+                  '            table->pages = grown;\n            table->capacity *= growth_factor;\n'
+                  '        }} else {{\n            void *arena = table->arena;\n            table->capacity = first_capacity;\n'
+                  '            table->pages = arena_allocate(arena, first_capacity * sizeof(void *));\n        }}\n    }}\n'
+                  '    table->pages[index] = arena_allocate(table->arena, page_bytes_{name});\n    table->count++;\n}}\n'),
+}
+
+
+# Thin wrappers over the allocator the global 0x05ac8288 points at: its sized free (0x02fa1c20) and
+# its aligned allocation (0x02fa1b80).
+BLOCK_ALLOCATOR_SHARED = (STDINT + '\nextern void *block_allocator;\n'
+                          'extern uint64_t free_sized(void *allocator, void *block, uint64_t size, uint64_t alignment);\n'
+                          'extern void *allocate_from(void *allocator, uint64_t size, uint64_t alignment);\n\n'
+                          'enum { block_alignment = 8 };\n')
+
+
+def free_fixed_block_template(size: int) -> dict:
+    return {
+        'header': f'// Free a {size:#x}-byte block, 8-aligned, to the allocator 0x05ac8288 points at.\n',
+        'shared': BLOCK_ALLOCATOR_SHARED + f'enum {{ fixed_block_size = {size:#x} }};\n',
+        'single': ('uint64_t {symbol}(void *block)\n{{\n'
+                   '    return free_sized(block_allocator, block, fixed_block_size, block_alignment);\n}}\n'),
+    }
+
+
+MATCHING_TEMPLATES['frees_0x10_bytes_through_0x05ac8288'] = free_fixed_block_template(0x10)
+MATCHING_TEMPLATES['frees_8_byte_block_through_0x05ac8288'] = free_fixed_block_template(8)
+MATCHING_TEMPLATES['frees_sized_block_aligned_8_through_0x05ac8288'] = {
+    'header': '// Free a block of the given size, 8-aligned, to the allocator 0x05ac8288 points at.\n',
+    'shared': BLOCK_ALLOCATOR_SHARED,
+    'single': ('uint64_t {symbol}(void *block, uint64_t size)\n{{\n'
+               '    return free_sized(block_allocator, block, size, block_alignment);\n}}\n'),
+}
+MATCHING_TEMPLATES['allocates_with_alignment_through_0x05ac8288'] = {
+    'header': '// Allocate size bytes with the given alignment from the allocator 0x05ac8288 points at.\n',
+    'shared': BLOCK_ALLOCATOR_SHARED,
+    'single': ('void *{symbol}(uint64_t size, uint64_t alignment)\n{{\n'
+               '    return allocate_from(block_allocator, size, alignment);\n}}\n'),
+}
+MATCHING_TEMPLATES['allocates_aligned_8_through_0x05ac8288'] = {
+    'header': '// Allocate size bytes, 8-aligned, from the allocator 0x05ac8288 points at.\n',
+    'shared': BLOCK_ALLOCATOR_SHARED,
+    'single': ('void *{symbol}(uint64_t size)\n{{\n'
+               '    return allocate_from(block_allocator, size, block_alignment);\n}}\n'),
+}
+MATCHING_TEMPLATES['frees_to_global_heap'] = {
+    'header': '// Free a block through slot 0x68 of the allocator 0x057e7320 points at.\n',
+    'shared': GLOBAL_ALLOCATOR_FREE,
+    'single': ('uint64_t {symbol}(void *block)\n{{\n'
+               '    struct allocator *allocator = global_allocator;\n'
+               '    return allocator->virtual_table[free_slot / sizeof(free_function)](allocator, block);\n}}\n'),
+}
+MATCHING_TEMPLATES['destroys_with_0x0139bf90_then_deletes'] = destroy_then_delete_template('destroy_0x0139bf90')
+
+
+MATCHING_TEMPLATES['releases_counted_object_at_0x10'] = {
+    'header': '// Pass the counted object at +0x10 to 0x027286b0, release it (read again) and clear the pointer, then\n'
+              '// run the empty base destructor leaf_returns_nothing_0276b0a0.\n',
+    'shared': (COUNTED_SHARED + '\nstruct counted_holder {\n    uint8_t unknown_0x00[0x10];\n'
+               '    struct counted_object *counted;\n};\n'
+               'extern void before_counted_release(struct counted_object *counted);\n'
+               'extern void leaf_returns_nothing_0276b0a0(struct counted_holder *holder);\n'),
+    'single': ('void {symbol}(struct counted_holder *holder)\n{{\n'
+               '    if (holder->counted) {{\n        before_counted_release(holder->counted);\n'
+               '        if (holder->counted) {{\n            release_counted(holder->counted);\n'
+               '            holder->counted = 0;\n        }}\n    }}\n'
+               '    leaf_returns_nothing_0276b0a0(holder);\n}}\n'),
+}
+
+
+# Owner blocks (game/engine/block_init_and_owned_release_families.cpp) are the same slot tables.
+MATCHING_TEMPLATES.update((family, fill_slots_template(name, filled)) for family, name, filled in (
+    ('initializes_owner_block_first_pointer_to_0x05ac74a3', 'block_address_one', 1),
+    ('initializes_owner_block_six_pointers_to_0x05ac5cac', 'block_address_six', 6),
+    ('fills_owner_block_with_one_address', 'block_address_a', 3)))
+MATCHING_TEMPLATES['initializes_owner_block_pointers_to_0x05acd45c_and_0x05acd1bc'] = fill_distinct_slots_template(
+    'block_address_a', 'block_address_b')
+
+
+def fill_listed_slots_template(names: tuple) -> dict:
+    """Slot tables whose first entries point at the listed bytes in order; the rest are null (stored
+    from the last down), the first argument goes to +0x78, and it returns 0."""
+    externs = ''.join(f'extern const char {name}[];\n' for name in dict.fromkeys(names))
+    ordinals = ('first', 'second', 'third', 'fourth', 'fifth', 'sixth')[:len(names)]
+    stores = ''.join(f'    table->entries[{ordinal}_entry] = {name};\n' for ordinal, name in zip(ordinals, names))
+    return {
+        'header': f'// Slot tables: {", ".join(names)}, the rest null, the owner at +0x78.\n',
+        'shared': (STDINT + f'\nenum {{ {", ".join(o + "_entry" for o in ordinals)}, filled_entries }};\n'
+                   'enum { table_entries = 15 };\n\n'
+                   'struct slot_table {\n    const void *entries[table_entries];\n    void *owner;\n};\n\n' + externs),
+        'single': ('uint64_t {symbol}(void *owner, struct slot_table *table)\n{{\n' + stores +
+                   '    for (int entry = table_entries - 1; entry >= filled_entries; entry--)\n'
+                   '        table->entries[entry] = 0;\n    table->owner = owner;\n    return 0;\n}}\n'),
+    }
+
+
+MATCHING_TEMPLATES['fills_owner_block_with_two_addresses'] = fill_listed_slots_template(
+    ('block_address_a', 'block_address_a', 'block_address_b'))
+
+
+MATCHING_TEMPLATES['reallocates_array_of_8_byte_4_aligned_elements'] = array_reserve_template(
+    '\nstruct dword_pair {\n    uint32_t first;\n    uint32_t second;\n};\n', 'struct dword_pair',
+    '8-byte elements, 4-aligned', alignment=4)
+MATCHING_TEMPLATES['reallocates_array_of_12_byte_elements'] = array_reserve_template(
+    '\nstruct dword_triple {\n    uint32_t first;\n    uint32_t second;\n    uint32_t third;\n};\n',
+    'struct dword_triple', '12-byte elements', alignment=4)
+
+
+# Short forwarding methods (game/engine/forwarding_method_families.cpp).
+MATCHING_TEMPLATES['clears_0x28_and_passes_0x18_to_0x027286b0'] = {
+    'header': '// Clear +0x28, then pass the object at +0x18, when there is one, to 0x027286b0.\n',
+    'shared': (STDINT + '\nstruct cleared_holder {\n    uint8_t unknown_0x00[0x18];\n    void *target;\n'
+               '    uint64_t unknown_0x20;\n    uint64_t cleared;\n};\n'
+               'extern void pass_target(void *target);\n'),
+    'single': ('void {symbol}(struct cleared_holder *holder)\n{{\n    holder->cleared = 0;\n'
+               '    if (holder->target)\n        pass_target(holder->target);\n}}\n'),
+}
+MATCHING_TEMPLATES['passes_float_to_0x01b5f7f0_when_0x010edc70_agrees'] = {
+    'header': '// When 0x010edc70 agrees, pass the object and the float to 0x01b5f7f0.\n',
+    'shared': 'extern _Bool agrees(void *object);\nextern void take_float(void *object, float value);\n',
+    'single': ('void {symbol}(void *object, float value)\n{{\n'
+               '    if (agrees(object))\n        take_float(object, value);\n}}\n'),
+}
+MATCHING_TEMPLATES['updates_and_calls_slot_0x38_unless_refused'] = {
+    'header': '// Unless 0x01c3f3b0 refuses the source\'s target, update (0x020ce2f0) and call slot 0x38.\n',
+    'shared': (STDINT + '\nstruct update_source {\n    uint8_t unknown_0x00[0x18];\n    void *target;\n'
+               '    uint32_t unknown_0x20;\n    uint32_t value;\n};\n\n'
+               'struct updated;\ntypedef void (*update_method)(struct updated *object);\n\n'
+               'struct updated_vtable {\n    uint8_t unknown_0x00[0x38];\n    update_method method_0x38;\n};\n\n'
+               'struct updated {\n    const struct updated_vtable *vtable;\n    uint8_t unknown_0x08[0xd8];\n'
+               '    struct update_source *source;\n};\n\n'
+               'extern int32_t check_update_target(void *target, uint32_t value);\n'
+               'extern void update_object(struct updated *object);\n'),
+    'single': ('void {symbol}(struct updated *object)\n{{\n'
+               '    struct update_source *source = object->source;\n'
+               '    if (source->target && check_update_target(source->target, source->value) == 0)\n        return;\n'
+               '    update_object(object);\n    object->vtable->method_0x38(object);\n}}\n'),
+}
+MATCHING_TEMPLATES['adopts_buffer_at_0x10_after_slot_0x78'] = {
+    'header': '// Call slot 0x78 with 0, then free the old buffer (from its 8-byte header) through the function the\n'
+              '// global 0x056c45d0 points at and keep the new buffer and its count.\n',
+    'shared': (STDINT + '\nstruct buffer_holder;\ntypedef void (*method_0x78_function)(struct buffer_holder *holder, uint32_t argument);\n\n'
+               'struct buffer_holder_vtable {\n    uint8_t unknown_0x00[0x78];\n    method_0x78_function method_0x78;\n};\n\n'
+               'struct buffer_holder {\n    const struct buffer_holder_vtable *vtable;\n    uint64_t unknown_0x08;\n'
+               '    uint8_t *buffer;\n    uint32_t count_0x18;\n    uint32_t count_0x1c;\n    uint32_t count_0x20;\n};\n\n'
+               'extern void (*free_block)(void *block);\n'
+               'enum { buffer_header_size = 8 };\n\n'
+               '// The buffer starts buffer_header_size bytes into its block.\n'
+               'static void free_buffer(uint8_t *buffer)\n{\n'
+               '    uint8_t *block = buffer - buffer_header_size;\n    free_block(block);\n}\n'),
+    'single': ('void {symbol}(struct buffer_holder *holder, uint8_t *buffer, uint32_t count)\n{{\n'
+               '    holder->vtable->method_0x78(holder, 0);\n    holder->count_0x20 = count;\n'
+               '    if (holder->buffer)\n        free_buffer(holder->buffer);\n'
+               '    holder->buffer = buffer;\n    holder->count_0x18 = count;\n    holder->count_0x1c = count;\n}}\n'),
+}
+
+
+# Destructors in game/engine/block_init_and_owned_release_families.cpp: the class's table is stored past its two
+# header entries.
+def pair_owner_template(vtable: str, deletes: bool = False) -> dict:
+    """Destructor of a class owning two objects at +0x8 and +0x10: store the class's table; when there is
+    a first object, release it and the second one (each through its slot 0x18) and clear both pointers.
+    The deleting one then frees the 0x18-byte object, 8-aligned, to the allocator 0x05ac8288 points at."""
+    free = ('    free_sized(block_allocator, owner, sizeof(struct pair_owner), block_alignment);\n' if deletes else '')
+    return {
+        'header': ('// Destructor: store the class\'s table; when there is a first object, release it and the second one\n'
+                   '// (each through its slot 0x18) and clear both pointers' +
+                   (';\n// then free the 0x18-byte object to the allocator 0x05ac8288 points at.\n' if deletes else '.\n')),
+        'shared': ((BLOCK_ALLOCATOR_SHARED if deletes else STDINT) +
+                   '\nstruct owned_object;\ntypedef void (*release_method)(struct owned_object *object);\n\n'
+                   'struct owned_object_vtable {\n    void *unknown_slots[3];\n    release_method release;\n};\n\n'
+                   'struct owned_object {\n    const struct owned_object_vtable *vtable;\n};\n\n'
+                   'struct pair_owner {\n    const void *const *vtable;\n    struct owned_object *first;\n'
+                   f'    struct owned_object *second;\n}};\n\nextern const void *const {vtable}[];\n\n'
+                   'enum { vtable_header_entries = 2 };\n\n'
+                   'static void release(struct owned_object *object)\n{\n    object->vtable->release(object);\n}\n\n'
+                   'static void destroy_pair_owner(struct pair_owner *owner)\n{\n'
+                   f'    owner->vtable = {vtable} + vtable_header_entries;\n'
+                   '    if (!owner->first)\n        return;\n    release(owner->first);\n    owner->first = 0;\n'
+                   '    struct owned_object *second = owner->second;\n    if (second) {\n        release(second);\n'
+                   '        owner->second = 0;\n    }\n    owner->second = 0;\n    owner->first = 0;\n}\n'),
+        'single': ('void {symbol}(struct pair_owner *owner)\n{{\n    destroy_pair_owner(owner);\n' + free + '}}\n'),
+    }
+
+
+MATCHING_TEMPLATES['destroys_pair_owner_with_vtable_0x0570fb90'] = pair_owner_template('pair_owner_vtable')
+MATCHING_TEMPLATES['destroys_owner_of_two_objects'] = pair_owner_template('owner_of_two_vtable')
+MATCHING_TEMPLATES['deletes_owner_of_two_objects'] = pair_owner_template('owner_of_two_vtable', deletes=True)
+MATCHING_TEMPLATES['destroys_entry_storage_with_vtable_0x057045e0'] = {
+    'header': ('// Destructor: store the class\'s table, clear the dword at +0x20, free the 16-byte entries through the\n'
+               '// storage allocator unless the count is negative, then clear the storage and mark it released.\n'),
+    'shared': (STDINT + '\nstruct storage_allocator;\n'
+               'typedef void (*free_method)(struct storage_allocator *allocator, void *storage, uint64_t bytes);\n\n'
+               'struct storage_allocator_vtable {\n    uint8_t unknown_0x0[0x28];\n    free_method free;\n};\n\n'
+               'struct storage_allocator {\n    const struct storage_allocator_vtable *vtable;\n};\n\n'
+               'struct entry_storage_owner {\n    const void *const *vtable;\n    uint8_t unknown_0x8[0x10];\n'
+               '    void *storage;\n    uint32_t value_0x20;\n    int32_t count;\n};\n\n'
+               'extern const void *const entry_storage_owner_vtable[];\n'
+               'extern struct storage_allocator entry_storage_allocator;\n\n'
+               'enum { vtable_header_entries = 2, entry_bytes_shift = 4 };\n'
+               '#define storage_released ((int32_t)0x80000000)\n\n'
+               'static void free_storage(void *storage, uint64_t bytes)\n{\n'
+               '    entry_storage_allocator.vtable->free(&entry_storage_allocator, storage, bytes);\n}\n'),
+    'single': ('void {symbol}(struct entry_storage_owner *owner)\n{{\n'
+               '    owner->vtable = entry_storage_owner_vtable + vtable_header_entries;\n    owner->value_0x20 = 0;\n'
+               '    if (owner->count >= 0) {{\n        uint32_t bytes = (uint32_t)owner->count << entry_bytes_shift;\n'
+               '        free_storage(owner->storage, bytes);\n    }}\n'
+               '    owner->storage = 0;\n    owner->count = storage_released;\n}}\n'),
+}
+
+
+# Short engine functions in game/engine/allocator_forward_and_equality_families.cpp.
+MATCHING_TEMPLATES['resets_with_0x02c375e0_and_returns_object'] = {
+    'header': '// Reset the object with 0x02c375e0, then return it.\n',
+    'shared': STDINT + '\nextern void reset_object(void *object);\n',
+    'single': 'void *{symbol}(void *object)\n{{\n    reset_object(object);\n    return object;\n}}\n',
+}
+MATCHING_TEMPLATES['releases_value_at_0x8_with_0x005c14d0_then_clears_kind'] = {
+    'header': '// Release the value +0x8 points at through 0x005c14d0, then clear its kind (its first byte).\n',
+    'shared': (STDINT + '\nstruct kinded_value {\n    uint8_t kind;\n};\n\n'
+               'struct value_holder {\n    uint8_t unknown_0x00[0x8];\n    struct kinded_value *value;\n};\n\n'
+               'extern void release_value(struct kinded_value *value);\n\nenum { released_kind = 0 };\n'),
+    'single': ('void {symbol}(struct value_holder *holder)\n{{\n    struct kinded_value *value = holder->value;\n'
+               '    release_value(value);\n    value->kind = released_kind;\n}}\n'),
+}
+MATCHING_TEMPLATES['equals_by_kind_and_16_bytes_at_0x10'] = {
+    'header': ('// Two objects are equal when their slot 0 answers the same kind and the 16 bytes their +0x10 points at\n'
+               '// compare equal.\n'),
+    'shared': (STDINT + '\nstruct keyed_object;\n\nstruct keyed_object_vtable {\n'
+               '    uint8_t (*kind)(struct keyed_object *object);\n};\n\n'
+               'struct keyed_object {\n    const struct keyed_object_vtable *vtable;\n    uint8_t unknown_0x08[0x8];\n'
+               '    const uint8_t *key;\n};\n\n'
+               'extern int32_t c_memcmp(const void *left, const void *right, uint64_t count);\n\nenum { key_size = 16 };\n'),
+    'single': ('_Bool {symbol}(struct keyed_object *object, struct keyed_object *other)\n{{\n'
+               '    uint8_t kind = object->vtable->kind(object);\n    if (kind != other->vtable->kind(other))\n'
+               '        return 0;\n    return c_memcmp(object->key, other->key, key_size) == 0;\n}}\n'),
+}
+
+
+# Destructors of an object that may own a heap wide string (game/engine/wide_string_owner_family.cpp).
+WIDE_STRING_OWNER_SHARED = (STDINT + '\nstruct heap;\ntypedef void (*heap_free_method)(struct heap *heap, void *block);\n\n'
+                            'struct heap_vtable {\n    uint8_t unknown_0x0[0x70];\n    heap_free_method free;\n};\n\n'
+                            'struct heap {\n    const struct heap_vtable *vtable;\n};\n\n'
+                            'enum { inline_capacity = 8, empty_capacity = inline_capacity - 1 };\n\n'
+                            'struct wide_string {\n    uint64_t unknown_0x00;\n    union {\n'
+                            '        uint16_t inline_text[inline_capacity];\n        uint16_t *heap_text;\n    } text;\n'
+                            '    uint64_t size;\n    uint64_t capacity;\n    struct heap *allocator;\n};\n\n'
+                            'struct wide_string_owner {\n    const void *const *vtable;\n    uint8_t unknown_0x08[0x28];\n'
+                            '    struct wide_string *string;\n    uint8_t unknown_0x38[0xc];\n    uint8_t owns_string;\n};\n\n'
+                            'extern const void *const wide_string_owner_vtable_block[];\n'
+                            'extern struct heap *heap_owning(const void *block);\n'
+                            'extern void destructor_0139b630(struct wide_string_owner *owner);\n'
+                            'extern void operator_delete(void *object);\n\n'
+                            'enum { vtable_header_entries = 2 };\n\n'
+                            'static void wide_string_release(struct wide_string *string)\n{\n'
+                            '    if (string->capacity >= inline_capacity)\n'
+                            '        string->allocator->vtable->free(string->allocator, string->text.heap_text);\n}\n\n'
+                            'static void release_owned_string(struct wide_string_owner *owner)\n{\n'
+                            '    owner->vtable = wide_string_owner_vtable_block + vtable_header_entries;\n'
+                            '    if (!owner->owns_string)\n        return;\n    struct wide_string *string = owner->string;\n'
+                            '    if (!string)\n        return;\n    struct heap *heap = heap_owning(string);\n'
+                            '    wide_string_release(string);\n    string->capacity = empty_capacity;\n    string->size = 0;\n'
+                            '    string->text.inline_text[0] = 0;\n    heap->vtable->free(heap, string);\n    owner->string = 0;\n}\n')
+MATCHING_TEMPLATES['destroys_owner_of_wide_string_then_base_0x0139b630'] = {
+    'header': ('// Destructor: store the class\'s table; when the object owns a string, free its text, empty it and\n'
+               '// return it to the heap owning it; then the base destructor 0x0139b630.\n'),
+    'shared': WIDE_STRING_OWNER_SHARED,
+    'single': ('void {symbol}(struct wide_string_owner *owner)\n{{\n    release_owned_string(owner);\n'
+               '    destructor_0139b630(owner);\n}}\n'),
+}
+MATCHING_TEMPLATES['deletes_owner_of_wide_string_after_base_0x0139b630'] = {
+    'header': '// Deleting destructor: the destructor above, then operator delete.\n',
+    'shared': WIDE_STRING_OWNER_SHARED,
+    'single': ('void {symbol}(struct wide_string_owner *owner)\n{{\n    release_owned_string(owner);\n'
+               '    destructor_0139b630(owner);\n    operator_delete(owner);\n}}\n'),
+}
+
+
+# Destructors of the class whose tables start at 0x0579c8a0 (game/engine/vtable_0x0579c8a0_destructor_family.cpp).
+LARGE_OBJECT_SHARED = (STDINT + '\nstruct callable;\n\nstruct callable_vtable {\n    void *unknown_slots[4];\n'
+                       '    void (*destroy)(struct callable *callable, _Bool outside_storage);\n};\n\n'
+                       'struct callable {\n    const struct callable_vtable *vtable;\n};\n\n'
+                       'enum { callable_storage_size = 0x20, held_area_size = 0x10, held_block_set = 0x40 };\n\n'
+                       'struct callable_slot {\n    uint8_t storage[callable_storage_size];\n    struct callable *callable;\n};\n\n'
+                       'struct releaser;\n\nstruct releaser_vtable {\n    void *unknown_slots[3];\n'
+                       '    void (*release)(struct releaser *releaser, void *area, uint64_t value);\n};\n\n'
+                       'struct releaser {\n    const struct releaser_vtable *vtable;\n};\n\n'
+                       'struct held_block {\n    const void *const *vtable;\n    uint8_t unknown_0x08[0x28];\n'
+                       '    uint8_t area[held_area_size];\n    struct releaser *releaser;\n    uint32_t flags;\n'
+                       '    uint8_t unknown_0x4c[0x4];\n    uint64_t value;\n};\n\n'
+                       'struct heap;\n\nstruct heap_vtable {\n    uint8_t unknown_0x0[0x70];\n'
+                       '    void (*free)(struct heap *heap, void *block);\n};\n\n'
+                       'struct heap {\n    const struct heap_vtable *vtable;\n};\n\n'
+                       'enum { inline_capacity = 8 };\n\n'
+                       'struct wide_string {\n    uint64_t unknown_0x00;\n    union {\n'
+                       '        uint16_t inline_text[inline_capacity];\n        uint16_t *heap_text;\n    } text;\n'
+                       '    uint64_t size;\n    uint64_t capacity;\n    struct heap *allocator;\n};\n\n'
+                       'struct member {\n    const void *const *vtable;\n    uint8_t unknown_0x08[0x8];\n'
+                       '    struct held_block held;\n    uint8_t unknown_0x68[0x28];\n    struct wide_string text;\n'
+                       '    uint8_t unknown_0xc0[0x10];\n    struct callable_slot callable;\n};\n\n'
+                       'struct large_object {\n    const void *const *vtable;\n    uint8_t unknown_0x08[0x40];\n'
+                       '    const void *const *second_vtable;\n    uint8_t unknown_0x50[0xa20];\n'
+                       '    uint8_t unknown_0xa70[0x2c0];\n    struct held_block base_held;\n    uint8_t unknown_0xd88[0x8];\n'
+                       '    uint8_t unknown_0xd90[0x1190];\n    struct member second_member;\n};\n\n'
+                       'extern const void *const object_tables[];\nextern const void *const base_tables[];\n'
+                       'extern const void *const member_tables[];\nextern const void *const held_block_tables[];\n\n'
+                       '// Table offsets in pointers: the start (0x10), the object\'s second table (0x90), the base\'s (0x78).\n'
+                       'enum { table_start = 2, object_second_table = 0x12, base_second_table = 0xf };\n\n'
+                       'extern void destroy_first_member(void *member);\nextern void destroy_base_member(void *member);\n'
+                       'extern void destructor_01ed5390(struct large_object *object);\nextern void operator_delete(void *object);\n\n'
+                       'static void release_held_block(struct held_block *held)\n{\n'
+                       '    held->vtable = held_block_tables + table_start;\n    if (held->flags & held_block_set) {\n'
+                       '        void *area = held->area;\n        held->releaser->vtable->release(held->releaser, area, held->value);\n'
+                       '        held->releaser = 0;\n    }\n    held->flags = 0;\n}\n\n'
+                       'static void wide_string_release(struct wide_string *string)\n{\n'
+                       '    if (string->capacity >= inline_capacity)\n'
+                       '        string->allocator->vtable->free(string->allocator, string->text.heap_text);\n}\n\n'
+                       'static void destroy_member(struct member *member)\n{\n'
+                       '    member->vtable = member_tables + table_start;\n    struct callable *callable = member->callable.callable;\n'
+                       '    if (callable) {\n'
+                       '        callable->vtable->destroy(callable, callable != (struct callable *)member->callable.storage);\n'
+                       '        member->callable.callable = 0;\n    }\n    wide_string_release(&member->text);\n'
+                       '    member->text.capacity = inline_capacity - 1;\n    member->text.size = 0;\n'
+                       '    member->text.text.inline_text[0] = 0;\n    release_held_block(&member->held);\n}\n\n'
+                       'static void destroy_large_object(struct large_object *object)\n{\n'
+                       '    object->vtable = object_tables + table_start;\n'
+                       '    object->second_vtable = object_tables + object_second_table;\n'
+                       '    destroy_member(&object->second_member);\n    destroy_first_member(object->unknown_0xd90);\n'
+                       '    object->vtable = base_tables + table_start;\n    object->second_vtable = base_tables + base_second_table;\n'
+                       '    release_held_block(&object->base_held);\n    destroy_base_member(object->unknown_0xa70);\n'
+                       '    destructor_01ed5390(object);\n}\n')
+MATCHING_TEMPLATES['stores_vtable_0x0579c8a0_releases_members_then_destroys'] = {
+    'header': ('// Destructor: tear down the member at +0x1f20 (callable, wide string, held block), the member at +0xd90,\n'
+               '// then the base (its held block, its member at +0xa70, the base destructor 0x01ed5390).\n'),
+    'shared': LARGE_OBJECT_SHARED,
+    'single': 'void {symbol}(struct large_object *object)\n{{\n    destroy_large_object(object);\n}}\n',
+}
+MATCHING_TEMPLATES['stores_vtable_0x0579c8a0_releases_members_destroys_then_deletes'] = {
+    'header': '// Deleting destructor: the destructor above, then operator delete.\n',
+    'shared': LARGE_OBJECT_SHARED,
+    'single': 'void {symbol}(struct large_object *object)\n{{\n    destroy_large_object(object);\n    operator_delete(object);\n}}\n',
+}
+
+
+# Scaleform dispatch (game/engine/scaleform_visit_dispatch.cpp): compare the argument's handle with the two
+# slots its value's owner chain reaches and dispatch with the member at +0x68 or +0x70 on a match.
+SLOT_DISPATCH_SHARED = (STDINT + '\nstruct handle {\n    uint8_t unknown_0x0[0x10];\n    const void *target;\n};\n\n'
+                        'struct handle_slots {\n    uint8_t unknown_0x0[0x3b0];\n    struct handle *second;\n'
+                        '    struct handle *first;\n};\n\n'
+                        'struct slot_context {\n    uint8_t unknown_0x0[0x18];\n    struct handle_slots *slots;\n};\n\n'
+                        'struct value_owner {\n    uint8_t unknown_0x0[0x28];\n    struct slot_context *context;\n};\n\n'
+                        'struct value {\n    struct value_owner *owner;\n    uint8_t kind;\n};\n\n'
+                        'enum { first_pointer_compared_kind = 7 };\n\n'
+                        'extern void resolve_handle_target(struct handle *handle);\n'
+                        'extern _Bool dispatch_without_slot(void *self, struct value *value, struct handle **handle, void *argument);\n'
+                        'extern _Bool dispatch_with_slot(void *member, void *self, struct value *value, struct handle **handle,\n'
+                        '                                void *argument, _Bool first_slot);\n\n'
+                        'static struct handle_slots *value_slots(const struct value *value)\n{\n'
+                        '    return value->owner->context->slots;\n}\n\n'
+                        'static const void *argument_target(struct handle **handle)\n{\n'
+                        '    struct handle *current = *handle;\n    const void *target = current->target;\n'
+                        '    if (!target) {\n        resolve_handle_target(current);\n        target = (*handle)->target;\n    }\n'
+                        '    return target;\n}\n\n'
+                        'static _Bool slot_matches(const struct value *value, struct handle *const *slot, struct handle **handle)\n{\n'
+                        '    if (value->kind >= first_pointer_compared_kind)\n        return *slot == *handle;\n'
+                        '    const void *target = argument_target(handle);\n    return (*slot)->target == target;\n}\n')
+
+
+def slot_dispatch_template(member_offset: int) -> dict:
+    return {
+        'header': (f"// Dispatch with the member at {member_offset:#x} when the argument's handle matches the first (+0x3b8)\n"
+                   '// or second (+0x3b0) slot, else without a slot.\n'),
+        'shared': SLOT_DISPATCH_SHARED + f'\nenum {{ dispatch_member = {member_offset:#x} }};\n',
+        'single': ('_Bool {symbol}(uint8_t *self, struct value *value, struct handle **handle, void *argument)\n{{\n'
+                   '    _Bool first_slot;\n'
+                   '    if (slot_matches(value, &value_slots(value)->first, handle))\n        first_slot = 1;\n'
+                   '    else if (slot_matches(value, &value_slots(value)->second, handle))\n        first_slot = 0;\n'
+                   '    else\n        return dispatch_without_slot(self, value, handle, argument);\n'
+                   '    return dispatch_with_slot(self + dispatch_member, self, value, handle, argument, first_slot);\n}}\n'),
+    }
+
+
+MATCHING_TEMPLATES['dispatches_on_slot_match_with_member_0x68'] = slot_dispatch_template(0x68)
+MATCHING_TEMPLATES['dispatches_on_slot_match_with_member_0x70'] = slot_dispatch_template(0x70)
+
+
+# Id selector (game/engine/virtual_method_families.cpp).
+MATCHING_TEMPLATES['syncs_selected_id_and_index'] = {
+    'header': ('// After the empty base handler: when the id slot holds an id other than the selected one, select it and\n'
+               '// pass on the index of the first list entry with that id (-1 when none has it).\n'),
+    'shared': (STDINT + '\nstruct id_entry {\n    uint8_t unknown_0x00[0x10];\n    uint32_t id;\n    uint8_t unknown_0x14[0x4];\n};\n\n'
+               'struct id_list {\n    uint8_t unknown_0x00[0x18];\n    struct id_entry *begin;\n    struct id_entry *end;\n};\n\n'
+               'struct id_selector {\n    uint8_t unknown_0x00[0x20];\n    uint32_t id;\n    uint32_t *id_slot;\n'
+               '    struct id_list *list;\n};\n\nenum { no_index = -1 };\n\n'
+               'extern void leaf_returns_nothing_027520f0(struct id_selector *selector);\n'
+               'extern void apply_selected_index(struct id_selector *selector, int32_t index);\n'),
+    'single': ('void {symbol}(struct id_selector *selector)\n{{\n    leaf_returns_nothing_027520f0(selector);\n'
+               '    const uint32_t *slot = selector->id_slot;\n    if (!slot || *slot == selector->id)\n        return;\n'
+               '    uint32_t id = *slot;\n    selector->id = id;\n    const struct id_entry *begin = selector->list->begin;\n'
+               '    uint32_t count = (uint32_t)(selector->list->end - begin);\n'
+               '    uint32_t index = (uint32_t)no_index;\n    while (++index < count)\n'
+               '        if (begin[index].id == id)\n            break;\n'
+               '    if (index >= count)\n        index = (uint32_t)no_index;\n'
+               '    apply_selected_index(selector, (int32_t)index);\n}}\n'),
+}
+
+
+# Id follower (game/engine/changed_id_index_family.cpp): the same search as syncs_selected_id_and_index.
+MATCHING_TEMPLATES['selects_index_of_changed_id_with_0x01348fe0'] = {
+    'header': ('// When the followed id differs from the one last seen, keep it and hand the index of the first table entry\n'
+               '// with that id (-1 when none has it) to 0x01348fe0 with the owner\'s target at +0x110 and 0.\n'),
+    'shared': (STDINT + '\nstruct id_entry {\n    uint8_t unknown_0x00[0x10];\n    int32_t id;\n    uint8_t unknown_0x14[0x4];\n};\n\n'
+               'struct id_table {\n    uint8_t unknown_0x00[0x18];\n    struct id_entry *begin;\n    struct id_entry *end;\n};\n\n'
+               'struct selection_target;\n\nstruct selection_owner {\n    uint8_t unknown_0x000[0x110];\n'
+               '    struct selection_target *target;\n};\n\n'
+               'struct id_follower {\n    uint8_t unknown_0x00[0x18];\n    struct selection_owner *owner;\n    int32_t seen_id;\n'
+               '    uint8_t unknown_0x24[0x4];\n    const int32_t *followed_id;\n    struct id_table *table;\n};\n\n'
+               'extern void apply_index(struct selection_target *target, uint32_t index, uint32_t option);\n\n'
+               'enum { no_index = -1 };\n'),
+    'single': ('void {symbol}(struct id_follower *follower)\n{{\n    const int32_t *followed = follower->followed_id;\n'
+               '    if (!followed || *followed == follower->seen_id)\n        return;\n    int32_t id = *followed;\n'
+               '    follower->seen_id = id;\n    const struct id_table *table = follower->table;\n'
+               '    uint32_t count = (uint32_t)(table->end - table->begin);\n'
+               '    uint32_t index = (uint32_t)no_index;\n    while (++index < count)\n'
+               '        if (table->begin[index].id == id)\n            break;\n'
+               '    if (index >= count)\n        index = (uint32_t)no_index;\n'
+               '    apply_index(follower->owner->target, index, 0);\n}}\n'),
+}
+
+
+# Child list visits (game/engine/child_list_visit_family.cpp).
+CHILD_VISIT_SHARED = (STDINT + '\nstruct child;\n\nstruct child_list {\n    uint8_t unknown_0x00[0xa0];\n    struct child **children;\n'
+                      '    int32_t count;\n};\n\nstruct visitor;\n\nstruct visitor_part {\n    uint8_t unknown_0x00[0x30];\n};\n\n'
+                      'struct visitor_vtable {\n    uint8_t unknown_0x00[0x28];\n'
+                      '    void (*visit_child)(struct visitor *visitor, struct child *child);\n};\n\n'
+                      'struct visitor {\n    const struct visitor_vtable *vtable;\n    uint8_t unknown_0x08[0x8];\n    struct visitor_part part;\n'
+                      '    struct child_list *list;\n};\n\n'
+                      
+                      'extern void pass_child(struct child *child, struct visitor_part *part);\n\n'
+                      'static void visit_children(struct visitor *visitor)\n{\n    const struct child_list *list = visitor->list;\n'
+                      '    if (!list)\n        return;\n    int32_t count = list->count;\n'
+                      '    struct visitor_part *part = &visitor->part;\n'
+                      '    for (int32_t index = 0; index < count; ++index) {\n'
+                      '        struct child *child = visitor->list->children[index];\n        pass_child(child, part);\n'
+                      '        visitor->vtable->visit_child(visitor, child);\n    }\n}\n')
+MATCHING_TEMPLATES['visits_children_of_list_at_0x40'] = {
+    'header': ('// Pass each child of the list at +0x40 to 0x00b69e20 with the part at +0x10, then to slot 0x28; the list is\n'
+               '// read again for every child.\n'),
+    'shared': CHILD_VISIT_SHARED,
+    'single': 'void {symbol}(struct visitor *visitor)\n{{\n    visit_children(visitor);\n}}\n',
+}
+MATCHING_TEMPLATES['secondary_base_visits_children_of_list_at_0x40'] = {
+    'header': '// The visit above, entered through the secondary base 0x48 bytes into the object (an integer adjustment,\n// as a this-adjusting thunk makes).\n',
+    'shared': CHILD_VISIT_SHARED + '\nenum { secondary_base_offset = 0x48 };\n',
+    'single': ('void {symbol}(uint8_t *secondary_base)\n{{\n'
+               '    visit_children((struct visitor *)((uintptr_t)secondary_base - secondary_base_offset));\n}}\n'),
+}
+
+
+# Visits (game/engine/scaleform_visit_dispatch.cpp): the base, two pairs, then every entry of the array, each visit
+# counted and a listed entry with pending bits moved to just after the visitor's current entry.
+PAIR_VISIT_SHARED = (STDINT + '\n// A list node: its two links (previous, next) and its visit state. The visitor\'s list is a sentinel node whose\n'
+                     '// previous link is the current (last) entry.\n'
+                     'enum { previous_link, next_link, link_count };\n\n'
+                     'struct visited_entry {\n    uint8_t unknown_0x0[0x8];\n    struct visited_entry *links[link_count];\n'
+                     '    uint32_t state;\n};\n\n'
+                     'struct visitor {\n    uint8_t unknown_0x0[0x58];\n    struct visited_entry *list;\n};\n\n'
+                     'struct entry_array {\n    struct visited_entry **data;\n    uint64_t count;\n};\n\n'
+                     'enum { pending_state_bits = 0x70000000, listed_state_bit = 0x08000000 };\n\n'
+                     'extern void visit_base(void *self, struct visitor *visitor);\n\n'
+                     'struct visited_pair {\n    uint8_t unknown_0x00[0x18];\n};\n\n'
+                     'extern void visit_pair(struct visited_pair *pair, struct visitor *visitor);\n\n'
+                     'static void visit_entry(struct visited_entry *entry, struct visitor *visitor)\n{\n'
+                     '    uint32_t state = entry->state + 1;\n    entry->state = state;\n'
+                     '    if (!(state & pending_state_bits))\n        return;\n    entry->state = state & ~pending_state_bits;\n'
+                     '    if (!(state & listed_state_bit))\n        return;\n'
+                     '    entry->links[next_link]->links[previous_link] = entry->links[previous_link];\n'
+                     '    entry->links[previous_link]->links[next_link] = entry->links[next_link];\n'
+                     '    entry->links[next_link] = visitor->list->links[previous_link]->links[next_link];\n'
+                     '    entry->links[previous_link] = visitor->list->links[previous_link];\n'
+                     '    visitor->list->links[previous_link]->links[next_link] = entry;\n'
+                     '    visitor->list->links[previous_link] = entry;\n}\n')
+
+
+def pair_visit_template(first_pair: int) -> dict:
+    return {
+        'header': (f'// Visit the base (0x027fd2c0), the pairs at {first_pair:#x} and {first_pair + 0x18:#x} (0x027fe500), then every\n'
+                   f'// entry of the array at {first_pair + 0x30:#x} (read again for every entry; the count once).\n'),
+        'shared': PAIR_VISIT_SHARED + (f'\nstruct visited_object {{\n    uint8_t unknown_0x00[{first_pair:#x}];\n'
+                                       '    struct visited_pair first_pair;\n    struct visited_pair second_pair;\n'
+                                       '    struct entry_array *entries;\n};\n'),
+        'single': ('void {symbol}(struct visited_object *self, struct visitor *visitor)\n{{\n'
+                   '    visit_base(self, visitor);\n    visit_pair(&self->first_pair, visitor);\n'
+                   '    visit_pair(&self->second_pair, visitor);\n    if (!self->entries)\n        return;\n'
+                   '    uint64_t count = self->entries->count;\n'
+                   '    for (uint64_t index = 0; index < count; ++index) {{\n'
+                   '        struct visited_entry *entry = self->entries->data[index];\n'
+                   '        if (entry)\n            visit_entry(entry, visitor);\n    }}\n}}\n'),
+    }
+
+
+MATCHING_TEMPLATES['visits_base_pairs_and_entries_at_0x70'] = pair_visit_template(0x70)
+MATCHING_TEMPLATES['visits_base_pairs_and_entries_at_0x78'] = pair_visit_template(0x78)
+
+
+# Release an entry from the path table at +0x68 (loading/path_hash_table.cpp); on its last use free it
+# (game/engine/small_relative_families.cpp). The destroy-and-free helper checks the entry itself.
+MATCHING_TEMPLATES['releases_path_entry_then_deletes_it'] = {
+    'header': ('// Release the entry from the path table at +0x68 (path_table_release); when that was its last use and the\n'
+               '// entry is set, destroy it (table slot +0x8) and free it to the heap that owns it.\n'),
+    'shared': (STDINT + '\n' + OWNING_HEAP_SHARED + '\nenum { destroy_slot = 0x8 };\n\n'
+               'struct path_table {\n    uint8_t unknown_0x00[0x28];\n};\n\n'
+               'struct path_table_holder {\n    uint8_t unknown_0x00[0x68];\n    struct path_table table;\n};\n\n'
+               '// Drops a use of an entry; true when the entry was the last use and has left the table.\n'
+               '_Bool path_table_release(struct path_table *table, struct object *entry);\n\n'
+               'static void destroy_and_free(struct object *object)\n{\n    if (!object)\n        return;\n'
+               '    struct heap *heap = heap_owning(object);\n'
+               '    object->virtual_table[destroy_slot / sizeof(object_slot)](object);\n'
+               '    heap->virtual_table[free_slot / sizeof(heap_slot)](heap, object);\n}\n'),
+    'single': ('void {symbol}(struct path_table_holder *holder, struct object *entry)\n{{\n'
+               '    _Bool last_use = path_table_release(&holder->table, entry);\n'
+               '    if (last_use && entry)\n        destroy_and_free(entry);\n}}\n'),
+}
+
+# Keep the registry, make and register a new entry (game/engine/virtual_method_families.cpp).
+MATCHING_TEMPLATES['registers_new_entry_at_0x30'] = {
+    'header': ('// Keep the registry at +0x28, keep a new 32-byte entry (from the function allocate_entry points at,\n'
+               '// constructed when there is one) at +0x30, give it the value and register it (both fields reloaded).\n'),
+    'shared': (STDINT + '\nstruct entry;\nstruct registry;\nstruct registrant;\n\n'
+               'typedef struct entry *(*allocate_entry_function)(uint64_t bytes);\n'
+               'extern allocate_entry_function const allocate_entry;\n'
+               'void construct_entry(struct entry *entry);\n'
+               'void set_entry_value(struct entry *entry, void *value);\n'
+               'void register_entry(struct registry *registry, struct registrant *registrant, struct entry *entry);\n\n'
+               'enum { entry_bytes = 0x20 };\n\n'
+               'struct registrant {\n    uint8_t unknown_0x00[0x28];\n    struct registry *registry;\n    struct entry *entry;\n};\n\n'
+               '// A new expression: the constructed entry, or none when the allocation failed.\n'
+               'static struct entry *new_entry(void)\n{\n    struct entry *block = allocate_entry(entry_bytes);\n'
+               '    if (!block)\n        return 0;\n    construct_entry(block);\n    return block;\n}\n'),
+    'single': ('void {symbol}(struct registrant *self, void *value, struct registry *registry)\n{{\n'
+               '    self->registry = registry;\n    self->entry = new_entry();\n'
+               '    set_entry_value(self->entry, value);\n'
+               '    register_entry(self->registry, self, self->entry);\n}}\n'),
+}
+
+# Lists whose first node is at +0x30 and whose nodes link through +0x10 (game/leaf/keys_and_lists.cpp,
+# game/leaf/virtual_records.cpp): walk to the node with the given index.
+LIST_AT_0x30_SHARED = (STDINT + '\nstruct list_node;\ntypedef uint64_t (*list_node_slot)(struct list_node *node);\n\n'
+                       'struct list_node {\n    const list_node_slot *virtual_table;\n    uint8_t unknown_0x08[0x8];\n'
+                       '    struct list_node *next;\n    uint32_t value;\n};\n\n'
+                       'struct object_with_list {\n    uint8_t unknown_0x00[0x30];\n    struct list_node *first;\n};\n')
+MATCHING_TEMPLATES['reads_nth_list_node_dword'] = {
+    'header': '// The 32-bit value (+0x18) of node index of the list at +0x30 (next at +0x10); 0 past its end.\n',
+    'shared': LIST_AT_0x30_SHARED,
+    'single': ('uint32_t {symbol}(const struct object_with_list *object, int32_t index)\n{{\n'
+               '    const struct list_node *node = object->first;\n'
+               '    for (int32_t position = 0; node; ++position, node = node->next)\n'
+               '        if (position == index)\n            return node->value;\n    return 0;\n}}\n'),
+}
+MATCHING_TEMPLATES['tail_calls_slot_0_of_nth_node_at_0x30'] = {
+    'header': ('// Call table slot 0 of node index of the list at +0x30 (next at +0x10); 0 past its end. The slot\n'
+               '// takes the node only: the second argument register holds the spent index (0) at the call.\n'),
+    'shared': LIST_AT_0x30_SHARED,
+    'single': ('uint64_t {symbol}(const struct object_with_list *object, int32_t index)\n{{\n'
+               '    struct list_node *node = object->first;\n'
+               '    for (int32_t position = 0; node; ++position, node = node->next)\n'
+               '        if (position == index)\n            return node->virtual_table[0](node);\n    return 0;\n}}\n'),
+}
+
+# Copy a holder's wide string on the thread's heap (game/engine/variant_string_pool_families.cpp).
+MATCHING_TEMPLATES['copies_wide_string_at_0x28_on_thread_heap'] = {
+    'header': ('// Copy-construct the source\'s wide string at +0x28 on the thread\'s heap (checked), assign its text\n'
+               '// (taken before the heap is fetched) and copy the owns flag; return the copy. The originals check the\n'
+               '// stack canary.\n'),
+    'flags': 'ps4-o2-sspall',
+    'shared': STDINT + '\n' + 'struct heap_info {\n    uint8_t flags;\n    uint8_t unknown_0x1[7];\n};\nstruct heap;\ntypedef void (*info_method)(struct heap_info *info, struct heap *heap, int32_t query);\nstruct heap_vtable {\n    uint8_t unknown_0x0[0x20];\n    info_method info;\n};\nstruct heap {\n    const struct heap_vtable *vtable;\n};\nextern struct heap *thread_heap_allocator(void);\nextern void fatal_error(const char *file, int32_t line, const char *format, ...);\nextern const char invalid_heap_message[];\nenum { heap_info_valid = 0x20, invalid_heap_line = 0x3e, inline_capacity = 8 };\nstruct wide_string {\n    uint64_t unknown_0x00;\n    union {\n        uint16_t inline_text[inline_capacity];\n        uint16_t *heap_text;\n    } text;\n    uint64_t size;\n    uint64_t capacity;\n    struct heap *heap;\n    uint8_t owns;\n};\nextern void wide_string_assign(struct wide_string *string, const uint16_t *text, uint64_t length);\nstruct wide_string_holder {\n    uint8_t unknown_0x00[0x28];\n    struct wide_string text;\n};\nstatic const uint16_t *wide_string_text(const struct wide_string *string)\n{\n    return string->capacity >= inline_capacity ? string->text.heap_text : string->text.inline_text;\n}\nstatic void check_heap(struct heap *heap)\n{\n    struct heap_info info;\n    heap->vtable->info(&info, heap, 0);\n    if ((info.flags & heap_info_valid) == 0)\n        fatal_error(0, invalid_heap_line, invalid_heap_message);\n}\n',
+    'single': 'struct wide_string *{symbol}(struct wide_string *copy, const struct wide_string_holder *source)\n{{\n    const uint16_t *characters = wide_string_text(&source->text);\n    uint64_t size = source->text.size;\n    struct heap *heap = thread_heap_allocator();\n    check_heap(heap);\n    copy->heap = heap;\n    copy->capacity = inline_capacity - 1;\n    copy->size = 0;\n    copy->text.inline_text[0] = 0;\n    wide_string_assign(copy, characters, size);\n    copy->owns = source->text.owns;\n    return copy;\n}}\n',
 }
 
 

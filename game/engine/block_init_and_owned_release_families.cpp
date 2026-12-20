@@ -108,7 +108,7 @@ static_assert(offsetof(EntryStorageOwner, storage) == 0x18 && offsetof(EntryStor
               offsetof(EntryStorageOwner, count) == 0x24);
 
 RT_GLOBAL(0x057045e0, entry_storage_owner_vtable, const uint8_t);
-RT_GLOBAL(0x058018b0, storage_allocator, StorageAllocator);
+RT_GLOBAL(0x058018b0, entry_storage_allocator, StorageAllocator);
 constexpr uint32_t entry_bytes_shift = 4;  // 16 bytes per entry
 constexpr uint32_t storage_released = 0x80000000;
 
@@ -203,7 +203,7 @@ extern "C" void bb_engine_destroys_entry_storage_with_vtable_0x057045e0(EntrySto
     if (owner->count >= 0) {
         // The byte count is 32 bits (it wraps); the original passes it zero-extended.
         const uint32_t bytes = static_cast<uint32_t>(owner->count) << entry_bytes_shift;
-        StorageAllocator *allocator = storage_allocator.address();
+        StorageAllocator *allocator = entry_storage_allocator.address();
         allocator->vtable->free(allocator, owner->storage, bytes);
     }
     owner->storage = nullptr;

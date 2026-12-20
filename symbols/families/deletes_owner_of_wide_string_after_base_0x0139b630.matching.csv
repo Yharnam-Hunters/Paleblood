@@ -1,0 +1,8 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x018d7da0,engine_deletes_owner_of_wide_string_after_base_0x0139b630_018d7da0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/deletes_owner_of_wide_string_after_base_0x0139b630.c,8ee5faa3c06f8fc8,2026-12-17
+0x02232d60,engine_deletes_owner_of_wide_string_after_base_0x0139b630_02232d60,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/deletes_owner_of_wide_string_after_base_0x0139b630.c,8ee5faa3c06f8fc8,2026-12-17
+0x02232fb0,engine_deletes_owner_of_wide_string_after_base_0x0139b630_02232fb0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/deletes_owner_of_wide_string_after_base_0x0139b630.c,8ee5faa3c06f8fc8,2026-12-17
+0x02d9dcd0,engine_deletes_owner_of_wide_string_after_base_0x0139b630_02d9dcd0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/deletes_owner_of_wide_string_after_base_0x0139b630.c,8ee5faa3c06f8fc8,2026-12-17
+0x02d9df80,engine_deletes_owner_of_wide_string_after_base_0x0139b630_02d9df80,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/deletes_owner_of_wide_string_after_base_0x0139b630.c,8ee5faa3c06f8fc8,2026-12-17
+0x02db85a0,engine_deletes_owner_of_wide_string_after_base_0x0139b630_02db85a0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/deletes_owner_of_wide_string_after_base_0x0139b630.c,8ee5faa3c06f8fc8,2026-12-17
+0x02db89d0,engine_deletes_owner_of_wide_string_after_base_0x0139b630_02db89d0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/deletes_owner_of_wide_string_after_base_0x0139b630.c,8ee5faa3c06f8fc8,2026-12-17
