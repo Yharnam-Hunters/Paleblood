@@ -91,6 +91,12 @@ uint64_t leaf_tail_jumps_through_member_at_8_0x68(const struct owner *owner)
     return owner->member->virtual_table[slot_0x68 / sizeof(method)](owner->member);
 }
 
+enum { slot_0x70 = 0x70 };
+uint64_t leaf_tail_jumps_through_member_at_8_0x70(const struct owner *owner)
+{
+    return owner->member->virtual_table[slot_0x70 / sizeof(method)](owner->member);
+}
+
 enum { slot_0x78 = 0x78 };
 uint64_t leaf_tail_jumps_through_member_at_8_0x78(const struct owner *owner)
 {

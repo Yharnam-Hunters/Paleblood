@@ -493,6 +493,21 @@ def destroy_then_delete_cases(destructor: str | None, freed: bool = False):
 destroys_then_deletes_cases = destroy_then_delete_cases(SHARED_DESTRUCTOR)
 
 
+def single_call_cases(callee: str, other: str):
+    """deletes_object and destroys_with_0x024b5a60: one tail call of CALLEE with the object. OTHER
+    (the other of operator delete and the shared destructor) is a stub too, so calling it instead
+    is a different call, not a fault; two seeds, the object's contents untouched."""
+    def cases(address: str, value: int | None) -> list[dict]:
+        return [{'schema': 1, 'address': address, 'id': f'object_{seed}', 'returns': 'void',
+                 'buffers': {'object': object_buffer(seed)}, 'memory': [], 'imports': [],
+                 'stubs': [{'address': callee, 'argc': 1, 'ret': seed},
+                           {'address': other, 'argc': 1, 'ret': seed << 8}],
+                 'args': {'rdi': 'buf:object', 'rsi': hex(0x1111111111111111 * (seed & 0xf)),
+                          'rax': '0x5aa5c33c0ff0e11e'}}
+                for seed in (3, 5)]
+    return cases
+
+
 
 def virtual_delete_case(case_id: str, address: str, flag: int, seed: int) -> dict:
     """An object whose table's slot 0x28 is a stub comparing the object; FLAG is the whole second
@@ -1259,6 +1274,8 @@ CASES = {'initialize_static_wide_string': static_wide_string_cases,
          'destroys_with_0x006fa840_then_frees': destroy_then_delete_cases('0x006fa840', freed=True),
          'destroys_with_0x0045a480_then_frees': destroy_then_delete_cases('0x0045a480', freed=True),
          'calls_empty_destructor_then_deletes': destroy_then_delete_cases(None),
+         'deletes_object': single_call_cases(OPERATOR_DELETE, SHARED_DESTRUCTOR),
+         'destroys_with_0x024b5a60': single_call_cases(SHARED_DESTRUCTOR, OPERATOR_DELETE),
          'initializes_static_identity_3x4_at_0x05ac5540': static_identity_cases('initializes_static_identity_3x4_at_0x05ac5540'),
          'initializes_static_identity_rows_at_0x05ac5570': static_identity_cases('initializes_static_identity_rows_at_0x05ac5570'),
          'destroys_with_0x010ee390_then_deletes': destroy_then_delete_cases('0x010ee390'),
@@ -1718,6 +1735,9 @@ MUTANTS = {
     'destroys_with_0x006fa840_then_frees': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'destroys_with_0x0045a480_then_frees': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'calls_empty_destructor_then_deletes': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
+    # Each calls the other's callee: the shared destructor instead of operator delete and back.
+    'deletes_object': ['bb_mutant_does_nothing', 'bb_mutant_destroys_instead_of_deleting'],
+    'destroys_with_0x024b5a60': ['bb_mutant_does_nothing', 'bb_mutant_deletes_instead_of_destroying'],
     'destroys_with_0x010ee390_then_deletes': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'destroys_with_0x016ea820_then_deletes': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'destroys_with_0x02afd720_then_deletes': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],

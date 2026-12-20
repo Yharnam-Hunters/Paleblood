@@ -3653,6 +3653,22 @@ void bb_mutant_path_entry_not_destroyed(uint8_t *holder, struct path_entry *entr
     path_entry_release_with(holder, entry, PATH_NO_DESTROY);
 }
 
+/* deletes_object calls operator delete and destroys_with_0x024b5a60 the shared destructor, each
+   once with the object; each of these calls the other one (both are stubs in the cases). */
+#define MUTANT_SHARED_DESTRUCTOR 0x024b5a60u
+#define MUTANT_OPERATOR_DELETE 0x02fbe588u
+typedef void mutant_object_call(void *object);
+
+void bb_mutant_destroys_instead_of_deleting(void *object)
+{
+    ((mutant_object_call *)rt_guest(MUTANT_SHARED_DESTRUCTOR))(object);
+}
+
+void bb_mutant_deletes_instead_of_destroying(void *object)
+{
+    ((mutant_object_call *)rt_guest(MUTANT_OPERATOR_DELETE))(object);
+}
+
 /* The identity constants of initializes_static_identity_3x4_at_0x05ac5540 and
    initializes_static_identity_rows_at_0x05ac5570: these write the first diagonal one without
    reading the guard, so a set guard's object changes and a clear guard stays clear. */

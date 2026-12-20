@@ -961,6 +961,12 @@ extern "C" uint64_t bb_leaf_returns_constant_0xf0(void)
     return constant_0xf0;
 }
 
+constexpr uint64_t constant_0xf8 = 0xf8u;
+extern "C" uint64_t bb_leaf_returns_constant_0xf8(void)
+{
+    return constant_0xf8;
+}
+
 constexpr uint64_t constant_0xff = 0xffu;
 extern "C" uint64_t bb_leaf_returns_constant_0xff(void)
 {
@@ -1019,6 +1025,12 @@ constexpr uint64_t constant_0x140 = 0x140u;
 extern "C" uint64_t bb_leaf_returns_constant_0x140(void)
 {
     return constant_0x140;
+}
+
+constexpr uint64_t constant_0x148 = 0x148u;
+extern "C" uint64_t bb_leaf_returns_constant_0x148(void)
+{
+    return constant_0x148;
 }
 
 constexpr uint64_t constant_0x150 = 0x150u;
@@ -1195,6 +1207,18 @@ extern "C" uint64_t bb_leaf_returns_constant_0x220(void)
     return constant_0x220;
 }
 
+constexpr uint64_t constant_0x228 = 0x228u;
+extern "C" uint64_t bb_leaf_returns_constant_0x228(void)
+{
+    return constant_0x228;
+}
+
+constexpr uint64_t constant_0x230 = 0x230u;
+extern "C" uint64_t bb_leaf_returns_constant_0x230(void)
+{
+    return constant_0x230;
+}
+
 constexpr uint64_t constant_0x240 = 0x240u;
 extern "C" uint64_t bb_leaf_returns_constant_0x240(void)
 {
@@ -1205,6 +1229,30 @@ constexpr uint64_t constant_0x248 = 0x248u;
 extern "C" uint64_t bb_leaf_returns_constant_0x248(void)
 {
     return constant_0x248;
+}
+
+constexpr uint64_t constant_0x250 = 0x250u;
+extern "C" uint64_t bb_leaf_returns_constant_0x250(void)
+{
+    return constant_0x250;
+}
+
+constexpr uint64_t constant_0x258 = 0x258u;
+extern "C" uint64_t bb_leaf_returns_constant_0x258(void)
+{
+    return constant_0x258;
+}
+
+constexpr uint64_t constant_0x260 = 0x260u;
+extern "C" uint64_t bb_leaf_returns_constant_0x260(void)
+{
+    return constant_0x260;
+}
+
+constexpr uint64_t constant_0x270 = 0x270u;
+extern "C" uint64_t bb_leaf_returns_constant_0x270(void)
+{
+    return constant_0x270;
 }
 
 constexpr uint64_t constant_0x278 = 0x278u;
@@ -1259,6 +1307,12 @@ constexpr uint64_t constant_0x2c0 = 0x2c0u;
 extern "C" uint64_t bb_leaf_returns_constant_0x2c0(void)
 {
     return constant_0x2c0;
+}
+
+constexpr uint64_t constant_0x2c8 = 0x2c8u;
+extern "C" uint64_t bb_leaf_returns_constant_0x2c8(void)
+{
+    return constant_0x2c8;
 }
 
 constexpr uint64_t constant_0x2e0 = 0x2e0u;
@@ -1357,6 +1411,12 @@ extern "C" uint64_t bb_leaf_returns_constant_0x470(void)
     return constant_0x470;
 }
 
+constexpr uint64_t constant_0x530 = 0x530u;
+extern "C" uint64_t bb_leaf_returns_constant_0x530(void)
+{
+    return constant_0x530;
+}
+
 constexpr uint64_t constant_0x560 = 0x560u;
 extern "C" uint64_t bb_leaf_returns_constant_0x560(void)
 {
@@ -1387,10 +1447,22 @@ extern "C" uint64_t bb_leaf_returns_constant_0x5b0(void)
     return constant_0x5b0;
 }
 
+constexpr uint64_t constant_0x5f8 = 0x5f8u;
+extern "C" uint64_t bb_leaf_returns_constant_0x5f8(void)
+{
+    return constant_0x5f8;
+}
+
 constexpr uint64_t constant_0x600 = 0x600u;
 extern "C" uint64_t bb_leaf_returns_constant_0x600(void)
 {
     return constant_0x600;
+}
+
+constexpr uint64_t constant_0x6a8 = 0x6a8u;
+extern "C" uint64_t bb_leaf_returns_constant_0x6a8(void)
+{
+    return constant_0x6a8;
 }
 
 constexpr uint64_t constant_0x7d0 = 0x7d0u;
@@ -1579,6 +1651,12 @@ extern "C" uint64_t bb_leaf_returns_constant_0xffff(void)
     return constant_0xffff;
 }
 
+constexpr uint64_t constant_0x13bc0 = 0x13bc0u;
+extern "C" uint64_t bb_leaf_returns_constant_0x13bc0(void)
+{
+    return constant_0x13bc0;
+}
+
 constexpr uint64_t constant_0x20000 = 0x20000u;
 extern "C" uint64_t bb_leaf_returns_constant_0x20000(void)
 {
@@ -1613,6 +1691,12 @@ constexpr uint64_t constant_0xb00000 = 0xb00000u;
 extern "C" uint64_t bb_leaf_returns_constant_0xb00000(void)
 {
     return constant_0xb00000;
+}
+
+constexpr uint64_t constant_0x1e00000 = 0x1e00000u;
+extern "C" uint64_t bb_leaf_returns_constant_0x1e00000(void)
+{
+    return constant_0x1e00000;
 }
 
 constexpr uint64_t constant_0x41a00000 = 0x41a00000u;

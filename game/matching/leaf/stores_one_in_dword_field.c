@@ -35,3 +35,13 @@ void leaf_stores_one_in_dword_field_0x18(struct object_with_dword_at_0x18 *objec
 {
     object->field = 1;
 }
+
+enum { offset_0x20 = 0x20 };
+struct object_with_dword_at_0x20 {
+    uint8_t unknown_before_field[offset_0x20];
+    uint32_t field;
+} __attribute__((packed));
+void leaf_stores_one_in_dword_field_0x20(struct object_with_dword_at_0x20 *object)
+{
+    object->field = 1;
+}

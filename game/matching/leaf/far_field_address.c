@@ -397,6 +397,16 @@ uint8_t *leaf_far_field_address_0x178(struct object_with_byte_at_0x178 *object)
     return &object->field;
 }
 
+enum { offset_0x180 = 0x180 };
+struct object_with_byte_at_0x180 {
+    uint8_t unknown_before_field[offset_0x180];
+    uint8_t field;
+} __attribute__((packed));
+uint8_t *leaf_far_field_address_0x180(struct object_with_byte_at_0x180 *object)
+{
+    return &object->field;
+}
+
 enum { offset_0x188 = 0x188 };
 struct object_with_byte_at_0x188 {
     uint8_t unknown_before_field[offset_0x188];

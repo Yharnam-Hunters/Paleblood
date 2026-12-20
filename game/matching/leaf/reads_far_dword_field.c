@@ -767,6 +767,16 @@ uint32_t leaf_reads_far_dword_field_0x4ac(const struct object_with_dword_at_0x4a
     return object->field;
 }
 
+enum { offset_0x4c0 = 0x4c0 };
+struct object_with_dword_at_0x4c0 {
+    uint8_t unknown_before_field[offset_0x4c0];
+    uint32_t field;
+} __attribute__((packed));
+uint32_t leaf_reads_far_dword_field_0x4c0(const struct object_with_dword_at_0x4c0 *object)
+{
+    return object->field;
+}
+
 enum { offset_0x528 = 0x528 };
 struct object_with_dword_at_0x528 {
     uint8_t unknown_before_field[offset_0x528];

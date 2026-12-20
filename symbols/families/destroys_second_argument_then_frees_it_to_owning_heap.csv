@@ -7,6 +7,7 @@ address,size,extent,value,status
 0x01c34eb0,58,64,,verified
 0x01c34f10,58,64,,verified
 0x01c34f70,58,64,,verified
+0x02413780,58,64,,verified
 0x02592a20,58,64,,verified
 0x02592a90,58,64,,verified
 0x02592b00,58,64,,verified
@@ -14,4 +15,5 @@ address,size,extent,value,status
 0x02785100,58,64,,verified
 0x02b3e280,58,64,,verified
 0x02b3e700,58,64,,verified
+0x02dbad20,58,64,,verified
 0x02dbad70,58,64,,verified

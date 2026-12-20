@@ -538,6 +538,13 @@ extern "C" uint64_t bb_leaf_reads_far_dword_field_0x4ac(const ObjectWithFieldAt<
     return object->field;
 }
 
+constexpr std::size_t offset_0x4c0 = 0x4c0u;
+static_assert(field_is_at_offset<offset_0x4c0, uint32_t>);
+extern "C" uint64_t bb_leaf_reads_far_dword_field_0x4c0(const ObjectWithFieldAt<offset_0x4c0, uint32_t> *object)
+{
+    return object->field;
+}
+
 constexpr std::size_t offset_0x528 = 0x528u;
 static_assert(field_is_at_offset<offset_0x528, uint32_t>);
 extern "C" uint64_t bb_leaf_reads_far_dword_field_0x528(const ObjectWithFieldAt<offset_0x528, uint32_t> *object)
