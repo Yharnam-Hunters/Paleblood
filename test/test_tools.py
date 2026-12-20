@@ -427,6 +427,26 @@ class SessionReport(unittest.TestCase):
         report['verify'][0]['failed'] = 1
         self.assertTrue(any('failing' in e for e in self.sr.check_body(self.sr.render(report))))
 
+    def test_compact_report_still_passes_the_family_checks(self):
+        family = {'family': 'f', 'shape': 'c3' * 40, 'members': 2, 'bytes': 2, 'replaced': 1,
+                  'edge-verified': 0, 'verified': 2}
+        run = {'function': 'family:f', 'family': 'f', 'members': 2, 'cases': 4, 'passed': 4, 'failed': 0,
+               'mutants': [{'mutant': 'bb_mutant_does_nothing', 'members': 2, 'killed': 2},
+                           {'mutant': 'bb_mutant_returns_zero', 'members': 2, 'killed': 2}]}
+        report = {'schema': 1, 'base': 'origin/main', 'branch': 'x', 'commits': 1,
+                  'functions': {'named': [], 'replaced': [], 'verified': []}, 'verify': [run],
+                  'families': [family], 'captures': [], 'findings': [], 'questions': []}
+        full, short = self.sr.render(report), self.sr.render(self.sr.compact(report))
+        self.assertLess(len(short), len(full))
+        self.assertNotIn('c3c3', short)
+        self.assertNotIn('bb_mutant_does_nothing', short)
+        self.assertIn('2 mutant runs over 1 families failed on 4 of 4 sampled members', short)
+        self.assertEqual(self.sr.check_body(short, required_families=[{'family': 'f'}]), [])
+        self.assertEqual(report['families'][0]['shape'], 'c3' * 40)     # the input is left alone
+        run['mutants'][1]['killed'] = 1
+        self.assertTrue(self.sr.check_body(self.sr.render(self.sr.compact(report)),
+                                           required_families=[{'family': 'f'}]))
+
     def test_quarantined_cases_need_their_record(self):
         verification = ('function,cases,option,total,passed,failed,quarantined,source,date\n'
                         'f,recorded,,10,8,0,2,abcd,2026-11-14\n')
