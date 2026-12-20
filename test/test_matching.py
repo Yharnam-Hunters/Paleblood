@@ -233,13 +233,13 @@ class Targets(unittest.TestCase):
         code[fields[3] - 2] = match.LEA         # the linker relaxed the GOT load
         return bytes(code)
 
-    def problems(self, obj, original, message=b'hello', import_name='sceKernelUsleep'):
+    def problems(self, obj, original, message=b'hello', import_name='sceKernelUsleep', symbol_names=None):
         elf = os.path.join(self.root, 'eboot.elf')
         game_elf(elf, original, message, import_name)
         ours = match.object_function(obj, 'x_f')[0]
         self.assertTrue(match.masked_equal(original, ours, match.object_function(obj, 'x_f')[1]))
         check = match.TargetCheck(self.root, match.GameImage(elf), match.ObjectFile(obj), 'x_f', FUNCTION,
-                                  original, match.disassemble(ours, FUNCTION, self.root))
+                                  original, match.disassemble(ours, FUNCTION, self.root), symbol_names)
         return check.run()
 
     def test_same_places(self):
@@ -272,6 +272,18 @@ class Targets(unittest.TestCase):
         _, problems = self.problems(self.assemble(callee=member), self.original())
         self.assertTrue(problems and member in problems[0] and '(alpha)' in problems[0], problems)
 
+    def test_compiler_named_symbol_resolves_through_its_repository_name(self):
+        # A name the compiler chose (a static member's mangled object, __dso_handle) is checked
+        # against the address of the repository name the template gives it.
+        compiled = '_ZN6HolderI4TextE8instanceE'
+        names = {compiled: 'alpha'}
+        self.assertEqual(self.problems(self.assemble(callee=compiled), self.original(), symbol_names=names), (4, []))
+        _, problems = self.problems(self.assemble(callee=compiled), self.original(callee=BETA), symbol_names=names)
+        self.assertTrue(problems and '(beta)' in problems[0], problems)
+        _, problems = self.problems(self.assemble(callee=compiled), self.original(),
+                                    symbol_names={compiled: 'missing_name'})
+        self.assertTrue(problems and 'missing_name' in problems[0], problems)
+
     def test_unknown_name_is_unresolved(self):
         _, problems = self.problems(self.assemble(callee='gamma_update'), self.original())
         self.assertTrue(problems and 'gamma_update' in problems[0], problems)
@@ -279,6 +291,16 @@ class Targets(unittest.TestCase):
     def test_read_only_data_compared_by_content(self):
         _, problems = self.problems(self.assemble(), self.original(), message=b'hellO')
         self.assertTrue(problems and 'differs' in problems[0], problems)
+
+    def test_thread_local_access_is_relaxed_like_the_linker(self):
+        # General dynamic (data16 lea rdi,[rip+x@tlsgd]; data16 data16 rex64 call __tls_get_addr)
+        # becomes initial exec (mov rax,fs:0; add rax,[rip+x@gottpoff]); one field is left.
+        code = bytes.fromhex('53') + bytes.fromhex('66488d3d00000000') + bytes.fromhex('666648e800000000') + b'\xc3'
+        relaxed, relocs = match.relax_thread_locals(code, {5: match.R_X86_64_TLSGD, 13: match.R_X86_64_PLT32})
+        self.assertEqual(relaxed, bytes.fromhex('53') + match.TLS_INITIAL_EXEC + bytes(4) + b'\xc3')
+        self.assertEqual(relocs, {13: match.R_X86_64_GOTTPOFF})
+        with self.assertRaises(match.BadInput):
+            match.relax_thread_locals(bytes(17), {5: match.R_X86_64_TLSGD})
 
     def test_nid(self):
         self.assertEqual(match.nid('__stack_chk_fail'), 'Ou3iL1abvng')

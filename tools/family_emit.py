@@ -257,21 +257,22 @@ def first_writer(width: str) -> str:
             '{{\n    object->first = value;\n}}\n')
 
 
-OWNED_WIDE_STRING = (STDINT + '\nenum { heap_capacity = 8, inline_capacity = 7, free_slot = 0x70 };\n\n'
-                     'struct allocator;\ntypedef void (*free_method)(struct allocator *allocator, void *block);\n\n'
-                     'struct allocator {\n    const free_method *virtual_table;\n};\n\n'
-                     'struct wide_string {\n    union {\n        uint16_t inline_text[heap_capacity];\n        uint16_t *heap_text;\n'
-                     '    } text;\n    uint64_t size;\n    uint64_t capacity;\n};\n\n'
-                     'static const uint16_t *wide_string_text(const struct wide_string *string)\n{\n'
-                     '    if (string->capacity >= heap_capacity)\n        return string->text.heap_text;\n'
-                     '    return string->text.inline_text;\n}\n\n'
-                     'struct owned_wide_string {\n    struct wide_string string;\n    struct allocator *allocator;\n};\n\n'
-                     'static void owned_wide_string_reset(struct owned_wide_string *owned)\n{\n'
-                     '    if (owned->string.capacity >= heap_capacity)\n'
-                     '        owned->allocator->virtual_table[free_slot / sizeof(free_method)](owned->allocator, owned->string.text.heap_text);\n'
-                     '    owned->string.capacity = inline_capacity;\n    owned->string.size = 0;\n    owned->string.text.inline_text[0] = 0;\n}\n')
+OWNED_WIDE_STRING_TYPES = (STDINT + '\nenum { heap_capacity = 8, inline_capacity = 7, free_slot = 0x70 };\n\n'
+                           'struct allocator;\ntypedef void (*free_method)(struct allocator *allocator, void *block);\n\n'
+                           'struct allocator {\n    const free_method *virtual_table;\n};\n\n'
+                           'struct wide_string {\n    union {\n        uint16_t inline_text[heap_capacity];\n        uint16_t *heap_text;\n'
+                           '    } text;\n    uint64_t size;\n    uint64_t capacity;\n};\n\n'
+                           'struct owned_wide_string {\n    struct wide_string string;\n    struct allocator *allocator;\n};\n')
 """A wide string (UTF-16 text inline up to seven characters, else on the heap) with the allocator that owns
-its heap text; free_slot is the allocator's free."""
+its heap text; free_slot is the allocator's free. WIDE_STRING_READER adds the text accessor and
+OWNED_WIDE_STRING the reset, so each source carries only the helper it uses."""
+WIDE_STRING_READER = OWNED_WIDE_STRING_TYPES + ('\nstatic const uint16_t *wide_string_text(const struct wide_string *string)\n{\n'
+                                                '    if (string->capacity >= heap_capacity)\n        return string->text.heap_text;\n'
+                                                '    return string->text.inline_text;\n}\n')
+OWNED_WIDE_STRING = OWNED_WIDE_STRING_TYPES + ('\nstatic void owned_wide_string_reset(struct owned_wide_string *owned)\n{\n'
+                                               '    if (owned->string.capacity >= heap_capacity)\n'
+                                               '        owned->allocator->virtual_table[free_slot / sizeof(free_method)](owned->allocator, owned->string.text.heap_text);\n'
+                                               '    owned->string.capacity = inline_capacity;\n    owned->string.size = 0;\n    owned->string.text.inline_text[0] = 0;\n}\n')
 
 TEXT_SINK = ('\nstruct sink;\ntypedef uint64_t (*write_method)(struct sink *sink, const uint16_t *format, ...);\n\n'
              'struct sink {\n    const write_method *virtual_table;\n};\n\n'
@@ -821,7 +822,7 @@ MATCHING_TEMPLATES['adjusts_pointer_at_8_unless_null'] = {
 }
 MATCHING_TEMPLATES['reads_wide_string_text_at_0x30'] = {
     'header': '// Return the text of the wide string at +8 of what +0x30 points at.\n',
-    'shared': OWNED_WIDE_STRING + ('\nstruct string_at_8 {\n    uint64_t unknown_0x0;\n    struct wide_string string;\n};\n\n'
+    'shared': WIDE_STRING_READER + ('\nstruct string_at_8 {\n    uint64_t unknown_0x0;\n    struct wide_string string;\n};\n\n'
                                    'struct object_with_wide_string {\n    uint8_t unknown_0x0[0x30];\n    const struct string_at_8 *string;\n};\n'),
     'single': ('const uint16_t *{symbol}(const struct object_with_wide_string *object)\n{{\n'
                '    return wide_string_text(&object->string->string);\n}}\n'),
@@ -859,6 +860,21 @@ def matching_flags(family: str, default: str) -> str:
     template's 'flags', for a family whose original checks the stack canary (ps4-o2-sspall), else
     DEFAULT."""
     return MATCHING_TEMPLATES.get(family, {}).get('flags', default)
+
+
+def matching_function(family: str, symbol: str) -> str:
+    """The compiled function tools/match.py compares with the members: SYMBOL, unless the family's
+    template names the function the compiler emits under its own name ('function'), such as the
+    __cxx_global_var_init of a static object's dynamic initialization."""
+    return MATCHING_TEMPLATES.get(family, {}).get('function', symbol)
+
+
+def matching_symbol_names(family: str) -> dict[str, str]:
+    """{name in the compiled object: repository name} for the symbols the compiler names itself in a
+    family's matching source ('symbol_names'): a static member's mangled object and guard, the
+    destructor it registers and __dso_handle. tools/match.py resolves each through the repository
+    name, so every reference is still checked against the address the repository gives it."""
+    return MATCHING_TEMPLATES.get(family, {}).get('symbol_names', {})
 
 # Delegate calls (symbols/families.csv; replacements in game/leaf/delegates.cpp).
 def delegate_call_shared(handler_parameters: str, record_fields: str, argument_fields: str = '',
@@ -1098,7 +1114,7 @@ def render(root: str, name: str) -> str:
 # Records that call virtual functions (symbols/families.csv; game/leaf/virtual_records.cpp).
 MATCHING_TEMPLATES['writes_wide_string_at_0x28_to_sink'] = {
     'header': '// Write the wide string at +0x28 to the sink (its slot 0x90) with the value of the record\'s slot 0x60.\n',
-    'shared': OWNED_WIDE_STRING + TEXT_SINK + ('\nstruct record {\n    const value_method *virtual_table;\n    uint8_t unknown_0x8[0x20];\n'
+    'shared': WIDE_STRING_READER + TEXT_SINK + ('\nstruct record {\n    const value_method *virtual_table;\n    uint8_t unknown_0x8[0x20];\n'
                                                '    struct wide_string string;\n};\n'),
     'single': ('uint64_t {symbol}(struct record *record, struct sink *sink)\n{{\n'
                '    write_method write = sink->virtual_table[write_slot / sizeof(write_method)];\n'
@@ -1107,7 +1123,7 @@ MATCHING_TEMPLATES['writes_wide_string_at_0x28_to_sink'] = {
 }
 MATCHING_TEMPLATES['writes_wide_string_through_0x20_to_sink'] = {
     'header': '// Write the wide string at +8 of what +0x20 points at to the sink (its slot 0x90) with the value of the record\'s slot 0x60.\n',
-    'shared': OWNED_WIDE_STRING + TEXT_SINK + ('\nstruct string_at_8 {\n    uint64_t unknown_0x0;\n    struct wide_string string;\n};\n\n'
+    'shared': WIDE_STRING_READER + TEXT_SINK + ('\nstruct string_at_8 {\n    uint64_t unknown_0x0;\n    struct wide_string string;\n};\n\n'
                                                'struct record {\n    const value_method *virtual_table;\n    uint8_t unknown_0x8[0x18];\n'
                                                '    struct string_at_8 *string;\n};\n'),
     'single': ('uint64_t {symbol}(struct record *record, struct sink *sink)\n{{\n'
@@ -1458,6 +1474,50 @@ MEMBER_0x68_FAMILIES = (
         ('adjusts_0x68_destroys_member_0x68_and_base_then_frees', 0x68, True))
 MATCHING_TEMPLATES.update((family, destroy_member_0x68_template(adjustment, frees))
                           for family, adjustment, frees in MEMBER_0x68_FAMILIES)
+
+# Destructors of objects with a member at +0x70 (same file): destroy the member, store the class's two tables (at +0
+# and at the secondary base at +0x20; the base class's destructor, inlined), release the member at +0x68 when set,
+# then the base destructor 0x005696e0, reached from the object or from a base ADJUSTMENT bytes into it.
+MEMBER_0x70_SHARED = ('void destroy_member(void *member);\nvoid release_member(void *member);\n'
+                      'void destructor_005696e0(void *object);\n'
+                      'extern const void *const member_0x70_class_tables[];\n\n'
+                      'enum { primary_table = 0x10, secondary_table = 0xe8 };\n\n'
+                      'struct object_with_member {\n    const void *const *vtable;\n    char unknown_0x8[0x18];\n'
+                      '    const void *const *secondary_vtable;\n    char unknown_0x28[0x40];\n    void *released;\n'
+                      '    char member[1];\n};\n\n'
+                      'static void destroy_object(struct object_with_member *object)\n{\n'
+                      '    destroy_member(object->member);\n'
+                      '    object->vtable = member_0x70_class_tables + primary_table / sizeof(void *);\n'
+                      '    object->secondary_vtable = member_0x70_class_tables + secondary_table / sizeof(void *);\n'
+                      '    if (object->released)\n        release_member(object->released);\n'
+                      '    destructor_005696e0(object);\n}\n')
+
+
+def destroy_member_0x70_template(adjustment: int, frees: bool) -> dict:
+    reach = ('    struct object_with_member *object = (struct object_with_member *)((char *)base - base_offset);\n'
+             if adjustment else '    struct object_with_member *object = base;\n')
+    body = reach + '    destroy_object(object);\n'
+    if frees:
+        body += ('    struct allocator *allocator = global_allocator;\n'
+                 '    return allocator->virtual_table[free_slot / sizeof(free_function)](allocator, object);\n')
+    returns = 'uint64_t' if frees else 'void'
+    return {
+        'header': (f'// Destructors: the member at +0x70, the class\'s tables, the member at +0x68, then the base destructor'
+                   + (f', from a base {hex(adjustment)} bytes in' if adjustment else '')
+                   + ('; then the global allocator\'s free' if frees else '') + '.\n'),
+        'shared': ((GLOBAL_ALLOCATOR_FREE + '\n' if frees else '') + MEMBER_0x70_SHARED
+                   + (f'\nenum {{ base_offset = {hex(adjustment)} }};\n' if adjustment else '')),
+        'single': f'{returns} {{symbol}}(void *base)\n{{{{\n' + body.replace('{', '{{').replace('}', '}}') + '}}\n',
+    }
+
+
+MATCHING_TEMPLATES.update((family, destroy_member_0x70_template(adjustment, frees)) for family, adjustment, frees in (
+        ('destroys_member_0x70_releases_0x68_then_base', 0, False),
+        ('destroys_member_0x70_releases_0x68_and_base_then_frees', 0, True),
+        ('adjusts_0x20_destroys_member_0x70_releases_0x68_then_base', 0x20, False),
+        ('adjusts_0x20_destroys_member_0x70_releases_0x68_and_base_then_frees', 0x20, True),
+        ('adjusts_0x70_destroys_member_0x70_releases_0x68_then_base', 0x70, False),
+        ('adjusts_0x70_destroys_member_0x70_releases_0x68_and_base_then_frees', 0x70, True)))
 MATCHING_TEMPLATES['thunk_minus_0x20_destroys_with_0x005696e0_then_frees'] = {
     'header': '// Deleting thunk: the object 0x20 bytes before the argument, its destructor 0x005696e0, then the global allocator\'s free.\n',
     'shared': GLOBAL_ALLOCATOR_FREE + '\nvoid destructor_005696e0(void *object);\n\nenum { subobject_offset = 0x20 };\n',
@@ -2021,6 +2081,166 @@ MATCHING_TEMPLATES['stores_vtable_0x05541b90_releases_member_at_8_then_deletes']
     'header': '// Counted holder deleting destructor: destroy it, then operator delete.\n',
     'shared': COUNTED_HOLDER_SHARED + '\nvoid operator_delete(void *object);\n',
     'single': 'void {symbol}(struct counted_holder *holder)\n{{\n    destroy_counted_holder(holder);\n    operator_delete(holder);\n}}\n',
+}
+
+# The empty static wide string every translation unit that includes its header initializes (symbols/families.csv;
+# replacement in game/engine/static_wide_string_family.cpp). The string is a class template's static member, so
+# each unit emits its own guarded dynamic initialization under the compiler's name, without a frame pointer.
+MATCHING_TEMPLATES['initialize_static_wide_string'] = {
+    'header': ('// Static empty wide string: unless its guard is set, construct the class template\'s static member\n'
+               '// (take the default heap, creating it once; check the heap\'s info; empty inline text), register\n'
+               '// its destructor and set the guard. Every member is one unit\'s copy of this initializer.\n'),
+    'flags': 'ps4-o2-sspall',
+    'suffix': '.cpp',
+    'function': '__cxx_global_var_init',
+    'symbol_names': {
+        '_ZN16StaticWideStringI9EmptyTextE8instanceE': 'instance',
+        '_ZGVN16StaticWideStringI9EmptyTextE8instanceE': 'initialization_guard',
+        '_ZN10WideStringD1Ev': 'destroy_instance',
+        '__dso_handle': 'destructor_dso',
+    },
+    'shared': (STDINT + '\nstruct HeapInfo {\n    uint8_t flags;\n    uint8_t unknown_0x1[7];\n};\n\n'
+               'struct Heap;\ntypedef void (*info_method)(HeapInfo *info, Heap *heap, int32_t query);\n\n'
+               'struct Heap {\n    const info_method *virtual_table;\n};\n\n'
+               'enum { info_slot = 0x20, heap_info_valid = 0x20, invalid_heap_line = 0x3e, inline_capacity = 8 };\n\n'
+               'extern "C" Heap *default_heap;\nextern "C" Heap *acquire_default_allocator();\n'
+               'extern "C" void fatal_error(void *context, int32_t line, const char *message, ...);\n'
+               'extern "C" const char invalid_heap_message[];\n\n'
+               'struct WideString {\n    uint64_t unknown_0x00;\n    union {\n        char16_t inline_text[inline_capacity];\n'
+               '        char16_t *heap_text;\n    };\n    uint64_t size;\n    uint64_t capacity;\n    Heap *heap;\n    uint8_t owns;\n\n'
+               '    WideString()\n    {\n        Heap *default_one = default_heap;\n        if (!default_one) {\n'
+               '            default_one = acquire_default_allocator();\n            default_heap = default_one;\n        }\n'
+               '        HeapInfo info;\n        default_one->virtual_table[info_slot / sizeof(info_method)](&info, default_one, 0);\n'
+               '        if ((info.flags & heap_info_valid) == 0)\n            fatal_error(0, invalid_heap_line, invalid_heap_message);\n'
+               '        heap = default_one;\n        capacity = inline_capacity - 1;\n        size = 0;\n        inline_text[0] = u\'\\0\';\n'
+               '        owns = 1;\n    }\n    ~WideString();\n};\n\n'
+               'template <typename Text>\nstruct StaticWideString {\n    static WideString instance;\n};\n\n'
+               'template <typename Text>\nWideString StaticWideString<Text>::instance;\n'),
+    'single': 'struct EmptyText;\ntemplate struct StaticWideString<EmptyText>;\n',
+}
+
+# The thread's allocator (symbols/families.csv; replacements in game/engine/thread_allocator_free.h): a thread-local
+# holder's allocator (+0x58) allocates through slot 0x10 and frees a sized block through slot 0x18. The originals
+# reach the thread-local through __tls_get_addr, which the linker relaxed (tools/match.py, TLS_GENERAL_DYNAMIC).
+THREAD_ALLOCATOR_SHARED = (STDINT + '\nstruct thread_allocator;\n'
+                           'typedef void *(*allocate_method)(struct thread_allocator *allocator, uint64_t size);\n'
+                           'typedef uint64_t (*free_sized_method)(struct thread_allocator *allocator, void *object, uint32_t size);\n\n'
+                           'struct thread_allocator_vtable {\n    uint8_t unknown_0x0[0x10];\n    allocate_method allocate;\n'
+                           '    free_sized_method free_sized;\n};\n\n'
+                           'struct thread_allocator {\n    const struct thread_allocator_vtable *vtable;\n};\n\n'
+                           'struct thread_allocator_holder {\n    uint8_t unknown_0x0[0x58];\n    struct thread_allocator *allocator;\n};\n\n'
+                           'extern __thread struct thread_allocator_holder *thread_allocator_holder;\n\n'
+                           'static struct thread_allocator *thread_allocator(void)\n{\n'
+                           '    return thread_allocator_holder->allocator;\n}\n\n'
+                           'static uint64_t free_sized(void *object, uint32_t size)\n{\n'
+                           '    struct thread_allocator *allocator = thread_allocator();\n'
+                           '    return allocator->vtable->free_sized(allocator, object, size);\n}\n')
+THREAD_ALLOCATOR_NAMES = {'thread_allocator_holder': 'thread_allocator_offset'}
+"""The thread-local holder is named by the GOT slot that holds its offset from the thread pointer."""
+
+MATCHING_TEMPLATES['frees_object_through_thread_allocator'] = {
+    'header': ('// Deleting free: hand the object back to the thread\'s allocator with its allocation size (the upper half of\n'
+               '// the header after the vtable), or the class size when that says size_default.\n'),
+    'symbol_names': THREAD_ALLOCATOR_NAMES,
+    'shared': (THREAD_ALLOCATOR_SHARED + '\nenum { size_default = 0xffff, half_bits = 16 };\n\n'
+               'struct object_header {\n    uint32_t count : half_bits;\n    uint32_t allocation_size : half_bits;\n};\n\n'
+               'struct headed_object {\n    const void *vtable;\n    struct object_header header;\n};\n\n'
+               'static uint32_t allocation_size(const struct headed_object *object, uint32_t class_size)\n{\n'
+               '    uint32_t size = object->header.allocation_size;\n'
+               '    return size != size_default ? size : class_size;\n}\n\n'
+               'static uint64_t free_object(struct headed_object *object, uint32_t class_size)\n{\n'
+               '    struct thread_allocator *allocator = thread_allocator();\n'
+               '    return allocator->vtable->free_sized(allocator, object, allocation_size(object, class_size));\n}\n'),
+    'per_value': ('enum {{ class_size_{name} = {value} }};\nuint64_t {symbol}(struct headed_object *object)\n{{\n'
+                  '    return free_object(object, class_size_{name});\n}}\n'),
+}
+
+MATCHING_TEMPLATES['deletes_sized_through_thread_allocator'] = {
+    'header': '// Sized delete: nothing for a null pointer, else free the object through the thread\'s allocator.\n',
+    'symbol_names': THREAD_ALLOCATOR_NAMES,
+    'shared': THREAD_ALLOCATOR_SHARED,
+    'per_value': ('enum {{ size_{name} = {value} }};\nvoid {symbol}(void *object)\n{{\n'
+                  '    if (object)\n        free_sized(object, size_{name});\n}}\n'),
+}
+
+MATCHING_TEMPLATES['allocates_from_thread_allocator'] = {
+    'header': '// Allocation of a fixed size from the thread\'s allocator.\n',
+    'symbol_names': THREAD_ALLOCATOR_NAMES,
+    'shared': THREAD_ALLOCATOR_SHARED,
+    'per_value': ('enum {{ size_{name} = {value} }};\nvoid *{symbol}(void)\n{{\n'
+                  '    struct thread_allocator *allocator = thread_allocator();\n'
+                  '    return allocator->vtable->allocate(allocator, size_{name});\n}}\n'),
+}
+
+MATCHING_TEMPLATES['deleting_destructor_freeing_0x28_bytes'] = {
+    'header': ('// Deleting destructor: the base class destructor stores its vtable (past the two header entries), then the\n'
+               '// sized delete hands the 0x28-byte object to the thread\'s allocator unless it is null.\n'),
+    'symbol_names': THREAD_ALLOCATOR_NAMES,
+    'shared': (THREAD_ALLOCATOR_SHARED + '\nenum { vtable_header_entries = 2, object_size = 0x28 };\n\n'
+               'struct object {\n    const void *const *vtable;\n};\n\n'
+               'extern const void *const deleting_destructor_base_vtable[];\n\n'
+               'static void delete_sized(void *object, uint32_t size)\n{\n    if (object)\n        free_sized(object, size);\n}\n'),
+    'single': ('void {symbol}(struct object *object)\n{{\n'
+               '    object->vtable = deleting_destructor_base_vtable + vtable_header_entries;\n'
+               '    delete_sized(object, object_size);\n}}\n'),
+}
+
+# Engine arrays (symbols/families.csv; replacements in game/engine/array_reserve.h). A failed allocation inside a
+# transaction (thread-local flag) long-jumps to the thread's transaction buffer, else it is a fatal error.
+TRANSACTION_SHARED = ('\nextern __thread int32_t transaction_active;\nextern __thread uint8_t transaction_jump_buffer[];\n'
+                      'extern void c_longjmp(void *buffer, int32_t value) __attribute__((noreturn));\n'
+                      'extern void fatal_error(void *context, int32_t line, const char *message, ...);\n'
+                      'extern const char transaction_failed_message[];\n\nenum { transaction_failed_line = 0x109 };\n\n'
+                      'static void report_failed_allocation(void)\n{\n    if (transaction_active)\n'
+                      '        c_longjmp(transaction_jump_buffer, 1);\n'
+                      '    fatal_error(0, transaction_failed_line, transaction_failed_message);\n}\n')
+TRANSACTION_NAMES = {'transaction_active': 'transaction_active_offset',
+                     'transaction_jump_buffer': 'transaction_jump_buffer_offset'}
+"""The thread-locals are named by the GOT slots holding their offsets from the thread pointer."""
+
+ARRAY_ALLOCATOR_SHARED = ('\nstruct allocator;\n'
+                          'typedef void *(*allocate_method)(struct allocator *allocator, uint64_t size, uint64_t alignment);\n'
+                          'typedef void (*free_method)(struct allocator *allocator, void *block);\n\n'
+                          'struct allocator_vtable {\n    uint8_t unknown_0x0[0x58];\n    allocate_method allocate;\n'
+                          '    uint8_t unknown_0x60[0x10];\n    free_method free;\n};\n\n'
+                          'struct allocator {\n    const struct allocator_vtable *vtable;\n};\n')
+
+
+def array_reserve_template(element_declaration: str, element: str, description: str) -> dict:
+    """Array reserve for one element type: allocate room for the capacity (aligned to 8), copy the elements over
+    (each placement checks its address), free the old block and set begin, end and the capacity end. The
+    copy takes the bounds by value, so begin and end are read again after it, as in the originals."""
+    pointer = element + '*' if element.endswith('*') else element + ' *'
+    pointer_to_const = element + ' const *'
+    return {
+        'header': f'// Array reserve of {description}.\n',
+        'symbol_names': TRANSACTION_NAMES,
+        'shared': (STDINT + ARRAY_ALLOCATOR_SHARED + TRANSACTION_SHARED + element_declaration +
+                   f'\nenum {{ element_alignment = 8 }};\n\n'
+                   f'struct element_array {{\n    uint64_t unknown_0x0;\n    {pointer}begin;\n    {pointer}end;\n'
+                   f'    {pointer}capacity_end;\n    struct allocator *allocator;\n}};\n\n'
+                   f'static void copy_elements({pointer_to_const}from, {pointer_to_const}last, {pointer}to)\n{{\n'
+                   '    for (; from != last; ++to, ++from)\n        if (to)\n            *to = *from;\n}\n'),
+        'single': ('void {symbol}(struct element_array *array, uint64_t capacity)\n{{\n'
+                   f'    {pointer}buffer = array->allocator->vtable->allocate(array->allocator, capacity * sizeof({element}), element_alignment);\n'
+                   '    if (!buffer)\n        report_failed_allocation();\n'
+                   '    copy_elements(array->begin, array->end, buffer);\n'
+                   f'    {pointer}begin = array->begin;\n    uint64_t count = array->end - begin;\n'
+                   '    if (begin)\n        array->allocator->vtable->free(array->allocator, begin);\n'
+                   '    array->capacity_end = buffer + capacity;\n    array->end = buffer + count;\n    array->begin = buffer;\n}}\n'),
+    }
+
+
+MATCHING_TEMPLATES['reallocates_array64'] = array_reserve_template('', 'void *', 'pointers')
+MATCHING_TEMPLATES['reallocates_array_of_16_byte_elements'] = array_reserve_template(
+    '\nstruct element {\n    uint64_t first;\n    uint64_t second;\n};\n', 'struct element', '16-byte elements')
+
+MATCHING_TEMPLATES['reallocates_array_of_24_byte_handle_records'] = {
+    'header': ('// Array reserve of handle records: copy-construct each handle into the new block (each placement checks\n'
+               '// its address), destroy the old handles, free the old block and set begin, end and the capacity end.\n'),
+    'symbol_names': TRANSACTION_NAMES,
+    'shared': STDINT + ARRAY_ALLOCATOR_SHARED + TRANSACTION_SHARED + '\nstruct handle {\n    uint64_t unknown_0x0;\n    uint64_t unknown_0x8;\n};\n\nstruct handle_record {\n    struct handle handle;\n    uint32_t value;\n};\n\nextern void handle_copy_construct(struct handle *handle, const struct handle *from);\nextern void handle_destroy(struct handle *handle);\n\nenum { element_alignment = 8 };\n\nstruct record_array {\n    uint64_t unknown_0x0;\n    struct handle_record *begin;\n    struct handle_record *end;\n    struct handle_record *capacity_end;\n    struct allocator *allocator;\n};\n\nstatic void copy_records(const struct handle_record *from, const struct handle_record *last, struct handle_record *to)\n{\n    for (; from != last; ++to, ++from)\n        if (to) {\n            handle_copy_construct(&to->handle, &from->handle);\n            to->value = from->value;\n        }\n}\n\nstatic void destroy_records(struct handle_record *from, struct handle_record *last)\n{\n    for (; from != last; ++from)\n        handle_destroy(&from->handle);\n}\n\n',
+    'single': 'void {symbol}(struct record_array *array, uint64_t capacity)\n{{\n    struct handle_record *buffer = array->allocator->vtable->allocate(array->allocator, capacity * sizeof(struct handle_record), element_alignment);\n    if (!buffer)\n        report_failed_allocation();\n    copy_records(array->begin, array->end, buffer);\n    uint64_t count = array->end - array->begin;\n    if (array->begin) {{\n        destroy_records(array->begin, array->end);\n        array->allocator->vtable->free(array->allocator, array->begin);\n    }}\n    array->capacity_end = buffer + capacity;\n    array->end = buffer + count;\n    array->begin = buffer;\n}}\n',
 }
 
 

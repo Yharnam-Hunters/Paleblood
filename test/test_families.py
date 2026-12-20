@@ -691,6 +691,15 @@ class MatchingFlagsAndSuffix(unittest.TestCase):
     """A template may name the flag set its family compiles with (a family whose originals check
     the stack canary) and a C++ suffix (a family whose originals use a pointer to member)."""
 
+    def test_the_template_names_a_compiler_generated_function(self):
+        # A static object's dynamic initialization is compiled under the compiler's own names.
+        self.assertEqual(family_emit.matching_function('initialize_static_wide_string', 'engine_x'),
+                         '__cxx_global_var_init')
+        self.assertEqual(family_emit.matching_function('returns_all_bits', 'leaf_x'), 'leaf_x')
+        names = family_emit.matching_symbol_names('initialize_static_wide_string')
+        self.assertEqual(names['__dso_handle'], 'destructor_dso')
+        self.assertEqual(family_emit.matching_symbol_names('returns_all_bits'), {})
+
     def test_the_template_chooses_flags_and_suffix(self):
         self.assertEqual(family_emit.matching_flags('posts_event_to_delegate_at_0x50', 'ps4-o2'), 'ps4-o2-sspall')
         self.assertEqual(family_emit.matching_flags('returns_all_bits', 'ps4-o2'), 'ps4-o2')
