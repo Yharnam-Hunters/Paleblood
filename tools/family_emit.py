@@ -433,6 +433,12 @@ MATCHING_TEMPLATES['tail_calls_virtual_function'] = {
     'shared': STDINT + '\n' + 'typedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\nstruct object_with_virtual_table {\n    const forwarded_function *virtual_table;\n};\n' + '',
     'per_value': 'enum {{ slot_{name} = {value} }};\nuint64_t {symbol}(struct object_with_virtual_table *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n{{\n    return object->virtual_table[slot_{name} / sizeof(forwarded_function)](object, second, third, fourth, fifth, sixth);\n}}\n',
 }
+MATCHING_TEMPLATES['tail_jumps_through_first_virtual_slot'] = {
+    'header': ('// Forwarding thunks: tail_jumps_through_first_virtual_slot, the first slot (tail_jumps_through_virtual_slot\n'
+               '// explains why the slot takes no other argument).\n'),
+    'shared': STDINT + '\nstruct object;\ntypedef uint64_t (*method)(struct object *);\n\nstruct object {\n    const method *virtual_table;\n};\n',
+    'single': 'uint64_t {symbol}(struct object *object)\n{{\n    return object->virtual_table[0](object);\n}}\n',
+}
 TEMPLATES['tail_jumps_through_virtual_slot'] = {
     'header': "// Forwarding thunks: every member of the tail_jumps_through_virtual_slot family (symbols/families.csv) is\n// `48 8b 07 ff 60 {d8}`: it tail-calls slot K of its object's virtual table with the arguments it got (`jmp [rax+K]`).\n// One replacement per value of K.\n",
     'shared': '#include "virtual_call.h"\n',
@@ -1309,6 +1315,29 @@ MATCHING_TEMPLATES['destroys_with_0x024b5a60'] = {
     'header': '// Destructors of classes that add nothing to their base: only the shared destructor 0x024b5a60.\n',
     'shared': 'void shared_destructor(void *object);\n',
     'single': 'void {symbol}(void *object)\n{{\n    shared_destructor(object);\n}}\n',
+}
+# Guarded static initializers of identity constants (game/engine/static_identity_initializers.cpp).
+MATCHING_TEMPLATES['initializes_static_identity_3x4_at_0x05ac5540'] = {
+    'header': '// Guarded static initializer: make the 3x4 transform at 0x05ac5540 the identity once.\n',
+    'shared': (STDINT + '\nunion static_guard {\n    uint64_t value;\n    uint8_t initialized;\n};\n\nenum { transform_rows = 3, row_floats = 4, transform_alignment = 16 };\n\n'
+               'struct transform_3x4 {\n    float row[transform_rows][row_floats];\n} __attribute__((aligned(transform_alignment)));\n\n'
+               'extern struct transform_3x4 identity_transform_05ac5540;\n'
+               'extern union static_guard identity_transform_05ac5540_guard;\n'),
+    'single': ('void {symbol}(void)\n{{\n    if (identity_transform_05ac5540_guard.initialized)\n        return;\n'
+               '    __builtin_memset(&identity_transform_05ac5540, 0, sizeof identity_transform_05ac5540);\n'
+               '    for (int diagonal = 0; diagonal < transform_rows; diagonal++)\n'
+               '        identity_transform_05ac5540.row[diagonal][diagonal] = 1;\n'
+               '    identity_transform_05ac5540_guard.value = 1;\n}}\n'),
+}
+MATCHING_TEMPLATES['initializes_static_identity_rows_at_0x05ac5570'] = {
+    'header': '// Guarded static initializer: write the two identity rows at 0x05ac5570 once.\n',
+    'shared': (STDINT + '\nunion static_guard {\n    uint64_t value;\n    uint8_t initialized;\n};\n\nenum { identity_row_count = 2, row_floats = 4 };\n\n'
+               'struct identity_rows {\n    float row[identity_row_count][row_floats];\n};\n\n'
+               'extern struct identity_rows identity_rows_05ac5570;\n'
+               'extern union static_guard identity_rows_05ac5570_guard;\n'),
+    'single': ('void {symbol}(void)\n{{\n    if (identity_rows_05ac5570_guard.initialized)\n        return;\n'
+               '    identity_rows_05ac5570 = (struct identity_rows){{{{{{1, 0, 0, 0}}, {{0, 1, 0, 0}}}}}};\n'
+               '    identity_rows_05ac5570_guard.value = 1;\n}}\n'),
 }
 MATCHING_TEMPLATES['calls_virtual_0x28_then_deletes_if_asked'] = {
     'header': '// Deleting destructors: slot 0x28 of the object\'s table, then operator delete when the low byte\n'

@@ -165,6 +165,7 @@ recorded evidence, and `tools/validate_functions.py` applies the same rule in CI
 | `field_address` | `48 8d 47 {d8} c3` | the address of a member or base-class part, K bytes into the object |
 | `tail_calls_virtual_function` | `48 8b 07 48 8b 40 {d8} ff e0` | tail-call slot K of the object's virtual table with the same arguments |
 | `tail_jumps_through_virtual_slot` | `48 8b 07 ff 60 {d8}` | tail-call slot K of the object's virtual table with the same arguments (`jmp [rax+K]`) |
+| `tail_jumps_through_first_virtual_slot` | `48 8b 07 ff 20` | the same for the first slot (`jmp [rax]`) |
 | `passes_flag_to_virtual_function` | `48 8b 07 48 8b 40 {d8} ba 01 00 00 00 ff e0` | tail-call slot K of the object's virtual table with the third argument 1 |
 | `passes_part_at_0xe8_to_virtual_0x68` | `48 8b 07 48 8b 40 68 48 81 c6 e8 00 00 00 ff e0` | tail-call slot 0x68 with the second argument plus 0xe8 |
 | `adjusts_base_and_passes_part_at_0xe8` | `48 8b 47 e0 48 83 c7 e0 48 8b 40 68 48 81 c6 e8 00 00 00 ff e0` | from a base 0x20 into the object: tail-call its slot 0x68 with the second argument plus 0xe8 |
@@ -263,6 +264,8 @@ recorded evidence, and `tools/validate_functions.py` applies the same rule in CI
 | `destroys_then_deletes` | 28 bytes, two `{rel:...}` | destroy the object with one shared destructor, then delete it |
 | `destroys_with_0x024b5a60` | 5 bytes, `{rel:0x024b5a60}` | the non-deleting twin: only the shared destructor |
 | `deletes_object` | 5 bytes, `{rel:0x02fbe588}` | a deleting destructor whose destructor does nothing: only operator delete |
+| `initializes_static_identity_3x4_at_0x05ac5540` | 76 bytes, two `{rel:...}` | guarded static initializer: zero the 3x4 transform, then its diagonal ones |
+| `initializes_static_identity_rows_at_0x05ac5570` | 70 bytes, two `{rel:...}` | guarded static initializer: the identity rows 1 0 0 0 and 0 1 0 0 |
 | `calls_virtual_0x28_then_deletes_if_asked` | 41 bytes, one `{rel:...}` | call the object's virtual 0x28, then delete it when the flag says so |
 | `destroys_with_0x01402180_then_deletes` | 28 bytes, two `{rel:...}` | destroy the object with 0x01402180, then delete it |
 | `destroys_with_0x010e7ca0_then_deletes` | 28 bytes, two `{rel:...}` | destroy the object with 0x010e7ca0, then delete it |

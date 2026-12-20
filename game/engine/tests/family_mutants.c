@@ -3616,3 +3616,19 @@ void bb_mutant_deletes_instead_of_destroying(void *object)
 {
     ((mutant_object_call *)rt_guest(MUTANT_OPERATOR_DELETE))(object);
 }
+
+/* The identity constants of initializes_static_identity_3x4_at_0x05ac5540 and
+   initializes_static_identity_rows_at_0x05ac5570: these write the first diagonal one without
+   reading the guard, so a set guard's object changes and a clear guard stays clear. */
+#define IDENTITY_TRANSFORM 0x05ac5540u
+#define IDENTITY_ROWS 0x05ac5570u
+
+void bb_mutant_identity_transform_unguarded(void)
+{
+    *(volatile float *)rt_guest(IDENTITY_TRANSFORM) = 1.0f;
+}
+
+void bb_mutant_identity_rows_unguarded(void)
+{
+    *(volatile float *)rt_guest(IDENTITY_ROWS) = 1.0f;
+}
