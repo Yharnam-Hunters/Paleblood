@@ -24,25 +24,16 @@ struct wide_string {
     uint64_t capacity;
 };
 
-static const uint16_t *wide_string_text(const struct wide_string *string)
-{
-    if (string->capacity >= heap_capacity)
-        return string->text.heap_text;
-    return string->text.inline_text;
-}
-
 struct owned_wide_string {
     struct wide_string string;
     struct allocator *allocator;
 };
 
-static void owned_wide_string_reset(struct owned_wide_string *owned)
+static const uint16_t *wide_string_text(const struct wide_string *string)
 {
-    if (owned->string.capacity >= heap_capacity)
-        owned->allocator->virtual_table[free_slot / sizeof(free_method)](owned->allocator, owned->string.text.heap_text);
-    owned->string.capacity = inline_capacity;
-    owned->string.size = 0;
-    owned->string.text.inline_text[0] = 0;
+    if (string->capacity >= heap_capacity)
+        return string->text.heap_text;
+    return string->text.inline_text;
 }
 
 struct sink;
