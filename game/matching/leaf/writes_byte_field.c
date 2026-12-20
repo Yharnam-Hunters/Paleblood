@@ -36,6 +36,16 @@ void leaf_writes_byte_field_0x5(struct object_with_byte_at_0x5 *object, uint8_t 
     object->field = value;
 }
 
+enum { offset_0x6 = 0x6 };
+struct object_with_byte_at_0x6 {
+    uint8_t unknown_before_field[offset_0x6];
+    uint8_t field;
+} __attribute__((packed));
+void leaf_writes_byte_field_0x6(struct object_with_byte_at_0x6 *object, uint8_t value)
+{
+    object->field = value;
+}
+
 enum { offset_0x8 = 0x8 };
 struct object_with_byte_at_0x8 {
     uint8_t unknown_before_field[offset_0x8];

@@ -261,6 +261,8 @@ recorded evidence, and `tools/validate_functions.py` applies the same rule in CI
 | `deletes_sized_through_thread_allocator` | 52 bytes, `{rel:0x057e40f8}` and `{u32}` | hand a pointer, unless it is null, to the thread's allocator's sized free with the size K |
 | `allocates_from_thread_allocator` | 39 bytes, `{rel:0x057e40f8}` and `{u32}` | allocate K bytes from the thread's allocator |
 | `destroys_then_deletes` | 28 bytes, two `{rel:...}` | destroy the object with one shared destructor, then delete it |
+| `destroys_with_0x024b5a60` | 5 bytes, `{rel:0x024b5a60}` | the non-deleting twin: only the shared destructor |
+| `deletes_object` | 5 bytes, `{rel:0x02fbe588}` | a deleting destructor whose destructor does nothing: only operator delete |
 | `calls_virtual_0x28_then_deletes_if_asked` | 41 bytes, one `{rel:...}` | call the object's virtual 0x28, then delete it when the flag says so |
 | `destroys_with_0x01402180_then_deletes` | 28 bytes, two `{rel:...}` | destroy the object with 0x01402180, then delete it |
 | `destroys_with_0x010e7ca0_then_deletes` | 28 bytes, two `{rel:...}` | destroy the object with 0x010e7ca0, then delete it |

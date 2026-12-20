@@ -27,9 +27,23 @@ extern "C" uint64_t bb_leaf_reads_far_byte_field_0x118(const ObjectWithFieldAt<o
     return object->field;
 }
 
+constexpr std::size_t offset_0x11d = 0x11du;
+static_assert(field_is_at_offset<offset_0x11d, uint8_t>);
+extern "C" uint64_t bb_leaf_reads_far_byte_field_0x11d(const ObjectWithFieldAt<offset_0x11d, uint8_t> *object)
+{
+    return object->field;
+}
+
 constexpr std::size_t offset_0x124 = 0x124u;
 static_assert(field_is_at_offset<offset_0x124, uint8_t>);
 extern "C" uint64_t bb_leaf_reads_far_byte_field_0x124(const ObjectWithFieldAt<offset_0x124, uint8_t> *object)
+{
+    return object->field;
+}
+
+constexpr std::size_t offset_0x8f0 = 0x8f0u;
+static_assert(field_is_at_offset<offset_0x8f0, uint8_t>);
+extern "C" uint64_t bb_leaf_reads_far_byte_field_0x8f0(const ObjectWithFieldAt<offset_0x8f0, uint8_t> *object)
 {
     return object->field;
 }

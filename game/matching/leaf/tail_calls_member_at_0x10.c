@@ -28,6 +28,13 @@ uint64_t leaf_tail_calls_member_at_0x10_0x18(struct object_with_virtual_table *o
     return member->virtual_table[slot_0x18 / sizeof(forwarded_function)](member, second, third, fourth, fifth, sixth);
 }
 
+enum { slot_0x20 = 0x20 };
+uint64_t leaf_tail_calls_member_at_0x10_0x20(struct object_with_virtual_table *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
+{
+    struct object_with_virtual_table *member = *(struct object_with_virtual_table **)((uint8_t *)object + member_offset);
+    return member->virtual_table[slot_0x20 / sizeof(forwarded_function)](member, second, third, fourth, fifth, sixth);
+}
+
 enum { slot_0x28 = 0x28 };
 uint64_t leaf_tail_calls_member_at_0x10_0x28(struct object_with_virtual_table *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
 {

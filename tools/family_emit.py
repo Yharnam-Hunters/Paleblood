@@ -1284,6 +1284,16 @@ MATCHING_TEMPLATES['destroys_then_deletes'] = {
     'shared': 'void shared_destructor(void *object);\nvoid operator_delete(void *object);\n',
     'single': 'void {symbol}(void *object)\n{{\n    shared_destructor(object);\n    operator_delete(object);\n}}\n',
 }
+MATCHING_TEMPLATES['deletes_object'] = {
+    'header': '// Deleting destructors of classes whose destructor does nothing: only operator delete.\n',
+    'shared': 'void operator_delete(void *object);\n',
+    'single': 'void {symbol}(void *object)\n{{\n    operator_delete(object);\n}}\n',
+}
+MATCHING_TEMPLATES['destroys_with_0x024b5a60'] = {
+    'header': '// Destructors of classes that add nothing to their base: only the shared destructor 0x024b5a60.\n',
+    'shared': 'void shared_destructor(void *object);\n',
+    'single': 'void {symbol}(void *object)\n{{\n    shared_destructor(object);\n}}\n',
+}
 MATCHING_TEMPLATES['calls_virtual_0x28_then_deletes_if_asked'] = {
     'header': '// Deleting destructors: slot 0x28 of the object\'s table, then operator delete when the low byte\n'
               '// of the second argument is set.\n',

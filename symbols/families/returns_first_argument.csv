@@ -52,6 +52,11 @@ address,size,extent,value,status
 0x028cafe0,4,16,,verified
 0x02975a40,4,16,,verified
 0x02aa94c0,4,16,,verified
+0x02ad44b0,4,16,,edge-verified
+0x02ad5740,4,16,,edge-verified
+0x02ad5df0,4,16,,edge-verified
+0x02adbcf0,4,16,,edge-verified
+0x02bcb5f0,4,16,,edge-verified
 0x02bdfcf0,4,16,,verified
 0x02c510f0,4,16,,verified
 0x02c800c0,4,16,,verified

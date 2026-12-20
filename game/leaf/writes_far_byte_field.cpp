@@ -223,6 +223,13 @@ extern "C" void bb_leaf_writes_far_byte_field_0x1cc(ObjectWithFieldAt<offset_0x1
     object->field = value;
 }
 
+constexpr std::size_t offset_0x1d0 = 0x1d0u;
+static_assert(field_is_at_offset<offset_0x1d0, uint8_t>);
+extern "C" void bb_leaf_writes_far_byte_field_0x1d0(ObjectWithFieldAt<offset_0x1d0, uint8_t> *object, uint8_t value)
+{
+    object->field = value;
+}
+
 constexpr std::size_t offset_0x1d8 = 0x1d8u;
 static_assert(field_is_at_offset<offset_0x1d8, uint8_t>);
 extern "C" void bb_leaf_writes_far_byte_field_0x1d8(ObjectWithFieldAt<offset_0x1d8, uint8_t> *object, uint8_t value)
@@ -394,6 +401,13 @@ extern "C" void bb_leaf_writes_far_byte_field_0x1d81(ObjectWithFieldAt<offset_0x
 constexpr std::size_t offset_0x2923 = 0x2923u;
 static_assert(field_is_at_offset<offset_0x2923, uint8_t>);
 extern "C" void bb_leaf_writes_far_byte_field_0x2923(ObjectWithFieldAt<offset_0x2923, uint8_t> *object, uint8_t value)
+{
+    object->field = value;
+}
+
+constexpr std::size_t offset_0x79d0 = 0x79d0u;
+static_assert(field_is_at_offset<offset_0x79d0, uint8_t>);
+extern "C" void bb_leaf_writes_far_byte_field_0x79d0(ObjectWithFieldAt<offset_0x79d0, uint8_t> *object, uint8_t value)
 {
     object->field = value;
 }

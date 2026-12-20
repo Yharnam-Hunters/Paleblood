@@ -2,6 +2,7 @@ address,size,extent,value,status
 0x02c1ea30,67,80,,verified
 0x02c1ecb0,67,80,,verified
 0x02c1ed00,67,80,,verified
+0x02c1f060,67,80,,edge-verified
 0x02c1f420,67,80,,verified
 0x02c1f500,67,80,,verified
 0x02c1f730,67,80,,verified
@@ -23,5 +24,6 @@ address,size,extent,value,status
 0x02c21550,67,80,,verified
 0x02c215a0,67,80,,verified
 0x02c216f0,67,80,,verified
+0x02c217c0,67,80,,edge-verified
 0x02c2e5e0,67,80,,verified
 0x02c2e650,67,80,,verified

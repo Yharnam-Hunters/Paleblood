@@ -2,6 +2,7 @@ address,size,extent,value,status
 0x016eb960,38,48,,verified
 0x0184ea10,38,48,,verified
 0x0184f530,38,48,,verified
+0x01850be0,38,48,,edge-verified
 0x01851290,38,48,,verified
 0x01851d20,38,48,,verified
 0x01852850,38,48,,verified

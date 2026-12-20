@@ -125,6 +125,13 @@ extern "C" void bb_leaf_stores_one_in_byte_field_0x40(ObjectWithFieldAt<offset_0
     object->field = 1;
 }
 
+constexpr std::size_t offset_0x50 = 0x50u;
+static_assert(field_is_at_offset<offset_0x50, uint8_t>);
+extern "C" void bb_leaf_stores_one_in_byte_field_0x50(ObjectWithFieldAt<offset_0x50, uint8_t> *object)
+{
+    object->field = 1;
+}
+
 constexpr std::size_t offset_0x58 = 0x58u;
 static_assert(field_is_at_offset<offset_0x58, uint8_t>);
 extern "C" void bb_leaf_stores_one_in_byte_field_0x58(ObjectWithFieldAt<offset_0x58, uint8_t> *object)
