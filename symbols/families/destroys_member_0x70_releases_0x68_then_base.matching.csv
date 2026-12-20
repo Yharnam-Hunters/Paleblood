@@ -1,0 +1,13 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x02806e90,engine_destroys_member_0x70_releases_0x68_then_base_02806e90,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_member_0x70_releases_0x68_then_base.c,feaf7e9d5ef7aea3,2026-12-17
+0x028077f0,engine_destroys_member_0x70_releases_0x68_then_base_028077f0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_member_0x70_releases_0x68_then_base.c,feaf7e9d5ef7aea3,2026-12-17
+0x02807ca0,engine_destroys_member_0x70_releases_0x68_then_base_02807ca0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_member_0x70_releases_0x68_then_base.c,feaf7e9d5ef7aea3,2026-12-17
+0x028088a0,engine_destroys_member_0x70_releases_0x68_then_base_028088a0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_member_0x70_releases_0x68_then_base.c,feaf7e9d5ef7aea3,2026-12-17
+0x02809360,engine_destroys_member_0x70_releases_0x68_then_base_02809360,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_member_0x70_releases_0x68_then_base.c,feaf7e9d5ef7aea3,2026-12-17
+0x02809e90,engine_destroys_member_0x70_releases_0x68_then_base_02809e90,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_member_0x70_releases_0x68_then_base.c,feaf7e9d5ef7aea3,2026-12-17
+0x0281a7c0,engine_destroys_member_0x70_releases_0x68_then_base_0281a7c0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_member_0x70_releases_0x68_then_base.c,feaf7e9d5ef7aea3,2026-12-17
+0x0281b020,engine_destroys_member_0x70_releases_0x68_then_base_0281b020,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_member_0x70_releases_0x68_then_base.c,feaf7e9d5ef7aea3,2026-12-17
+0x0281b4b0,engine_destroys_member_0x70_releases_0x68_then_base_0281b4b0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_member_0x70_releases_0x68_then_base.c,feaf7e9d5ef7aea3,2026-12-17
+0x0281ba60,engine_destroys_member_0x70_releases_0x68_then_base_0281ba60,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_member_0x70_releases_0x68_then_base.c,feaf7e9d5ef7aea3,2026-12-17
+0x0281bc70,engine_destroys_member_0x70_releases_0x68_then_base_0281bc70,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_member_0x70_releases_0x68_then_base.c,feaf7e9d5ef7aea3,2026-12-17
+0x0281c0f0,engine_destroys_member_0x70_releases_0x68_then_base_0281c0f0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_member_0x70_releases_0x68_then_base.c,feaf7e9d5ef7aea3,2026-12-17

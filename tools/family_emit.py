@@ -257,21 +257,22 @@ def first_writer(width: str) -> str:
             '{{\n    object->first = value;\n}}\n')
 
 
-OWNED_WIDE_STRING = (STDINT + '\nenum { heap_capacity = 8, inline_capacity = 7, free_slot = 0x70 };\n\n'
-                     'struct allocator;\ntypedef void (*free_method)(struct allocator *allocator, void *block);\n\n'
-                     'struct allocator {\n    const free_method *virtual_table;\n};\n\n'
-                     'struct wide_string {\n    union {\n        uint16_t inline_text[heap_capacity];\n        uint16_t *heap_text;\n'
-                     '    } text;\n    uint64_t size;\n    uint64_t capacity;\n};\n\n'
-                     'static const uint16_t *wide_string_text(const struct wide_string *string)\n{\n'
-                     '    if (string->capacity >= heap_capacity)\n        return string->text.heap_text;\n'
-                     '    return string->text.inline_text;\n}\n\n'
-                     'struct owned_wide_string {\n    struct wide_string string;\n    struct allocator *allocator;\n};\n\n'
-                     'static void owned_wide_string_reset(struct owned_wide_string *owned)\n{\n'
-                     '    if (owned->string.capacity >= heap_capacity)\n'
-                     '        owned->allocator->virtual_table[free_slot / sizeof(free_method)](owned->allocator, owned->string.text.heap_text);\n'
-                     '    owned->string.capacity = inline_capacity;\n    owned->string.size = 0;\n    owned->string.text.inline_text[0] = 0;\n}\n')
+OWNED_WIDE_STRING_TYPES = (STDINT + '\nenum { heap_capacity = 8, inline_capacity = 7, free_slot = 0x70 };\n\n'
+                           'struct allocator;\ntypedef void (*free_method)(struct allocator *allocator, void *block);\n\n'
+                           'struct allocator {\n    const free_method *virtual_table;\n};\n\n'
+                           'struct wide_string {\n    union {\n        uint16_t inline_text[heap_capacity];\n        uint16_t *heap_text;\n'
+                           '    } text;\n    uint64_t size;\n    uint64_t capacity;\n};\n\n'
+                           'struct owned_wide_string {\n    struct wide_string string;\n    struct allocator *allocator;\n};\n')
 """A wide string (UTF-16 text inline up to seven characters, else on the heap) with the allocator that owns
-its heap text; free_slot is the allocator's free."""
+its heap text; free_slot is the allocator's free. WIDE_STRING_READER adds the text accessor and
+OWNED_WIDE_STRING the reset, so each source carries only the helper it uses."""
+WIDE_STRING_READER = OWNED_WIDE_STRING_TYPES + ('\nstatic const uint16_t *wide_string_text(const struct wide_string *string)\n{\n'
+                                                '    if (string->capacity >= heap_capacity)\n        return string->text.heap_text;\n'
+                                                '    return string->text.inline_text;\n}\n')
+OWNED_WIDE_STRING = OWNED_WIDE_STRING_TYPES + ('\nstatic void owned_wide_string_reset(struct owned_wide_string *owned)\n{\n'
+                                               '    if (owned->string.capacity >= heap_capacity)\n'
+                                               '        owned->allocator->virtual_table[free_slot / sizeof(free_method)](owned->allocator, owned->string.text.heap_text);\n'
+                                               '    owned->string.capacity = inline_capacity;\n    owned->string.size = 0;\n    owned->string.text.inline_text[0] = 0;\n}\n')
 
 TEXT_SINK = ('\nstruct sink;\ntypedef uint64_t (*write_method)(struct sink *sink, const uint16_t *format, ...);\n\n'
              'struct sink {\n    const write_method *virtual_table;\n};\n\n'
@@ -829,7 +830,7 @@ MATCHING_TEMPLATES['adjusts_pointer_at_8_unless_null'] = {
 }
 MATCHING_TEMPLATES['reads_wide_string_text_at_0x30'] = {
     'header': '// Return the text of the wide string at +8 of what +0x30 points at.\n',
-    'shared': OWNED_WIDE_STRING + ('\nstruct string_at_8 {\n    uint64_t unknown_0x0;\n    struct wide_string string;\n};\n\n'
+    'shared': WIDE_STRING_READER + ('\nstruct string_at_8 {\n    uint64_t unknown_0x0;\n    struct wide_string string;\n};\n\n'
                                    'struct object_with_wide_string {\n    uint8_t unknown_0x0[0x30];\n    const struct string_at_8 *string;\n};\n'),
     'single': ('const uint16_t *{symbol}(const struct object_with_wide_string *object)\n{{\n'
                '    return wide_string_text(&object->string->string);\n}}\n'),
@@ -1114,7 +1115,7 @@ def render(root: str, name: str) -> str:
 # Records that call virtual functions (symbols/families.csv; game/leaf/virtual_records.cpp).
 MATCHING_TEMPLATES['writes_wide_string_at_0x28_to_sink'] = {
     'header': '// Write the wide string at +0x28 to the sink (its slot 0x90) with the value of the record\'s slot 0x60.\n',
-    'shared': OWNED_WIDE_STRING + TEXT_SINK + ('\nstruct record {\n    const value_method *virtual_table;\n    uint8_t unknown_0x8[0x20];\n'
+    'shared': WIDE_STRING_READER + TEXT_SINK + ('\nstruct record {\n    const value_method *virtual_table;\n    uint8_t unknown_0x8[0x20];\n'
                                                '    struct wide_string string;\n};\n'),
     'single': ('uint64_t {symbol}(struct record *record, struct sink *sink)\n{{\n'
                '    write_method write = sink->virtual_table[write_slot / sizeof(write_method)];\n'
@@ -1123,7 +1124,7 @@ MATCHING_TEMPLATES['writes_wide_string_at_0x28_to_sink'] = {
 }
 MATCHING_TEMPLATES['writes_wide_string_through_0x20_to_sink'] = {
     'header': '// Write the wide string at +8 of what +0x20 points at to the sink (its slot 0x90) with the value of the record\'s slot 0x60.\n',
-    'shared': OWNED_WIDE_STRING + TEXT_SINK + ('\nstruct string_at_8 {\n    uint64_t unknown_0x0;\n    struct wide_string string;\n};\n\n'
+    'shared': WIDE_STRING_READER + TEXT_SINK + ('\nstruct string_at_8 {\n    uint64_t unknown_0x0;\n    struct wide_string string;\n};\n\n'
                                                'struct record {\n    const value_method *virtual_table;\n    uint8_t unknown_0x8[0x18];\n'
                                                '    struct string_at_8 *string;\n};\n'),
     'single': ('uint64_t {symbol}(struct record *record, struct sink *sink)\n{{\n'
@@ -1459,6 +1460,50 @@ MEMBER_0x68_FAMILIES = (
         ('adjusts_0x68_destroys_member_0x68_and_base_then_frees', 0x68, True))
 MATCHING_TEMPLATES.update((family, destroy_member_0x68_template(adjustment, frees))
                           for family, adjustment, frees in MEMBER_0x68_FAMILIES)
+
+# Destructors of objects with a member at +0x70 (same file): destroy the member, store the class's two tables (at +0
+# and at the secondary base at +0x20; the base class's destructor, inlined), release the member at +0x68 when set,
+# then the base destructor 0x005696e0, reached from the object or from a base ADJUSTMENT bytes into it.
+MEMBER_0x70_SHARED = ('void destroy_member(void *member);\nvoid release_member(void *member);\n'
+                      'void destructor_005696e0(void *object);\n'
+                      'extern const void *const member_0x70_class_tables[];\n\n'
+                      'enum { primary_table = 0x10, secondary_table = 0xe8 };\n\n'
+                      'struct object_with_member {\n    const void *const *vtable;\n    char unknown_0x8[0x18];\n'
+                      '    const void *const *secondary_vtable;\n    char unknown_0x28[0x40];\n    void *released;\n'
+                      '    char member[1];\n};\n\n'
+                      'static void destroy_object(struct object_with_member *object)\n{\n'
+                      '    destroy_member(object->member);\n'
+                      '    object->vtable = member_0x70_class_tables + primary_table / sizeof(void *);\n'
+                      '    object->secondary_vtable = member_0x70_class_tables + secondary_table / sizeof(void *);\n'
+                      '    if (object->released)\n        release_member(object->released);\n'
+                      '    destructor_005696e0(object);\n}\n')
+
+
+def destroy_member_0x70_template(adjustment: int, frees: bool) -> dict:
+    reach = ('    struct object_with_member *object = (struct object_with_member *)((char *)base - base_offset);\n'
+             if adjustment else '    struct object_with_member *object = base;\n')
+    body = reach + '    destroy_object(object);\n'
+    if frees:
+        body += ('    struct allocator *allocator = global_allocator;\n'
+                 '    return allocator->virtual_table[free_slot / sizeof(free_function)](allocator, object);\n')
+    returns = 'uint64_t' if frees else 'void'
+    return {
+        'header': (f'// Destructors: the member at +0x70, the class\'s tables, the member at +0x68, then the base destructor'
+                   + (f', from a base {hex(adjustment)} bytes in' if adjustment else '')
+                   + ('; then the global allocator\'s free' if frees else '') + '.\n'),
+        'shared': ((GLOBAL_ALLOCATOR_FREE + '\n' if frees else '') + MEMBER_0x70_SHARED
+                   + (f'\nenum {{ base_offset = {hex(adjustment)} }};\n' if adjustment else '')),
+        'single': f'{returns} {{symbol}}(void *base)\n{{{{\n' + body.replace('{', '{{').replace('}', '}}') + '}}\n',
+    }
+
+
+MATCHING_TEMPLATES.update((family, destroy_member_0x70_template(adjustment, frees)) for family, adjustment, frees in (
+        ('destroys_member_0x70_releases_0x68_then_base', 0, False),
+        ('destroys_member_0x70_releases_0x68_and_base_then_frees', 0, True),
+        ('adjusts_0x20_destroys_member_0x70_releases_0x68_then_base', 0x20, False),
+        ('adjusts_0x20_destroys_member_0x70_releases_0x68_and_base_then_frees', 0x20, True),
+        ('adjusts_0x70_destroys_member_0x70_releases_0x68_then_base', 0x70, False),
+        ('adjusts_0x70_destroys_member_0x70_releases_0x68_and_base_then_frees', 0x70, True)))
 MATCHING_TEMPLATES['thunk_minus_0x20_destroys_with_0x005696e0_then_frees'] = {
     'header': '// Deleting thunk: the object 0x20 bytes before the argument, its destructor 0x005696e0, then the global allocator\'s free.\n',
     'shared': GLOBAL_ALLOCATOR_FREE + '\nvoid destructor_005696e0(void *object);\n\nenum { subobject_offset = 0x20 };\n',
@@ -3100,4 +3145,3 @@ def main() -> int:
 
 if __name__ == '__main__':
     sys.exit(main())
-
