@@ -1,5 +1,7 @@
 address,last,functions,bytes,library,file,evidence,confidence
 0x00400170,0x00740310,12181,3335267,scaleform,,extent,medium
+0x007a3c30,0x007acdb0,65,39611,zlib,,extent,medium
+0x007c71c0,0x007e1690,368,105679,libpng,,extent,medium
 0x00819480,0x00819480,1,483,havok,Common/Base/System/Error/hkError.cpp,direct,high
 0x00819670,0x00819670,1,35,havok,Common/Base/System/Error/hkError.cpp,range,medium
 0x008196a0,0x008196a0,1,305,havok,Common/Base/System/Error/hkError.cpp,direct,high

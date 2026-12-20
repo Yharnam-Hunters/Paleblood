@@ -1451,6 +1451,7 @@ def table_entry_cases(address: str, value: int | None) -> list[dict]:
 CASES.update({
     'tail_calls_virtual_function': own_slot_cases,
     'tail_jumps_through_virtual_slot': own_slot_cases,
+    'tail_jumps_through_first_virtual_slot': lambda address, value: forward_pair(address, 0),
     'passes_flag_to_virtual_function': own_slot_cases,
     'passes_part_at_0xe8_to_virtual_0x68': offset_argument_cases,
     'adjusts_base_and_passes_part_at_0xe8': base_offset_argument_cases,
@@ -1473,6 +1474,7 @@ MUTANTS.update({
     # meet the same call without the part offset or without the store.
     'tail_calls_virtual_function': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'tail_jumps_through_virtual_slot': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
+    'tail_jumps_through_first_virtual_slot': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'passes_flag_to_virtual_function': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'passes_part_at_0xe8_to_virtual_0x68': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero',
                                             'bb_mutant_virtual_0x68_without_part'],

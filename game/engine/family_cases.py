@@ -602,6 +602,29 @@ def static_vtable_cases(family: str):
 
 
 
+
+STATIC_IDENTITY_INITIALIZERS = {
+    'initializes_static_identity_3x4_at_0x05ac5540': (0x05ac5540, 0x30, 0x05ac5590),
+    'initializes_static_identity_rows_at_0x05ac5570': (0x05ac5570, 0x20, 0x05ac5598),
+}
+
+
+def static_identity_cases(family: str):
+    """The guard 0 (the identity is written and the guard set), 1 and 0xff (nothing happens) and
+    0x100 (only the low byte is tested: written); the object starts as a pattern, so every float
+    the identity writes, zeros included, is compared."""
+    obj, size, guard = STATIC_IDENTITY_INITIALIZERS[family]
+
+    def cases(address: str, value: int | None) -> list[dict]:
+        return [{'schema': 1, 'address': address, 'id': f'guard_{start:x}', 'returns': 'void',
+                 'buffers': {},
+                 'memory': [{'addr': hex(obj), 'bytes': bytes((0xa5 ^ start ^ i) & 0xff for i in range(size)).hex()},
+                            {'addr': hex(guard), 'bytes': struct.pack('<Q', start).hex()}],
+                 'imports': [], 'stubs': [],
+                 'args': {'rdi': '0x1111111111111111', 'rax': '0x5aa5c33c0ff0e11e'}}
+                for start in (0, 1, 0xff, 0x100)]
+    return cases
+
 RELEASE_FUNCTION = '0x00400240'
    # a stand-in for slot 0x18 of the member's table, stubbed
 RELEASE_SLOT = 0x18
@@ -1236,6 +1259,8 @@ CASES = {'initialize_static_wide_string': static_wide_string_cases,
          'destroys_with_0x006fa840_then_frees': destroy_then_delete_cases('0x006fa840', freed=True),
          'destroys_with_0x0045a480_then_frees': destroy_then_delete_cases('0x0045a480', freed=True),
          'calls_empty_destructor_then_deletes': destroy_then_delete_cases(None),
+         'initializes_static_identity_3x4_at_0x05ac5540': static_identity_cases('initializes_static_identity_3x4_at_0x05ac5540'),
+         'initializes_static_identity_rows_at_0x05ac5570': static_identity_cases('initializes_static_identity_rows_at_0x05ac5570'),
          'destroys_with_0x010ee390_then_deletes': destroy_then_delete_cases('0x010ee390'),
          'destroys_with_0x016ea820_then_deletes': destroy_then_delete_cases('0x016ea820'),
          'destroys_with_0x02afd720_then_deletes': destroy_then_delete_cases('0x02afd720'),
@@ -1708,6 +1733,9 @@ MUTANTS = {
     'sets_static_vtable_at_0x05ac59b0': ['bb_mutant_does_nothing'],
     'sets_static_vtable_at_0x05ac59c0': ['bb_mutant_does_nothing'],
     'sets_static_vtable_at_0x05ac59d0': ['bb_mutant_does_nothing'],
+    # Nothing written; or one float written whatever the guard says, and the guard left alone.
+    'initializes_static_identity_3x4_at_0x05ac5540': ['bb_mutant_does_nothing', 'bb_mutant_identity_transform_unguarded'],
+    'initializes_static_identity_rows_at_0x05ac5570': ['bb_mutant_does_nothing', 'bb_mutant_identity_rows_unguarded'],
     # Nothing stored or called; or the member released but no vtable stored.
     'stores_vtable_0x05541b90_then_releases_member_at_8': ['bb_mutant_does_nothing', 'bb_mutant_releases_member_at_8_only'],
 
