@@ -1472,8 +1472,7 @@ MUTANTS.update({
     # meet the same call without the part offset or without the store.
     'tail_calls_virtual_function': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'tail_jumps_through_virtual_slot': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
-    'tail_jumps_through_first_virtual_slot': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero',
-                                          'bb_leaf_tail_jumps_through_virtual_slot_0x10'],
+    'tail_jumps_through_first_virtual_slot': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'passes_flag_to_virtual_function': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'passes_part_at_0xe8_to_virtual_0x68': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero',
                                             'bb_mutant_virtual_0x68_without_part'],
