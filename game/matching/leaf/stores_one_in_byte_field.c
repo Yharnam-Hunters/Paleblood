@@ -176,6 +176,16 @@ void leaf_stores_one_in_byte_field_0x40(struct object_with_byte_at_0x40 *object)
     object->field = 1;
 }
 
+enum { offset_0x50 = 0x50 };
+struct object_with_byte_at_0x50 {
+    uint8_t unknown_before_field[offset_0x50];
+    uint8_t field;
+} __attribute__((packed));
+void leaf_stores_one_in_byte_field_0x50(struct object_with_byte_at_0x50 *object)
+{
+    object->field = 1;
+}
+
 enum { offset_0x58 = 0x58 };
 struct object_with_byte_at_0x58 {
     uint8_t unknown_before_field[offset_0x58];

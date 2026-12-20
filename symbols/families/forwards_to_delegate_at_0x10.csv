@@ -13,6 +13,7 @@ address,size,extent,value,status
 0x02a03e00,30,32,,verified
 0x02a04b60,30,32,,verified
 0x02a04e00,30,32,,verified
+0x02a04eb0,30,32,,verified
 0x02a061f0,30,32,,verified
 0x02a06bf0,30,32,,verified
 0x02a07340,30,32,,verified

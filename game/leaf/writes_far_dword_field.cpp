@@ -314,6 +314,13 @@ extern "C" void bb_leaf_writes_far_dword_field_0x8a0(ObjectWithFieldAt<offset_0x
     object->field = value;
 }
 
+constexpr std::size_t offset_0x8a4 = 0x8a4u;
+static_assert(field_is_at_offset<offset_0x8a4, uint32_t>);
+extern "C" void bb_leaf_writes_far_dword_field_0x8a4(ObjectWithFieldAt<offset_0x8a4, uint32_t> *object, uint32_t value)
+{
+    object->field = value;
+}
+
 constexpr std::size_t offset_0x93c = 0x93cu;
 static_assert(field_is_at_offset<offset_0x93c, uint32_t>);
 extern "C" void bb_leaf_writes_far_dword_field_0x93c(ObjectWithFieldAt<offset_0x93c, uint32_t> *object, uint32_t value)

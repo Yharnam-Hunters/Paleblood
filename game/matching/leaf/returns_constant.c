@@ -960,6 +960,12 @@ uint32_t leaf_returns_constant_0xf0(void)
     return constant_0xf0;
 }
 
+static const uint32_t constant_0xf8 = 0xf8u;
+uint32_t leaf_returns_constant_0xf8(void)
+{
+    return constant_0xf8;
+}
+
 static const uint32_t constant_0xff = 0xffu;
 uint32_t leaf_returns_constant_0xff(void)
 {
@@ -1018,6 +1024,12 @@ static const uint32_t constant_0x140 = 0x140u;
 uint32_t leaf_returns_constant_0x140(void)
 {
     return constant_0x140;
+}
+
+static const uint32_t constant_0x148 = 0x148u;
+uint32_t leaf_returns_constant_0x148(void)
+{
+    return constant_0x148;
 }
 
 static const uint32_t constant_0x150 = 0x150u;
@@ -1194,6 +1206,18 @@ uint32_t leaf_returns_constant_0x220(void)
     return constant_0x220;
 }
 
+static const uint32_t constant_0x228 = 0x228u;
+uint32_t leaf_returns_constant_0x228(void)
+{
+    return constant_0x228;
+}
+
+static const uint32_t constant_0x230 = 0x230u;
+uint32_t leaf_returns_constant_0x230(void)
+{
+    return constant_0x230;
+}
+
 static const uint32_t constant_0x240 = 0x240u;
 uint32_t leaf_returns_constant_0x240(void)
 {
@@ -1204,6 +1228,30 @@ static const uint32_t constant_0x248 = 0x248u;
 uint32_t leaf_returns_constant_0x248(void)
 {
     return constant_0x248;
+}
+
+static const uint32_t constant_0x250 = 0x250u;
+uint32_t leaf_returns_constant_0x250(void)
+{
+    return constant_0x250;
+}
+
+static const uint32_t constant_0x258 = 0x258u;
+uint32_t leaf_returns_constant_0x258(void)
+{
+    return constant_0x258;
+}
+
+static const uint32_t constant_0x260 = 0x260u;
+uint32_t leaf_returns_constant_0x260(void)
+{
+    return constant_0x260;
+}
+
+static const uint32_t constant_0x270 = 0x270u;
+uint32_t leaf_returns_constant_0x270(void)
+{
+    return constant_0x270;
 }
 
 static const uint32_t constant_0x278 = 0x278u;
@@ -1258,6 +1306,12 @@ static const uint32_t constant_0x2c0 = 0x2c0u;
 uint32_t leaf_returns_constant_0x2c0(void)
 {
     return constant_0x2c0;
+}
+
+static const uint32_t constant_0x2c8 = 0x2c8u;
+uint32_t leaf_returns_constant_0x2c8(void)
+{
+    return constant_0x2c8;
 }
 
 static const uint32_t constant_0x2e0 = 0x2e0u;
@@ -1356,6 +1410,12 @@ uint32_t leaf_returns_constant_0x470(void)
     return constant_0x470;
 }
 
+static const uint32_t constant_0x530 = 0x530u;
+uint32_t leaf_returns_constant_0x530(void)
+{
+    return constant_0x530;
+}
+
 static const uint32_t constant_0x560 = 0x560u;
 uint32_t leaf_returns_constant_0x560(void)
 {
@@ -1386,10 +1446,22 @@ uint32_t leaf_returns_constant_0x5b0(void)
     return constant_0x5b0;
 }
 
+static const uint32_t constant_0x5f8 = 0x5f8u;
+uint32_t leaf_returns_constant_0x5f8(void)
+{
+    return constant_0x5f8;
+}
+
 static const uint32_t constant_0x600 = 0x600u;
 uint32_t leaf_returns_constant_0x600(void)
 {
     return constant_0x600;
+}
+
+static const uint32_t constant_0x6a8 = 0x6a8u;
+uint32_t leaf_returns_constant_0x6a8(void)
+{
+    return constant_0x6a8;
 }
 
 static const uint32_t constant_0x7d0 = 0x7d0u;
@@ -1578,6 +1650,12 @@ uint32_t leaf_returns_constant_0xffff(void)
     return constant_0xffff;
 }
 
+static const uint32_t constant_0x13bc0 = 0x13bc0u;
+uint32_t leaf_returns_constant_0x13bc0(void)
+{
+    return constant_0x13bc0;
+}
+
 static const uint32_t constant_0x20000 = 0x20000u;
 uint32_t leaf_returns_constant_0x20000(void)
 {
@@ -1612,6 +1690,12 @@ static const uint32_t constant_0xb00000 = 0xb00000u;
 uint32_t leaf_returns_constant_0xb00000(void)
 {
     return constant_0xb00000;
+}
+
+static const uint32_t constant_0x1e00000 = 0x1e00000u;
+uint32_t leaf_returns_constant_0x1e00000(void)
+{
+    return constant_0x1e00000;
 }
 
 static const uint32_t constant_0x41a00000 = 0x41a00000u;

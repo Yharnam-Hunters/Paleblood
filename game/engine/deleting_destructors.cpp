@@ -11,6 +11,10 @@
 //  - calls_empty_destructor_then_deletes: the destructor is an empty function (a member of
 //    returns_nothing), so only operator delete is called; naming the empty function here would
 //    take it out of its family.
+//  - deletes_object: the class's destructor does nothing and was inlined away, so the deleting
+//    destructor is only operator delete.
+//  - destroys_with_0x024b5a60: the destructor of a class that adds nothing to its base: only the
+//    shared destructor, whose deleting twin is destroys_then_deletes.
 // All end in a tail call.
 #include <cstddef>
 #include <cstdint>
@@ -129,6 +133,16 @@ extern "C" uint64_t bb_engine_destroys_with_0x0045a480_then_frees(void *object)
 extern "C" void bb_engine_calls_empty_destructor_then_deletes(void *object)
 {
     operator_delete(object);
+}
+
+extern "C" void bb_engine_deletes_object(void *object)
+{
+    operator_delete(object);
+}
+
+extern "C" void bb_engine_destroys_with_0x024b5a60(void *object)
+{
+    shared_destructor(object);
 }
 
 extern "C" void bb_engine_destroys_with_0x010ee390_then_deletes(void *object)

@@ -1306,6 +1306,16 @@ MATCHING_TEMPLATES['destroys_then_deletes'] = {
     'shared': 'void shared_destructor(void *object);\nvoid operator_delete(void *object);\n',
     'single': 'void {symbol}(void *object)\n{{\n    shared_destructor(object);\n    operator_delete(object);\n}}\n',
 }
+MATCHING_TEMPLATES['deletes_object'] = {
+    'header': '// Deleting destructors of classes whose destructor does nothing: only operator delete.\n',
+    'shared': 'void operator_delete(void *object);\n',
+    'single': 'void {symbol}(void *object)\n{{\n    operator_delete(object);\n}}\n',
+}
+MATCHING_TEMPLATES['destroys_with_0x024b5a60'] = {
+    'header': '// Destructors of classes that add nothing to their base: only the shared destructor 0x024b5a60.\n',
+    'shared': 'void shared_destructor(void *object);\n',
+    'single': 'void {symbol}(void *object)\n{{\n    shared_destructor(object);\n}}\n',
+}
 # Guarded static initializers of identity constants (game/engine/static_identity_initializers.cpp).
 MATCHING_TEMPLATES['initializes_static_identity_3x4_at_0x05ac5540'] = {
     'header': '// Guarded static initializer: make the 3x4 transform at 0x05ac5540 the identity once.\n',
