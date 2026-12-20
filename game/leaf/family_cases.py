@@ -82,7 +82,10 @@ STRING_CAPACITY = 0x20
 
 def wide_string_cases(address: str, value: int | None) -> list[dict]:
     """The text of the wide string at +0x30: capacities 0 and 7 (inline: the string's address plus
-    8) and 8 and 2**63 (the heap text pointer at +8, which points at its own buffer)."""
+    8) and 8 and 2**63 (the heap text pointer at +8, which points at its own buffer). The original
+    touches only rax, but a host compiler may compute the inline text in another caller-saved
+    register (GCC uses rdx, clang rcx; issue #1554), which no caller can rely on: the cases compare
+    rax and memory, not the argument registers, as part_pointer_cases does."""
     out = []
     for n, capacity in enumerate((0, 7, 8, 1 << 63)):
         case = base_case(address, f'capacity_{capacity:x}', 'i64')
@@ -98,7 +101,6 @@ def wide_string_cases(address: str, value: int | None) -> list[dict]:
                           {'addr': f'buf:string+0x{STRING_TEXT:x}', 'pointer': 'heap_text'}]
         case['args'] = {reg: f'buf:probe+0x{8 * i:x}' for i, reg in enumerate(ARGUMENT_REGISTERS)}
         case['args'].update({'rdi': 'buf:object', 'rax': hex(RAX_SEED)})
-        case['observe_registers'] = list(ARGUMENT_REGISTERS)
         out.append(case)
     return out
 

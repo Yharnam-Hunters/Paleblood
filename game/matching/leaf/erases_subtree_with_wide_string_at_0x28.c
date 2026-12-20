@@ -25,13 +25,6 @@ struct wide_string {
     uint64_t capacity;
 };
 
-static const uint16_t *wide_string_text(const struct wide_string *string)
-{
-    if (string->capacity >= heap_capacity)
-        return string->text.heap_text;
-    return string->text.inline_text;
-}
-
 struct owned_wide_string {
     struct wide_string string;
     struct allocator *allocator;

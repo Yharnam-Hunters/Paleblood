@@ -11,7 +11,6 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "runtime/guest.h"
 #include "runtime/original.h"
 
 namespace {
@@ -28,7 +27,7 @@ struct Allocator {
 constexpr std::size_t free_slot = 0x68;
 RT_GLOBAL(0x057e7320, object_allocator, Allocator *const);
 
-constexpr uint32_t class_tables = 0x055584e0;
+RT_GLOBAL(0x055584e0, member_0x70_class_tables, const uint8_t);
 constexpr uint32_t primary_table = 0x10;     // offsets into the class's tables
 constexpr uint32_t secondary_table = 0xe8;
 
@@ -81,8 +80,8 @@ void destroy_member_0x70(void *object)
 {
     auto *self = static_cast<MemberAt0x70 *>(object);
     destroy_member(&self->member);
-    self->vtable = rt_guest(class_tables + primary_table);
-    self->secondary_vtable = rt_guest(class_tables + secondary_table);
+    self->vtable = &member_0x70_class_tables.get() + primary_table;
+    self->secondary_vtable = &member_0x70_class_tables.get() + secondary_table;
     if (self->released)
         release_member(self->released);
     destroy_base(self);
