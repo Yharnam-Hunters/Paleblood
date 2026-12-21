@@ -1505,6 +1505,7 @@ def returns_a_byte(address: str, value: int | None) -> list[dict]:
 CASES.update({
     'returns_true': returns_a_byte,
     'tail_calls_empty_function': returns_nothing,
+    'tail_calls_empty_function_when_flag_0x0586a48d_set': returns_nothing,
 })
 
 MUTANTS.update({
@@ -1513,6 +1514,9 @@ MUTANTS.update({
     'returns_true': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_writes_first_argument'],
     'tail_calls_empty_function': ['bb_mutant_writes_first_argument', 'bb_mutant_returns_zero',
                                   'bb_mutant_clobbers_second_argument'],
+    'tail_calls_empty_function_when_flag_0x0586a48d_set': ['bb_mutant_writes_first_argument',
+                                                           'bb_mutant_returns_zero',
+                                                           'bb_mutant_clobbers_second_argument'],
 })
 
 

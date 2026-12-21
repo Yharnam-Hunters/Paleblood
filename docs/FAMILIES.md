@@ -263,6 +263,20 @@ recorded evidence, and `tools/validate_functions.py` applies the same rule in CI
 | `allocates_from_thread_allocator` | 39 bytes, `{rel:0x057e40f8}` and `{u32}` | allocate K bytes from the thread's allocator |
 | `destroys_then_deletes` | 28 bytes, two `{rel:...}` | destroy the object with one shared destructor, then delete it |
 | `destroys_with_0x024b5a60` | 5 bytes, `{rel:0x024b5a60}` | the non-deleting twin: only the shared destructor |
+| `destroys_with_0x007164e0` | 5 bytes, `{rel:0x007164e0}` | the non-deleting twin of `destroys_with_0x007164e0_then_frees`: only the destructor |
+| `destroys_with_0x006fa840` | 5 bytes, `{rel:0x006fa840}` | the non-deleting twin of `destroys_with_0x006fa840_then_frees`: only the destructor |
+| `destroys_with_0x01402180` | 5 bytes, `{rel:0x01402180}` | the non-deleting twin of `destroys_with_0x01402180_then_deletes`: only the destructor |
+| `destroys_with_0x010e7ca0` | 5 bytes, `{rel:0x010e7ca0}` | the non-deleting twin of `destroys_with_0x010e7ca0_then_deletes`: only the destructor |
+| `destroys_with_0x005696e0` | 5 bytes, `{rel:0x005696e0}` | the non-deleting twin of `destroys_with_0x005696e0_then_frees`: only the destructor |
+| `destroys_with_0x0045a480` | 5 bytes, `{rel:0x0045a480}` | the non-deleting twin of `destroys_with_0x0045a480_then_frees`: only the destructor |
+| `destroys_with_0x006fbd50` | 5 bytes, `{rel:0x006fbd50}` | the non-deleting twin of `destroys_with_0x006fbd50_then_frees`: only the destructor |
+| `destroys_with_0x01640e70` | 5 bytes, `{rel:0x01640e70}` | the non-deleting twin of `destroys_with_0x01640e70_then_deletes`: only the destructor |
+| `destroys_with_0x01401dc0` | 5 bytes, `{rel:0x01401dc0}` | the non-deleting twin of `destroys_with_0x01401dc0_then_deletes`: only the destructor |
+| `destroys_with_0x0139c4f0` | 5 bytes, `{rel:0x0139c4f0}` | the non-deleting twin of `destroys_with_0x0139c4f0_then_deletes`: only the destructor |
+| `destroys_with_0x010ee390` | 5 bytes, `{rel:0x010ee390}` | the non-deleting twin of `destroys_with_0x010ee390_then_deletes`: only the destructor |
+| `destroys_with_0x016ea820` | 5 bytes, `{rel:0x016ea820}` | the non-deleting twin of `destroys_with_0x016ea820_then_deletes`: only the destructor |
+| `destroys_with_0x02afd720` | 5 bytes, `{rel:0x02afd720}` | the non-deleting twin of `destroys_with_0x02afd720_then_deletes`: only the destructor |
+| `destroys_with_0x0274a7f0` | 5 bytes, `{rel:0x0274a7f0}` | the non-deleting twin of `destroys_with_0x0274a7f0_then_deletes`: only the destructor |
 | `deletes_object` | 5 bytes, `{rel:0x02fbe588}` | a deleting destructor whose destructor does nothing: only operator delete |
 | `initializes_static_identity_3x4_at_0x05ac5540` | 76 bytes, two `{rel:...}` | guarded static initializer: zero the 3x4 transform, then its diagonal ones |
 | `initializes_static_identity_rows_at_0x05ac5570` | 70 bytes, two `{rel:...}` | guarded static initializer: the identity rows 1 0 0 0 and 0 1 0 0 |
@@ -441,6 +455,7 @@ recorded evidence, and `tools/validate_functions.py` applies the same rule in CI
 | `returns_true` | `b0 01 c3` | functions that return the bool true (only al is written) |
 | `returns_address_of_static_0x05ac5dfc` | `48 8d 05 {rel:0x05ac5dfc} c3` | getters of one static object |
 | `tail_calls_empty_function` | `e9 {rel:0x01401600}` | forwarders to an empty function: they do nothing |
+| `tail_calls_empty_function_when_flag_0x0586a48d_set` | `80 3d {rel:0x0586a48d+1} 00 74 05 e9 {rel:0x024e0030} c3` | forwarders to an empty function behind a flag nothing sets: they do nothing |
 | `dword_field_is_all_bits` | `83 7f {d8} ff 0f 94 c0 c3` | whether the 32-bit field at +K is 0xffffffff (a bool) |
 | `dword_field_is_one` | `83 7f {d8} 01 0f 94 c0 c3` | whether the 32-bit field at +K is 1 (a bool) |
 | `returns_address_of_static_0x05ac5e6d`, `_0x0594392b`, `_0x05ad30e4` | `48 8d 05 {rel:...} c3` | getters of other static objects |

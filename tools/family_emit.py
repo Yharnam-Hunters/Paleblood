@@ -3244,6 +3244,26 @@ MATCHING_TEMPLATES['stores_vtable_0x057b93b0_and_clears_bit_30_at_8'] = {
 }
 
 
+MATCHING_TEMPLATES['tail_calls_empty_function_when_flag_0x0586a48d_set'] = {
+    'header': '// Flag-gated empty forwarders: when the byte 0x0586a48d is set, one tail call to an empty\n'
+              '// function (a returns_nothing member).\n',
+    'shared': '// The originals read the flag directly, not through the global offset table.\n'
+              'extern unsigned char __attribute__((visibility("hidden"))) empty_forward_flag;\n'
+              'void leaf_returns_nothing_024e0030(void);\n',
+    'single': 'void {symbol}(void)\n{{\n    if (empty_forward_flag)\n        leaf_returns_nothing_024e0030();\n}}\n',
+}
+
+
+# Non-deleting twins of the destroys_with_<D>_then_* families: one tail call of the destructor D.
+for destructor in ('007164e0', '006fa840', '01402180', '010e7ca0', '005696e0', '0045a480', '006fbd50',
+                   '01640e70', '01401dc0', '0139c4f0', '010ee390', '016ea820', '02afd720', '0274a7f0'):
+    MATCHING_TEMPLATES[f'destroys_with_0x{destructor}'] = {
+        'header': f'// Destructors of classes that add nothing to their base: only the destructor 0x{destructor}.\n',
+        'shared': f'void destructor_{destructor}(void *object);\n',
+        'single': f'void {{symbol}}(void *object)\n{{{{\n    destructor_{destructor}(object);\n}}}}\n',
+    }
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('family')
