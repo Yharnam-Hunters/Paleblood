@@ -3,7 +3,7 @@
 // Matching source (docs/MATCHING.md, "Families"): tools/match.py family compiles it and
 // compares each function with every member of the family that has its value.
 // All-bits tests: `cmp dword [rdi+K], -1; sete al; ret`, whether the 32-bit field at K is
-// 0xffffffff (an unset index or handle). One function per offset K.
+// 0xffffffff. One function per offset K.
 
 #include <stdint.h>
 

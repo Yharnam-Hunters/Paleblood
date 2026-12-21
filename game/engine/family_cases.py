@@ -3603,8 +3603,8 @@ def vtable_store_cases(address: str, value: int | None) -> list[dict]:
     clears bit 30 of the dword at +8): objects of distinct bytes with the dword at +8 all bits,
     only bit 30, clear, and the seed's bytes, so every byte either store writes shows; the other
     arguments point into a probe buffer, so a store through one shows too. Registers are not
-    compared: the originals leave the vtable address in a scratch register (rax or rcx), which a
-    one-argument void function may clobber however it likes."""
+    compared: the originals leave scratch values behind (the vtable address in rax or rcx, the new
+    flags in rax), which a one-argument void function may clobber however it likes."""
     out = []
     for n, flags in enumerate(RELEASED_FLAGS):
         pattern = bytearray.fromhex(_leaf_cases.probe_bytes(31 + 20 * n, VTABLE_STORE_OBJECT))

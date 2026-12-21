@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Getters of static instances: every member of a returns_address_of_static_<address> family
-// (symbols/families.csv) is `lea rax, [address]; ret`. Each object is one byte of zero-initialized
-// data that only its getters refer to (presumably an instance of a class without fields), so the
-// getters only hand out its address. 0x05ac5dfc sits next to the slot bytes of
+// Getters of static objects: every member of a returns_address_of_static_<address> family
+// (symbols/families.csv) is `lea rax, [address]; ret`, which hands out the address of one object in
+// zero-initialized data. What the objects are is not known yet, so the getters return a byte
+// pointer. 0x05ac5dfc and 0x0594392b are referred to only by their getters; other code takes the
+// addresses of 0x05ac5e6d and 0x05ad30e4 too. 0x05ac5dfc sits next to the slot bytes of
 // game/engine/slot_tables.cpp.
 #include <cstdint>
 

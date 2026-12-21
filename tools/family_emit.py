@@ -3154,10 +3154,10 @@ MATCHING_TEMPLATES['returns_true'] = {
 }
 
 def static_instance_getter_template(address: str) -> dict:
-    """Getters `48 8d 05 {rel:ADDRESS} c3` of one static one-byte instance (ADDRESS like 05ac5dfc)."""
+    """Getters `48 8d 05 {rel:ADDRESS} c3` of one static object (ADDRESS like 05ac5dfc)."""
     return {
-        'header': '// Static instance getters: return the address of one external one-byte object. The address\n'
-                  '// comes from the global offset table, relaxed to lea by the linker.\n',
+        'header': '// Static object getters: return the address of one external object. The address comes from\n'
+                  '// the global offset table, relaxed to lea by the linker.\n',
         'shared': STDINT + f'\nextern uint8_t static_instance_{address};\n',
         'single': f'uint8_t *{{symbol}}(void)\n{{{{\n    return &static_instance_{address};\n}}}}\n',
     }
@@ -3182,7 +3182,7 @@ def dword_field_test(constant: str) -> str:
 
 MATCHING_TEMPLATES['dword_field_is_all_bits'] = {
     'header': '// All-bits tests: `cmp dword [rdi+K], -1; sete al; ret`, whether the 32-bit field at K is\n'
-              '// 0xffffffff (an unset index or handle). One function per offset K.\n',
+              '// 0xffffffff. One function per offset K.\n',
     'shared': STDINT,
     'per_value': dword_field_test('UINT32_MAX'),
 }
@@ -3196,8 +3196,8 @@ TEMPLATES['dword_field_is_all_bits'] = {
     'header': '''\
 // All-bits tests: every member of the dword_field_is_all_bits family (symbols/families.csv) is
 // `cmp dword [rdi+K], -1; sete al; ret`, whether the 32-bit field K bytes into the object is
-// 0xffffffff (the usual "none" value of an index or handle). The result is a bool in al; the
-// family's cases compare al alone. One replacement per offset K.
+// 0xffffffff (all bits set). The result is a bool in al; the family's cases compare al alone. One
+// replacement per offset K.
 ''',
     'shared': '#include "object_field.h"\n',
     'per_value': '''\
