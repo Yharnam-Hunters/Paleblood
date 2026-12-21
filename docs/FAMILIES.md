@@ -263,13 +263,8 @@ recorded evidence, and `tools/validate_functions.py` applies the same rule in CI
 | `allocates_from_thread_allocator` | 39 bytes, `{rel:0x057e40f8}` and `{u32}` | allocate K bytes from the thread's allocator |
 | `destroys_then_deletes` | 28 bytes, two `{rel:...}` | destroy the object with one shared destructor, then delete it |
 | `destroys_with_0x024b5a60` | 5 bytes, `{rel:0x024b5a60}` | the non-deleting twin: only the shared destructor |
-| `destroys_with_0x007164e0` | 5 bytes, `{rel:0x007164e0}` | the non-deleting twin of `destroys_with_0x007164e0_then_frees`: only the destructor |
-| `destroys_with_0x006fa840` | 5 bytes, `{rel:0x006fa840}` | the non-deleting twin of `destroys_with_0x006fa840_then_frees`: only the destructor |
 | `destroys_with_0x01402180` | 5 bytes, `{rel:0x01402180}` | the non-deleting twin of `destroys_with_0x01402180_then_deletes`: only the destructor |
 | `destroys_with_0x010e7ca0` | 5 bytes, `{rel:0x010e7ca0}` | the non-deleting twin of `destroys_with_0x010e7ca0_then_deletes`: only the destructor |
-| `destroys_with_0x005696e0` | 5 bytes, `{rel:0x005696e0}` | the non-deleting twin of `destroys_with_0x005696e0_then_frees`: only the destructor |
-| `destroys_with_0x0045a480` | 5 bytes, `{rel:0x0045a480}` | the non-deleting twin of `destroys_with_0x0045a480_then_frees`: only the destructor |
-| `destroys_with_0x006fbd50` | 5 bytes, `{rel:0x006fbd50}` | the non-deleting twin of `destroys_with_0x006fbd50_then_frees`: only the destructor |
 | `destroys_with_0x01640e70` | 5 bytes, `{rel:0x01640e70}` | the non-deleting twin of `destroys_with_0x01640e70_then_deletes`: only the destructor |
 | `destroys_with_0x01401dc0` | 5 bytes, `{rel:0x01401dc0}` | the non-deleting twin of `destroys_with_0x01401dc0_then_deletes`: only the destructor |
 | `destroys_with_0x0139c4f0` | 5 bytes, `{rel:0x0139c4f0}` | the non-deleting twin of `destroys_with_0x0139c4f0_then_deletes`: only the destructor |
