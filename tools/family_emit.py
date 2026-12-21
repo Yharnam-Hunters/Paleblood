@@ -3147,6 +3147,25 @@ MATCHING_TEMPLATES['copies_wide_string_at_0x28_on_thread_heap'] = {
     'single': 'struct wide_string *{symbol}(struct wide_string *copy, const struct wide_string_holder *source)\n{{\n    const uint16_t *characters = wide_string_text(&source->text);\n    uint64_t size = source->text.size;\n    struct heap *heap = thread_heap_allocator();\n    check_heap(heap);\n    copy->heap = heap;\n    copy->capacity = inline_capacity - 1;\n    copy->size = 0;\n    copy->text.inline_text[0] = 0;\n    wide_string_assign(copy, characters, size);\n    copy->owns = source->text.owns;\n    return copy;\n}}\n',
 }
 
+MATCHING_TEMPLATES['returns_true'] = {
+    'header': '// True getters: `mov al, 1; ret`, the compiler\'s body for a function returning the bool true.\n',
+    'shared': '',
+    'single': '_Bool {symbol}(void)\n{{\n    return 1;\n}}\n',
+}
+
+MATCHING_TEMPLATES['returns_address_of_static_0x05ac5dfc'] = {
+    'header': '// Static instance getters: return the address of one external one-byte object. The address\n'
+              '// comes from the global offset table, relaxed to lea by the linker.\n',
+    'shared': STDINT + '\nextern uint8_t static_instance_05ac5dfc;\n',
+    'single': 'uint8_t *{symbol}(void)\n{{\n    return &static_instance_05ac5dfc;\n}}\n',
+}
+
+MATCHING_TEMPLATES['tail_calls_empty_function'] = {
+    'header': '// Empty forwarders: one tail call to an empty function (a returns_nothing member).\n',
+    'shared': 'void leaf_returns_nothing_01401600(void);\n',
+    'single': 'void {symbol}(void)\n{{\n    leaf_returns_nothing_01401600();\n}}\n',
+}
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
