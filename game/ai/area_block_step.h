@@ -364,12 +364,6 @@ struct LoadingHelper {
 };
 static_assert(offsetof(LoadingHelper, is_loading) == 0x51);
 
-struct ThreadHeap {
-    uint8_t unknown_0x00[0x28];
-    engine::Allocator allocator;
-};
-static_assert(offsetof(ThreadHeap, allocator) == 0x28);
-
 // State constants.
 constexpr uint32_t block_state_load_request = 0;
 constexpr uint32_t block_state_loading = 1;

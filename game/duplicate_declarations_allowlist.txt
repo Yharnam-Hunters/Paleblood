@@ -30,7 +30,7 @@
 0x0247b720  # game/character/gaitem_handle.cpp:heap_owning, game/engine/buffer_release.h:heap_owning, game/engine/release_and_free_thunks.cpp:heap_owning, game/frame_timing/task_manager.cpp:allocator_of, game/loading/result_helpers.cpp:allocator_of, game/loading/transfer_task.h:allocator_of, game/menu/localize_language.h:allocator_of, game/render/update_list_and_level_copy.cpp:heap_owning
 0x0247bbf0  # game/engine/allocator_of.cpp:heap_registry, game/loading/disk_file_device.h:path_copy_heap_owner, game/loading/resource_queue.h:request_heap_owner
 0x0247c4e0  # game/loading/file_load_queue.cpp:heap_allocate, game/render/swap_chain_setup.h:create_object
-0x0247d250  # game/character/frame_update.cpp:thread_heap_init, game/engine/temporary_heap.h:create_for_thread, game/loading/disk_file_device.h:thread_heap_init
+0x0247d250  # game/engine/temporary_heap.h:create_for_thread, game/loading/disk_file_device.h:thread_heap_init
 0x0247e780  # game/engine/shared_work_holder_family.cpp:condition_signal_set, game/engine/work_holder_delete_family.cpp:condition_signal_set, game/loading/resource_queue.h:condition_signal_set, game/menu/scaleform_glue.h:condition_signal_set
 0x0247ebd0  # game/render/resource_info_finish.cpp:atomic_fetch_increment, game/render/resource_info_queries.cpp:atomic_fetch_increment
 0x0247ee80  # game/engine/debug_print.cpp:light_mutex_is_created, game/engine/fast_small_object_allocator_construct.cpp:mutex_is_initialized, game/engine/small_object_allocator_construct.cpp:mutex_is_initialized, game/loading/transfer_task_callees.cpp:light_mutex_is_created
@@ -155,7 +155,7 @@
 0x057b2fa0  # game/engine/locked_regular_heap.cpp:light_mutex_vtable, game/engine/pthread_mutex.h:mutex_vtable, game/kernel/light_mutex.cpp:light_mutex_vtable
 0x057b3240  # game/engine/small_object_allocator_construct.cpp:locked_vtable, game/engine/small_object_allocator_destroy.cpp:locked_vtable
 0x057e40f8  # game/engine/thread_allocator_free.h:thread_allocator_offset, game/frame_timing/part_0x10_update.cpp:thread_allocator_offset, game/loading/fios.h:thread_allocator_offset, game/physics/instance_construct.cpp:thread_allocator_offset
-0x057e4568  # game/character/frame_update.cpp:thread_heap_offset, game/engine/temporary_heap.h:thread_heap_offset, game/loading/disk_file_device.h:thread_heap_offset
+0x057e4568  # game/engine/temporary_heap.h:thread_heap_offset, game/loading/disk_file_device.h:thread_heap_offset
 0x057e7320  # game/engine/array_resize_families.cpp:array_heap, game/engine/block_at_0xa0_family.cpp:global_allocator, game/engine/deleting_destructors.cpp:object_allocator, game/engine/heap_buffer_owner_families.cpp:global_heap, game/engine/keyed_store_and_layout_block.cpp:object_allocator, game/engine/member_destroying_destructors.cpp:object_allocator, game/engine/scaleform_member_release.cpp:object_allocator
 0x058018b0  # game/ai/area_block_step.h:shape_heap, game/engine/block_init_and_owned_release_families.cpp:storage_allocator, game/engine/instance_update.cpp:list_allocator, game/engine/small_relative_families.cpp:havok_heap, game/physics/controller_body_set.cpp:shape_heap, game/physics/instance_construct.cpp:shape_heap, game/physics/instance_construct_helpers.cpp:shape_heap
 0x058b3570  # game/ai/area_block_step.h:debug_menu_manager_instance, game/ai/debug_display.cpp:debug_menu_manager_instance, game/engine/debug_menu_entry_family.cpp:debug_menu_manager_instance, game/menu/scaleform_glue.h:named_resource_registry
