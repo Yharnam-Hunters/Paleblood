@@ -277,6 +277,17 @@ recorded evidence, and `tools/validate_functions.py` applies the same rule in CI
 | `destroys_with_0x016ea820` | 5 bytes, `{rel:0x016ea820}` | the non-deleting twin of `destroys_with_0x016ea820_then_deletes`: only the destructor |
 | `destroys_with_0x02afd720` | 5 bytes, `{rel:0x02afd720}` | the non-deleting twin of `destroys_with_0x02afd720_then_deletes`: only the destructor |
 | `destroys_with_0x0274a7f0` | 5 bytes, `{rel:0x0274a7f0}` | the non-deleting twin of `destroys_with_0x0274a7f0_then_deletes`: only the destructor |
+| `destroys_with_0x0244fb50_then_deletes` | 27 bytes, two `{rel:...}` | destroy the object with 0x0244fb50, then operator delete |
+| `destroys_with_0x0244fb50` | 5 bytes, `{rel:0x0244fb50}` | the non-deleting twin of `destroys_with_0x0244fb50_then_deletes`: only the destructor |
+| `destroys_with_0x0138cc00_then_deletes` | 27 bytes, two `{rel:...}` | destroy the object with 0x0138cc00, then operator delete |
+| `destroys_with_0x0138cc00` | 5 bytes, `{rel:0x0138cc00}` | the non-deleting twin of `destroys_with_0x0138cc00_then_deletes`: only the destructor |
+| `destroys_with_0x0137bd50_then_deletes` | 27 bytes, two `{rel:...}` | destroy the object with 0x0137bd50, then operator delete |
+| `destroys_with_0x0137bd50` | 5 bytes, `{rel:0x0137bd50}` | the non-deleting twin of `destroys_with_0x0137bd50_then_deletes`: only the destructor |
+| `destroys_with_0x013915e0_then_deletes` | 27 bytes, two `{rel:...}` | destroy the object with 0x013915e0, then operator delete |
+| `destroys_with_0x013915e0` | 5 bytes, `{rel:0x013915e0}` | the non-deleting twin of `destroys_with_0x013915e0_then_deletes`: only the destructor |
+| `destroys_with_0x01885070_then_deletes` | 27 bytes, two `{rel:...}` | destroy the object with 0x01885070, then operator delete |
+| `destroys_with_0x01885070` | 5 bytes, `{rel:0x01885070}` | the non-deleting twin of `destroys_with_0x01885070_then_deletes`: only the destructor |
+| `destroys_with_0x010f6190` | 5 bytes, `{rel:0x010f6190}` | the non-deleting twin of `destroys_with_0x010f6190_then_deletes`: only the destructor |
 | `deletes_object` | 5 bytes, `{rel:0x02fbe588}` | a deleting destructor whose destructor does nothing: only operator delete |
 | `initializes_static_identity_3x4_at_0x05ac5540` | 76 bytes, two `{rel:...}` | guarded static initializer: zero the 3x4 transform, then its diagonal ones |
 | `initializes_static_identity_rows_at_0x05ac5570` | 70 bytes, two `{rel:...}` | guarded static initializer: the identity rows 1 0 0 0 and 0 1 0 0 |

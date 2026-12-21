@@ -1375,7 +1375,12 @@ DESTROY_THEN_DELETE_FAMILIES = (
         ('destroys_with_0x02af8220_then_deletes', 'destroy_0x02af8220'),
         ('destroys_with_0x02af6d40_then_deletes', 'destroy_0x02af6d40'),
         ('destroys_with_0x02af4240_then_deletes', 'destroy_0x02af4240'),
-        ('destroys_with_0x02af2b00_then_deletes', 'destroy_0x02af2b00'))
+        ('destroys_with_0x02af2b00_then_deletes', 'destroy_0x02af2b00'),
+        ('destroys_with_0x0244fb50_then_deletes', 'destroy_0x0244fb50'),
+        ('destroys_with_0x0138cc00_then_deletes', 'destroy_0x0138cc00'),
+        ('destroys_with_0x0137bd50_then_deletes', 'destroy_0x0137bd50'),
+        ('destroys_with_0x013915e0_then_deletes', 'destroy_0x013915e0'),
+        ('destroys_with_0x01885070_then_deletes', 'destroy_0x01885070'))
 MATCHING_TEMPLATES.update((family, destroy_then_delete_template(destructor))
                           for family, destructor in DESTROY_THEN_DELETE_FAMILIES)
 
@@ -3261,6 +3266,15 @@ for destructor in ('007164e0', '006fa840', '01402180', '010e7ca0', '005696e0', '
         'header': f'// Destructors of classes that add nothing to their base: only the destructor 0x{destructor}.\n',
         'shared': f'void destructor_{destructor}(void *object);\n',
         'single': f'void {{symbol}}(void *object)\n{{{{\n    destructor_{destructor}(object);\n}}}}\n',
+    }
+
+
+# Non-deleting twins of the destroy_then_delete_families.cpp families: one tail call of the destructor.
+for destructor in ('0244fb50', '0138cc00', '0137bd50', '013915e0', '01885070', '010f6190'):
+    MATCHING_TEMPLATES[f'destroys_with_0x{destructor}'] = {
+        'header': f'// Destructors of classes that add nothing to their base: only the destructor 0x{destructor}.\n',
+        'shared': f'void destroy_0x{destructor}(void *object);\n',
+        'single': f'void {{symbol}}(void *object)\n{{{{\n    destroy_0x{destructor}(object);\n}}}}\n',
     }
 
 
