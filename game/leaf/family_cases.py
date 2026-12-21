@@ -1514,3 +1514,41 @@ MUTANTS.update({
     'tail_calls_empty_function': ['bb_mutant_writes_first_argument', 'bb_mutant_returns_zero',
                                   'bb_mutant_clobbers_second_argument'],
 })
+
+
+def dword_test_cases(constant: int):
+    """A test of whether the 32-bit field at offset VALUE equals CONSTANT (the dword_field_is_*
+    families): the objects of field_cases, with the field left as distinct bytes (false), set to
+    the constant (true, also in the shifted object) and set to the constant with its top byte
+    changed (false: a byte or word compare says true). Only al is compared (a bool)."""
+    near = constant ^ 0xff000000
+
+    def cases(address: str, value: int | None) -> list[dict]:
+        out = field_cases(address, value)
+        for case, field, case_id in zip(out, (None, constant, constant), ('field_differs', 'field_equal', 'field_equal_shifted')):
+            case['returns'] = 'i8'
+            case['id'] = case_id
+            if field is not None:
+                pattern = bytearray.fromhex(case['buffers']['object']['bytes'])
+                start = int(case['args']['rdi'].split('+')[1], 16) + (value or 0)
+                pattern[start:start + 4] = field.to_bytes(4, 'little')
+                case['buffers']['object']['bytes'] = pattern.hex()
+        near_case = copy.deepcopy(out[1])
+        near_case['id'] = 'top_byte_differs'
+        pattern = bytearray.fromhex(near_case['buffers']['object']['bytes'])
+        pattern[(value or 0):(value or 0) + 4] = near.to_bytes(4, 'little')
+        near_case['buffers']['object']['bytes'] = pattern.hex()
+        return out + [near_case]
+    return cases
+
+
+CASES.update({
+    'dword_field_is_all_bits': dword_test_cases(0xffffffff),
+    'dword_field_is_one': dword_test_cases(1),
+})
+
+MUTANTS.update({
+    # Always false, always true, and the caller's al; verify adds the neighbouring offset.
+    'dword_field_is_all_bits': ['bb_mutant_returns_zero', 'bb_mutant_returns_one', 'bb_mutant_does_nothing'],
+    'dword_field_is_one': ['bb_mutant_returns_zero', 'bb_mutant_returns_one', 'bb_mutant_does_nothing'],
+})

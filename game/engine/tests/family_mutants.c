@@ -3693,3 +3693,51 @@ void *bb_mutant_returns_next_static(void)
 {
     return rt_guest(STATIC_INSTANCE + 1u);
 }
+
+/* The byte after each of the other static instances (returns_address_of_static_<address>). */
+#define STATIC_INSTANCE_05AC5E6D 0x05ac5e6du
+#define STATIC_INSTANCE_0594392B 0x0594392bu
+#define STATIC_INSTANCE_05AD30E4 0x05ad30e4u
+
+void *bb_mutant_returns_byte_after_static_0x05ac5e6d(void)
+{
+    return rt_guest(STATIC_INSTANCE_05AC5E6D + 1u);
+}
+
+void *bb_mutant_returns_byte_after_static_0x0594392b(void)
+{
+    return rt_guest(STATIC_INSTANCE_0594392B + 1u);
+}
+
+void *bb_mutant_returns_byte_after_static_0x05ad30e4(void)
+{
+    return rt_guest(STATIC_INSTANCE_05AD30E4 + 1u);
+}
+
+/* stores_vtable_0x0566fa90 stores the address past the table's two header entries; this one
+   stores the table's start. */
+#define DELETING_DESTRUCTOR_BASE_VTABLE 0x0566fa90u
+
+void bb_mutant_stores_base_vtable_without_header(void *object)
+{
+    *(void **)object = rt_guest(DELETING_DESTRUCTOR_BASE_VTABLE);
+}
+
+/* stores_vtable_0x057b93b0_and_clears_bit_30_at_8 does both; each of these does one. */
+#define RELEASED_OBJECT_VTABLE 0x057b93b0u
+#define FLAG_RELEASED 0x40000000u
+
+struct released_object {
+    void *vtable;
+    uint32_t flags;
+};
+
+void bb_mutant_stores_released_vtable_keeps_flags(struct released_object *object)
+{
+    object->vtable = rt_guest(RELEASED_OBJECT_VTABLE);
+}
+
+void bb_mutant_clears_released_flag_only(struct released_object *object)
+{
+    object->flags &= ~FLAG_RELEASED;
+}
