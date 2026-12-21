@@ -808,6 +808,61 @@ void bb_mutant_deleting_dtor_0x02afee40_deletes_first(void *object)
     mutant_call_on_object(DELETING_DTOR_0x02afee40, object);
 }
 
+#define DELETING_DTOR_0x0244fb50 0x0244fb50u
+void bb_mutant_deleting_dtor_0x0244fb50_kept(void *object)
+{
+    mutant_call_on_object(DELETING_DTOR_0x0244fb50, object);
+}
+void bb_mutant_deleting_dtor_0x0244fb50_deletes_first(void *object)
+{
+    mutant_call_on_object(DELETING_DTOR_OPERATOR_DELETE, object);
+    mutant_call_on_object(DELETING_DTOR_0x0244fb50, object);
+}
+
+#define DELETING_DTOR_0x0138cc00 0x0138cc00u
+void bb_mutant_deleting_dtor_0x0138cc00_kept(void *object)
+{
+    mutant_call_on_object(DELETING_DTOR_0x0138cc00, object);
+}
+void bb_mutant_deleting_dtor_0x0138cc00_deletes_first(void *object)
+{
+    mutant_call_on_object(DELETING_DTOR_OPERATOR_DELETE, object);
+    mutant_call_on_object(DELETING_DTOR_0x0138cc00, object);
+}
+
+#define DELETING_DTOR_0x0137bd50 0x0137bd50u
+void bb_mutant_deleting_dtor_0x0137bd50_kept(void *object)
+{
+    mutant_call_on_object(DELETING_DTOR_0x0137bd50, object);
+}
+void bb_mutant_deleting_dtor_0x0137bd50_deletes_first(void *object)
+{
+    mutant_call_on_object(DELETING_DTOR_OPERATOR_DELETE, object);
+    mutant_call_on_object(DELETING_DTOR_0x0137bd50, object);
+}
+
+#define DELETING_DTOR_0x013915e0 0x013915e0u
+void bb_mutant_deleting_dtor_0x013915e0_kept(void *object)
+{
+    mutant_call_on_object(DELETING_DTOR_0x013915e0, object);
+}
+void bb_mutant_deleting_dtor_0x013915e0_deletes_first(void *object)
+{
+    mutant_call_on_object(DELETING_DTOR_OPERATOR_DELETE, object);
+    mutant_call_on_object(DELETING_DTOR_0x013915e0, object);
+}
+
+#define DELETING_DTOR_0x01885070 0x01885070u
+void bb_mutant_deleting_dtor_0x01885070_kept(void *object)
+{
+    mutant_call_on_object(DELETING_DTOR_0x01885070, object);
+}
+void bb_mutant_deleting_dtor_0x01885070_deletes_first(void *object)
+{
+    mutant_call_on_object(DELETING_DTOR_OPERATOR_DELETE, object);
+    mutant_call_on_object(DELETING_DTOR_0x01885070, object);
+}
+
 /* Mutants from #1170. */
 
 /* The class whose tables start at 0x0579c8a0 (the object's +0x10, a second +0x90); its base's

@@ -494,9 +494,9 @@ destroys_then_deletes_cases = destroy_then_delete_cases(SHARED_DESTRUCTOR)
 
 
 def single_call_cases(callee: str, other: str):
-    """deletes_object and destroys_with_0x024b5a60: one tail call of CALLEE with the object. OTHER
-    (the other of operator delete and the shared destructor) is a stub too, so calling it instead
-    is a different call, not a fault; two seeds, the object's contents untouched."""
+    """deletes_object and the destroys_with_<D> families: one tail call of CALLEE with the object.
+    OTHER (operator delete, or for deletes_object the shared destructor) is a stub too, so calling
+    it instead is a different call, not a fault; two seeds, the object's contents untouched."""
     def cases(address: str, value: int | None) -> list[dict]:
         return [{'schema': 1, 'address': address, 'id': f'object_{seed}', 'returns': 'void',
                  'buffers': {'object': object_buffer(seed)}, 'memory': [], 'imports': [],
@@ -1277,16 +1277,16 @@ CASES = {'initialize_static_wide_string': static_wide_string_cases,
          'deletes_object': single_call_cases(OPERATOR_DELETE, SHARED_DESTRUCTOR),
          'destroys_with_0x024b5a60': single_call_cases(SHARED_DESTRUCTOR, OPERATOR_DELETE),
          'destroys_with_0x0244fb50_then_deletes': destroy_then_delete_cases('0x0244fb50'),
-    'destroys_with_0x0244fb50': single_call_cases('0x0244fb50', OPERATOR_DELETE),
+         'destroys_with_0x0244fb50': single_call_cases('0x0244fb50', OPERATOR_DELETE),
          'destroys_with_0x0138cc00_then_deletes': destroy_then_delete_cases('0x0138cc00'),
-    'destroys_with_0x0138cc00': single_call_cases('0x0138cc00', OPERATOR_DELETE),
+         'destroys_with_0x0138cc00': single_call_cases('0x0138cc00', OPERATOR_DELETE),
          'destroys_with_0x0137bd50_then_deletes': destroy_then_delete_cases('0x0137bd50'),
-    'destroys_with_0x0137bd50': single_call_cases('0x0137bd50', OPERATOR_DELETE),
+         'destroys_with_0x0137bd50': single_call_cases('0x0137bd50', OPERATOR_DELETE),
          'destroys_with_0x013915e0_then_deletes': destroy_then_delete_cases('0x013915e0'),
-    'destroys_with_0x013915e0': single_call_cases('0x013915e0', OPERATOR_DELETE),
+         'destroys_with_0x013915e0': single_call_cases('0x013915e0', OPERATOR_DELETE),
          'destroys_with_0x01885070_then_deletes': destroy_then_delete_cases('0x01885070'),
-    'destroys_with_0x01885070': single_call_cases('0x01885070', OPERATOR_DELETE),
-    'destroys_with_0x010f6190': single_call_cases('0x010f6190', OPERATOR_DELETE),
+         'destroys_with_0x01885070': single_call_cases('0x01885070', OPERATOR_DELETE),
+         'destroys_with_0x010f6190': single_call_cases('0x010f6190', OPERATOR_DELETE),
         'destroys_with_0x007164e0': single_call_cases('0x007164e0', OPERATOR_DELETE),
         'destroys_with_0x006fa840': single_call_cases('0x006fa840', OPERATOR_DELETE),
         'destroys_with_0x01402180': single_call_cases('0x01402180', OPERATOR_DELETE),
@@ -1763,15 +1763,25 @@ MUTANTS = {
     # Each calls the other's callee: the shared destructor instead of operator delete and back.
     'deletes_object': ['bb_mutant_does_nothing', 'bb_mutant_destroys_instead_of_deleting'],
     'destroys_with_0x024b5a60': ['bb_mutant_does_nothing', 'bb_mutant_deletes_instead_of_destroying'],
-    'destroys_with_0x0244fb50_then_deletes': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
+    'destroys_with_0x0244fb50_then_deletes': ['bb_mutant_does_nothing', 'bb_mutant_deleting_dtor_skips_destructor',
+                                              'bb_mutant_deleting_dtor_0x0244fb50_kept',
+                                              'bb_mutant_deleting_dtor_0x0244fb50_deletes_first'],
     'destroys_with_0x0244fb50': ['bb_mutant_does_nothing', 'bb_mutant_deletes_instead_of_destroying'],
-    'destroys_with_0x0138cc00_then_deletes': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
+    'destroys_with_0x0138cc00_then_deletes': ['bb_mutant_does_nothing', 'bb_mutant_deleting_dtor_skips_destructor',
+                                              'bb_mutant_deleting_dtor_0x0138cc00_kept',
+                                              'bb_mutant_deleting_dtor_0x0138cc00_deletes_first'],
     'destroys_with_0x0138cc00': ['bb_mutant_does_nothing', 'bb_mutant_deletes_instead_of_destroying'],
-    'destroys_with_0x0137bd50_then_deletes': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
+    'destroys_with_0x0137bd50_then_deletes': ['bb_mutant_does_nothing', 'bb_mutant_deleting_dtor_skips_destructor',
+                                              'bb_mutant_deleting_dtor_0x0137bd50_kept',
+                                              'bb_mutant_deleting_dtor_0x0137bd50_deletes_first'],
     'destroys_with_0x0137bd50': ['bb_mutant_does_nothing', 'bb_mutant_deletes_instead_of_destroying'],
-    'destroys_with_0x013915e0_then_deletes': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
+    'destroys_with_0x013915e0_then_deletes': ['bb_mutant_does_nothing', 'bb_mutant_deleting_dtor_skips_destructor',
+                                              'bb_mutant_deleting_dtor_0x013915e0_kept',
+                                              'bb_mutant_deleting_dtor_0x013915e0_deletes_first'],
     'destroys_with_0x013915e0': ['bb_mutant_does_nothing', 'bb_mutant_deletes_instead_of_destroying'],
-    'destroys_with_0x01885070_then_deletes': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
+    'destroys_with_0x01885070_then_deletes': ['bb_mutant_does_nothing', 'bb_mutant_deleting_dtor_skips_destructor',
+                                              'bb_mutant_deleting_dtor_0x01885070_kept',
+                                              'bb_mutant_deleting_dtor_0x01885070_deletes_first'],
     'destroys_with_0x01885070': ['bb_mutant_does_nothing', 'bb_mutant_deletes_instead_of_destroying'],
     'destroys_with_0x010f6190': ['bb_mutant_does_nothing', 'bb_mutant_deletes_instead_of_destroying'],
     'destroys_with_0x007164e0': ['bb_mutant_does_nothing', 'bb_mutant_deletes_instead_of_destroying'],
