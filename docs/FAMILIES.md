@@ -467,6 +467,9 @@ recorded evidence, and `tools/validate_functions.py` applies the same rule in CI
 | `returns_address_of_static_0x05ac5dfc` | `48 8d 05 {rel:0x05ac5dfc} c3` | getters of one static object |
 | `tail_calls_empty_function` | `e9 {rel:0x01401600}` | forwarders to an empty function: they do nothing |
 | `tail_calls_empty_function_when_flag_0x0586a48d_set` | `80 3d {rel:0x0586a48d+1} 00 74 05 e9 {rel:0x024e0030} c3` | forwarders to an empty function behind a flag no instruction writes directly: they do nothing |
+| `tail_calls_empty_function_0x02c82960` | `e9 {rel:0x02c82960}` | forwarders to another empty function: they do nothing |
+| `tail_calls_empty_function_0x00836830` | `e9 {rel:0x00836830}` | forwarders to another empty function: they do nothing |
+| `tail_calls_empty_function_0x00825fd0` | `e9 {rel:0x00825fd0}` | forwarders to another empty function: they do nothing |
 | `dword_field_is_all_bits` | `83 7f {d8} ff 0f 94 c0 c3` | whether the 32-bit field at +K is 0xffffffff (a bool) |
 | `dword_field_is_one` | `83 7f {d8} 01 0f 94 c0 c3` | whether the 32-bit field at +K is 1 (a bool) |
 | `returns_address_of_static_0x05ac5e6d`, `_0x0594392b`, `_0x05ad30e4` | `48 8d 05 {rel:...} c3` | getters of other static objects |

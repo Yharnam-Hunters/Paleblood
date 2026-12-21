@@ -328,3 +328,6 @@ destroys_with_0x013915e0,engine,e9 {rel:0x013915e0},void,11,55,"destructor of a 
 destroys_with_0x01885070_then_deletes,engine,55 48 89 e5 53 50 48 89 fb e8 {rel:0x01885070} 48 89 df 48 83 c4 08 5b 5d e9 {rel:0x02fbe588},void,12,336,"call the destructor 0x01885070 on the object, then tail-call operator delete (0x02fbe588) with it"
 destroys_with_0x01885070,engine,e9 {rel:0x01885070},void,11,55,"destructor of a class that adds nothing to its base: tail-call the destructor 0x01885070 with the object (destroys_with_0x01885070_then_deletes is the deleting twin)"
 destroys_with_0x010f6190,engine,e9 {rel:0x010f6190},void,9,45,"destructor of a class that adds nothing to its base: tail-call the destructor 0x010f6190 with the object (destroys_with_0x010f6190_then_deletes is the deleting twin)"
+tail_calls_empty_function_0x02c82960,leaf,e9 {rel:0x02c82960},void,65,325,one jmp to the empty function 0x02c82960 (a returns_nothing member)
+tail_calls_empty_function_0x00836830,leaf,e9 {rel:0x00836830},void,20,100,one jmp to the empty function 0x00836830 (a returns_nothing member)
+tail_calls_empty_function_0x00825fd0,leaf,e9 {rel:0x00825fd0},void,14,70,one jmp to the empty function 0x00825fd0 (a returns_nothing member)
