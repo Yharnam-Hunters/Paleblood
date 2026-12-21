@@ -12,5 +12,6 @@ address,size,extent,value,status
 0x019433b0,59,64,,verified
 0x019434f0,59,64,,verified
 0x01943530,59,64,,verified
+0x01b13550,59,64,,edge-verified
 0x01d07c00,59,64,,verified
 0x02a7b950,59,64,,verified
