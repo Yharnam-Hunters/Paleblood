@@ -3255,8 +3255,8 @@ MATCHING_TEMPLATES['tail_calls_empty_function_when_flag_0x0586a48d_set'] = {
 
 
 # Non-deleting twins of the destroys_with_<D>_then_* families: one tail call of the destructor D.
-for destructor in ('007164e0', '006fa840', '01402180', '010e7ca0', '005696e0', '0045a480', '006fbd50',
-                   '01640e70', '01401dc0', '0139c4f0', '010ee390', '016ea820', '02afd720', '0274a7f0'):
+for destructor in ('01402180', '010e7ca0', '01640e70', '01401dc0', '0139c4f0', '010ee390', '016ea820',
+                   '02afd720', '0274a7f0'):
     MATCHING_TEMPLATES[f'destroys_with_0x{destructor}'] = {
         'header': f'// Destructors of classes that add nothing to their base: only the destructor 0x{destructor}.\n',
         'shared': f'void destructor_{destructor}(void *object);\n',
