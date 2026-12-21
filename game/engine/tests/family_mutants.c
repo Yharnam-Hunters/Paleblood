@@ -3684,3 +3684,12 @@ void bb_mutant_identity_rows_unguarded(void)
 {
     *(volatile float *)rt_guest(IDENTITY_ROWS) = 1.0f;
 }
+
+/* The static instance returns_address_of_static_0x05ac5dfc's members return, and the byte after
+   it: an off-by-one address, wrong for every member. */
+#define STATIC_INSTANCE 0x05ac5dfcu
+
+void *bb_mutant_returns_next_static(void)
+{
+    return rt_guest(STATIC_INSTANCE + 1u);
+}

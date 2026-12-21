@@ -1493,3 +1493,24 @@ MUTANTS.update({
     'tail_jumps_through_far_virtual_slot': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'tail_jumps_through_table_with_second_argument': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
 })
+
+
+def returns_a_byte(address: str, value: int | None) -> list[dict]:
+    """A body that writes al and nothing else (returns_true): only the low byte of rax is
+    compared, so a replacement returning a bool matches, while rax enters with a seed whose low
+    bytes (0x1e, then 0xe1) are neither 0 nor 1, so a body that leaves al fails."""
+    return untouched_state_cases(address, 'i8')
+
+
+CASES.update({
+    'returns_true': returns_a_byte,
+    'tail_calls_empty_function': returns_nothing,
+})
+
+MUTANTS.update({
+    # returns_true: false, the caller's al, and a stray store all fail. tail_calls_empty_function:
+    # jumping to a bare ret changes nothing, so a store, a written rax or a clobbered rsi fails.
+    'returns_true': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_writes_first_argument'],
+    'tail_calls_empty_function': ['bb_mutant_writes_first_argument', 'bb_mutant_returns_zero',
+                                  'bb_mutant_clobbers_second_argument'],
+})

@@ -3569,3 +3569,18 @@ MUTANTS['calls_0x005c9770_on_member_unless_self'] = [
     'bb_mutant_listener_dispatches_self_0x68', 'bb_mutant_listener_dispatches_self_0x70',
     'bb_mutant_listener_dispatches_self_0x78', 'bb_mutant_listener_tests_argument_0x68',
     'bb_mutant_listener_tests_argument_0x70', 'bb_mutant_listener_tests_argument_0x78']
+
+
+# returns_address_of_static_0x05ac5dfc (static_instance_getters.cpp): no memory or argument
+# register may change and all of rax is the address, so the leaf families' untouched-state cases
+# apply (rax enters seeded, the arguments point into a probe buffer).
+_LEAF_CASES = importlib.util.spec_from_file_location(
+    'engine_leaf_family_cases', os.path.join(HERE, '..', 'leaf', 'family_cases.py'))
+_leaf_cases = importlib.util.module_from_spec(_LEAF_CASES)
+_LEAF_CASES.loader.exec_module(_leaf_cases)
+CASES['returns_address_of_static_0x05ac5dfc'] = (
+    lambda address, value: _leaf_cases.untouched_state_cases(address, 'i64'))
+# Null, the caller's rax, the first argument, and the byte after the instance.
+MUTANTS['returns_address_of_static_0x05ac5dfc'] = [
+    'bb_mutant_returns_zero', 'bb_mutant_does_nothing', 'bb_mutant_returns_first_argument',
+    'bb_mutant_returns_next_static']
