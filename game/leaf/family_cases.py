@@ -1522,7 +1522,6 @@ CASES.update({
     'tail_calls_empty_function': returns_nothing,
     'tail_calls_empty_function_when_flag_0x0586a48d_set': flag_gated_empty_forward_cases,
     'tail_calls_empty_function_0x02c82960': returns_nothing,
-    'tail_calls_empty_function_0x00836830': returns_nothing,
     'tail_calls_empty_function_0x00825fd0': returns_nothing,
 })
 
@@ -1536,8 +1535,6 @@ MUTANTS.update({
                                                            'bb_mutant_returns_zero',
                                                            'bb_mutant_clobbers_second_argument'],
     'tail_calls_empty_function_0x02c82960': ['bb_mutant_writes_first_argument', 'bb_mutant_returns_zero',
-                                             'bb_mutant_clobbers_second_argument'],
-    'tail_calls_empty_function_0x00836830': ['bb_mutant_writes_first_argument', 'bb_mutant_returns_zero',
                                              'bb_mutant_clobbers_second_argument'],
     'tail_calls_empty_function_0x00825fd0': ['bb_mutant_writes_first_argument', 'bb_mutant_returns_zero',
                                              'bb_mutant_clobbers_second_argument'],

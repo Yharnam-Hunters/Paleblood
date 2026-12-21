@@ -3279,7 +3279,7 @@ for destructor in ('0244fb50', '0138cc00', '0137bd50', '013915e0', '01885070', '
 
 
 # Forwarders to other empty functions (returns_nothing members), like tail_calls_empty_function.
-for empty in ('02c82960', '00836830', '00825fd0'):
+for empty in ('02c82960', '00825fd0'):
     MATCHING_TEMPLATES[f'tail_calls_empty_function_0x{empty}'] = {
         'header': '// Empty forwarders: one tail call to an empty function (a returns_nothing member).\n',
         'shared': f'void leaf_returns_nothing_{empty}(void);\n',
