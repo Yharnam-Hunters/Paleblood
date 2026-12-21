@@ -27,6 +27,7 @@ import ctypes
 import hashlib
 import json
 import os
+import resource
 import struct
 import sys
 
@@ -792,6 +793,13 @@ def _trace_import_targets(boot: dict, case: dict) -> list[dict]:
     return targets
 
 
+def without_core_dumps() -> None:
+    """In a forked case, a fault is a result (a wrong replacement, or a mutant writing through an
+    integer), not a crash to keep: without this every one stores a core of the whole mapped
+    image, which took most of a family run's time and filled the disk."""
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+
+
 def _run_isolated(machine: Machine, case: dict, address: str, target: int | None,
                   timeout: int, trace: bool, trace_limit: int, replacement_lib: str | None) -> dict:
     import signal
@@ -799,6 +807,7 @@ def _run_isolated(machine: Machine, case: dict, address: str, target: int | None
     pid = os.fork()
     if pid == 0:
         os.close(r)
+        without_core_dumps()
         signal.alarm(timeout)
         try:
             if trace:
