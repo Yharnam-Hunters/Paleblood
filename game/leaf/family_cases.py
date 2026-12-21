@@ -1502,10 +1502,25 @@ def returns_a_byte(address: str, value: int | None) -> list[dict]:
     return untouched_state_cases(address, 'i8')
 
 
+EMPTY_FORWARD_FLAG = '0x0586a48d'   # the byte tail_calls_empty_function_when_flag_0x0586a48d_set tests
+
+
+def flag_gated_empty_forward_cases(address: str, value: int | None) -> list[dict]:
+    """The returns_nothing cases with the flag clear (the no-call path) and with it set (the jump
+    to the empty function): either way rax, the argument registers and what they point at come
+    back unchanged."""
+    out = returns_nothing(address, value)
+    for case in untouched_state_cases(address, 'i64'):
+        case['id'] += '_flag_set'
+        case['memory'] = case.get('memory', []) + [{'addr': EMPTY_FORWARD_FLAG, 'bytes': '01'}]
+        out.append(case)
+    return out
+
+
 CASES.update({
     'returns_true': returns_a_byte,
     'tail_calls_empty_function': returns_nothing,
-    'tail_calls_empty_function_when_flag_0x0586a48d_set': returns_nothing,
+    'tail_calls_empty_function_when_flag_0x0586a48d_set': flag_gated_empty_forward_cases,
 })
 
 MUTANTS.update({

@@ -4,8 +4,8 @@
 // `cmp byte [flag], 0; je done; jmp EMPTY; done: ret`, where EMPTY is a bare `ret` (a
 // returns_nothing member). Either way the call has no effect, rax included, so the replacement is
 // an empty function; the family's cases compare all of rax, the argument registers and the memory
-// they point at. No instruction in the executable writes the flag byte or takes its address, so
-// what it stands for is unknown.
+// they point at. No instruction in the executable writes the flag byte directly or takes its
+// address, and no pointer to it is stored, so what it stands for is unknown.
 
 #include "runtime/original.h"
 
