@@ -1375,7 +1375,12 @@ DESTROY_THEN_DELETE_FAMILIES = (
         ('destroys_with_0x02af8220_then_deletes', 'destroy_0x02af8220'),
         ('destroys_with_0x02af6d40_then_deletes', 'destroy_0x02af6d40'),
         ('destroys_with_0x02af4240_then_deletes', 'destroy_0x02af4240'),
-        ('destroys_with_0x02af2b00_then_deletes', 'destroy_0x02af2b00'))
+        ('destroys_with_0x02af2b00_then_deletes', 'destroy_0x02af2b00'),
+        ('destroys_with_0x0244fb50_then_deletes', 'destroy_0x0244fb50'),
+        ('destroys_with_0x0138cc00_then_deletes', 'destroy_0x0138cc00'),
+        ('destroys_with_0x0137bd50_then_deletes', 'destroy_0x0137bd50'),
+        ('destroys_with_0x013915e0_then_deletes', 'destroy_0x013915e0'),
+        ('destroys_with_0x01885070_then_deletes', 'destroy_0x01885070'))
 MATCHING_TEMPLATES.update((family, destroy_then_delete_template(destructor))
                           for family, destructor in DESTROY_THEN_DELETE_FAMILIES)
 
@@ -3242,6 +3247,44 @@ MATCHING_TEMPLATES['stores_vtable_0x057b93b0_and_clears_bit_30_at_8'] = {
                '    uint32_t flags = object->flags & ~(uint32_t)flag_released;\n'
                '    object->vtable = released_object_vtable;\n    object->flags = flags;\n}}\n'),
 }
+
+
+MATCHING_TEMPLATES['tail_calls_empty_function_when_flag_0x0586a48d_set'] = {
+    'header': '// Flag-gated empty forwarders: when the byte 0x0586a48d is set, one tail call to an empty\n'
+              '// function (a returns_nothing member).\n',
+    'shared': '// The originals read the flag directly, not through the global offset table.\n'
+              'extern unsigned char __attribute__((visibility("hidden"))) empty_forward_flag;\n'
+              'void leaf_returns_nothing_024e0030(void);\n',
+    'single': 'void {symbol}(void)\n{{\n    if (empty_forward_flag)\n        leaf_returns_nothing_024e0030();\n}}\n',
+}
+
+
+# Non-deleting twins of the destroys_with_<D>_then_* families: one tail call of the destructor D.
+for destructor in ('01402180', '010e7ca0', '01640e70', '01401dc0', '0139c4f0', '010ee390', '016ea820',
+                   '02afd720', '0274a7f0'):
+    MATCHING_TEMPLATES[f'destroys_with_0x{destructor}'] = {
+        'header': f'// Destructors of classes that add nothing to their base: only the destructor 0x{destructor}.\n',
+        'shared': f'void destructor_{destructor}(void *object);\n',
+        'single': f'void {{symbol}}(void *object)\n{{{{\n    destructor_{destructor}(object);\n}}}}\n',
+    }
+
+
+# Non-deleting twins of the destroy_then_delete_families.cpp families: one tail call of the destructor.
+for destructor in ('0244fb50', '0138cc00', '0137bd50', '013915e0', '01885070', '010f6190'):
+    MATCHING_TEMPLATES[f'destroys_with_0x{destructor}'] = {
+        'header': f'// Destructors of classes that add nothing to their base: only the destructor 0x{destructor}.\n',
+        'shared': f'void destroy_0x{destructor}(void *object);\n',
+        'single': f'void {{symbol}}(void *object)\n{{{{\n    destroy_0x{destructor}(object);\n}}}}\n',
+    }
+
+
+# Forwarders to other empty functions (returns_nothing members), like tail_calls_empty_function.
+for empty in ('02c82960', '00825fd0'):
+    MATCHING_TEMPLATES[f'tail_calls_empty_function_0x{empty}'] = {
+        'header': '// Empty forwarders: one tail call to an empty function (a returns_nothing member).\n',
+        'shared': f'void leaf_returns_nothing_{empty}(void);\n',
+        'single': f'void {{symbol}}(void)\n{{{{\n    leaf_returns_nothing_{empty}();\n}}}}\n',
+    }
 
 
 def main() -> int:

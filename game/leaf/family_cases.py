@@ -1502,9 +1502,27 @@ def returns_a_byte(address: str, value: int | None) -> list[dict]:
     return untouched_state_cases(address, 'i8')
 
 
+EMPTY_FORWARD_FLAG = '0x0586a48d'   # the byte tail_calls_empty_function_when_flag_0x0586a48d_set tests
+
+
+def flag_gated_empty_forward_cases(address: str, value: int | None) -> list[dict]:
+    """The returns_nothing cases with the flag clear (the no-call path) and with it set (the jump
+    to the empty function): either way rax, the argument registers and what they point at come
+    back unchanged."""
+    out = returns_nothing(address, value)
+    for case in untouched_state_cases(address, 'i64'):
+        case['id'] += '_flag_set'
+        case['memory'] = case.get('memory', []) + [{'addr': EMPTY_FORWARD_FLAG, 'bytes': '01'}]
+        out.append(case)
+    return out
+
+
 CASES.update({
     'returns_true': returns_a_byte,
     'tail_calls_empty_function': returns_nothing,
+    'tail_calls_empty_function_when_flag_0x0586a48d_set': flag_gated_empty_forward_cases,
+    'tail_calls_empty_function_0x02c82960': returns_nothing,
+    'tail_calls_empty_function_0x00825fd0': returns_nothing,
 })
 
 MUTANTS.update({
@@ -1513,6 +1531,13 @@ MUTANTS.update({
     'returns_true': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_writes_first_argument'],
     'tail_calls_empty_function': ['bb_mutant_writes_first_argument', 'bb_mutant_returns_zero',
                                   'bb_mutant_clobbers_second_argument'],
+    'tail_calls_empty_function_when_flag_0x0586a48d_set': ['bb_mutant_writes_first_argument',
+                                                           'bb_mutant_returns_zero',
+                                                           'bb_mutant_clobbers_second_argument'],
+    'tail_calls_empty_function_0x02c82960': ['bb_mutant_writes_first_argument', 'bb_mutant_returns_zero',
+                                             'bb_mutant_clobbers_second_argument'],
+    'tail_calls_empty_function_0x00825fd0': ['bb_mutant_writes_first_argument', 'bb_mutant_returns_zero',
+                                             'bb_mutant_clobbers_second_argument'],
 })
 
 
