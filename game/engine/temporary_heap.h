@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "allocator.h"
 #include "fixed_allocator.h"
 #include "linear_heap.h"
 #include "runtime/original.h"
@@ -82,6 +83,15 @@ inline linear_heap::Heap *require_thread_heap()
     if (!thread_heap())
         create_for_thread();
     return reinterpret_cast<linear_heap::Heap *>(thread_heap());   // the region is its first member
+}
+
+// The thread's heap as an allocator (its second base, at +0x28), created first when the thread
+// has none. Engine code that builds a wide string or a container on the thread's heap takes this.
+inline engine::Allocator *thread_allocator()
+{
+    if (!thread_heap())
+        create_for_thread();
+    return reinterpret_cast<engine::Allocator *>(&thread_heap()->allocator_vtable);
 }
 
 }  // namespace engine::temporary_heap
