@@ -695,6 +695,13 @@ class Harness(unittest.TestCase):
         result = self.side_case(self.case, address='0x00400950')
         self.assertEqual(result.get('fault'), 'signal 11', result)
 
+    def test_a_forked_case_stores_no_core_dump(self):
+        # Faults are expected results (mutants), so the case child turns core dumps off.
+        code = ('import resource, sys; sys.path.insert(0, sys.argv[1]); import harness; '
+                'harness.without_core_dumps(); print(resource.getrlimit(resource.RLIMIT_CORE))')
+        out = subprocess.run([sys.executable, '-c', code, TOOLS], capture_output=True, text=True, check=True)
+        self.assertEqual(out.stdout.strip(), '(0, 0)')
+
     def test_control_flow_coverage_reports_fixture_branch_paths(self):
         fixtures = [
             {'schema': 1, 'address': '0x00400c00', 'id': 'branch-zero', 'returns': 'i32',
