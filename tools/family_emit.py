@@ -3153,17 +3153,94 @@ MATCHING_TEMPLATES['returns_true'] = {
     'single': '_Bool {symbol}(void)\n{{\n    return 1;\n}}\n',
 }
 
-MATCHING_TEMPLATES['returns_address_of_static_0x05ac5dfc'] = {
-    'header': '// Static instance getters: return the address of one external one-byte object. The address\n'
-              '// comes from the global offset table, relaxed to lea by the linker.\n',
-    'shared': STDINT + '\nextern uint8_t static_instance_05ac5dfc;\n',
-    'single': 'uint8_t *{symbol}(void)\n{{\n    return &static_instance_05ac5dfc;\n}}\n',
-}
+def static_instance_getter_template(address: str) -> dict:
+    """Getters `48 8d 05 {rel:ADDRESS} c3` of one static object (ADDRESS like 05ac5dfc)."""
+    return {
+        'header': '// Static object getters: return the address of one external object. The address comes from\n'
+                  '// the global offset table, relaxed to lea by the linker.\n',
+        'shared': STDINT + f'\nextern uint8_t static_instance_{address};\n',
+        'single': f'uint8_t *{{symbol}}(void)\n{{{{\n    return &static_instance_{address};\n}}}}\n',
+    }
+
+
+for static_instance in ('05ac5dfc', '05ac5e6d', '0594392b', '05ad30e4'):
+    MATCHING_TEMPLATES[f'returns_address_of_static_0x{static_instance}'] = static_instance_getter_template(static_instance)
 
 MATCHING_TEMPLATES['tail_calls_empty_function'] = {
     'header': '// Empty forwarders: one tail call to an empty function (a returns_nothing member).\n',
     'shared': 'void leaf_returns_nothing_01401600(void);\n',
     'single': 'void {symbol}(void)\n{{\n    leaf_returns_nothing_01401600();\n}}\n',
+}
+
+
+def dword_field_test(constant: str) -> str:
+    """`cmp dword [rdi+K], CONSTANT; sete al; ret`: whether the 32-bit field at K equals CONSTANT."""
+    return (field_struct('dword')
+            + '_Bool {symbol}(const struct object_with_dword_at_{name} *object)\n'
+              '{{\n    return object->field == ' + constant + ';\n}}\n')
+
+
+MATCHING_TEMPLATES['dword_field_is_all_bits'] = {
+    'header': '// All-bits tests: `cmp dword [rdi+K], -1; sete al; ret`, whether the 32-bit field at K is\n'
+              '// 0xffffffff. One function per offset K.\n',
+    'shared': STDINT,
+    'per_value': dword_field_test('UINT32_MAX'),
+}
+MATCHING_TEMPLATES['dword_field_is_one'] = {
+    'header': '// Equals-one tests: `cmp dword [rdi+K], 1; sete al; ret`. One function per offset K.\n',
+    'shared': STDINT,
+    'per_value': dword_field_test('1u'),
+}
+
+TEMPLATES['dword_field_is_all_bits'] = {
+    'header': '''\
+// All-bits tests: every member of the dword_field_is_all_bits family (symbols/families.csv) is
+// `cmp dword [rdi+K], -1; sete al; ret`, whether the 32-bit field K bytes into the object is
+// 0xffffffff (all bits set). The result is a bool in al; the family's cases compare al alone. One
+// replacement per offset K.
+''',
+    'shared': '#include "object_field.h"\n',
+    'per_value': '''\
+constexpr std::size_t offset_{name} = {value};
+static_assert(field_is_at_offset<offset_{name}, uint32_t>);
+extern "C" bool {symbol}(const ObjectWithFieldAt<offset_{name}, uint32_t> *object)
+{{
+    return object->field == UINT32_MAX;
+}}
+''',
+}
+TEMPLATES['dword_field_is_one'] = {
+    'header': '''\
+// Equals-one tests: every member of the dword_field_is_one family (symbols/families.csv) is
+// `cmp dword [rdi+K], 1; sete al; ret`, whether the 32-bit field K bytes into the object is 1.
+// The result is a bool in al; the family's cases compare al alone. One replacement per offset K.
+''',
+    'shared': '#include "object_field.h"\n',
+    'per_value': '''\
+constexpr std::size_t offset_{name} = {value};
+static_assert(field_is_at_offset<offset_{name}, uint32_t>);
+extern "C" bool {symbol}(const ObjectWithFieldAt<offset_{name}, uint32_t> *object)
+{{
+    return object->field == 1;
+}}
+''',
+}
+
+MATCHING_TEMPLATES['stores_vtable_0x0566fa90'] = {
+    'header': '// Destructors that only give the object its class\'s vtable back (the address past the table\'s\n'
+              '// two header entries); the vtable comes from the global offset table.\n',
+    'shared': (STDINT + '\nstruct object_with_vtable {\n    const void *const *vtable;\n};\n\n'
+               'enum { vtable_header_entries = 2 };\n\nextern const void *const deleting_destructor_base_vtable[];\n'),
+    'single': ('void {symbol}(struct object_with_vtable *object)\n{{\n'
+               '    object->vtable = deleting_destructor_base_vtable + vtable_header_entries;\n}}\n'),
+}
+MATCHING_TEMPLATES['stores_vtable_0x057b93b0_and_clears_bit_30_at_8'] = {
+    'header': '// Destructors that store the vtable address 0x057b93b0 and clear the released flag (bit 30 at +8).\n',
+    'shared': (STDINT + '\nstruct flagged_object {\n    const void *vtable;\n    uint32_t flags;\n};\n\n'
+               'enum { flag_released = 0x40000000 };\n\nextern const uint8_t released_object_vtable[];\n'),
+    'single': ('void {symbol}(struct flagged_object *object)\n{{\n'
+               '    uint32_t flags = object->flags & ~(uint32_t)flag_released;\n'
+               '    object->vtable = released_object_vtable;\n    object->flags = flags;\n}}\n'),
 }
 
 

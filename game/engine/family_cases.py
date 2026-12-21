@@ -3584,3 +3584,47 @@ CASES['returns_address_of_static_0x05ac5dfc'] = (
 MUTANTS['returns_address_of_static_0x05ac5dfc'] = [
     'bb_mutant_returns_zero', 'bb_mutant_does_nothing', 'bb_mutant_returns_first_argument',
     'bb_mutant_returns_next_static']
+
+# The other static instance getters (static_instance_getters.cpp): the same cases; null, the
+# caller's rax, the first argument, and the byte after the instance.
+for _static in ('0x05ac5e6d', '0x0594392b', '0x05ad30e4'):
+    CASES[f'returns_address_of_static_{_static}'] = CASES['returns_address_of_static_0x05ac5dfc']
+    MUTANTS[f'returns_address_of_static_{_static}'] = [
+        'bb_mutant_returns_zero', 'bb_mutant_does_nothing', 'bb_mutant_returns_first_argument',
+        f'bb_mutant_returns_byte_after_static_{_static}']
+
+
+VTABLE_STORE_OBJECT = 0x20       # the vtable, the flags at +8 and bytes after them
+RELEASED_FLAGS = (0xffffffff, 0x40000000, 0x00000000, None)   # None: the seed's own bytes
+
+
+def vtable_store_cases(address: str, value: int | None) -> list[dict]:
+    """A destructor that stores a vtable in the object rdi points at (and, for the flagged one,
+    clears bit 30 of the dword at +8): objects of distinct bytes with the dword at +8 all bits,
+    only bit 30, clear, and the seed's bytes, so every byte either store writes shows; the other
+    arguments point into a probe buffer, so a store through one shows too. Registers are not
+    compared: the originals leave scratch values behind (the vtable address in rax or rcx, the new
+    flags in rax), which a one-argument void function may clobber however it likes."""
+    out = []
+    for n, flags in enumerate(RELEASED_FLAGS):
+        pattern = bytearray.fromhex(_leaf_cases.probe_bytes(31 + 20 * n, VTABLE_STORE_OBJECT))
+        if flags is not None:
+            pattern[8:12] = flags.to_bytes(4, 'little')
+        case = _leaf_cases.base_case(address, f'object_{n}', 'void')
+        case['buffers'] = {'object': {'size': VTABLE_STORE_OBJECT, 'bytes': pattern.hex()},
+                           'probe': {'size': _leaf_cases.PROBE_SIZE, 'bytes': _leaf_cases.probe_bytes(32 + 20 * n)}}
+        case['args'] = {reg: f'buf:probe+0x{8 * i:x}' for i, reg in enumerate(_leaf_cases.ARGUMENT_REGISTERS)}
+        case['args']['rdi'] = 'buf:object'
+        case['args']['rax'] = hex(_leaf_cases.RAX_SEED)
+        out.append(case)
+    return out
+
+
+# vtable_stores.cpp and deleting_destructor.cpp.
+CASES['stores_vtable_0x0566fa90'] = vtable_store_cases
+MUTANTS['stores_vtable_0x0566fa90'] = ['bb_mutant_does_nothing', 'bb_mutant_writes_first_argument',
+                                       'bb_mutant_stores_base_vtable_without_header']
+CASES['stores_vtable_0x057b93b0_and_clears_bit_30_at_8'] = vtable_store_cases
+MUTANTS['stores_vtable_0x057b93b0_and_clears_bit_30_at_8'] = [
+    'bb_mutant_does_nothing', 'bb_mutant_stores_released_vtable_keeps_flags',
+    'bb_mutant_clears_released_flag_only']
