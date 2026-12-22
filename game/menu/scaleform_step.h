@@ -71,7 +71,7 @@ struct TextureHandle {
 static_assert(offsetof(TextureHandle, state) == 0x78);
 constexpr uint8_t texture_ready = 4;
 
-// The player's five resident texture handles (the player is opaque in scaleform_glue.h).
+// The player's six resident texture handles (the player is opaque in scaleform_glue.h).
 struct PlayerTextures {
     uint8_t unknown_0x000[0xbb0];
     TextureHandle *texture_bb0;

@@ -1745,12 +1745,12 @@ menu_named_resource_registry_find_013a2a00,edge,,9,9,0,0,99d14ad81370e4cc,2026-1
 menu_named_resource_registry_release_013a33c0,edge,,10,10,0,0,99d14ad81370e4cc,2026-11-14
 menu_named_resource_release_0238a210,recorded,,20,20,0,0,99d14ad81370e4cc,2026-11-17
 menu_named_resource_release_0238a210,edge,,10,10,0,0,99d14ad81370e4cc,2026-11-14
-menu_scaleform_step_finish_02354ff0,edge,,6,6,0,0,6c1815b81da1b86a,2026-12-14
-menu_scaleform_step_init_02354860,edge,,6,6,0,0,6c1815b81da1b86a,2026-12-14
-menu_scaleform_step_init_resident_resources_02354d60,edge,,5,5,0,0,6c1815b81da1b86a,2026-12-14
-menu_scaleform_step_init_resident_textures_02354980,edge,,19,19,0,0,6c1815b81da1b86a,2026-12-14
-menu_scaleform_step_load_fonts_02354d00,edge,,5,5,0,0,6c1815b81da1b86a,2026-12-14
-menu_scaleform_step_wait_resident_textures_02354b00,edge,,43,43,0,0,6c1815b81da1b86a,2026-12-14
+menu_scaleform_step_finish_02354ff0,edge,,6,6,0,0,693ad284b80b3874,2026-12-22
+menu_scaleform_step_init_02354860,edge,,6,6,0,0,693ad284b80b3874,2026-12-22
+menu_scaleform_step_init_resident_resources_02354d60,edge,,5,5,0,0,693ad284b80b3874,2026-12-22
+menu_scaleform_step_init_resident_textures_02354980,edge,,19,19,0,0,693ad284b80b3874,2026-12-22
+menu_scaleform_step_load_fonts_02354d00,edge,,5,5,0,0,693ad284b80b3874,2026-12-22
+menu_scaleform_step_wait_resident_textures_02354b00,edge,,43,43,0,0,693ad284b80b3874,2026-12-22
 menu_sprj_scaleform_queue_0233ef00,edge,,17,17,0,0,99d14ad81370e4cc,2026-11-14
 menu_system_text_dialog_open_02d03450,edge,,5,5,0,0,802d419e015e0f93,2026-11-14
 menu_system_text_dialog_set_up_02d03500,edge,,3,3,0,0,802d419e015e0f93,2026-11-14
@@ -1762,7 +1762,7 @@ menu_text_input_close,edge,,18,18,0,0,95e2e1a30c7ff8eb,2026-11-14
 menu_text_input_destroy,edge,,8,8,0,0,95e2e1a30c7ff8eb,2026-11-14
 menu_text_input_open,edge,,12,12,0,0,95e2e1a30c7ff8eb,2026-11-14
 menu_text_input_step_open_02034c70,edge,,20,20,0,0,4603bd1d0071e083,2026-12-04
-menu_text_input_step_reload_fonts_02034e00,edge,,12,12,0,0,f97781a65f6f18b1,2026-12-14
+menu_text_input_step_reload_fonts_02034e00,edge,,12,12,0,0,e3ae763430d02c9d,2026-12-22
 menu_text_input_step_status_02034b50,edge,,37,37,0,0,4603bd1d0071e083,2026-12-04
 menu_text_input_step_take_text_02034990,edge,,10,10,0,0,4603bd1d0071e083,2026-12-04
 menu_text_input_step_wait_localize_02034f40,recorded,,97,97,0,0,4603bd1d0071e083,2026-11-17

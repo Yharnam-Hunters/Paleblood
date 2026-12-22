@@ -127,7 +127,7 @@ def init_case(cid, present=False, allocation=True, allocate_writes=None, constru
 def init_cases():
     return [init_case('present', present=True),
             init_case('built'),
-            init_case('allocation_fails'),
+            init_case('allocation_fails', allocation=False),
             # The allocation sets the global behind the step: the step still stores what it got.
             init_case('allocation_fails_global_set_meanwhile', allocation=False, allocate_writes=[set_global('sprj2')]),
             init_case('construct_sets_global', construct_writes=[set_global('sprj2')]),
