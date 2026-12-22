@@ -80,8 +80,17 @@ the count, the values pointer or the used size read after them.
 
 constructs_list_on_default_allocator: the copies of the engine list's default constructor
 (constructs_list_on_default_allocator.cpp). Their cases are list_construct_family_cases.py's: the
-default allocator set or created, a valid or invalid heap, and a failed allocation inside a
+default allocator set or created, a valid or invalid heap, and a failed allocation inside or outside a
 transaction.
+
+constructs_tree_on_default_allocator_0x30 and _0x60: the copies of the engine tree's default
+constructor for nodes of 0x30 and 0x60 bytes (constructs_tree_on_default_allocator.cpp). Their cases
+are the list constructor's, with the tree's node size.
+
+binds_resource_layout_to_stage: the copies of the resource binder's stage binding, one per stage
+(binds_resource_layout_to_stage.cpp). Their cases are resource_layout_family_cases.py's: the same
+layout again, no layout, full, empty and sparse slot masks, marked slots below, at and past 64,
+and every stage.
 
 sorts_16_byte_elements_with_comparator: the copies of 0x0292d520's quicksort
 (sort_16_byte_elements_family.cpp). The cases replay the sort in Python to script every
@@ -98,10 +107,11 @@ set; ids missing below, inside and above a run; ids 0, all bits and the seed; an
 table; equal outer ids (the first in order is taken).
 
 reallocates_array_of_8_byte_4_aligned_elements, reallocates_array_of_16_byte_elements,
-reallocates_array_of_24_byte_handle_records and erases_range_of_24_byte_handle_records: the copies
-of an engine array's reallocation for three element types and of a range erase from an array of
-the third (array_resize_families.cpp). Their cases are array_resize_family_cases.py's, at each
-member's own address.
+reallocates_array_of_16_byte_4_aligned_elements, reallocates_array_of_24_byte_handle_records and
+erases_range_of_24_byte_handle_records: the copies of an engine array's reallocation for four
+element types and of a range erase from an array of the last (array_resize_families.cpp, the
+16-byte 4-aligned one in reallocates_array_of_16_byte_4_aligned_elements.cpp). Their cases are
+array_resize_family_cases.py's, at each member's own address.
 
 The kind-sized storage families (game/engine/kind_sized_storage.cpp) run every kind and count rule
 (kinds 4 and 6 with and without the ignored low bit, other kinds, a second answer that differs from
@@ -2235,6 +2245,7 @@ def _resize(name: str):
 CASES.update({
     'reallocates_array_of_8_byte_4_aligned_elements': _resize('reallocation_cases')(8),
     'reallocates_array_of_16_byte_elements': _resize('reallocation_cases')(16),
+    'reallocates_array_of_16_byte_4_aligned_elements': _resize('reallocation_cases')(16, half_overlap=True),
     'reallocates_array_of_24_byte_handle_records': _resize('handle_record_cases'),
     'erases_range_of_24_byte_handle_records': _resize('erase_cases'),
 })
@@ -2244,6 +2255,9 @@ MUTANTS.update({
     # tests/family_mutants.c how it differs from the family it is listed for.
     'reallocates_array_of_8_byte_4_aligned_elements': ['bb_mutant_does_nothing', 'bb_mutant_array64_reserve_8_aligned', 'bb_mutant_array64_4_aligned_reserve_keeps_old_buffer'],
     'reallocates_array_of_16_byte_elements': ['bb_mutant_does_nothing', 'bb_mutant_array128_reserve_as_8_byte_elements', 'bb_mutant_array128_reserve_keeps_old_buffer'],
+    'reallocates_array_of_16_byte_4_aligned_elements': ['bb_mutant_does_nothing', 'bb_mutant_array128_reserve_as_8_byte_elements',
+                                                        'bb_mutant_array128_reserve_8_aligned', 'bb_mutant_array128_4_aligned_reserve_keeps_old_buffer',
+                                                        'bb_mutant_array128_4_aligned_reserve_bytewise'],
     'reallocates_array_of_24_byte_handle_records': ['bb_mutant_does_nothing', 'bb_mutant_handle_records_snapshot_ends', 'bb_mutant_handle_records_reload_copy_end', 'bb_mutant_handle_records_free_early', 'bb_mutant_handle_records_without_destroy'],
     'erases_range_of_24_byte_handle_records': ['bb_mutant_does_nothing', 'bb_mutant_erase_records_snapshot_end', 'bb_mutant_erase_records_whole_snapshot_begin', 'bb_mutant_erase_records_without_destroy'],
 })
@@ -3395,7 +3409,13 @@ _keyed_table_pool = _load('keyed_table_pool_family_cases')
 CASES.update(_keyed_table_pool.CASES)
 MUTANTS.update(_keyed_table_pool.MUTANTS)
 
-# The engine list's default constructor (constructs_list_on_default_allocator.cpp).
+# The engine list's and tree's default constructors (constructs_list_on_default_allocator.cpp,
+# constructs_tree_on_default_allocator.cpp).
 _list_construct = _load('list_construct_family_cases')
 CASES.update(_list_construct.CASES)
 MUTANTS.update(_list_construct.MUTANTS)
+
+# The resource binder's stage binding (binds_resource_layout_to_stage.cpp).
+_resource_layout = _load('resource_layout_family_cases')
+CASES.update(_resource_layout.CASES)
+MUTANTS.update(_resource_layout.MUTANTS)

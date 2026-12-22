@@ -1051,6 +1051,28 @@ void bb_mutant_array64_4_aligned_reserve_keeps_old_buffer(struct mutant_resize_a
     mutant_resize_reserve(array, capacity, MUTANT_RESIZE_ELEMENT_8, MUTANT_RESIZE_ALIGN_4, 1);
 }
 
+/* Reallocates 16-byte elements asking for 8-byte alignment: wrong for
+   reallocates_array_of_16_byte_4_aligned_elements, which asks for 4. */
+void bb_mutant_array128_reserve_8_aligned(struct mutant_resize_array *array, uint64_t capacity)
+{
+    mutant_resize_reserve(array, capacity, MUTANT_RESIZE_ELEMENT_16, MUTANT_RESIZE_ALIGN_8, 0);
+}
+
+/* Reallocates 4-aligned 16-byte elements but keeps the old buffer: wrong for
+   reallocates_array_of_16_byte_4_aligned_elements, which frees it. */
+void bb_mutant_array128_4_aligned_reserve_keeps_old_buffer(struct mutant_resize_array *array, uint64_t capacity)
+{
+    mutant_resize_reserve(array, capacity, MUTANT_RESIZE_ELEMENT_16, MUTANT_RESIZE_ALIGN_4, 1);
+}
+
+/* Reallocates 4-aligned 16-byte elements copying byte by byte: wrong for
+   reallocates_array_of_16_byte_4_aligned_elements, which reads a whole element before writing it
+   (seen when the new buffer overlaps the old one by half an element). */
+void bb_mutant_array128_4_aligned_reserve_bytewise(struct mutant_resize_array *array, uint64_t capacity)
+{
+    mutant_resize_reserve(array, capacity, MUTANT_RESIZE_ELEMENT_16, MUTANT_RESIZE_ALIGN_4, 0);
+}
+
 /* Reallocates as if the elements were 8 bytes: wrong for reallocates_array_of_16_byte_elements
    (the size asked for, the copy and the pointers). */
 void bb_mutant_array128_reserve_as_8_byte_elements(struct mutant_resize_array *array, uint64_t capacity)
@@ -4645,6 +4667,167 @@ void bb_mutant_list_construct_checks_heap_first(struct mutant_list *list)
     mutant_list_construct(list, MUTANT_LIST_CHECKS_HEAP_FIRST);
 }
 
+
+/* The engine tree's default constructors (game/engine/constructs_tree_on_default_allocator.cpp), on the
+   list constructor's allocator and transaction handling above. */
+enum { MUTANT_TREE_CONSTRUCT_BLACK = 1, MUTANT_TREE_CONSTRUCT_RED_COLOR = 0, MUTANT_TREE_CONSTRUCT_SMALL_NODE = 0x30, MUTANT_TREE_CONSTRUCT_LARGE_NODE = 0x60 };
+
+enum mutant_tree_construct_fault { MUTANT_TREE_CONSTRUCT_CORRECT, MUTANT_TREE_CONSTRUCT_STORES_LATE, MUTANT_TREE_CONSTRUCT_ONE_LINK, MUTANT_TREE_CONSTRUCT_NOT_NIL, MUTANT_TREE_CONSTRUCT_RED, MUTANT_TREE_CONSTRUCT_WRONG_ALIGNMENT, MUTANT_TREE_CONSTRUCT_KEEPS_GLOBAL, MUTANT_TREE_CONSTRUCT_LEAVES_SIZE, MUTANT_TREE_CONSTRUCT_SKIPS_HEAP_CHECK };
+
+struct mutant_tree_head {
+    struct mutant_tree_head *left;
+    struct mutant_tree_head *parent;
+    struct mutant_tree_head *right;
+    uint8_t color;
+    uint8_t is_nil;
+};
+
+struct mutant_tree_container {
+    void *proxy;
+    struct mutant_tree_head *head;
+    uint64_t size;
+    struct mutant_list_allocator *allocator;
+};
+
+static void mutant_tree_clear(struct mutant_tree_container *tree, struct mutant_list_allocator *allocator,
+                              enum mutant_tree_construct_fault fault)
+{
+    if (fault != MUTANT_TREE_CONSTRUCT_LEAVES_SIZE)
+        tree->size = 0;
+    tree->head = 0;
+    tree->allocator = allocator;
+}
+
+static void mutant_tree_construct(struct mutant_tree_container *tree, uint64_t node_bytes, enum mutant_tree_construct_fault fault)
+{
+    struct mutant_list_allocator **global = (struct mutant_list_allocator **)rt_guest(MUTANT_LIST_DEFAULT_ALLOCATOR);
+    struct mutant_list_allocator *allocator = *global;
+    if (!allocator) {
+        allocator = ((mutant_list_create_fn)rt_guest(MUTANT_LIST_CREATE_ALLOCATOR))();
+        if (fault != MUTANT_TREE_CONSTRUCT_KEEPS_GLOBAL)
+            *global = allocator;
+    }
+    if (fault != MUTANT_TREE_CONSTRUCT_SKIPS_HEAP_CHECK)
+        mutant_list_check_heap(allocator);
+    if (fault != MUTANT_TREE_CONSTRUCT_STORES_LATE)
+        mutant_tree_clear(tree, allocator, fault);
+    const uint64_t alignment = fault == MUTANT_TREE_CONSTRUCT_WRONG_ALIGNMENT ? MUTANT_LIST_WRONG_ALIGNMENT
+                                                                              : MUTANT_LIST_NODE_ALIGNMENT;
+    struct mutant_tree_head *head = allocator->vtable->allocate(allocator, node_bytes, alignment);
+    if (fault == MUTANT_TREE_CONSTRUCT_STORES_LATE)
+        mutant_tree_clear(tree, allocator, fault);
+    if (head) {
+        head->left = head;
+    } else {
+        uint8_t *thread = mutant_list_thread_pointer();
+        if (*(int32_t *)(thread + *(const int64_t *)rt_guest(MUTANT_LIST_ACTIVE_OFFSET)) != 0)
+            ((mutant_list_longjmp_fn)rt_guest(MUTANT_LIST_LONGJMP))(thread + *(const int64_t *)rt_guest(MUTANT_LIST_JUMP_OFFSET), 1);
+        ((mutant_list_fatal_fn)rt_guest(VSP_FATAL_ERROR))(0, MUTANT_LIST_FAILED_LINE,
+                                                           (const char *)rt_guest(MUTANT_LIST_FAILED_MESSAGE));
+    }
+    head->parent = head;
+    if (fault != MUTANT_TREE_CONSTRUCT_ONE_LINK)
+        head->right = head;
+    head->color = fault == MUTANT_TREE_CONSTRUCT_RED ? MUTANT_TREE_CONSTRUCT_RED_COLOR : MUTANT_TREE_CONSTRUCT_BLACK;
+    head->is_nil = fault != MUTANT_TREE_CONSTRUCT_NOT_NIL;
+    tree->head = head;
+}
+
+/* The other family's node size: each tree family's cases must catch it. */
+void bb_mutant_tree_construct_node_0x30(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_SMALL_NODE, MUTANT_TREE_CONSTRUCT_CORRECT);
+}
+
+void bb_mutant_tree_construct_node_0x60(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_LARGE_NODE, MUTANT_TREE_CONSTRUCT_CORRECT);
+}
+
+/* Links the head's left and parent but not its right. */
+void bb_mutant_tree_0x30_construct_one_link(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_SMALL_NODE, MUTANT_TREE_CONSTRUCT_ONE_LINK);
+}
+
+/* Links the head's left and parent but not its right. */
+void bb_mutant_tree_0x60_construct_one_link(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_LARGE_NODE, MUTANT_TREE_CONSTRUCT_ONE_LINK);
+}
+
+/* Leaves the head unmarked as the nil node. */
+void bb_mutant_tree_0x30_construct_not_nil(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_SMALL_NODE, MUTANT_TREE_CONSTRUCT_NOT_NIL);
+}
+
+/* Leaves the head unmarked as the nil node. */
+void bb_mutant_tree_0x60_construct_not_nil(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_LARGE_NODE, MUTANT_TREE_CONSTRUCT_NOT_NIL);
+}
+
+/* Colours the head red. */
+void bb_mutant_tree_0x30_construct_red(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_SMALL_NODE, MUTANT_TREE_CONSTRUCT_RED);
+}
+
+/* Colours the head red. */
+void bb_mutant_tree_0x60_construct_red(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_LARGE_NODE, MUTANT_TREE_CONSTRUCT_RED);
+}
+
+/* Asks for the head with 16-byte alignment. */
+void bb_mutant_tree_0x30_construct_wrong_alignment(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_SMALL_NODE, MUTANT_TREE_CONSTRUCT_WRONG_ALIGNMENT);
+}
+
+/* Asks for the head with 16-byte alignment. */
+void bb_mutant_tree_0x60_construct_wrong_alignment(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_LARGE_NODE, MUTANT_TREE_CONSTRUCT_WRONG_ALIGNMENT);
+}
+
+/* Creates the default allocator without keeping it in its global. */
+void bb_mutant_tree_0x30_construct_keeps_global(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_SMALL_NODE, MUTANT_TREE_CONSTRUCT_KEEPS_GLOBAL);
+}
+
+/* Creates the default allocator without keeping it in its global. */
+void bb_mutant_tree_0x60_construct_keeps_global(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_LARGE_NODE, MUTANT_TREE_CONSTRUCT_KEEPS_GLOBAL);
+}
+
+/* Leaves the size as it was. */
+void bb_mutant_tree_0x30_construct_leaves_size(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_SMALL_NODE, MUTANT_TREE_CONSTRUCT_LEAVES_SIZE);
+}
+
+/* Leaves the size as it was. */
+void bb_mutant_tree_0x60_construct_leaves_size(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_LARGE_NODE, MUTANT_TREE_CONSTRUCT_LEAVES_SIZE);
+}
+
+/* Builds the tree without checking the heap. */
+void bb_mutant_tree_0x30_construct_skips_heap_check(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_SMALL_NODE, MUTANT_TREE_CONSTRUCT_SKIPS_HEAP_CHECK);
+}
+
+/* Builds the tree without checking the heap. */
+void bb_mutant_tree_0x60_construct_skips_heap_check(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_LARGE_NODE, MUTANT_TREE_CONSTRUCT_SKIPS_HEAP_CHECK);
+}
+
 /* Reads the pool's map pointer before the copy instead of after it. */
 _Bool bb_mutant_pack_quads_map_early(void *unused_self, struct mutant_pack_pool *pool,
                                      const struct mutant_keyed_table *table, uint64_t selector)
@@ -4683,4 +4866,190 @@ _Bool bb_mutant_pack_quads_x3_boolean_record_slot(void *unused_self, struct muta
 {
     (void)unused_self;
     return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS_X3, MUTANT_PACK_BOOLEAN_RECORD_SLOT);
+}
+
+/* The resource binder's stage binding (game/engine/binds_resource_layout_to_stage.cpp). */
+enum { MUTANT_BIND_FIRST, MUTANT_BIND_SECOND, MUTANT_BIND_THIRD, MUTANT_BIND_GROUPS };
+enum { MUTANT_BIND_SLOTS = 64, MUTANT_BIND_LAST_SLOTS = 58, MUTANT_BIND_LAST_INDICES = 59,
+       MUTANT_BIND_STAGES = 6 };
+
+enum mutant_bind_fault { MUTANT_BIND_SKIPS_THIRD_GROUP, MUTANT_BIND_SECOND_FROM_FIRST_INDICES,
+                         MUTANT_BIND_MARKED_BIT_BELOW_63, MUTANT_BIND_NOT_DIRTY, MUTANT_BIND_KEEPS_LAYOUT_WHEN_CLEARED,
+                         MUTANT_BIND_CLEAR_KEEPS_DIRTY, MUTANT_BIND_REBINDS_SAME, MUTANT_BIND_SKIPS_SECOND_MARKED_BIT,
+                         MUTANT_BIND_THIRD_STOPS_AT_58, MUTANT_BIND_MARKED_BITS_FIRST };
+
+struct mutant_resource_layout {
+    uint64_t slot_masks[MUTANT_BIND_GROUPS];
+    uint8_t first_indices[MUTANT_BIND_SLOTS];
+    uint8_t second_indices[MUTANT_BIND_SLOTS];
+    uint8_t third_indices[MUTANT_BIND_LAST_INDICES];
+    uint8_t first_marked_slot;
+    uint8_t second_marked_slot;
+    uint8_t unknown_0xd5[3];
+    const uint64_t *resources;
+};
+
+struct mutant_stage_bindings {
+    uint8_t unknown_0x00[0x18];
+    int64_t dirty_mask;
+    const struct mutant_resource_layout *layout;
+    uint8_t unknown_0x28[0x20];
+    uint64_t slot_masks[MUTANT_BIND_GROUPS];
+    uint64_t first_resources[MUTANT_BIND_SLOTS];
+    uint64_t second_resources[MUTANT_BIND_SLOTS];
+    uint64_t third_resources[MUTANT_BIND_LAST_SLOTS];
+    uint64_t first_marked_bit;
+    uint64_t second_marked_bit;
+};
+
+struct mutant_resource_binder {
+    uint8_t unknown_0x00[0x18];
+    struct mutant_stage_bindings stages[MUTANT_BIND_STAGES];
+};
+
+static void mutant_bind_group(uint64_t *out, uint64_t *mask_out, uint64_t mask, const uint8_t *indices,
+                              const uint64_t *resources, uint64_t copied)
+{
+    *mask_out = mask;
+    mask &= copied;
+    while (mask) {
+        const unsigned slot = (unsigned)__builtin_ctzll(mask);
+        out[slot] = resources[indices[slot]];
+        mask -= (uint64_t)1 << slot;
+    }
+}
+
+static uint64_t mutant_bind_slot_bit(uint8_t slot, unsigned limit)
+{
+    return slot < limit ? (uint64_t)1 << slot : 0;
+}
+
+static void mutant_bind_marked_bits(struct mutant_stage_bindings *bindings, const struct mutant_resource_layout *layout)
+{
+    bindings->first_marked_bit = mutant_bind_slot_bit(layout->first_marked_slot, MUTANT_BIND_SLOTS);
+    bindings->second_marked_bit = mutant_bind_slot_bit(layout->second_marked_slot, MUTANT_BIND_SLOTS);
+}
+
+static _Bool mutant_bind_layout(struct mutant_resource_binder *binder, uint32_t stage,
+                                const struct mutant_resource_layout *layout, enum mutant_bind_fault fault)
+{
+    const uint64_t every_slot = ~(uint64_t)0;
+    const uint64_t third_slots = ((uint64_t)1 << MUTANT_BIND_LAST_SLOTS) - 1;
+    struct mutant_stage_bindings *bindings = &binder->stages[stage];
+    if (bindings->layout == layout && fault != MUTANT_BIND_REBINDS_SAME)
+        return 0;
+    if (!layout) {
+        for (int group = 0; group < MUTANT_BIND_GROUPS; group++)
+            bindings->slot_masks[group] = 0;
+        if (fault != MUTANT_BIND_CLEAR_KEEPS_DIRTY)
+            bindings->dirty_mask = 0;
+        if (fault == MUTANT_BIND_KEEPS_LAYOUT_WHEN_CLEARED)
+            return 1;
+    } else {
+        mutant_bind_group(bindings->first_resources, &bindings->slot_masks[MUTANT_BIND_FIRST], layout->slot_masks[MUTANT_BIND_FIRST],
+                          layout->first_indices, layout->resources, every_slot);
+        mutant_bind_group(bindings->second_resources, &bindings->slot_masks[MUTANT_BIND_SECOND], layout->slot_masks[MUTANT_BIND_SECOND],
+                          fault == MUTANT_BIND_SECOND_FROM_FIRST_INDICES ? layout->first_indices
+                                                                         : layout->second_indices,
+                          layout->resources, every_slot);
+        if (fault == MUTANT_BIND_MARKED_BITS_FIRST)
+            mutant_bind_marked_bits(bindings, layout);
+        if (fault != MUTANT_BIND_SKIPS_THIRD_GROUP)
+            mutant_bind_group(bindings->third_resources, &bindings->slot_masks[MUTANT_BIND_THIRD], layout->slot_masks[MUTANT_BIND_THIRD],
+                              layout->third_indices, layout->resources,
+                              fault == MUTANT_BIND_THIRD_STOPS_AT_58 ? third_slots : every_slot);
+        if (fault != MUTANT_BIND_NOT_DIRTY)
+            bindings->dirty_mask = -1;
+        if (fault != MUTANT_BIND_MARKED_BITS_FIRST) {
+            bindings->first_marked_bit = mutant_bind_slot_bit(layout->first_marked_slot,
+                                                              fault == MUTANT_BIND_MARKED_BIT_BELOW_63 ? MUTANT_BIND_SLOTS - 1
+                                                                                                       : MUTANT_BIND_SLOTS);
+            if (fault != MUTANT_BIND_SKIPS_SECOND_MARKED_BIT)
+                bindings->second_marked_bit = mutant_bind_slot_bit(layout->second_marked_slot, MUTANT_BIND_SLOTS);
+        }
+    }
+    bindings->layout = layout;
+    return 1;
+}
+
+/* Leaves the third group's mask and resources as they were. */
+_Bool bb_mutant_bind_layout_skips_third_group(struct mutant_resource_binder *binder, uint32_t stage,
+                                              const struct mutant_resource_layout *layout)
+{
+    return mutant_bind_layout(binder, stage, layout, MUTANT_BIND_SKIPS_THIRD_GROUP);
+}
+
+/* Looks the second group's resources up through the first group's indices. */
+_Bool bb_mutant_bind_layout_second_from_first_indices(struct mutant_resource_binder *binder, uint32_t stage,
+                                                      const struct mutant_resource_layout *layout)
+{
+    return mutant_bind_layout(binder, stage, layout, MUTANT_BIND_SECOND_FROM_FIRST_INDICES);
+}
+
+/* Gives the first marked slot no bit from 63 up. */
+_Bool bb_mutant_bind_layout_marked_bit_below_63(struct mutant_resource_binder *binder, uint32_t stage,
+                                                const struct mutant_resource_layout *layout)
+{
+    return mutant_bind_layout(binder, stage, layout, MUTANT_BIND_MARKED_BIT_BELOW_63);
+}
+
+/* Binds without marking the slots dirty. */
+_Bool bb_mutant_bind_layout_not_dirty(struct mutant_resource_binder *binder, uint32_t stage,
+                                      const struct mutant_resource_layout *layout)
+{
+    return mutant_bind_layout(binder, stage, layout, MUTANT_BIND_NOT_DIRTY);
+}
+
+/* Clears the masks but keeps the old layout. */
+_Bool bb_mutant_bind_layout_keeps_layout_when_cleared(struct mutant_resource_binder *binder, uint32_t stage,
+                                                      const struct mutant_resource_layout *layout)
+{
+    return mutant_bind_layout(binder, stage, layout, MUTANT_BIND_KEEPS_LAYOUT_WHEN_CLEARED);
+}
+
+/* Clears the masks but leaves the dirty mask. */
+_Bool bb_mutant_bind_layout_clear_keeps_dirty(struct mutant_resource_binder *binder, uint32_t stage,
+                                              const struct mutant_resource_layout *layout)
+{
+    return mutant_bind_layout(binder, stage, layout, MUTANT_BIND_CLEAR_KEEPS_DIRTY);
+}
+
+/* Binds the layout again when the stage already has it. */
+_Bool bb_mutant_bind_layout_rebinds_same(struct mutant_resource_binder *binder, uint32_t stage,
+                                         const struct mutant_resource_layout *layout)
+{
+    return mutant_bind_layout(binder, stage, layout, MUTANT_BIND_REBINDS_SAME);
+}
+
+/* Leaves the second marked slot's bit as it was. */
+_Bool bb_mutant_bind_layout_skips_second_marked_bit(struct mutant_resource_binder *binder, uint32_t stage,
+                                                    const struct mutant_resource_layout *layout)
+{
+    return mutant_bind_layout(binder, stage, layout, MUTANT_BIND_SKIPS_SECOND_MARKED_BIT);
+}
+
+/* Copies only the third group's first 58 slots (the mask is still stored whole). */
+_Bool bb_mutant_bind_layout_third_stops_at_58(struct mutant_resource_binder *binder, uint32_t stage,
+                                              const struct mutant_resource_layout *layout)
+{
+    return mutant_bind_layout(binder, stage, layout, MUTANT_BIND_THIRD_STOPS_AT_58);
+}
+
+/* Stores the marked bits before the third group's copy. */
+_Bool bb_mutant_bind_layout_marked_bits_first(struct mutant_resource_binder *binder, uint32_t stage,
+                                              const struct mutant_resource_layout *layout)
+{
+    return mutant_bind_layout(binder, stage, layout, MUTANT_BIND_MARKED_BITS_FIRST);
+}
+
+/* Clears the tree and stores the allocator only after the head is allocated. */
+void bb_mutant_tree_0x30_construct_stores_late(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_SMALL_NODE, MUTANT_TREE_CONSTRUCT_STORES_LATE);
+}
+
+/* Clears the tree and stores the allocator only after the head is allocated. */
+void bb_mutant_tree_0x60_construct_stores_late(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_LARGE_NODE, MUTANT_TREE_CONSTRUCT_STORES_LATE);
 }

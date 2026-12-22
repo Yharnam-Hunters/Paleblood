@@ -3,7 +3,8 @@
 """Edge cases for game/engine/array_resize_families.cpp's families, which family_cases.py runs on
 every member at its own address. Generated fixtures, not game data.
 
-reallocates_array_of_8_byte_4_aligned_elements and reallocates_array_of_16_byte_elements: an
+reallocates_array_of_8_byte_4_aligned_elements, reallocates_array_of_16_byte_elements and
+reallocates_array_of_16_byte_4_aligned_elements: an
 engine array (`array`: begin, end, capacity end, allocator) over distinct element bytes (`old`)
 and a fake allocator whose allocate and free slots are scripted stubs (with a spare call each);
 the new buffer (`fresh`) holds other bytes. The cases are those of array64_reserve_cases.py:
@@ -71,7 +72,8 @@ def _builder():
 
 
 def array_case(address: str, cid: str, element: int, size: int, capacity: int, new_capacity: int,
-               null: bool = False, fails: bool = False, old_off: int = 0, overlap: bool = False) -> dict:
+               null: bool = False, fails: bool = False, old_off: int = 0, overlap: bool = False,
+               overlap_by: int | None = None) -> dict:
     """size/capacity: the old array's, in elements (null: no buffer at all); new_capacity: the
     argument."""
     buffers, memory, buf, put, ptr = _builder()
@@ -96,7 +98,7 @@ def array_case(address: str, cid: str, element: int, size: int, capacity: int, n
     if fails:
         fresh = 0
     elif overlap:
-        fresh = f'buf:old+{old_off + element:#x}'
+        fresh = f'buf:old+{old_off + (element if overlap_by is None else overlap_by):#x}'
     else:
         n = max(size, new_capacity & 0xff, 1)
         buf('fresh', element * n + 0x10, _element_bytes(0x51, n + 0x10, element)[:2 * (element * n + 0x10)])
@@ -114,11 +116,14 @@ def array_case(address: str, cid: str, element: int, size: int, capacity: int, n
     return c
 
 
-def reallocation_cases(element: int):
+def reallocation_cases(element: int, half_overlap: bool = False):
+    """half_overlap: also a new buffer half an element past the old one's start, which shows the
+    order the parts of an element are copied in."""
     def cases_for(address: str, value: int | None) -> list[dict]:
         def case(*a, **k):
             return array_case(address, a[0], element, *a[1:], **k)
-        return [case('empty_initial_0x20', 0, 0, 0x20, null=True),
+        extra = [case('new_buffer_half_over_the_old', 4, 6, 6, overlap=True, overlap_by=element // 2)] if half_overlap else []
+        return extra + [case('empty_initial_0x20', 0, 0, 0x20, null=True),
                 case('grow_3_to_8', 3, 4, 8),
                 case('grow_full_5_to_9', 5, 5, 9),
                 case('same_capacity', 4, 4, 4),
