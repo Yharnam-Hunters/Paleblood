@@ -2068,6 +2068,37 @@ MATCHING_TEMPLATES['reallocates_array_of_ref_object_references'] = {
                '    array->capacity_end = buffer + capacity;\n    array->end = buffer + count;\n    array->begin = buffer;\n}}\n'),
 }
 
+# MSVC tree subtree copy (game/engine/tree_copy_family.cpp): each node bought from the tree's allocator with
+# its links placed from the head (each read again: a link store may alias it), the value copied, then the
+# parent and color set and both subtrees copied below it.
+MATCHING_TEMPLATES['copies_tree_nodes_with_8_byte_value_at_0x1c'] = {
+    'header': ('// Tree subtree copy: buy a node for every node of the subtree (links to the head, the value copied),\n'
+               '// hang it under its new parent with the old color, and copy both subtrees below it; returns the new\n'
+               '// root (the head for an empty subtree).\n'),
+    'symbol_names': TRANSACTION_NAMES,
+    'shared': (STDINT + ARRAY_ALLOCATOR_SHARED + TRANSACTION_SHARED +
+               '\nstruct pair_value {\n    uint32_t first;\n    uint32_t second;\n};\n\n'
+               'struct tree_node {\n    struct tree_node *left;\n    struct tree_node *parent;\n    struct tree_node *right;\n'
+               '    uint8_t color;\n    uint8_t is_nil;\n    uint8_t unknown_0x1a[2];\n    struct pair_value value;\n};\n\n'
+               'struct tree {\n    uint64_t unknown_0x0;\n    struct tree_node *head;\n    uint64_t size;\n'
+               '    struct allocator *allocator;\n};\n\nenum { node_alignment = 8 };\n\n'
+               '// Placement construction: a null place is skipped.\n'
+               'static void construct_link(struct tree_node **link, struct tree_node *const *value)\n{\n'
+               '    if (link)\n        *link = *value;\n}\n\n'
+               'static struct tree_node *buy_node(struct tree *tree, const struct pair_value *value)\n{\n'
+               '    struct tree_node *node = tree->allocator->vtable->allocate(tree->allocator, sizeof(struct tree_node), node_alignment);\n'
+               '    if (!node)\n        report_failed_allocation();\n'
+               '    construct_link(&node->left, &tree->head);\n    construct_link(&node->parent, &tree->head);\n'
+               '    construct_link(&node->right, &tree->head);\n    node->color = 0;\n    node->is_nil = 0;\n'
+               '    node->value = *value;\n    return node;\n}\n\n'),
+    'single': ('struct tree_node *{symbol}(struct tree *tree, struct tree_node *root, struct tree_node *where)\n{{\n'
+               '    struct tree_node *new_root = tree->head;\n    if (!root->is_nil) {{\n'
+               '        struct tree_node *node = buy_node(tree, &root->value);\n        node->parent = where;\n'
+               '        node->color = root->color;\n        if (new_root->is_nil)\n            new_root = node;\n'
+               '        node->left = {symbol}(tree, root->left, node);\n        node->right = {symbol}(tree, root->right, node);\n'
+               '    }}\n    return new_root;\n}}\n'),
+}
+
 # Interface query (symbols/families.csv; replacement in game/engine/keyed_store_and_layout_block.cpp, keys in
 # game/engine/interface_keys.h): hand the object out for the first interface key (0) or for the handed-out id
 # (no_interface all the same); any other key answers no_interface without a reference.
@@ -2534,6 +2565,7 @@ def pair_owner_template(vtable: str, deletes: bool = False) -> dict:
 
 
 MATCHING_TEMPLATES['destroys_pair_owner_with_vtable_0x0570fb90'] = pair_owner_template('pair_owner_vtable')
+MATCHING_TEMPLATES['deletes_pair_owner_with_vtable_0x0570fb90'] = pair_owner_template('pair_owner_vtable', deletes=True)
 MATCHING_TEMPLATES['destroys_owner_of_two_objects'] = pair_owner_template('owner_of_two_vtable')
 MATCHING_TEMPLATES['deletes_owner_of_two_objects'] = pair_owner_template('owner_of_two_vtable', deletes=True)
 MATCHING_TEMPLATES['destroys_entry_storage_with_vtable_0x057045e0'] = {

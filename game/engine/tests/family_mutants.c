@@ -3023,6 +3023,49 @@ void bb_mutant_pair_owner_second_alone(struct mutant_pair_owner *owner)
     mutant_pair_destroy(owner, 0, 0, 1, 1);
 }
 
+/* deletes_pair_owner_with_vtable_0x0570fb90: the same destructor, then the 0x18-byte object to the
+   sized free 0x02fa1c20 (alignment 8) of the allocator the global 0x05ac8288 points at. */
+#define MUTANT_PAIR_OWNER_SIZED_FREE 0x02fa1c20u
+#define MUTANT_PAIR_OWNER_ALLOCATOR 0x05ac8288u
+#define MUTANT_PAIR_OWNER_SIZE 0x18u
+#define MUTANT_PAIR_OWNER_ALIGNMENT 8u
+typedef void mutant_pair_sized_free_fn(void *allocator, void *data, uint64_t size, uint64_t alignment);
+
+static void mutant_pair_delete(struct mutant_pair_owner *owner, int second_early, int first_late, int final_clear,
+                               int allocator_early)
+{
+    void *allocator = *(void *volatile *)rt_guest(MUTANT_PAIR_OWNER_ALLOCATOR);
+    mutant_pair_destroy(owner, second_early, first_late, final_clear, 0);
+    if (!allocator_early)
+        allocator = *(void *volatile *)rt_guest(MUTANT_PAIR_OWNER_ALLOCATOR);
+    ((mutant_pair_sized_free_fn *)rt_guest(MUTANT_PAIR_OWNER_SIZED_FREE))(allocator, owner, MUTANT_PAIR_OWNER_SIZE,
+                                                                          MUTANT_PAIR_OWNER_ALIGNMENT);
+}
+
+/* Reads the second object before the first release. */
+void bb_mutant_pair_owner_delete_second_early(struct mutant_pair_owner *owner)
+{
+    mutant_pair_delete(owner, 1, 0, 1, 0);
+}
+
+/* Clears the first field only after the second release. */
+void bb_mutant_pair_owner_delete_first_cleared_late(struct mutant_pair_owner *owner)
+{
+    mutant_pair_delete(owner, 0, 1, 1, 0);
+}
+
+/* Reads the allocator before the releases. */
+void bb_mutant_pair_owner_delete_allocator_early(struct mutant_pair_owner *owner)
+{
+    mutant_pair_delete(owner, 0, 0, 1, 1);
+}
+
+/* Leaves out the final clear of both fields. */
+void bb_mutant_pair_owner_delete_no_final_clear(struct mutant_pair_owner *owner)
+{
+    mutant_pair_delete(owner, 0, 0, 0, 0);
+}
+
 /* destroys_entry_storage_with_vtable_0x057045e0: the vtable 0x057045e0 + 0x10, +0x20 cleared, the
    storage at +0x18 freed (count at +0x24 times 16 bytes, 32 bits) through slot 0x28 of the
    allocator object 0x058018b0 unless the count is negative, then +0x18 cleared and the count
@@ -7563,3 +7606,111 @@ uint64_t bb_mutant_global_pass_first_argument(void *first) { return mutant_globa
 uint64_t bb_mutant_global_pass_second_argument(void *first, int32_t second) { (void)first; return mutant_global_pass(mutant_global_pass_object(), second); }
 uint64_t bb_mutant_global_pass_one(void) { return mutant_global_pass(mutant_global_pass_object(), 1); }
 uint64_t bb_mutant_global_pass_slot_address(void) { return mutant_global_pass(rt_guest(MUTANT_GLOBAL_PASS_SLOT), 0); }
+
+/* copies_tree_nodes_with_8_byte_value_at_0x1c (tree_copy_family.cpp): an MSVC tree's subtree copy,
+   0x28-byte nodes from the tree's allocator (+0x18, slot 0x58), the 8-byte value at +0x1c. Each
+   mutant gets one read's timing, the new root, the copy order, the color or the parent wrong. */
+#define MUTANT_TREE_NODE_SIZE 0x28u
+#define MUTANT_TREE_NODE_ALIGNMENT 8u
+
+struct mutant_tree_node {
+    struct mutant_tree_node *left;
+    struct mutant_tree_node *parent;
+    struct mutant_tree_node *right;
+    uint8_t color;
+    uint8_t is_nil;
+    uint8_t unknown_0x1a[2];
+    uint64_t value;
+} __attribute__((packed, aligned(MUTANT_TREE_NODE_ALIGNMENT)));
+struct mutant_tree {
+    uint64_t unknown_0x00;
+    struct mutant_tree_node *head;
+    uint64_t size;
+    void *allocator;
+};
+
+enum mutant_tree_copy_fault {
+    MUTANT_TREE_COPY_ROOT_ALWAYS_NEW,
+    MUTANT_TREE_COPY_RIGHT_FIRST,
+    MUTANT_TREE_COPY_COLOR_CLEARED,
+    MUTANT_TREE_COPY_VALUE_EARLY,
+    MUTANT_TREE_COPY_PARENT_IS_HEAD,
+    MUTANT_TREE_COPY_LINKS_EARLY,
+};
+
+static struct mutant_tree_node *mutant_tree_copy(struct mutant_tree *tree, struct mutant_tree_node *root,
+                                                 struct mutant_tree_node *where, enum mutant_tree_copy_fault fault)
+{
+    struct mutant_tree_node *new_root = tree->head;
+    if (root->is_nil)
+        return new_root;
+    const uint64_t early_value = root->value;
+    struct mutant_tree_node *const early_left = root->left;
+    struct mutant_tree_node *const early_right = root->right;
+    const struct mutant_resize_allocator_vtable *vtable =
+        *(const struct mutant_resize_allocator_vtable **)tree->allocator;
+    struct mutant_tree_node *node = vtable->allocate(tree->allocator, MUTANT_TREE_NODE_SIZE, MUTANT_TREE_NODE_ALIGNMENT);
+    node->left = tree->head;
+    node->parent = tree->head;
+    node->right = tree->head;
+    node->color = 0;
+    node->is_nil = 0;
+    node->value = fault == MUTANT_TREE_COPY_VALUE_EARLY ? early_value : root->value;
+    if (fault != MUTANT_TREE_COPY_PARENT_IS_HEAD)
+        node->parent = where;
+    if (fault != MUTANT_TREE_COPY_COLOR_CLEARED)
+        node->color = root->color;
+    if (fault == MUTANT_TREE_COPY_ROOT_ALWAYS_NEW || new_root->is_nil)
+        new_root = node;
+    const int early = fault == MUTANT_TREE_COPY_LINKS_EARLY;
+    if (fault == MUTANT_TREE_COPY_RIGHT_FIRST) {
+        node->right = mutant_tree_copy(tree, root->right, node, fault);
+        node->left = mutant_tree_copy(tree, root->left, node, fault);
+    } else {
+        node->left = mutant_tree_copy(tree, early ? early_left : root->left, node, fault);
+        node->right = mutant_tree_copy(tree, early ? early_right : root->right, node, fault);
+    }
+    return new_root;
+}
+
+/* Makes every copied node the new root, even when the head is not nil. */
+struct mutant_tree_node *bb_mutant_tree_copy_root_always_new(struct mutant_tree *tree, struct mutant_tree_node *root,
+                                                             struct mutant_tree_node *where)
+{
+    return mutant_tree_copy(tree, root, where, MUTANT_TREE_COPY_ROOT_ALWAYS_NEW);
+}
+
+/* Copies the right subtree before the left one. */
+struct mutant_tree_node *bb_mutant_tree_copy_right_first(struct mutant_tree *tree, struct mutant_tree_node *root,
+                                                         struct mutant_tree_node *where)
+{
+    return mutant_tree_copy(tree, root, where, MUTANT_TREE_COPY_RIGHT_FIRST);
+}
+
+/* Leaves the new node's color cleared. */
+struct mutant_tree_node *bb_mutant_tree_copy_color_cleared(struct mutant_tree *tree, struct mutant_tree_node *root,
+                                                           struct mutant_tree_node *where)
+{
+    return mutant_tree_copy(tree, root, where, MUTANT_TREE_COPY_COLOR_CLEARED);
+}
+
+/* Reads the value before the allocation. */
+struct mutant_tree_node *bb_mutant_tree_copy_value_early(struct mutant_tree *tree, struct mutant_tree_node *root,
+                                                         struct mutant_tree_node *where)
+{
+    return mutant_tree_copy(tree, root, where, MUTANT_TREE_COPY_VALUE_EARLY);
+}
+
+/* Leaves the new node's parent at the head. */
+struct mutant_tree_node *bb_mutant_tree_copy_parent_is_head(struct mutant_tree *tree, struct mutant_tree_node *root,
+                                                            struct mutant_tree_node *where)
+{
+    return mutant_tree_copy(tree, root, where, MUTANT_TREE_COPY_PARENT_IS_HEAD);
+}
+
+/* Reads the old node's links before the allocation. */
+struct mutant_tree_node *bb_mutant_tree_copy_links_early(struct mutant_tree *tree, struct mutant_tree_node *root,
+                                                         struct mutant_tree_node *where)
+{
+    return mutant_tree_copy(tree, root, where, MUTANT_TREE_COPY_LINKS_EARLY);
+}

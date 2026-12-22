@@ -137,6 +137,10 @@ counted_reference_array_family_cases.py's: scripted allocators, heap lookup and 
 counts that do and do not reach zero, and a destroy that moves the array's end or begin or swaps
 its allocator.
 
+copies_tree_nodes_with_8_byte_value_at_0x1c (tree_copy_family.cpp): the copies of an MSVC tree's
+subtree copy. Their cases are tree_copy_family_cases.py's: subtrees of 0 to 5 nodes, a head that
+is not nil, and allocations that change the head or the node being copied.
+
 counts_step_of_8_step_machine, counts_step_of_10_step_machine and
 sets_counter_of_step_of_6_step_machine: the copies of an eight- and a ten-step machine's step
 counter and a six-step machine's counter setter (counts_step_of_8_step_machine.cpp). Their cases
@@ -3098,6 +3102,7 @@ CASES.update({
     'creates_0xe40_byte_object_with_0x020e9820': create_cases,
     'destroys_owner_of_two_objects': owner_cases(False),
     'deletes_owner_of_two_objects': owner_cases(True),
+    'deletes_pair_owner_with_vtable_0x0570fb90': owner_cases(True),
 })
 
 MUTANTS.update({
@@ -3114,6 +3119,7 @@ MUTANTS.update({
     'creates_0xe40_byte_object_with_0x020e9820': ['bb_mutant_does_nothing', 'bb_mutant_create_object_aligned_8', 'bb_mutant_create_object_returns_constructor_result'],
     'destroys_owner_of_two_objects': ['bb_mutant_does_nothing', 'bb_mutant_owner_of_two_second_early', 'bb_mutant_owner_of_two_first_cleared_late', 'bb_mutant_owner_of_two_no_final_clear'],
     'deletes_owner_of_two_objects': ['bb_mutant_does_nothing', 'bb_mutant_owner_of_two_delete_second_early', 'bb_mutant_owner_of_two_delete_first_cleared_late', 'bb_mutant_owner_of_two_delete_allocator_early'],
+    'deletes_pair_owner_with_vtable_0x0570fb90': ['bb_mutant_does_nothing', 'bb_mutant_pair_owner_delete_second_early', 'bb_mutant_pair_owner_delete_first_cleared_late', 'bb_mutant_pair_owner_delete_allocator_early', 'bb_mutant_pair_owner_delete_no_final_clear'],
 })
 
 
@@ -3846,6 +3852,11 @@ MUTANTS.update(_locked_copy.MUTANTS)
 _counted_references = _load('counted_reference_array_family_cases')
 CASES.update(_counted_references.CASES)
 MUTANTS.update(_counted_references.MUTANTS)
+
+# An MSVC tree's subtree copy (tree_copy_family.cpp).
+_tree_copy = _load('tree_copy_family_cases')
+CASES.update(_tree_copy.CASES)
+MUTANTS.update(_tree_copy.MUTANTS)
 
 # The eight-step machines' step counter (counts_step_of_8_step_machine.cpp).
 _step_machine = _load('step_machine_family_cases')
