@@ -7636,6 +7636,8 @@ enum mutant_tree_copy_fault {
     MUTANT_TREE_COPY_VALUE_EARLY,
     MUTANT_TREE_COPY_PARENT_IS_HEAD,
     MUTANT_TREE_COPY_LINKS_EARLY,
+    MUTANT_TREE_COPY_SKIPS_REPORT,
+    MUTANT_TREE_COPY_HEAD_NIL_EARLY,
 };
 
 static struct mutant_tree_node *mutant_tree_copy(struct mutant_tree *tree, struct mutant_tree_node *root,
@@ -7649,7 +7651,17 @@ static struct mutant_tree_node *mutant_tree_copy(struct mutant_tree *tree, struc
     struct mutant_tree_node *const early_right = root->right;
     const struct mutant_resize_allocator_vtable *vtable =
         *(const struct mutant_resize_allocator_vtable **)tree->allocator;
+    const uint8_t early_head_nil = new_root->is_nil;
     struct mutant_tree_node *node = vtable->allocate(tree->allocator, MUTANT_TREE_NODE_SIZE, MUTANT_TREE_NODE_ALIGNMENT);
+    if (!node) {
+        if (fault == MUTANT_TREE_COPY_SKIPS_REPORT)
+            return new_root;
+        uint8_t *thread = mutant_list_thread_pointer();
+        if (*(int32_t *)(thread + *(const int64_t *)rt_guest(MUTANT_LIST_ACTIVE_OFFSET)) != 0)
+            ((mutant_list_longjmp_fn)rt_guest(MUTANT_LIST_LONGJMP))(thread + *(const int64_t *)rt_guest(MUTANT_LIST_JUMP_OFFSET), 1);
+        ((mutant_list_fatal_fn)rt_guest(VSP_FATAL_ERROR))(0, MUTANT_LIST_FAILED_LINE,
+                                                           (const char *)rt_guest(MUTANT_LIST_FAILED_MESSAGE));
+    }
     node->left = tree->head;
     node->parent = tree->head;
     node->right = tree->head;
@@ -7660,7 +7672,8 @@ static struct mutant_tree_node *mutant_tree_copy(struct mutant_tree *tree, struc
         node->parent = where;
     if (fault != MUTANT_TREE_COPY_COLOR_CLEARED)
         node->color = root->color;
-    if (fault == MUTANT_TREE_COPY_ROOT_ALWAYS_NEW || new_root->is_nil)
+    const uint8_t head_nil = fault == MUTANT_TREE_COPY_HEAD_NIL_EARLY ? early_head_nil : new_root->is_nil;
+    if (fault == MUTANT_TREE_COPY_ROOT_ALWAYS_NEW || head_nil)
         new_root = node;
     const int early = fault == MUTANT_TREE_COPY_LINKS_EARLY;
     if (fault == MUTANT_TREE_COPY_RIGHT_FIRST) {
@@ -7713,4 +7726,18 @@ struct mutant_tree_node *bb_mutant_tree_copy_links_early(struct mutant_tree *tre
                                                          struct mutant_tree_node *where)
 {
     return mutant_tree_copy(tree, root, where, MUTANT_TREE_COPY_LINKS_EARLY);
+}
+
+/* Returns the head when the allocation fails, without reporting it. */
+struct mutant_tree_node *bb_mutant_tree_copy_skips_report(struct mutant_tree *tree, struct mutant_tree_node *root,
+                                                          struct mutant_tree_node *where)
+{
+    return mutant_tree_copy(tree, root, where, MUTANT_TREE_COPY_SKIPS_REPORT);
+}
+
+/* Reads whether the head is nil before the allocation. */
+struct mutant_tree_node *bb_mutant_tree_copy_head_nil_early(struct mutant_tree *tree, struct mutant_tree_node *root,
+                                                            struct mutant_tree_node *where)
+{
+    return mutant_tree_copy(tree, root, where, MUTANT_TREE_COPY_HEAD_NIL_EARLY);
 }
