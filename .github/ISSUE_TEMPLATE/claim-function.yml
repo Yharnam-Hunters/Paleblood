@@ -38,6 +38,8 @@ body:
           required: true
         - label: I will not post game data or raw decompiler output
           required: true
+        - label: These functions are the game's own code, not licensed middleware (Havok, Scaleform, FMOD, YEBIS, Sony SDK libraries; see symbols/source_files.csv and CONTRIBUTING.md, "What is in scope")
+          required: true
   - type: checkboxes
     id: own-copy
     attributes:

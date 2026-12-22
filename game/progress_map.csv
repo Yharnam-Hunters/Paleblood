@@ -1,14 +1,14 @@
 library,group,group_short,name,short
-engine,Bloodborne engine and game code,Engine and game,FromSoftware: Dantelion2/FD4 engine and game,Engine and game
-havok,Middleware and Sony SDK libraries,Middleware,"Havok (physics, animation, AI)",Havok
-scaleform,Middleware and Sony SDK libraries,Middleware,Scaleform GFx (menus),Scaleform
-fmod,Middleware and Sony SDK libraries,Middleware,FMOD (audio),FMOD
-yebis,Middleware and Sony SDK libraries,Middleware,YEBIS (post-processing),YEBIS
-havokscript,Middleware and Sony SDK libraries,Middleware,HavokScript,HavokScript
-sce-gnmx,Middleware and Sony SDK libraries,Middleware,Sony GNMX,GNMX
+engine,Bloodborne engine and game code,Engine and game,FromSoftware: Dantelion2/FD4 engine and game,Engine
+havok,Licensed middleware and Sony SDK libraries,Middleware,"Havok (physics, animation, AI)",Havok
+scaleform,Licensed middleware and Sony SDK libraries,Middleware,Scaleform GFx (menus),Scaleform
+fmod,Licensed middleware and Sony SDK libraries,Middleware,FMOD (audio),FMOD
+yebis,Licensed middleware and Sony SDK libraries,Middleware,YEBIS (post-processing),YEBIS
+havokscript,Licensed middleware and Sony SDK libraries,Middleware,HavokScript,HavokScript
+sce-gnmx,Licensed middleware and Sony SDK libraries,Middleware,Sony GNMX,GNMX
 zlib,Open-source libraries,Open source,zlib 1.2.7 and 1.2.3 (compression),zlib
 libpng,Open-source libraries,Open source,libpng 1.5.13 (PNG images),libpng
 libjpeg,Open-source libraries,Open source,IJG libjpeg 8d (JPEG images),libjpeg
 pcre,Open-source libraries,Open source,PCRE 8.21 (regular expressions),pcre
 expat,Open-source libraries,Open source,expat 2.1.0 (XML parser),expat
-,Not attributed to a library yet,Unattributed,Not attributed to a library yet,Unattributed
+,Bloodborne engine and game code,Engine and game,Code not attributed to a library yet,Not attributed yet
