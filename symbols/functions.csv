@@ -330,7 +330,7 @@ address,size,name,system,status,notes
 0x01489940,24,render_record_descriptor_count_exponent,render,verified,Read bits 16..19 in the upper descriptor partition; otherwise return zero.
 0x01489960,68,render_record_descriptor_encoding,render,verified,Read packed words at offsets 0x04 then 0x0c; pass six extracted fields to the encoding packer.
 0x01489c40,16,render_record_step_user_pa_enabled,render,verified,Query the actual import once; no cached global; fallback or service value is invented.
-0x01496f60,526,render_configure_viewport_and_guard_band,render,verified,Configure viewport transforms; scissor extent and guard-band pairs using ordered float arithmetic; floor rounding and the original upper clamp.
+0x01496f60,526,render_configure_viewport_and_guard_band,render,original,Configure viewport transforms; scissor extent and guard-band pairs using ordered float arithmetic; floor rounding and the original upper clamp.
 0x0149c4e0,164,render_initialize_record_geometry_flags,render,verified,Clear the output before selector admission; selectors 7-12 copy the parameter flag only when the full 32-bit parameter equals 1.
 0x0149c660,487,render_record_geometry_resolve_parameter_index,render,edge-verified,Resolve the packed parameter-table index with the original validation order and wrapping scale operations.
 0x0149c850,728,render_record_apply_parameter_tuple,render,edge-verified,Select one output code from normalization tuple; ordered overrides and rejection preserve output.

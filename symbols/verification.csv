@@ -1863,8 +1863,6 @@ render_configure_screen_scissor,recorded,,78,78,0,0,26090706b37974bd,2026-11-12
 render_configure_screen_scissor,edge,,13,13,0,0,26090706b37974bd,2026-11-12
 render_configure_viewport,recorded,,134,134,0,0,3d87385231a22e92,2026-11-12
 render_configure_viewport,edge,,11,11,0,0,3d87385231a22e92,2026-11-12
-render_configure_viewport_and_guard_band,recorded,,47,47,0,0,67cbc6eee27c8769,2026-11-12
-render_configure_viewport_and_guard_band,edge,,26,26,0,0,67cbc6eee27c8769,2026-11-12
 render_convert_constructor_record,recorded,,101,101,0,0,8bd5968199c5fb5d,2026-11-17
 render_convert_constructor_record,edge,,98,98,0,0,8bd5968199c5fb5d,2026-11-10
 render_convert_record_descriptor_classification,recorded,,202,202,0,0,a130fb1ef6469c41,2026-11-17
