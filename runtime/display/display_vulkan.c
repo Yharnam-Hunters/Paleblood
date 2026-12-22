@@ -9,6 +9,7 @@
    Pacing belongs to video out, which already waits for its 60 Hz tick before a vsync flip, so the
    window presents without waiting for its own vblank when the device allows it (mailbox, then
    immediate; FIFO otherwise). Closing the window ends the process, as closing a game does. */
+#include "runtime/display.h"
 #include "runtime/display_window.h"
 #include "runtime/input_host.h"
 #include "runtime/process.h"
@@ -271,10 +272,18 @@ static void record_copy(VkImage target)
     barrier(vk.frame, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
             VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT);
     barrier(target, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, VK_ACCESS_TRANSFER_WRITE_BIT);
+    /* Black bars where the window's shape differs from the frame's; the picture keeps its shape. */
+    const VkClearColorValue black = {.float32 = {0.0f, 0.0f, 0.0f, 1.0f}};
+    const VkImageSubresourceRange whole = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    vkCmdClearColorImage(vk.commands, target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &whole);
+    barrier(target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+            VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
+    const rt_display_rect fit = rt_display_fit(vk.width, vk.height, vk.swapchain_extent.width, vk.swapchain_extent.height);
     const VkImageBlit scale = {.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
                                .srcOffsets = {{0, 0, 0}, {(int32_t)vk.width, (int32_t)vk.height, 1}},
                                .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
-                               .dstOffsets = {{0, 0, 0}, {(int32_t)vk.swapchain_extent.width, (int32_t)vk.swapchain_extent.height, 1}}};
+                               .dstOffsets = {{(int32_t)fit.x, (int32_t)fit.y, 0},
+                                              {(int32_t)(fit.x + fit.width), (int32_t)(fit.y + fit.height), 1}}};
     vkCmdBlitImage(vk.commands, vk.frame, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                    1, &scale, VK_FILTER_LINEAR);
     barrier(target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_ACCESS_TRANSFER_WRITE_BIT, 0);
