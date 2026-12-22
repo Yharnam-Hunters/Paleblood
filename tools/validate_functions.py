@@ -275,13 +275,14 @@ def check_matching_source(root: str, family: dict) -> list[str]:
     return []
 
 
-
-FUNCTION_ALIGNMENT = 16   # functions start on 16-byte boundaries
+# Functions start on 16-byte boundaries, so an exported size counts fewer than this many bytes of
+# the padding after the code (family_scan.py).
+FUNCTION_ALIGNMENT = 16
 
 
 def counts_padding(member: dict, exported: str) -> bool:
-    """Whether a member's exported size is its size plus padding inside its extent, short of the
-    next 16-byte boundary."""
+    """Whether a member's exported size is its size plus fewer than 16 bytes of padding, inside its
+    extent. family_scan.py check reads the executable and checks that those bytes are no-ops."""
     if not (member['size'].isdigit() and member['extent'].isdigit() and exported.isdigit()):
         return False
     size, extent, total = int(member['size']), int(member['extent']), int(exported)

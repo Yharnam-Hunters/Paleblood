@@ -28,8 +28,8 @@ usage:
 The executable is read only (default $BB_ELF, then $BB_DATA_ROOT/elf/eboot.elf). A function is a
 member only if all of these hold, and the scan prints how many each one excluded:
   - its bytes, from its start to its size in symbols/ghidra_functions.csv, match the shape
-    exactly (no interior matches, no prefix matches; a size that also counts the no-op padding
-    up to the next 16-byte boundary is the shape's size); for a relative shape, the bytes outside
+    exactly (no interior matches, no prefix matches; a size that is larger by fewer than 16 bytes,
+    all no-ops, is the shape's size); for a relative shape, the bytes outside
     the {rel:...} fields match exactly and every field, at the member's own address, reaches
     the field's target
   - every byte after it up to the next function is the compiler's NOP padding, and that
@@ -64,9 +64,11 @@ DT_SCE_RELA, DT_SCE_RELASZ = 0x6100002f, 0x61000031
 PT_DYNAMIC, PT_SCE_DYNLIBDATA = 2, 0x61000000
 RELA_SIZE = 24
 R_X86_64_RELATIVE = 8
+# Functions start on 16-byte boundaries, so an exported size counts fewer than this many bytes of
+# the padding after the code.
+FUNCTION_ALIGNMENT = 16
 # The NOP encodings compilers pad functions with (one-byte nop, the 0f 1f forms with any number
 # of 66 prefixes, the cs-prefixed long form), and int3.
-FUNCTION_ALIGNMENT = 16   # functions start on 16-byte boundaries
 PADDING = re.compile(rb'(?:\x66*\x2e?\x0f\x1f\x84\x00\x00\x00\x00\x00|\x66*\x0f\x1f\x44\x00\x00'
                      rb'|\x0f\x1f\x80\x00\x00\x00\x00|\x0f\x1f\x40\x00|\x0f\x1f\x00|\x66*\x90|\xcc)*')
 ADDRESS_LITERAL = re.compile(r'\b0x0*([0-9a-fA-F]{6,8})[uUlL]*\b')
@@ -198,7 +200,7 @@ class Scanner:
 
     def code_size(self, index: int, shape_size: int) -> int | None:
         """The size of function INDEX's code: its size in the export, or SHAPE_SIZE when the export
-        also counts alignment padding (no-ops up to the next 16-byte boundary) after the code."""
+        also counts padding: fewer than 16 more bytes, all no-ops, after the code."""
         address, size = self.functions[index]
         if size == shape_size:
             return size

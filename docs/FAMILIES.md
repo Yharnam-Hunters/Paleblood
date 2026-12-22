@@ -40,8 +40,8 @@ extents in `symbols/ghidra_functions.csv`. A function is a member only when:
 
 - its bytes, from its start to its exported size, are exactly the family's shape (a shape is hex
   bytes and at most one parameter field: `{u8}`, `{d8}` a positive displacement, `{u32}`, `{d32}` a positive 32-bit displacement).
-  When the exported size also counts the first no-ops of the padding (Ghidra sometimes does, up
-  to the next 16-byte boundary), the member's size is the shape's and the rest is its padding;
+  When the exported size also counts the first no-ops of the padding (Ghidra sometimes does:
+  fewer than 16 more bytes, all no-ops), the member's size is the shape's and the rest is its padding;
 - every byte after it up to the next function is the compiler's NOP padding, and that extent is
   at least 14 bytes, so the hook's absolute jump overwrites only padding (QUIRKS.md: a hook is a
   14-byte jump; a member shorter than that is hooked across its own padding, never into the next

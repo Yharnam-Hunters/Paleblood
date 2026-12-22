@@ -160,7 +160,7 @@ class ScannerGates(unittest.TestCase):
         self.assertTrue(validate_functions.counts_padding(member, '103'))
         self.assertTrue(validate_functions.counts_padding(member, '112'))
         self.assertFalse(validate_functions.counts_padding(member, '113'))     # past the extent
-        self.assertFalse(validate_functions.counts_padding({'size': '1', 'extent': '32'}, '17'))  # a boundary away
+        self.assertFalse(validate_functions.counts_padding({'size': '1', 'extent': '32'}, '17'))  # 16 bytes more
         self.assertFalse(validate_functions.counts_padding(member, '101'))
 
     def test_code_in_the_padding_excludes(self):
