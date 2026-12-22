@@ -68,12 +68,12 @@ RT_ORIGINAL(0x023df960, push_file, void(HandleList *, const char16_t *path));
 
 // The two tables of file numbers and the two static wide paths they are written into: each number
 // fills six characters of its path, from the place given here (the highest digit) on.
-RT_GLOBAL(0x04b371d0, first_numbers, const uint32_t[38]);
-RT_GLOBAL(0x04b37270, second_numbers, const uint32_t[26]);
-RT_GLOBAL(0x05528960, first_path, char16_t);
-RT_GLOBAL(0x055289c0, second_path, char16_t);
 constexpr size_t first_count = 38;
 constexpr size_t second_count = 26;
+RT_GLOBAL(0x04b371d0, first_numbers, const uint32_t[first_count]);
+RT_GLOBAL(0x04b37270, second_numbers, const uint32_t[second_count]);
+RT_GLOBAL(0x05528960, first_path, char16_t);
+RT_GLOBAL(0x055289c0, second_path, char16_t);
 constexpr size_t first_digits_at = 31;
 constexpr size_t second_digits_at = 9;
 constexpr size_t digit_count = 6;

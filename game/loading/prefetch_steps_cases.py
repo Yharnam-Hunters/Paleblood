@@ -149,6 +149,8 @@ def push_case(cid, path=True, has_list=True, count=2, size=None, present=True, r
 
 def push_cases():
     return [push_case('null_path', path=False),
+            # A null path returns before the singleton is required: a missing one reports nothing.
+            push_case('null_path_missing_sprj', path=False, present=False),
             push_case('null_path_null_list', path=False, has_list=False),
             push_case('empty', count=0),
             push_case('one', count=1),
@@ -286,6 +288,11 @@ def wait_case(cid, states, present=True, report_stores=False, release_empties=No
     return spares(c, WAIT_CALLEES, WAIT_SPARES)
 
 
+def with_writes(c, callee, writes, n=0):
+    [s for s in c['stubs'] if s['address'] == callee][n].setdefault('writes', []).extend(writes)
+    return c
+
+
 def wait_cases():
     out = [wait_case('empty', []),
            wait_case('one_ready', [4]),
@@ -303,6 +310,27 @@ def wait_cases():
             wait_case('release_empties_list', [4, 4, 4], release_empties=1),
             wait_case('release_unlinks_first', [4, 4, 4, 4], release_unlinks=0),
             wait_case('release_unlinks_middle', [4, None, 4, 4], release_unlinks=2)]
+    # The first free moves the sentinel to a second ring of one node, whose handle is released next.
+    moves = wait_case('free_moves_sentinel', [4, 4])
+    moves['buffers']['nodes2'] = {'size': 2 * NODE, 'bytes': '4f' * (2 * NODE)}
+    moves['buffers']['handle_other'] = {'size': 0x80, 'bytes': '9e' * 0x80}
+    for at, to in ((0, NODE), (8, NODE), (NODE, 0), (NODE + 8, 0)):
+        moves['memory'].append({'addr': f'buf:nodes2+{at:#x}', 'pointer': f'nodes2+{to:#x}'})
+    moves['memory'].append({'addr': f'buf:nodes2+{NODE + 0x10:#x}', 'pointer': 'handle_other'})
+    # The free writes the size, which is lowered after it. The second release is never reached by
+    # the original: it ends a wrong drain instead of letting it loop.
+    size = f'buf:step+{HANDLES + LIST_SIZE:#x}'
+    sizes = with_writes(wait_case('free_writes_size', [4]), FREE, [{'addr': size, 'bytes': q(1)}])
+    with_writes(sizes, RELEASE, [{'addr': size, 'bytes': q(0)}], 1)
+    out += [with_writes(wait_case('release_switches_sprj', [4, 4]), RELEASE,
+                        [{'addr': SPRJ_FILE, 'pointer': 'sprj2'}]),
+            with_writes(moves, FREE,
+                        [{'addr': f'buf:step+{HANDLES + LIST_SENTINEL:#x}', 'pointer': 'nodes2+0x0'}]),
+            sizes,
+            with_writes(wait_case('free_writes_links', [4]), FREE,
+                        [{'addr': 'buf:nodes+0x0', 'pointer': f'nodes+{NODE:#x}'}]),
+            with_writes(wait_case('count_clears_done', [4]), COUNT,
+                        [{'addr': f'buf:step+{DONE:#x}', 'bytes': '00'}])]
     return out
 
 

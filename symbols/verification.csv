@@ -1650,9 +1650,9 @@ loading_path_table_find_013e68f0,recorded,,753,753,0,0,b724b5a95193c924,2026-11-
 loading_path_table_find_013e68f0,edge,,52,52,0,0,b724b5a95193c924,2026-11-14
 loading_path_token_next_02a2aca0,recorded,,58,58,0,0,d7482430d506fc6c,2026-11-12
 loading_path_token_next_02a2aca0,edge,,18,18,0,0,d7482430d506fc6c,2026-11-12
-loading_prefetch_push_file_023df960,edge,,15,15,0,0,f5e15c8e1de0c68e,2026-12-14
-loading_prefetch_step_init_cache_023dfac0,edge,,3,3,0,0,f5e15c8e1de0c68e,2026-12-14
-loading_prefetch_step_wait_cache_023dfd20,edge,,24,24,0,0,f5e15c8e1de0c68e,2026-12-14
+loading_prefetch_push_file_023df960,edge,,16,16,0,0,d353d0b131e2e73e,2026-12-22
+loading_prefetch_step_init_cache_023dfac0,edge,,3,3,0,0,d353d0b131e2e73e,2026-12-22
+loading_prefetch_step_wait_cache_023dfd20,edge,,29,29,0,0,d353d0b131e2e73e,2026-12-22
 loading_request_pointer_array_push_back_02a6c690,edge,,17,17,0,0,874f9cc7a2892e77,2026-11-17
 loading_resource_base_construct_013e6ff0,recorded,,103,103,0,0,a4bef1106c9fa4ad,2026-11-17
 loading_resource_base_construct_013e6ff0,edge,,4,4,0,0,a4bef1106c9fa4ad,2026-11-14

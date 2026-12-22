@@ -2,8 +2,8 @@
 // Loading: the two cache steps of CSPrefetchForSlowStorageStep and the push they call
 // (prefetch_step.h). STEP_Init_Chache asks for a fixed set of files by number and keeps their
 // handles in the step's list; STEP_Wait_Chache waits until every handle is ready and releases them.
-// STEP_Init (0x023dfaa0) and the last entry (0x023dfe60) have byte-identical copies elsewhere
-// (families, docs/FAMILIES.md); the step count (0x023e3290) ends with the step counter's debug
+// STEP_Init and the last entry of the step table have byte-identical copies elsewhere (families,
+// docs/FAMILIES.md); the step count (0x023e3290) ends with the step counter's debug
 // report, whose declarations live in frame_timing/fixed_step_helpers.cpp: all three stay original.
 #include "prefetch_step.h"
 
@@ -95,6 +95,7 @@ extern "C" void bb_loading_prefetch_step_wait_cache_023dfd20(PrefetchStep *step)
             file->vtable->release_resource(file, handle);
         }
         HandleNode *const first = step->handles.sentinel->next;
+        // An empty list with a size left loops until the size reads zero, as in the original.
         if (first == step->handles.sentinel)
             continue;
         first->prev->next = first->next;
