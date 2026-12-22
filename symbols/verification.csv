@@ -1486,9 +1486,10 @@ loading_kernel_file_open,edge,,72,72,0,0,e006d78a8c26d2a3,2026-11-14
 loading_kernel_file_read,edge,,19,19,0,0,e006d78a8c26d2a3,2026-11-14
 loading_kernel_file_seek,edge,,25,25,0,0,e006d78a8c26d2a3,2026-11-14
 loading_kernel_file_write,edge,,20,20,0,0,e006d78a8c26d2a3,2026-11-14
-loading_load_event_array_push_back_02a69b70,recorded,,103,103,0,0,7cddecbb1070ae89,2026-11-17
-loading_load_event_array_push_back_02a69b70,edge,,11,11,0,0,7cddecbb1070ae89,2026-11-17
-loading_load_event_array_reallocate_02a6bc50,edge,,11,11,0,0,7cddecbb1070ae89,2026-11-17
+loading_load_event_array_push_back_02a69b70,recorded,,103,103,0,0,6545a280ff1da54b,2026-12-22
+loading_load_event_array_push_back_02a69b70,edge,,11,11,0,0,6545a280ff1da54b,2026-12-22
+loading_load_event_array_reallocate_02a6bc50,recorded,,6,6,0,0,6545a280ff1da54b,2026-12-22
+loading_load_event_array_reallocate_02a6bc50,edge,,15,15,0,0,6545a280ff1da54b,2026-12-22
 loading_load_queue_cancel_event_02a6abc0,edge,,13,13,0,0,225477a6fb755d1b,2026-11-17
 loading_load_queue_dispatch_02a6a7f0,recorded,,56,56,0,0,8314018746ed3c67,2026-11-17
 loading_load_queue_dispatch_02a6a7f0,edge,,9,9,0,0,8314018746ed3c67,2026-11-17
@@ -1566,8 +1567,8 @@ loading_result_construct_024bcfa0,edge,,6,6,0,0,301b135defb78417,2026-11-17
 loading_result_copy_024bcfe0,recorded,,362,362,0,0,301b135defb78417,2026-11-17
 loading_result_copy_024bcfe0,edge,,5,5,0,0,301b135defb78417,2026-11-17
 loading_stdio_close_files,edge,,9,9,0,0,b0b9362cd5afbfa1,2026-12-21
-loading_stream_event_array_push_back_02a6d010,edge,,11,11,0,0,7cddecbb1070ae89,2026-11-17
-loading_stream_event_array_reallocate_02a6f140,edge,,11,11,0,0,7cddecbb1070ae89,2026-11-17
+loading_stream_event_array_push_back_02a6d010,edge,,11,11,0,0,6545a280ff1da54b,2026-12-22
+loading_stream_event_array_reallocate_02a6f140,edge,,15,15,0,0,6545a280ff1da54b,2026-12-22
 loading_stream_handle_construct_02a70a90,edge,,4,4,0,0,90a8507c93e22195,2026-11-17
 loading_stream_queue_remove_02a6d8e0,edge,,12,12,0,0,b8604c25affbf243,2026-11-17
 loading_stream_queue_request_02a6cd90,edge,,11,11,0,0,90a8507c93e22195,2026-11-17
