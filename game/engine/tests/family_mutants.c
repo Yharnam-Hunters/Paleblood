@@ -6065,3 +6065,121 @@ void bb_mutant_load_request_delete_skips_empty_data(struct mutant_load_request *
 {
     mutant_load_request_delete(request, MUTANT_LOAD_REQUEST_SKIPS_EMPTY_DATA);
 }
+
+/* releases_kind_sized_dword_storage_and_attachment (kind_sized_dword_free_family.cpp). */
+#define ATTACHMENT_DESTROY_SLOT 2   /* slot 0x10 */
+#define ATTACHMENT_STOP_SLOT 4      /* slot 0x20 */
+
+enum mutant_attachment_fault {
+    MUTANT_ATTACHMENT_NO_FAULT,
+    MUTANT_ATTACHMENT_DESTROYS_WITHOUT_RECHECK,
+    MUTANT_ATTACHMENT_STOPS_ONLY,
+    MUTANT_ATTACHMENT_KEEPS_ATTACHMENT,
+    MUTANT_ATTACHMENT_FREES_FIRST,
+    MUTANT_ATTACHMENT_FREES_NULL_STORAGE,
+    MUTANT_ATTACHMENT_KEEPS_ELEMENTS,
+    MUTANT_ATTACHMENT_KEEPS_STORAGE,
+    MUTANT_ATTACHMENT_CLEARS_ONLY_WITH_STORAGE,
+    MUTANT_ATTACHMENT_SKIPS_KIND_RECHECK,
+};
+
+struct mutant_attachment {
+    void **vtable;
+};
+
+typedef void (*mutant_attachment_call)(struct mutant_attachment *);
+
+struct mutant_attached_storage {
+    struct dword_storage storage;
+    uint64_t unknown_0x20;
+    struct mutant_attachment *volatile attachment;
+};
+
+static void mutant_attachment_release(struct mutant_attached_storage *object, enum mutant_attachment_fault fault)
+{
+    struct mutant_attachment *first = object->attachment;
+    if (!first)
+        return;
+    ((mutant_attachment_call)first->vtable[ATTACHMENT_STOP_SLOT])(first);
+    if (fault == MUTANT_ATTACHMENT_STOPS_ONLY)
+        return;
+    /* The wrong one destroys the attachment read before the stop, without looking again. */
+    struct mutant_attachment *attachment = fault == MUTANT_ATTACHMENT_DESTROYS_WITHOUT_RECHECK ? first : object->attachment;
+    if (!attachment)
+        return;
+    ((mutant_attachment_call)attachment->vtable[ATTACHMENT_DESTROY_SLOT])(attachment);
+    if (fault != MUTANT_ATTACHMENT_KEEPS_ATTACHMENT)
+        object->attachment = 0;
+}
+
+static int mutant_attachment_release_storage(struct mutant_attached_storage *object, enum mutant_attachment_fault fault)
+{
+    if (fault != MUTANT_ATTACHMENT_FREES_FIRST)
+        mutant_attachment_release(object, fault);
+    const int has_storage = object->storage.storage != 0;
+    if (has_storage || fault == MUTANT_ATTACHMENT_FREES_NULL_STORAGE)
+        dword_storage_free_with(&object->storage, fault == MUTANT_ATTACHMENT_SKIPS_KIND_RECHECK ? DWORD_FREE_ASKS_ONCE : 0);
+    if (fault == MUTANT_ATTACHMENT_FREES_FIRST)
+        mutant_attachment_release(object, fault);
+    if (fault == MUTANT_ATTACHMENT_CLEARS_ONLY_WITH_STORAGE && !has_storage)
+        return 1;
+    if (fault != MUTANT_ATTACHMENT_KEEPS_ELEMENTS)
+        object->storage.unknown_0x10 = 0;
+    if (fault != MUTANT_ATTACHMENT_KEEPS_STORAGE)
+        object->storage.storage = 0;
+    return 1;
+}
+
+/* Destroys the attachment read before the stop, even when the stop dropped it. */
+uint8_t bb_mutant_attachment_release_destroys_without_recheck(struct mutant_attached_storage *object)
+{
+    return (uint8_t)mutant_attachment_release_storage(object, MUTANT_ATTACHMENT_DESTROYS_WITHOUT_RECHECK);
+}
+
+/* Stops the attachment without destroying it. */
+uint8_t bb_mutant_attachment_release_stops_only(struct mutant_attached_storage *object)
+{
+    return (uint8_t)mutant_attachment_release_storage(object, MUTANT_ATTACHMENT_STOPS_ONLY);
+}
+
+/* Destroys the attachment but keeps the pointer. */
+uint8_t bb_mutant_attachment_release_keeps_attachment(struct mutant_attached_storage *object)
+{
+    return (uint8_t)mutant_attachment_release_storage(object, MUTANT_ATTACHMENT_KEEPS_ATTACHMENT);
+}
+
+/* Frees the storage before releasing the attachment. */
+uint8_t bb_mutant_attachment_release_frees_first(struct mutant_attached_storage *object)
+{
+    return (uint8_t)mutant_attachment_release_storage(object, MUTANT_ATTACHMENT_FREES_FIRST);
+}
+
+/* Frees the storage even when there is none. */
+uint8_t bb_mutant_attachment_release_frees_null_storage(struct mutant_attached_storage *object)
+{
+    return (uint8_t)mutant_attachment_release_storage(object, MUTANT_ATTACHMENT_FREES_NULL_STORAGE);
+}
+
+/* Leaves the element pointer as it was. */
+uint8_t bb_mutant_attachment_release_keeps_elements(struct mutant_attached_storage *object)
+{
+    return (uint8_t)mutant_attachment_release_storage(object, MUTANT_ATTACHMENT_KEEPS_ELEMENTS);
+}
+
+/* Leaves the storage pointer as it was. */
+uint8_t bb_mutant_attachment_release_keeps_storage(struct mutant_attached_storage *object)
+{
+    return (uint8_t)mutant_attachment_release_storage(object, MUTANT_ATTACHMENT_KEEPS_STORAGE);
+}
+
+/* Clears the pointers only when there was storage. */
+uint8_t bb_mutant_attachment_release_clears_only_with_storage(struct mutant_attached_storage *object)
+{
+    return (uint8_t)mutant_attachment_release_storage(object, MUTANT_ATTACHMENT_CLEARS_ONLY_WITH_STORAGE);
+}
+
+/* Uses the first kind answer for the kind 6 test too. */
+uint8_t bb_mutant_attachment_release_skips_kind_recheck(struct mutant_attached_storage *object)
+{
+    return (uint8_t)mutant_attachment_release_storage(object, MUTANT_ATTACHMENT_SKIPS_KIND_RECHECK);
+}

@@ -157,6 +157,10 @@ rule (4, 6, the rest, the low bit ignored, a second answer that differs), empty,
 wrapping and extreme counts, and first kind calls that change the count, the vtable or the
 allocator global (read before the kind calls).
 
+releases_kind_sized_dword_storage_and_attachment (kind_sized_dword_free_family.cpp): every one of
+those cases with an attachment, and without one, with a stop that drops the attachment itself,
+and without storage; the kind calls record the attachment pointer they see.
+
 deletes_work_holder (work_holder_delete_family.cpp): no work, user and reference counts on both
 sides of 1 (and their extremes), and signal sets that clear the holder's work or swap in another
 (the work is read again after the signal).
@@ -2561,6 +2565,68 @@ def dword_free_cases(address: str, value: int | None) -> list[dict]:
     return [dword_free_case(address, *row) for row in DWORD_FREE_CASES]
 
 
+# releases_kind_sized_dword_storage_and_attachment (kind_sized_dword_free_family.cpp): the same
+# object with an attachment pointer at +0x28. The attachment's stop (slot 0x20) and destroy (slot
+# 0x10) are stubbed; the stop may drop the attachment itself (a stub write), and the free and the
+# first kind call record the attachment pointer they see, so the order shows.
+ATTACHMENT_OFFSET = 0x28
+ATTACHMENT_STOP, ATTACHMENT_DESTROY = '0x00500440', '0x00500460'
+ATTACHMENT_STOP_SLOT, ATTACHMENT_DESTROY_SLOT = 0x20, 0x10
+ELEMENTS_OFFSET = 0x10
+
+
+def attachment_release_case(address: str, case_id: str, kinds: list[int], count: int, changes: dict | None,
+                            attachment: bool = True, stop_drops: bool = False, storage: bool = True) -> dict:
+    case = dword_free_case(address, case_id, kinds, count, changes)
+    case['returns'] = 'i8'
+    case['buffers']['attachment'] = _fill(19, 0x10)
+    case['buffers']['attachment_vtable'] = _fill(21, ATTACHMENT_STOP_SLOT + 8)
+    case['memory'] += [{'addr': hex(DWORD_FREE_OBJECT + ATTACHMENT_OFFSET - 8), 'bytes': _fill(23, 8)['bytes']},
+                       {'addr': 'buf:attachment+0x0', 'pointer': 'attachment_vtable'},
+                       {'addr': f'buf:attachment_vtable+0x{ATTACHMENT_STOP_SLOT:x}', 'guest': ATTACHMENT_STOP},
+                       {'addr': f'buf:attachment_vtable+0x{ATTACHMENT_DESTROY_SLOT:x}', 'guest': ATTACHMENT_DESTROY},
+                       {'addr': hex(DWORD_FREE_OBJECT + ELEMENTS_OFFSET), 'pointer': 'storage'},
+                       {'addr': hex(DWORD_FREE_OBJECT + ATTACHMENT_OFFSET), 'pointer': 'attachment'} if attachment
+                       else {'addr': hex(DWORD_FREE_OBJECT + ATTACHMENT_OFFSET), 'bytes': _word(0) + _word(0)}]
+    if not storage:
+        case['memory'].append({'addr': hex(DWORD_FREE_OBJECT + 8), 'bytes': _word(0) + _word(0)})
+        case['stubs'] = []
+    else:
+        # The kind calls see the object: its attachment is already released.
+        for stub in case['stubs']:
+            if stub['address'] != DWORD_FREE:
+                stub['argmem'].append({'arg': 0, 'offset': ATTACHMENT_OFFSET, 'size': 8})
+    calls = []
+    if attachment:
+        stop = {'address': ATTACHMENT_STOP, 'argc': 1, 'ret': '0x0'}
+        if stop_drops:
+            stop['writes'] = [{'addr': hex(DWORD_FREE_OBJECT + ATTACHMENT_OFFSET), 'bytes': _word(0) + _word(0)}]
+        calls.append(stop)
+        if not stop_drops:
+            calls.append({'address': ATTACHMENT_DESTROY, 'argc': 1, 'ret': '0x0'})
+    # Spares the game never calls: a wrong release's extra call ends cleanly.
+    spares = [{'address': ATTACHMENT_STOP, 'argc': 1, 'ret': '0x0'}, {'address': ATTACHMENT_DESTROY, 'argc': 1, 'ret': '0x0'},
+              {'address': DWORD_FREE_KIND, 'argc': 2, 'ret': '0x0'}, {'address': DWORD_FREE_KIND, 'argc': 2, 'ret': '0x0'},
+              {'address': DWORD_FREE_OTHER_KIND, 'argc': 2, 'ret': '0x0'}, {'address': DWORD_FREE, 'argc': 4, 'ret': '0x0'}]
+    case['stubs'] = calls + case['stubs'] + spares
+    return case
+
+
+ATTACHMENT_RELEASE_CASES = [
+    ('no_attachment', [4], 7, None, {'attachment': False}),
+    ('stop_drops_attachment', [6, 6], 7, None, {'stop_drops': True}),
+    ('no_storage', [4], 7, None, {'storage': False}),
+    ('no_storage_no_attachment', [4], 7, None, {'storage': False, 'attachment': False}),
+    ('no_storage_stop_drops', [4], 7, None, {'storage': False, 'stop_drops': True}),
+]
+
+
+def attachment_release_cases(address: str, value: int | None) -> list[dict]:
+    rows = [(f'attached_{row[0]}', *row[1:], {}) for row in DWORD_FREE_CASES] + ATTACHMENT_RELEASE_CASES
+    return [attachment_release_case(address, case_id, kinds, count, changes, **kw)
+            for case_id, kinds, count, changes, kw in rows]
+
+
 # deletes_work_holder (work_holder_delete_family.cpp). One block holds work A (+0x0), the holder
 # (+0x80) and work B (+0xc0), so the signal's set, called with A's signal (+0x10), can rewrite the
 # holder's work pointer through its argument.
@@ -2762,6 +2828,7 @@ def owner_cases(deleting: bool):
 
 CASES.update({
     'frees_kind_sized_dword_storage_through_0x05ac8288': dword_free_cases,
+    'releases_kind_sized_dword_storage_and_attachment': attachment_release_cases,
     'deletes_work_holder': work_holder_cases,
     'creates_0xe40_byte_object_with_0x020e9820': create_cases,
     'destroys_owner_of_two_objects': owner_cases(False),
@@ -2771,6 +2838,10 @@ CASES.update({
 MUTANTS.update({
     # Doing nothing makes none of the writes or calls; each other mutant says in
     # tests/family_mutants.c how it differs from the family it is listed for.
+    'releases_kind_sized_dword_storage_and_attachment': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'] + [
+        f'bb_mutant_attachment_release_{fault}' for fault in (
+            'destroys_without_recheck', 'stops_only', 'keeps_attachment', 'frees_first', 'frees_null_storage',
+            'keeps_elements', 'keeps_storage', 'clears_only_with_storage', 'skips_kind_recheck')],
     'frees_kind_sized_dword_storage_through_0x05ac8288': ['bb_mutant_does_nothing', 'bb_mutant_dword_storage_free_reads_allocator_late', 'bb_mutant_dword_storage_free_reads_count_early', 'bb_mutant_dword_storage_free_asks_once', 'bb_mutant_dword_storage_free_without_entries'],
     'deletes_work_holder': ['bb_mutant_does_nothing', 'bb_mutant_work_holder_delete_work_once', 'bb_mutant_work_holder_delete_signal_on_one', 'bb_mutant_work_holder_delete_kept'],
     'creates_0xe40_byte_object_with_0x020e9820': ['bb_mutant_does_nothing', 'bb_mutant_create_object_aligned_8', 'bb_mutant_create_object_returns_constructor_result'],
