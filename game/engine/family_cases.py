@@ -229,6 +229,16 @@ allocates_aligned_8_through_0x05ac8288, allocates_with_alignment_through_0x05ac8
 resets_with_0x02c375e0_and_returns_object and equals_by_kind_and_16_bytes_at_0x10
 (allocator_forward_and_equality_families.cpp): the copies of six short functions. Their cases
 are allocator_forward_and_equality_family_cases.py's, at each member's own address.
+
+clears_0x28_then_tail_calls_0x027520e0, clears_0x20_then_tail_calls_0x02757b10,
+clears_0x20_then_tail_calls_0x02757c60 and passes_object_at_0x05962fd8_and_zero_to_0x01b74690
+(clear_then_tail_call_families.cpp): their cases are clear_then_tail_call_family_cases.py's: a
+callee stub that records the whole object, with every callee stubbed; for the last, a callee stub
+that records the global's object and the zero.
+
+contains_key_in_list_at_0x30 (keyed_list_contains_family.cpp): its cases are
+keyed_list_contains_family_cases.py's: lists of 0 to 6 nodes with the key at the head, inside, at
+the tail, twice or missing, decoys beside every field, and key arguments with upper bits set.
 """
 from __future__ import annotations
 
@@ -1368,6 +1378,7 @@ CASES = {'initialize_static_wide_string': static_wide_string_cases,
          'adds_reference_on_interface_id_0x04b2f320': interface_id_cases,
          'reports_fatal_error_line_0xad': fatal_error_cases,
          'throws_vector_too_long': length_error_cases,
+         'throws_vector_too_long_with_message_0x04cd1125': length_error_cases,
          'resolves_kind_and_index_then_calls_slot_0x38': resolve_slot_cases(0x38),
          'resolves_kind_and_index_then_calls_slot_0x58': resolve_slot_cases(0x58),
          'resolves_kind_and_index_then_calls_slot_0x60': resolve_slot_cases(0x60),
@@ -1849,6 +1860,7 @@ MUTANTS = {
     'reports_fatal_error_line_0xad': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     # Returning instead of throwing, and the throw with the list's message.
     'throws_vector_too_long': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_throws_list_too_long'],
+    'throws_vector_too_long_with_message_0x04cd1125': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_throws_list_too_long', 'bb_mutant_throws_first_vector_message'],
     # No call; and the right resolver with each other slot's stand-in called.
     'resolves_kind_and_index_then_calls_slot_0x38': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_resolves_then_calls_slot_0x58', 'bb_mutant_resolves_then_calls_slot_0x60', 'bb_mutant_resolves_then_calls_slot_0x68'],
     'resolves_kind_and_index_then_calls_slot_0x58': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_resolves_then_calls_slot_0x38', 'bb_mutant_resolves_then_calls_slot_0x60', 'bb_mutant_resolves_then_calls_slot_0x68'],
@@ -3682,7 +3694,7 @@ MUTANTS['returns_address_of_static_0x05ac5dfc'] = [
 
 # The other static instance getters (static_instance_getters.cpp): the same cases; null, the
 # caller's rax, the first argument, and the byte after the instance.
-for _static in ('0x05ac5e6d', '0x0594392b', '0x05ad30e4'):
+for _static in ('0x05ac5e6d', '0x0594392b', '0x05ad30e4', '0x05acd1be'):
     CASES[f'returns_address_of_static_{_static}'] = CASES['returns_address_of_static_0x05ac5dfc']
     MUTANTS[f'returns_address_of_static_{_static}'] = [
         'bb_mutant_returns_zero', 'bb_mutant_does_nothing', 'bb_mutant_returns_first_argument',
@@ -3806,3 +3818,13 @@ MUTANTS.update(_array_construct.MUTANTS)
 _shared_text = _load('shared_text_entries_family_cases')
 CASES.update(_shared_text.CASES)
 MUTANTS.update(_shared_text.MUTANTS)
+
+# Clear a field, then tail-call a fixed function (clear_then_tail_call_families.cpp).
+_clear_then_call = _load('clear_then_tail_call_family_cases')
+CASES.update(_clear_then_call.CASES)
+MUTANTS.update(_clear_then_call.MUTANTS)
+
+# Whether a keyed list holds a key (keyed_list_contains_family.cpp).
+_list_contains = _load('keyed_list_contains_family_cases')
+CASES.update(_list_contains.CASES)
+MUTANTS.update(_list_contains.MUTANTS)

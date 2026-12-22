@@ -1415,6 +1415,12 @@ MATCHING_TEMPLATES['throws_vector_too_long'] = {
                'extern const char vector_too_long_message[];\n'),
     'single': 'void {symbol}(void)\n{{\n    throw_length_error(vector_too_long_message);\n}}\n',
 }
+MATCHING_TEMPLATES['throws_vector_too_long_with_message_0x04cd1125'] = {
+    'header': '// Vector length errors: the C++ library\'s length error 0x02fbf1b8 with the second copy of "vector<T> too long" (0x04cd1125).\n',
+    'shared': ('__attribute__((noreturn)) void throw_length_error(const char *message);\n'
+               'extern const char vector_too_long_message_copy[];\n'),
+    'single': 'void {symbol}(void)\n{{\n    throw_length_error(vector_too_long_message_copy);\n}}\n',
+}
 MATCHING_TEMPLATES['reports_fatal_error_line_0xad'] = {
     'header': '// The fatal error report 0x024b55b0 with no file, the line 0xad and the message 0x04b38390.\n',
     'shared': ('void fatal_error(const char *file, int line, const char *message, ...);\n'
@@ -2786,7 +2792,7 @@ def static_instance_getter_template(address: str) -> dict:
     }
 
 
-for static_instance in ('05ac5dfc', '05ac5e6d', '0594392b', '05ad30e4'):
+for static_instance in ('05ac5dfc', '05ac5e6d', '0594392b', '05ad30e4', '05acd1be'):
     MATCHING_TEMPLATES[f'returns_address_of_static_0x{static_instance}'] = static_instance_getter_template(static_instance)
 
 MATCHING_TEMPLATES['tail_calls_empty_function'] = {
@@ -3146,6 +3152,36 @@ MATCHING_TEMPLATES['passes_0x100_and_0x108_to_slot_0x70_of_0x110_and_0x118'] = {
                '    object->first_target->virtual_table[take_slot / sizeof(target_slot)](object->first_target, object->first_value);\n'
                '    return object->second_target->virtual_table[take_slot / sizeof(target_slot)](object->second_target,\n'
                '                                                                               object->second_value);\n}}\n'),
+}
+
+# Clear a qword field, then tail-call a fixed function (game/engine/clear_then_tail_call_families.cpp).
+for family, offset, callee in (('clears_0x28_then_tail_calls_0x027520e0', 0x28, 'pass_0x18_to_0x027286b0'),
+                               ('clears_0x20_then_tail_calls_0x02757b10', 0x20, 'release_counted_0x18_0x02757b10'),
+                               ('clears_0x20_then_tail_calls_0x02757c60', 0x20, 'release_counted_0x18_0x02757c60')):
+    MATCHING_TEMPLATES[family] = {
+        'header': f'// Clear the qword at +{offset:#x}, then tail call {callee} with the object.\n',
+        'shared': (STDINT + f'\nstruct object {{\n    uint8_t unknown_0x00[{offset:#x}];\n    uint64_t field_{offset:#x};\n}};\n'
+                   f'extern void {callee}(struct object *object);\n'),
+        'single': (f'void {{symbol}}(struct object *object)\n{{{{\n    object->field_{offset:#x} = 0;\n'
+                   f'    {callee}(object);\n}}}}\n'),
+    }
+MATCHING_TEMPLATES['passes_object_at_0x05962fd8_and_zero_to_0x01b74690'] = {
+    'header': '// Tail call 0x01b74690 with the object the global 0x05962fd8 points at and 0.\n',
+    'shared': (STDINT + '\nstruct global_object;\n// The members read the global directly, not through the global offset table.\n'
+               'extern struct global_object *const global_object_0x05962fd8 __attribute__((visibility("hidden")));\n'
+               'extern uint64_t call_0x01b74690(struct global_object *object, int32_t argument);\n'
+               'enum { zero_argument = 0 };\n'),
+    'single': 'uint64_t {symbol}(void)\n{{\n    return call_0x01b74690(global_object_0x05962fd8, zero_argument);\n}}\n',
+}
+
+MATCHING_TEMPLATES['contains_key_in_list_at_0x30'] = {
+    'header': '// Key lookups: whether a node from +0x30 through each next pointer at +0x10 holds the key at +0x18.\n',
+    'shared': (STDINT + '\nstruct keyed_node {\n    void *unknown_0x00;\n    struct keyed_node *previous;\n'
+               '    struct keyed_node *next;\n    uint32_t key;\n};\n\n'
+               'struct keyed_list {\n    uint8_t unknown_0x00[0x30];\n    const struct keyed_node *head;\n};\n'),
+    'single': ('_Bool {symbol}(const struct keyed_list *list, uint32_t key)\n{{\n'
+               '    for (const struct keyed_node *node = list->head; node; node = node->next)\n'
+               '        if (node->key == key)\n            return 1;\n    return 0;\n}}\n'),
 }
 
 
