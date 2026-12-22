@@ -1471,6 +1471,33 @@ def resolve_then_call_slot_template(slot: int) -> dict:
 MATCHING_TEMPLATES.update((f'resolves_kind_and_index_then_calls_slot_{hex(slot)}', resolve_then_call_slot_template(slot))
                           for slot in (0x38, 0x58, 0x60, 0x68))
 
+
+def resolve_then_pass_arguments_template(slot: int, parameters: str, arguments: str) -> dict:
+    """As resolve_then_call_slot_template, the slot also taking the caller's PARAMETERS (a C parameter
+    list) as ARGUMENTS."""
+    return {
+        'header': (f'// Resolve by kind and index (0x02c4f560), then the resolved object\'s slot +{hex(slot)} with the\n'
+                   '// context and the caller\'s arguments.\n'),
+        'shared': (STDINT + '\nstruct resolved;\n'
+                   f'typedef uint64_t (*resolved_slot)(struct resolved *resolved, void *context, {parameters});\n'
+                   'struct resolved {\n    const resolved_slot *virtual_table;\n};\n\n'
+                   'struct kind_and_index {\n    char unknown_0x0[8];\n    uint16_t kind;\n    int16_t index;\n};\n\n'
+                   'struct resolved *resolve(void *context, uint16_t kind, int16_t index);\n'
+                   f'\nenum {{ called_slot = {hex(slot)} }};\n'),
+        'single': ('uint64_t {symbol}(const struct kind_and_index *reference, void *context, ' + parameters + ')\n{{\n'
+                   '    struct resolved *resolved = resolve(context, reference->kind, reference->index);\n'
+                   '    return resolved->virtual_table[called_slot / sizeof(resolved_slot)](resolved, context, '
+                   + arguments + ');\n}}\n'),
+    }
+
+
+MATCHING_TEMPLATES['resolves_kind_and_index_then_calls_slot_0x60_with_pointer'] = resolve_then_pass_arguments_template(
+    0x60, 'void *argument', 'argument')
+MATCHING_TEMPLATES['resolves_kind_and_index_then_calls_slot_0x60_with_dword'] = resolve_then_pass_arguments_template(
+    0x60, 'uint32_t argument', 'argument')
+MATCHING_TEMPLATES['resolves_kind_and_index_then_calls_slot_0x68_with_dword_and_pointer'] = (
+    resolve_then_pass_arguments_template(0x68, 'uint32_t argument, void *pointer', 'argument, pointer'))
+
 # Objects freed to the heap that owns their block (heap_owning): the destructor slot, then the
 # heap's free slot +0x70 (game/engine/small_relative_families.cpp, release_and_free_thunks.cpp).
 OWNING_HEAP_SHARED = ('struct heap;\ntypedef void (*heap_slot)(struct heap *heap, void *block);\n'
@@ -3106,6 +3133,19 @@ MATCHING_TEMPLATES['steps_clamped_value_by_input_flags'] = {
                '    int64_t index = stepper->index;\n'
                '    if (index >= 0 && index <= stepper->maximum)\n'
                '        *stepper->label = stepper->entries[index].label;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['passes_0x100_and_0x108_to_slot_0x70_of_0x110_and_0x118'] = {
+    'header': '// Each value (+0x100, +0x108) to slot +0x70 of its target (+0x110, +0x118), the second as a tail call.\n',
+    'shared': (STDINT + '\nstruct target;\ntypedef uint64_t (*target_slot)(struct target *target, void *value);\n'
+               'struct target {\n    const target_slot *virtual_table;\n};\n\n'
+               'struct values_and_targets {\n    uint8_t unknown_0x000[0x100];\n    void *first_value;\n'
+               '    void *second_value;\n    struct target *first_target;\n    struct target *second_target;\n};\n\n'
+               'enum { take_slot = 0x70 };\n'),
+    'single': ('uint64_t {symbol}(struct values_and_targets *object)\n{{\n'
+               '    object->first_target->virtual_table[take_slot / sizeof(target_slot)](object->first_target, object->first_value);\n'
+               '    return object->second_target->virtual_table[take_slot / sizeof(target_slot)](object->second_target,\n'
+               '                                                                               object->second_value);\n}}\n'),
 }
 
 
