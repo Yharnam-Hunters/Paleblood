@@ -6913,8 +6913,8 @@ MUTANT_STEPPER(wraps_on_negative_step, MUTANT_STEPPER_WRAPS_ON_NEGATIVE_STEP)
 
 /* The paired slot family (passes_0x100_and_0x108_to_slot_0x70_of_0x110_and_0x118): each value
    (+0x100, +0x108) to slot +0x70 of its target (+0x110, +0x118), the first first, the second
-   call's result returned. These cross the values, swap the order, return the first result or
-   skip the first call. */
+   call's result returned. These cross the values, swap the order, return the first result,
+   skip the first call, or read the second pair before the first call. */
 #define MUTANT_TAKE_SLOT 0x70u
 struct mutant_values_and_targets {
     uint8_t unknown_0x000[0x100];

@@ -1,0 +1,13 @@
+address,name,date,reviewer,verdict,notes
+0x02efad00,engine_resolves_kind_and_index_then_calls_slot_0x60_with_pointer_02efad00,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02efb0f0,engine_resolves_kind_and_index_then_calls_slot_0x60_with_pointer_02efb0f0,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02efb2b0,engine_resolves_kind_and_index_then_calls_slot_0x60_with_pointer_02efb2b0,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02efb480,engine_resolves_kind_and_index_then_calls_slot_0x60_with_pointer_02efb480,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02efb690,engine_resolves_kind_and_index_then_calls_slot_0x60_with_pointer_02efb690,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02efb890,engine_resolves_kind_and_index_then_calls_slot_0x60_with_pointer_02efb890,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02efba50,engine_resolves_kind_and_index_then_calls_slot_0x60_with_pointer_02efba50,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02efd670,engine_resolves_kind_and_index_then_calls_slot_0x60_with_pointer_02efd670,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02efe000,engine_resolves_kind_and_index_then_calls_slot_0x60_with_pointer_02efe000,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02efe980,engine_resolves_kind_and_index_then_calls_slot_0x60_with_pointer_02efe980,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02eff230,engine_resolves_kind_and_index_then_calls_slot_0x60_with_pointer_02eff230,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02effad0,engine_resolves_kind_and_index_then_calls_slot_0x60_with_pointer_02effad0,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
