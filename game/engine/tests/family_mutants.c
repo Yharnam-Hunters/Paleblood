@@ -5173,3 +5173,109 @@ void bb_mutant_step8_frees_with_default_heap(struct mutant_step_machine *machine
 {
     mutant_step8_count(machine, MUTANT_STEP8_FREES_WITH_DEFAULT_HEAP);
 }
+
+/* The fixed-callable factories (game/engine/makes_ref_object_from_fixed_callable.cpp). */
+#define MUTANT_FIXED_CALLABLE_VTABLE 0x05745d50u
+#define MUTANT_FIXED_CALLABLE_MAKE 0x01d5db60u
+
+enum { MUTANT_FIXED_CALLABLE_SPACE = 0x20, MUTANT_FIXED_CALLABLE_MODE = 2, MUTANT_FIXED_CALLABLE_WRONG_MODE = 1,
+       MUTANT_FIXED_CALLABLE_UNREF_LINE = 0x3e };
+
+enum mutant_fixed_callable_fault { MUTANT_FIXED_CALLABLE_KEEPS_CALLABLE, MUTANT_FIXED_CALLABLE_HEAP_NOT_DEALLOCATED,
+                                   MUTANT_FIXED_CALLABLE_NO_REFERENCE_TAKEN, MUTANT_FIXED_CALLABLE_NO_REFERENCE_DROPPED,
+                                   MUTANT_FIXED_CALLABLE_MODE_1, MUTANT_FIXED_CALLABLE_DESTROYS_AT_ZERO };
+
+struct mutant_callable_impl;
+struct mutant_callable_impl_vtable {
+    uint8_t unknown_0x00[0x20];
+    void (*delete_this)(struct mutant_callable_impl *impl, _Bool deallocate);
+};
+struct mutant_callable_impl {
+    const struct mutant_callable_impl_vtable *vtable;
+};
+struct mutant_callable {
+    union {
+        uint8_t space[MUTANT_FIXED_CALLABLE_SPACE];
+        struct mutant_callable_impl inline_impl;
+    } storage;
+    struct mutant_callable_impl *impl;
+};
+
+struct mutant_ref_object;
+struct mutant_ref_object_vtable {
+    void (*destroy)(struct mutant_ref_object *object);
+};
+struct mutant_ref_object {
+    const struct mutant_ref_object_vtable *vtable;
+    int32_t references;
+};
+
+typedef void (*mutant_fixed_callable_make_fn)(struct mutant_ref_object **out, struct mutant_callable *callable, int32_t mode);
+typedef void (*mutant_fixed_callable_fatal_fn)(const char *file, int32_t line, const char *format, ...);
+
+static struct mutant_ref_object **mutant_fixed_callable(struct mutant_ref_object **out,
+                                                        enum mutant_fixed_callable_fault fault)
+{
+    struct mutant_callable callable;
+    callable.storage.inline_impl.vtable = (const struct mutant_callable_impl_vtable *)rt_guest(MUTANT_FIXED_CALLABLE_VTABLE);
+    callable.impl = &callable.storage.inline_impl;
+    struct mutant_ref_object *made;
+    ((mutant_fixed_callable_make_fn)rt_guest(MUTANT_FIXED_CALLABLE_MAKE))(
+        &made, &callable, fault == MUTANT_FIXED_CALLABLE_MODE_1 ? MUTANT_FIXED_CALLABLE_WRONG_MODE : MUTANT_FIXED_CALLABLE_MODE);
+    if (callable.impl && fault != MUTANT_FIXED_CALLABLE_KEEPS_CALLABLE) {
+        const _Bool on_heap = (void *)callable.impl != (void *)callable.storage.space;
+        callable.impl->vtable->delete_this(callable.impl, on_heap && fault != MUTANT_FIXED_CALLABLE_HEAP_NOT_DEALLOCATED);
+        callable.impl = 0;
+    }
+    *out = made;
+    if (made) {
+        if (fault != MUTANT_FIXED_CALLABLE_NO_REFERENCE_TAKEN)
+            __atomic_fetch_add(&made->references, 1, __ATOMIC_SEQ_CST);
+        if (fault != MUTANT_FIXED_CALLABLE_NO_REFERENCE_DROPPED) {
+            const int32_t before = __atomic_fetch_sub(&made->references, 1, __ATOMIC_SEQ_CST);
+            const int32_t last = fault == MUTANT_FIXED_CALLABLE_DESTROYS_AT_ZERO ? 0 : 1;
+            if (before == last)
+                made->vtable->destroy(made);
+            else if (before <= 0)
+                ((mutant_fixed_callable_fatal_fn)rt_guest(VSP_FATAL_ERROR))(0, MUTANT_FIXED_CALLABLE_UNREF_LINE,
+                                                                            (const char *)rt_guest(VSP_INVALID_UNREF_MESSAGE));
+        }
+    }
+    return out;
+}
+
+/* Leaves the callable undestroyed. */
+struct mutant_ref_object **bb_mutant_fixed_callable_keeps_callable(struct mutant_ref_object **out)
+{
+    return mutant_fixed_callable(out, MUTANT_FIXED_CALLABLE_KEEPS_CALLABLE);
+}
+
+/* Destroys a callable on the heap without deallocating it. */
+struct mutant_ref_object **bb_mutant_fixed_callable_heap_not_deallocated(struct mutant_ref_object **out)
+{
+    return mutant_fixed_callable(out, MUTANT_FIXED_CALLABLE_HEAP_NOT_DEALLOCATED);
+}
+
+/* Copies the result out without taking a reference. */
+struct mutant_ref_object **bb_mutant_fixed_callable_no_reference_taken(struct mutant_ref_object **out)
+{
+    return mutant_fixed_callable(out, MUTANT_FIXED_CALLABLE_NO_REFERENCE_TAKEN);
+}
+
+/* Keeps the temporary's reference. */
+struct mutant_ref_object **bb_mutant_fixed_callable_no_reference_dropped(struct mutant_ref_object **out)
+{
+    return mutant_fixed_callable(out, MUTANT_FIXED_CALLABLE_NO_REFERENCE_DROPPED);
+}
+
+/* Passes mode 1 to the maker. */
+struct mutant_ref_object **bb_mutant_fixed_callable_mode_1(struct mutant_ref_object **out)
+{
+    return mutant_fixed_callable(out, MUTANT_FIXED_CALLABLE_MODE_1);
+}
+
+/* Destroys the object when the count was 0 before the drop instead of 1. */
+struct mutant_ref_object **bb_mutant_fixed_callable_destroys_at_zero(struct mutant_ref_object **out)
+{
+    return mutant_fixed_callable(out, MUTANT_FIXED_CALLABLE_DESTROYS_AT_ZERO);
+}

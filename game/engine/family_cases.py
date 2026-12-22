@@ -117,6 +117,11 @@ counts_step_of_8_step_machine: the copies of an eight-step machine's step counte
 (counts_step_of_8_step_machine.cpp). Their cases are step_machine_family_cases.py's: the dungeon
 gate's step counter cases at each member's own address, around the limit of 8.
 
+makes_ref_object_from_fixed_callable: the copies of a factory of a reference-counted object made
+from a fixed callable (makes_ref_object_from_fixed_callable.cpp). Their cases are
+fixed_callable_family_cases.py's: the object's count around the last reference and past it, no
+object, and a callable emptied or moved to the heap by the maker.
+
 The kind-sized storage families (game/engine/kind_sized_storage.cpp) run every kind and count rule
 (kinds 4 and 6 with and without the ignored low bit, other kinds, a second answer that differs from
 the first, empty, negative and wrapping counts), kind calls that change the count, the vtable or
@@ -3428,3 +3433,8 @@ MUTANTS.update(_resource_layout.MUTANTS)
 _step_machine = _load('step_machine_family_cases')
 CASES.update(_step_machine.CASES)
 MUTANTS.update(_step_machine.MUTANTS)
+
+# The fixed-callable factories (makes_ref_object_from_fixed_callable.cpp).
+_fixed_callable = _load('fixed_callable_family_cases')
+CASES.update(_fixed_callable.CASES)
+MUTANTS.update(_fixed_callable.MUTANTS)
