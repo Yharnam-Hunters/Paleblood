@@ -172,6 +172,11 @@ def update_case(cid, counts, arguments=None, switch=None, rewrite_next=None, siz
     return spares(c, UPDATE_CALLEES)
 
 
+def with_writes(c, callee, writes):
+    next(s for s in c['stubs'] if s['address'] == callee).setdefault('writes', []).extend(writes)
+    return c
+
+
 def update_cases():
     out = [update_case('empty', [])]
     for count in (2, 1, 0, -1, 0x7fffffff, -0x80000000):
@@ -186,6 +191,21 @@ def update_cases():
             update_case('delete_switches_list', [0, 0, 0, 1], switch=(0, 'second')),
             update_case('delete_makes_node_sentinel', [0], switch=(0, 'third')),
             update_case('delete_rewrites_next', [0, 1, 1, 0], rewrite_next=(0, 2))]
+    # The free points the manager at a list whose sentinel is the next node: the walk ends there,
+    # because the list pointer is read again after the free.
+    moved = update_case('free_switches_list', [0, 1])
+    moved['buffers']['after_free'] = {'size': 0x20, 'bytes': '4e' * 0x20}
+    moved['memory'].append({'addr': f'buf:after_free+{SENTINEL:#x}', 'pointer': 'node1'})
+    out += [with_writes(moved, FREE, [{'addr': f'buf:manager+{PENDING:#x}', 'pointer': 'after_free'}]),
+            # The delete writes the node's count: the lowered count was stored before it.
+            with_writes(update_case('delete_writes_count', [0]), DESTROY,
+                        [{'addr': f'buf:node0+{FRAMES:#x}', 'bytes': i32(7)}]),
+            # The free writes the size: it is lowered after it.
+            with_writes(update_case('free_writes_size', [0]), FREE,
+                        [{'addr': f'buf:list+{SIZE:#x}', 'bytes': q(5)}]),
+            # The free writes the sentinel's next: the node was unlinked before it.
+            with_writes(update_case('free_writes_links', [0]), FREE,
+                        [{'addr': f'buf:sentinel+{NEXT:#x}', 'pointer': 'node0'}])]
     return out
 
 
