@@ -5,9 +5,6 @@
 0x00819040  # game/ai/area_block_step.h:hk_array_reserve, game/physics/instance_construct_helpers.cpp:hk_array_reserve
 0x00819100  # game/engine/instance_update.cpp:grow_list, game/physics/controller_body_set.cpp:hk_array_reserve_more
 0x00829a90  # game/frame_timing/part_0x10_update.cpp:allocator_free_headed, game/loading/fios.h:allocator_free_headed
-0x011ab3a0  # game/audio/thread_services.h:release_thread_storage, game/kernel/kernel_context.h:memory_pool_free
-0x011c4840  # game/audio/string_copy_counted.h:fmod_string_copy_counted, game/audio/start_thread.cpp:copy_thread_name_counted
-0x011c4970  # game/audio/create_native_thread.cpp:compare_thread_names, game/audio/fmod_thread_lookup.cpp:compare_thread_names
 0x0139cd80  # game/ai/area_block_step.h:debug_menu_add, game/ai/debug_display.cpp:debug_menu_add
 0x013a2a00  # game/ai/debug_display.cpp:debug_menu_find, game/menu/scaleform_glue.h:registry_find
 0x013a33a0  # game/ai/area_block_step.h:debug_menu_remove, game/ai/debug_display.cpp:debug_menu_remove, game/engine/debug_menu_entry_family.cpp:debug_menu_remove
@@ -85,26 +82,15 @@
 0x02fbe658  # game/engine/byte_array_assign.cpp:c_memmove, game/engine/string_assign_text.cpp:c_memmove, game/loading/resource_queue.h:c_memmove
 0x02fbe688  # game/engine/locked_regular_heap.cpp:c_memset, game/engine/regular_heap_initialize.cpp:c_memset, game/loading/file_load_queue.cpp:c_memset, game/param/special_lookups.cpp:c_memset, game/physics/instance_construct.cpp:c_memset, game/render/present_context_shader_reset.h:c_memset, game/render/swap_chain_setup.h:fill_storage
 0x02fbe728  # game/frame_timing/time_of_day.h:c_gettimeofday, game/render/swap_chain_present.cpp:c_gettimeofday
-0x02fbec78  # game/engine/semaphore.cpp:sce_wait_sema, game/kernel/semaphore_wait.cpp:kernel_wait_semaphore
-0x02fbec88  # game/engine/semaphore.cpp:sce_signal_sema, game/kernel/semaphore_signal.cpp:kernel_signal_semaphore
 0x02fbf178  # game/render/yebis_interface_release.h:c_assert, game/render/yebis_sample_parameters.cpp:c_assert
 0x02fbf1b8  # game/engine/list_push_back.h:throw_length_error, game/render/update_list_and_level_copy.cpp:throw_length_error
 0x02fbf208  # game/engine/string_assign_text.cpp:c_wmemcpy, game/engine/wide_string_assign.cpp:c_wmemcpy
 0x02fbf218  # game/engine/string_assign_text.cpp:c_wmemmove, game/engine/wide_string_assign.cpp:c_wmemmove
 0x02fbf228  # game/character/frame_update.cpp:c_wcslen, game/engine/delegate_text_event.cpp:c_wcslen, game/engine/format_string.cpp:c_wcslen, game/engine/text_encoding.h:c_wcslen, game/engine/wide_string_construct.cpp:c_wcslen, game/frame_timing/config_get_int.cpp:c_wcslen, game/frame_timing/listener_take.cpp:c_wcslen, game/loading/disk_file_device.h:c_wcslen, game/loading/resource_queue.h:c_wcslen
-0x02fbf3f8  # game/kernel/files.h:open, game/loading/kernel_file.h:kernel_open
-0x02fbf408  # game/kernel/files.h:read, game/loading/kernel_file.h:kernel_read
-0x02fbf428  # game/kernel/files.h:seek, game/loading/kernel_file.h:kernel_seek
-0x02fbf438  # game/kernel/files.h:close, game/loading/kernel_file.h:kernel_close
-0x02fbfe58  # game/frame_timing/monotonic_clock.cpp:kernel_clock_gettime, game/frame_timing/monotonic_clock.h:kernel_clock_gettime
-0x02fbfe68  # game/frame_timing/sleep.cpp:kernel_usleep, game/frame_timing/time_of_day.h:kernel_usleep, game/render/swap_chain_present.cpp:kernel_usleep
-0x02fbfea8  # game/kernel/kernel_context.h:sce_mutexattr_init, game/kernel/pthread_mutex.cpp:sce_mutexattr_init
-0x02fbfeb8  # game/kernel/kernel_context.h:sce_mutexattr_settype, game/kernel/pthread_mutex.cpp:sce_mutexattr_settype
-0x02fbfec8  # game/kernel/kernel_context.h:sce_mutex_init, game/kernel/pthread_mutex.cpp:sce_mutex_init
-0x02fbfed8  # game/kernel/kernel_context.h:sce_mutexattr_destroy, game/kernel/pthread_mutex.cpp:sce_mutexattr_destroy
-0x02fbfee8  # game/engine/pthread_mutex.h:sce_mutex_destroy, game/kernel/kernel_context.h:sce_mutex_destroy, game/kernel/light_mutex.cpp:sce_mutex_destroy, game/kernel/pthread_mutex.cpp:sce_mutex_destroy
-0x02fbfef8  # game/engine/pthread_mutex.h:sce_mutex_lock, game/kernel/kernel_context.h:sce_mutex_lock, game/kernel/light_mutex.cpp:sce_mutex_lock, game/kernel/pthread_mutex.cpp:sce_mutex_lock
-0x02fbff08  # game/engine/pthread_mutex.h:sce_mutex_unlock, game/kernel/kernel_context.h:sce_mutex_unlock, game/kernel/light_mutex.cpp:sce_mutex_unlock, game/kernel/pthread_mutex.cpp:sce_mutex_unlock
+0x02fbfe68  # game/frame_timing/time_of_day.h:kernel_usleep, game/render/swap_chain_present.cpp:kernel_usleep
+0x02fbfee8  # game/engine/pthread_mutex.h:sce_mutex_destroy, game/kernel/light_mutex.cpp:sce_mutex_destroy, game/kernel/pthread_mutex.cpp:sce_mutex_destroy
+0x02fbfef8  # game/engine/pthread_mutex.h:sce_mutex_lock, game/kernel/light_mutex.cpp:sce_mutex_lock, game/kernel/pthread_mutex.cpp:sce_mutex_lock
+0x02fbff08  # game/engine/pthread_mutex.h:sce_mutex_unlock, game/kernel/light_mutex.cpp:sce_mutex_unlock, game/kernel/pthread_mutex.cpp:sce_mutex_unlock
 0x02fc0ca8  # game/engine/allocator_of.cpp:sce_rwlock_unlock, game/engine/heap_manager_register_area.cpp:sce_rwlock_unlock, game/kernel/read_write_lock.cpp:sce_rwlock_unlock
 0x02fc0cb8  # game/kernel/light_mutex.cpp:sce_mutex_trylock, game/kernel/pthread_mutex.cpp:sce_mutex_trylock
 0x02fd5280  # game/camera/update/subject_transform.h:transform_scale, game/physics/instance_construct_helpers.cpp:unit_scale
@@ -113,7 +99,6 @@
 0x04bfeb4b  # game/render/yebis_interface_delete.cpp:destroy_count_message, game/render/yebis_interface_destruct.cpp:destroy_count_message
 0x04bfebab  # game/render/yebis_interface_delete.cpp:destroy_function_name, game/render/yebis_interface_destruct.cpp:destroy_function_name
 0x04bfebba  # game/render/yebis_interface_delete.cpp:destroy_instance_message, game/render/yebis_interface_destruct.cpp:destroy_instance_message
-0x04c7d061  # game/audio/create_native_thread.cpp:mixer_name, game/audio/fmod_thread_lookup.cpp:mixer_name
 0x04d35616  # game/character/gaitem_handle.cpp:gaitem_manager_name, game/character/gaitem_handle.h:gaitem_manager_name
 0x04d35687  # game/ai/debug_display.cpp:world_ai_manager_name, game/ai/goals.h:world_ai_manager_name
 0x04d35bbd  # game/ai/area_block_step.h:world_nvm_manager_name, game/ai/debug_display.cpp:world_nvm_manager_name
@@ -148,7 +133,6 @@
 0x056b3618  # game/render/yebis_context_instantiate.cpp:current_allocator, game/render/yebis_interface_release.h:current_allocator
 0x056b5dc0  # game/engine/fast_small_object_allocator_construct.cpp:placeholder_lock_vtable, game/engine/small_object_allocator_construct.cpp:placeholder_lock_vtable
 0x056c45d0  # game/engine/forwarding_method_families.cpp:free_block, game/engine/slot_blocks_family.cpp:free_block
-0x056d6ae8  # game/audio/thread_services.h:thread_services, game/frame_timing/monotonic_clock.cpp:clock_state_instance, game/frame_timing/monotonic_clock.h:clock_state_instance, game/kernel/kernel_context.h:kernel_context_instance
 0x0575b670  # game/engine/small_object_allocator_construct.cpp:plain_vtable, game/engine/small_object_allocator_destroy.cpp:plain_vtable
 0x057b1a80  # game/engine/shared_work_holder_family.cpp:work_holder_base_vtable, game/engine/work_holder_delete_family.cpp:work_holder_base_vtable, game/menu/scaleform_glue.h:work_holder_base_vtable
 0x057b2f60  # game/engine/condition_signal.cpp:condition_signal_vtable, game/engine/thread_construct.cpp:condition_signal_vtable
