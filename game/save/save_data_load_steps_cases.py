@@ -271,11 +271,12 @@ def options_cases():
                         level2=99),
            options_case('idle_not_started_switch_above', 0, level=99, started=False, start_switches=True,
                         level2=100, answer=0),
-           # The poll moves the global: the step reads it again before writing.
-           options_case('busy_poll_done_switches', 3, answer=0, poll_switches=True),
+           # The poll moves the global: the step reads it again before writing. Both objects start in
+           # state 5, so the 3 of a finished poll shows on whichever object it lands.
+           options_case('busy_poll_done_switches', 5, answer=0, poll_switches=True),
            options_case('busy_poll_other_switches', 3, answer=4, poll_switches=True),
            # The getter moves the global: the level was read before it.
-           options_case('busy_manager_switches', 3, answer=0, manager_switches=True, level2=0)]
+           options_case('busy_manager_switches', 5, answer=0, manager_switches=True, level2=0)]
     for st in (0, 7):
         for a in (-1, 0, 1, 2, 3, 4, 9, 10):
             name = f'state_{st}_poll_{a}'.replace('-', 'minus_')
