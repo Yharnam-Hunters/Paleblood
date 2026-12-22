@@ -2920,6 +2920,113 @@ for target, original, parameters, arguments in REGISTRY_MEMBER_TARGETS:
                       f'{{{{\n    return {original}(object + registry_offset_{{name}}, {arguments});\n}}}}\n'),
     }
 
+# Step machine runners (symbols/families.csv; replacements in game/engine/step_table.h).
+STEP_TABLE_SHARED = (STDINT + '\nstruct StepTask {\n    char unknown_0x00[0xc];\n    int32_t status;\n};\n\n'
+                     'struct StepMachine;\ntypedef void (StepMachine::*Step)(float frame_time, StepTask *task);\n\n'
+                     'struct StepMachine {\n    const void *vtable;\n    char unknown_0x08[0x4];\n    int32_t state;\n'
+                     '    char unknown_0x10[0x8];\n    bool advanced;\n    Step *steps;\n};\n\n'
+                     'enum { max_steps_per_run = 128, status_no_step = 3 };\n\n'
+                     'static inline bool run_step(StepMachine *machine, float frame_time, StepTask *task)\n{\n'
+                     '    Step step = machine->steps[machine->state];\n    if (!step)\n        return false;\n'
+                     '    (machine->*step)(frame_time, task);\n    return machine->state >= 0;\n}\n')
+MATCHING_TEMPLATES['runs_step_table_for_task'] = {
+    'header': '// Step machine runner with a task: up to 128 steps while each sets the advanced flag; status 3 when none can run.\n',
+    'suffix': '.cpp',
+    'shared': STEP_TABLE_SHARED,
+    'single': ('extern "C" void {symbol}(StepMachine *machine, float frame_time, StepTask *task)\n{{\n'
+               '    for (int count = 0; count < max_steps_per_run; ++count) {{\n'
+               '        if (!run_step(machine, frame_time, task)) {{\n'
+               '            task->status = status_no_step;\n            return;\n        }}\n'
+               '        if (!machine->advanced)\n            return;\n        machine->advanced = false;\n    }}\n}}\n'),
+}
+MATCHING_TEMPLATES['runs_step_table'] = {
+    'header': '// Step machine runner without a task: up to 128 steps while each sets the advanced flag; false when none can run.\n',
+    'suffix': '.cpp',
+    'shared': STEP_TABLE_SHARED,
+    'single': ('extern "C" bool {symbol}(StepMachine *machine, float frame_time)\n{{\n'
+               '    for (int count = 0; count < max_steps_per_run; ++count) {{\n'
+               '        if (machine->state < 0 || !run_step(machine, frame_time, 0))\n            return false;\n'
+               '        if (!machine->advanced)\n            return true;\n        machine->advanced = false;\n    }}\n'
+               '    return true;\n}}\n'),
+}
+
+
+# Deleting destructors through DLNew's release (game/engine/buffer_release.h).
+MATCHING_TEMPLATES['destroys_through_slot_8_then_releases_buffer'] = {
+    'header': ("// Deleting destructors: the destructor in table slot +8, then DLNew's operator delete: the thread's\n"
+               '// one-time release heap, else the heap that owns the object, else the fatal error.\n'),
+    'symbol_names': {'new_thread_state': 'new_thread_state_offset'},
+    'shared': (STDINT + '\nstruct heap;\ntypedef void (*free_method)(struct heap *heap, void *buffer);\n\n'
+               'struct heap_vtable {\n    uint8_t unknown_0x0[0x70];\n    free_method free;\n};\n\n'
+               'struct heap {\n    const struct heap_vtable *vtable;\n};\n\n'
+               'struct new_thread_state {\n    uint8_t unknown_0x00[0x10];\n    struct heap *release_heap;\n};\n\n'
+               'extern __thread struct new_thread_state new_thread_state;\n'
+               'struct heap *heap_owning(const void *buffer);\n'
+               'void fatal_error(const char *file, int32_t line, const char *format, ...);\n'
+               'extern const char new_source_file[];\nextern const char heap_not_found_message[];\n\n'
+               'enum { heap_not_found_line = 100 };\n\n'
+               'struct object;\n\nstruct object_vtable {\n    void (*unknown_slot_0)(struct object *object);\n'
+               '    void (*destroy)(struct object *object);\n};\n\n'
+               'struct object {\n    const struct object_vtable *vtable;\n};\n\n'
+               'static void release_buffer(void *buffer)\n{\n'
+               '    struct heap *heap = new_thread_state.release_heap;\n    new_thread_state.release_heap = 0;\n'
+               '    if (!heap) {\n        heap = heap_owning(buffer);\n        if (!heap)\n'
+               '            fatal_error(new_source_file, heap_not_found_line, heap_not_found_message);\n    }\n'
+               '    heap->vtable->free(heap, buffer);\n}\n\n'
+               'static void operator_delete(void *buffer)\n{\n    if (buffer)\n        release_buffer(buffer);\n}\n'),
+    'single': ('void {symbol}(struct object *object)\n{{\n    object->vtable->destroy(object);\n'
+               '    operator_delete(object);\n}}\n'),
+}
+
+
+# Tree erases whose nodes hold a callable (game/engine/erases_subtree_resetting_callable_at_0x50.cpp).
+MATCHING_TEMPLATES['erases_subtree_resetting_callable_at_0x50'] = {
+    'header': ('// Tree erase: free every node below this one, right subtree first (recursively), then the node: delete\n'
+               '// the callable at +0x50 (slot 0x20, told whether it lies outside the space at +0x30), clear it, and give\n'
+               '// the node back to the tree\'s allocator (slot 0x70).\n'),
+    'shared': (STDINT + '\nstruct callable;\ntypedef void (*delete_method)(struct callable *callable, _Bool deallocate);\n\n'
+               'struct callable_vtable {\n    uint8_t unknown_0x0[0x20];\n    delete_method delete_this;\n};\n\n'
+               'struct callable {\n    const struct callable_vtable *vtable;\n};\n\n'
+               'struct allocator;\ntypedef void (*free_method)(struct allocator *allocator, void *block);\n\n'
+               'struct allocator_vtable {\n    uint8_t unknown_0x0[0x70];\n    free_method free;\n};\n\n'
+               'struct allocator {\n    const struct allocator_vtable *vtable;\n};\n\n'
+               'enum { callable_space_size = 0x20 };\n\n'
+               'struct tree_node {\n    struct tree_node *left;\n    struct tree_node *parent;\n    struct tree_node *right;\n'
+               '    uint8_t color;\n    uint8_t is_nil;\n    uint8_t unknown_0x1a[0x16];\n'
+               '    uint8_t callable_space[callable_space_size];\n    struct callable *callable;\n};\n\n'
+               'struct tree {\n    uint8_t unknown_0x0[0x18];\n    struct allocator *allocator;\n};\n\n'
+               'static void callable_reset(struct tree_node *node)\n{\n    if (node->callable) {\n'
+               '        node->callable->vtable->delete_this(node->callable, (void *)node->callable != (void *)node->callable_space);\n'
+               '        node->callable = 0;\n    }\n}\n'),
+    'single': ('void {symbol}(struct tree *tree, struct tree_node *node)\n{{\n'
+               '    while (!node->is_nil) {{\n        {symbol}(tree, node->right);\n        struct tree_node *left = node->left;\n'
+               '        callable_reset(node);\n        tree->allocator->vtable->free(tree->allocator, node);\n'
+               '        node = left;\n    }}\n}}\n'),
+}
+
+
+# Keyed table writers (game/engine/keyed_table_writer.h): pointers to offsets, optional byte swap.
+KEYED_TABLE_SHARED = STDINT + '\nstruct OffsetWriter {\n    bool swap_bytes;\n    char *base;\n    uint64_t *relocations;\n    uint32_t relocation_count;\n};\n\nstatic inline void reverse_word(void *word)\n{\n    uint32_t value;\n    __builtin_memcpy(&value, word, sizeof value);\n    value = __builtin_bswap32(value);\n    __builtin_memcpy(word, &value, sizeof value);\n}\n\nenum { bits_per_word = 32 };\n\nstatic inline uint64_t reverse_quad_word(uint64_t value)\n{\n    return __builtin_bswap32(static_cast<uint32_t>(value >> bits_per_word)) | static_cast<uint64_t>(__builtin_bswap32(static_cast<uint32_t>(value))) << bits_per_word;\n}\n\nstatic inline void swap_word(OffsetWriter *writer, void *word)\n{\n    if (writer->swap_bytes)\n        reverse_word(word);\n}\n\ntemplate <class T> static inline void relocate(OffsetWriter *writer, T **field)\n{\n    char *const base = writer->base;\n    const uint64_t field_offset = reinterpret_cast<char *>(field) - base;\n    *field = reinterpret_cast<T *>(reinterpret_cast<char *>(*field) - base);\n    writer->relocations[writer->relocation_count++] = field_offset;\n    if (writer->swap_bytes) {\n        uint64_t value;\n        __builtin_memcpy(&value, field, sizeof value);\n        value = reverse_quad_word(value);\n        __builtin_memcpy(field, &value, sizeof value);\n    }\n}\n\nenum { quad_record_words = 4, octet_record_words = 8 };\n\nstruct WordRecord { uint32_t word; };\nstruct QuadRecord { uint32_t words[quad_record_words]; };\nstruct OctetRecord { uint32_t words[octet_record_words]; };\n\nstatic inline void swap_value(OffsetWriter *writer, uint32_t *value) { swap_word(writer, value); }\n\ntemplate <class Record> static inline void swap_value(OffsetWriter *writer, Record *record)\n{\n    if (!writer->swap_bytes)\n        return;\n    for (uint32_t &word : record->words)\n        reverse_word(&word);\n}\n\nstatic inline void swap_value(OffsetWriter *writer, WordRecord *record)\n{\n    if (writer->swap_bytes)\n        reverse_word(&record->word);\n}\n\ntemplate <class Value> struct KeyedTable {\n    char unknown_0x00[0x8];\n    uint32_t *keys;\n    Value *values;\n    int32_t key_count;\n};\n\ntemplate <class Value>\nstatic inline bool write_keyed_table(OffsetWriter *writer, KeyedTable<Value> *table, int values_per_key, int extra_values)\n{\n    uint32_t *keys = table->keys;\n    if (keys)\n        relocate(writer, &table->keys);\n    for (int i = 0; i < table->key_count; ++i)\n        swap_word(writer, &keys[i]);\n    const int value_count = table->key_count * values_per_key + extra_values;\n    Value *values = table->values;\n    if (values)\n        relocate(writer, &table->values);\n    for (int i = 0; i < value_count; ++i)\n        swap_value(writer, &values[i]);\n    swap_word(writer, &table->key_count);\n    return true;\n}\n'
+KEYED_TABLE_VALUES = (
+    ('serializes_keyed_table_of_words', 'uint32_t', 1, 0, 'words, one per key'),
+    ('serializes_keyed_table_of_word_records', 'WordRecord', 1, 0, 'one-word records, one per key'),
+    ('serializes_keyed_table_of_word_records_x3', 'WordRecord', 3, 0, 'one-word records, three per key'),
+    ('serializes_keyed_table_of_word_records_x3_plus_2', 'WordRecord', 3, 2, 'one-word records, three per key and two more'),
+    ('serializes_keyed_table_of_16_byte_records', 'QuadRecord', 1, 0, 'records of four words, one per key'),
+    ('serializes_keyed_table_of_32_byte_records', 'OctetRecord', 1, 0, 'records of eight words, one per key'),
+)
+for family, value, per_key, extra, what in KEYED_TABLE_VALUES:
+    MATCHING_TEMPLATES[family] = {
+        'header': ('// Keyed table writer: the keys and values pointers become offsets from the writer\'s base (each\n'
+                   f'// recorded as a relocation) and every word is byte-swapped when the writer asks; values are {what}.\n'),
+        'suffix': '.cpp',
+        'shared': KEYED_TABLE_SHARED,
+        'single': (f'enum {{{{ values_per_key = {per_key}, extra_values = {extra} }}}};\n\n'
+                   'extern "C" bool {symbol}(void *unused_self, OffsetWriter *writer, '
+                   f'KeyedTable<{value}> *table)\n{{{{\n'
+                   '    return write_keyed_table(writer, table, values_per_key, extra_values);\n}}\n'),
+    }
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])

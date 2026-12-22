@@ -1,0 +1,15 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x01860c50,engine_destroys_through_slot_8_then_releases_buffer_01860c50,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_through_slot_8_then_releases_buffer.c,56399b0a9f4e2e37,2026-12-22
+0x020ebc40,engine_destroys_through_slot_8_then_releases_buffer_020ebc40,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_through_slot_8_then_releases_buffer.c,56399b0a9f4e2e37,2026-12-22
+0x020edca0,engine_destroys_through_slot_8_then_releases_buffer_020edca0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_through_slot_8_then_releases_buffer.c,56399b0a9f4e2e37,2026-12-22
+0x021172d0,engine_destroys_through_slot_8_then_releases_buffer_021172d0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_through_slot_8_then_releases_buffer.c,56399b0a9f4e2e37,2026-12-22
+0x021280b0,engine_destroys_through_slot_8_then_releases_buffer_021280b0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_through_slot_8_then_releases_buffer.c,56399b0a9f4e2e37,2026-12-22
+0x0213c460,engine_destroys_through_slot_8_then_releases_buffer_0213c460,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_through_slot_8_then_releases_buffer.c,56399b0a9f4e2e37,2026-12-22
+0x0214fb20,engine_destroys_through_slot_8_then_releases_buffer_0214fb20,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_through_slot_8_then_releases_buffer.c,56399b0a9f4e2e37,2026-12-22
+0x0225b670,engine_destroys_through_slot_8_then_releases_buffer_0225b670,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_through_slot_8_then_releases_buffer.c,56399b0a9f4e2e37,2026-12-22
+0x02276cd0,engine_destroys_through_slot_8_then_releases_buffer_02276cd0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_through_slot_8_then_releases_buffer.c,56399b0a9f4e2e37,2026-12-22
+0x022a7ec0,engine_destroys_through_slot_8_then_releases_buffer_022a7ec0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_through_slot_8_then_releases_buffer.c,56399b0a9f4e2e37,2026-12-22
+0x022a82f0,engine_destroys_through_slot_8_then_releases_buffer_022a82f0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_through_slot_8_then_releases_buffer.c,56399b0a9f4e2e37,2026-12-22
+0x02373ab0,engine_destroys_through_slot_8_then_releases_buffer_02373ab0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_through_slot_8_then_releases_buffer.c,56399b0a9f4e2e37,2026-12-22
+0x0238b730,engine_destroys_through_slot_8_then_releases_buffer_0238b730,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_through_slot_8_then_releases_buffer.c,56399b0a9f4e2e37,2026-12-22
+0x02433a00,engine_destroys_through_slot_8_then_releases_buffer_02433a00,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/destroys_through_slot_8_then_releases_buffer.c,56399b0a9f4e2e37,2026-12-22

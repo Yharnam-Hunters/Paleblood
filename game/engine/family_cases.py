@@ -50,6 +50,39 @@ callable, one outside and one inside its slot's storage; the wide string inline 
 and callables and member destructors that rewrite the string's capacity, a block's flags, its
 releaser and its value, which show each is read after the calls before it (with control mutants).
 
+runs_step_table_for_task and runs_step_table: the copies of two step machine runners
+(step_table.h). Their cases are step_table_family_cases.py's: direct, virtual and adjusted steps,
+a missing step first or later, states that go negative after a step (with the flag set or
+clear), a flag left set from before, a flag with only the high bit, the 128-step limit, and a
+negative state before the first step (read from the table by one runner, refused by the other).
+
+destroys_through_slot_8_then_releases_buffer: the copies of a deleting destructor that calls the
+destructor in table slot +8, then DLNew's release (destroys_through_slot_8_then_releases_buffer.cpp).
+Their cases are release_buffer_family_cases.py's: the thread's release heap set or clear, no
+owning heap (the fatal error), and destructors that set or clear the release heap or rewrite
+the object's table.
+
+erases_subtree_resetting_callable_at_0x50: the copies of a red-black tree erase whose nodes hold
+a callable at +0x50 (erases_subtree_resetting_callable_at_0x50.cpp). Their cases are
+callable_tree_family_cases.py's: a five-node tree erased from several nodes, callables absent, in
+the node's own space, inside it or in buffers of their own, and deletes and frees that rewrite the
+node's left child.
+
+serializes_keyed_table_of_*: the copies of the keyed table writers, one family per value layout
+(keyed_table_writer.h). Their cases are keyed_table_family_cases.py's: both byte orders, null
+pointers, zero and negative counts, a moved base, and keys, values or relocations that overlap the
+count or the writer's byte-order flag.
+
+packs_keyed_table_*: the copies of the keyed table packers, one family per value layout
+(keyed_table_pool.h). Their cases are keyed_table_pool_family_cases.py's: both slot groups, keys
+or values missing, byte counts and used sizes that wrap, and copies and map lookups that change
+the count, the values pointer or the used size read after them.
+
+constructs_list_on_default_allocator: the copies of the engine list's default constructor
+(constructs_list_on_default_allocator.cpp). Their cases are list_construct_family_cases.py's: the
+default allocator set or created, a valid or invalid heap, and a failed allocation inside a
+transaction.
+
 sorts_16_byte_elements_with_comparator: the copies of 0x0292d520's quicksort
 (sort_16_byte_elements_family.cpp). The cases replay the sort in Python to script every
 comparator call: one to seven elements in order, reversed, mixed, with equal and negative keys,
@@ -3333,3 +3366,36 @@ for _target in _registry_thunks.TARGETS:
     CASES[_family] = _registry_thunks.thunk_cases(_target)
     MUTANTS[_family] = ['bb_mutant_does_nothing'] + [f'bb_mutant_registry_{_target}_{kind}'
                                                      for kind in ('unadjusted', 'member_at_8', 'inverted')]
+
+
+# The step machine runners (step_table.h).
+_step_tables = _load('step_table_family_cases')
+CASES.update(_step_tables.CASES)
+MUTANTS.update(_step_tables.MUTANTS)
+
+
+# Deleting destructors through DLNew's release (buffer_release.h).
+_release_buffer = _load('release_buffer_family_cases')
+CASES.update(_release_buffer.CASES)
+MUTANTS.update(_release_buffer.MUTANTS)
+
+
+# Tree erases whose nodes hold a callable (erases_subtree_resetting_callable_at_0x50.cpp).
+_callable_tree = _load('callable_tree_family_cases')
+CASES.update(_callable_tree.CASES)
+MUTANTS.update(_callable_tree.MUTANTS)
+
+# Keyed table writers (keyed_table_writer.h).
+_keyed_table = _load('keyed_table_family_cases')
+CASES.update(_keyed_table.CASES)
+MUTANTS.update(_keyed_table.MUTANTS)
+
+# Keyed table packers (keyed_table_pool.h).
+_keyed_table_pool = _load('keyed_table_pool_family_cases')
+CASES.update(_keyed_table_pool.CASES)
+MUTANTS.update(_keyed_table_pool.MUTANTS)
+
+# The engine list's default constructor (constructs_list_on_default_allocator.cpp).
+_list_construct = _load('list_construct_family_cases')
+CASES.update(_list_construct.CASES)
+MUTANTS.update(_list_construct.MUTANTS)

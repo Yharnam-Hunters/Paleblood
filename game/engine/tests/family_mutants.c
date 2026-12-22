@@ -3539,3 +3539,1148 @@ void bb_mutant_throws_list_too_long(void)
 {
     ((mutant_length_error *)rt_guest(MUTANT_LENGTH_ERROR))((const char *)rt_guest(MUTANT_LIST_TOO_LONG_MESSAGE));
 }
+
+/* runs_step_table_for_task and runs_step_table (game/engine/step_table.h): wrong runners. */
+struct mutant_step_entry {
+    uintptr_t function;
+    intptr_t adjustment;
+};
+typedef void mutant_step_fn(void *machine, float frame_time, void *task);
+
+enum { MUTANT_STEP_STATE = 0xc, MUTANT_STEP_ADVANCED = 0x18, MUTANT_STEP_TABLE = 0x20, MUTANT_STEP_STATUS = 0xc };
+enum { MUTANT_MAX_STEPS = 128, MUTANT_STATUS_NO_STEP = 3 };
+
+static int32_t mutant_step_state(const uint8_t *machine)
+{
+    return *(const int32_t *)(machine + MUTANT_STEP_STATE);
+}
+
+static int mutant_run_step(uint8_t *machine, float frame_time, void *task)
+{
+    const struct mutant_step_entry *entry =
+        *(const struct mutant_step_entry **)(machine + MUTANT_STEP_TABLE) + mutant_step_state(machine);
+    if (entry->function == 0)
+        return 0;
+    uint8_t *target = machine + entry->adjustment;
+    mutant_step_fn *step = (entry->function & 1)
+        ? *(mutant_step_fn **)(*(uint8_t **)target + entry->function - 1)
+        : (mutant_step_fn *)entry->function;
+    step(target, frame_time, task);
+    return mutant_step_state(machine) >= 0;
+}
+
+/* One step, never a second. */
+void bb_mutant_step_table_runs_one_step(uint8_t *machine, float frame_time, uint8_t *task)
+{
+    if (!mutant_run_step(machine, frame_time, task))
+        *(int32_t *)(task + MUTANT_STEP_STATUS) = MUTANT_STATUS_NO_STEP;
+}
+
+/* Refuses a negative state before reading the table, as the other runner does. */
+void bb_mutant_step_table_checks_state_first(uint8_t *machine, float frame_time, uint8_t *task)
+{
+    for (int count = 0; count < MUTANT_MAX_STEPS; ++count) {
+        if (mutant_step_state(machine) < 0 || !mutant_run_step(machine, frame_time, task)) {
+            *(int32_t *)(task + MUTANT_STEP_STATUS) = MUTANT_STATUS_NO_STEP;
+            return;
+        }
+        if (!machine[MUTANT_STEP_ADVANCED])
+            return;
+        machine[MUTANT_STEP_ADVANCED] = 0;
+    }
+}
+
+/* Never clears the advanced flag. */
+void bb_mutant_step_table_keeps_flag(uint8_t *machine, float frame_time, uint8_t *task)
+{
+    for (int count = 0; count < MUTANT_MAX_STEPS; ++count) {
+        if (!mutant_run_step(machine, frame_time, task)) {
+            *(int32_t *)(task + MUTANT_STEP_STATUS) = MUTANT_STATUS_NO_STEP;
+            return;
+        }
+        if (!machine[MUTANT_STEP_ADVANCED])
+            return;
+    }
+}
+
+/* Reads the table at a negative state instead of refusing it. */
+_Bool bb_mutant_step_table_skips_state_check(uint8_t *machine, float frame_time)
+{
+    for (int count = 0; count < MUTANT_MAX_STEPS; ++count) {
+        if (!mutant_run_step(machine, frame_time, 0))
+            return 0;
+        if (!machine[MUTANT_STEP_ADVANCED])
+            return 1;
+        machine[MUTANT_STEP_ADVANCED] = 0;
+    }
+    return 1;
+}
+
+/* Reports failure when the 128 steps run out. */
+_Bool bb_mutant_step_table_limit_fails(uint8_t *machine, float frame_time)
+{
+    for (int count = 0; count < MUTANT_MAX_STEPS; ++count) {
+        if (mutant_step_state(machine) < 0 || !mutant_run_step(machine, frame_time, 0))
+            return 0;
+        if (!machine[MUTANT_STEP_ADVANCED])
+            return 1;
+        machine[MUTANT_STEP_ADVANCED] = 0;
+    }
+    return 0;
+}
+
+/* Never clears the advanced flag (the runner without a task). */
+_Bool bb_mutant_step_table_keeps_flag_plain(uint8_t *machine, float frame_time)
+{
+    for (int count = 0; count < MUTANT_MAX_STEPS; ++count) {
+        if (mutant_step_state(machine) < 0 || !mutant_run_step(machine, frame_time, 0))
+            return 0;
+        if (!machine[MUTANT_STEP_ADVANCED])
+            return 1;
+    }
+    return 1;
+}
+
+/* A step from TABLE at the machine's state; UNADJUSTED_TABLE reads a virtual step's slot from the
+   machine's own virtual table instead of the adjusted object's. */
+static int mutant_run_step_from(uint8_t *machine, const struct mutant_step_entry *table, float frame_time,
+                                void *task, int unadjusted_table)
+{
+    const struct mutant_step_entry *entry = table + mutant_step_state(machine);
+    if (entry->function == 0)
+        return 0;
+    uint8_t *target = machine + entry->adjustment;
+    uint8_t *table_owner = unadjusted_table ? machine : target;
+    mutant_step_fn *step = (entry->function & 1)
+        ? *(mutant_step_fn **)(*(uint8_t **)table_owner + entry->function - 1)
+        : (mutant_step_fn *)entry->function;
+    step(target, frame_time, task);
+    return mutant_step_state(machine) >= 0;
+}
+
+static const struct mutant_step_entry *mutant_step_table(const uint8_t *machine)
+{
+    return *(const struct mutant_step_entry *const *)(machine + MUTANT_STEP_TABLE);
+}
+
+/* The runner with a task; UNADJUSTED_TABLE as above, READ_ONCE keeps the step table it saw first. */
+static void mutant_run_for_task(uint8_t *machine, float frame_time, uint8_t *task, int unadjusted_table,
+                                int read_once)
+{
+    const struct mutant_step_entry *first_table = mutant_step_table(machine);
+    for (int count = 0; count < MUTANT_MAX_STEPS; ++count) {
+        const struct mutant_step_entry *table = read_once ? first_table : mutant_step_table(machine);
+        if (!mutant_run_step_from(machine, table, frame_time, task, unadjusted_table)) {
+            *(int32_t *)(task + MUTANT_STEP_STATUS) = MUTANT_STATUS_NO_STEP;
+            return;
+        }
+        if (!machine[MUTANT_STEP_ADVANCED])
+            return;
+        machine[MUTANT_STEP_ADVANCED] = 0;
+    }
+}
+
+/* The runner without a task, with the same two faults to choose from. */
+static _Bool mutant_run_plain(uint8_t *machine, float frame_time, int unadjusted_table, int read_once)
+{
+    const struct mutant_step_entry *first_table = mutant_step_table(machine);
+    for (int count = 0; count < MUTANT_MAX_STEPS; ++count) {
+        const struct mutant_step_entry *table = read_once ? first_table : mutant_step_table(machine);
+        if (mutant_step_state(machine) < 0 || !mutant_run_step_from(machine, table, frame_time, 0, unadjusted_table))
+            return 0;
+        if (!machine[MUTANT_STEP_ADVANCED])
+            return 1;
+        machine[MUTANT_STEP_ADVANCED] = 0;
+    }
+    return 1;
+}
+
+/* A virtual step's slot read from the machine's own table, not the adjusted object's. */
+void bb_mutant_step_table_unadjusted_virtual_table(uint8_t *machine, float frame_time, uint8_t *task)
+{
+    mutant_run_for_task(machine, frame_time, task, 1, 0);
+}
+
+/* The step table pointer read once, before the first step. */
+void bb_mutant_step_table_reads_table_once(uint8_t *machine, float frame_time, uint8_t *task)
+{
+    mutant_run_for_task(machine, frame_time, task, 0, 1);
+}
+
+_Bool bb_mutant_step_table_plain_unadjusted_virtual_table(uint8_t *machine, float frame_time)
+{
+    return mutant_run_plain(machine, frame_time, 1, 0);
+}
+
+_Bool bb_mutant_step_table_plain_reads_table_once(uint8_t *machine, float frame_time)
+{
+    return mutant_run_plain(machine, frame_time, 0, 1);
+}
+
+/* destroys_through_slot_8_then_releases_buffer (game/engine/buffer_release.h): wrong deleting
+   destructors. */
+#define MUTANT_NEW_STATE_OFFSET 0x057e44a8u
+#define MUTANT_HEAP_OWNING 0x0247b720u
+enum { MUTANT_RELEASE_HEAP = 0x10, MUTANT_HEAP_FREE_SLOT = 0x70, MUTANT_DESTROY_SLOT = 0x8 };
+
+typedef void mutant_object_fn(void *object);
+typedef void *mutant_heap_owning_fn(const void *buffer);
+typedef void mutant_heap_free_fn(void *heap, void *buffer);
+
+static void **mutant_release_heap_slot(void)
+{
+    uint8_t *thread;
+    __asm__ volatile("movq %%gs:0, %0" : "=r"(thread));
+    return (void **)(thread + *(const int64_t *)rt_guest(MUTANT_NEW_STATE_OFFSET) + MUTANT_RELEASE_HEAP);
+}
+
+static void mutant_destroy_at(void *object, unsigned slot)
+{
+    (*(mutant_object_fn **)(*(uint8_t **)object + slot))(object);
+}
+
+static void mutant_free_to(void *heap, void *buffer)
+{
+    (*(mutant_heap_free_fn **)(*(uint8_t **)heap + MUTANT_HEAP_FREE_SLOT))(heap, buffer);
+}
+
+static void *mutant_owning_heap(void *buffer)
+{
+    return ((mutant_heap_owning_fn *)rt_guest(MUTANT_HEAP_OWNING))(buffer);
+}
+
+/* Frees to the owning heap even when the thread has a release heap. */
+void bb_mutant_release_ignores_thread_heap(void *object)
+{
+    mutant_destroy_at(object, MUTANT_DESTROY_SLOT);
+    mutant_free_to(mutant_owning_heap(object), object);
+}
+
+/* Takes the release heap before the destructor runs. */
+void bb_mutant_release_before_destroying(void *object)
+{
+    void **slot = mutant_release_heap_slot();
+    void *heap = *slot;
+    *slot = 0;
+    mutant_destroy_at(object, MUTANT_DESTROY_SLOT);
+    mutant_free_to(heap ? heap : mutant_owning_heap(object), object);
+}
+
+/* Uses the release heap but leaves it set for the next release. */
+void bb_mutant_release_keeps_thread_heap(void *object)
+{
+    mutant_destroy_at(object, MUTANT_DESTROY_SLOT);
+    void *heap = *mutant_release_heap_slot();
+    mutant_free_to(heap ? heap : mutant_owning_heap(object), object);
+}
+
+/* Calls the first slot of the table instead of the second. */
+void bb_mutant_release_destroys_through_slot_0(void *object)
+{
+    void **slot = mutant_release_heap_slot();
+    mutant_destroy_at(object, 0);
+    void *heap = *slot;
+    *slot = 0;
+    mutant_free_to(heap ? heap : mutant_owning_heap(object), object);
+}
+
+/* erases_subtree_resetting_callable_at_0x50: wrong tree erases. */
+enum { MUTANT_NODE_IS_NIL = 0x19, MUTANT_NODE_RIGHT = 0x10, MUTANT_NODE_SPACE = 0x30, MUTANT_NODE_CALLABLE = 0x50,
+       MUTANT_TREE_ALLOCATOR = 0x18, MUTANT_CALLABLE_DELETE_SLOT = 0x20, MUTANT_ALLOCATOR_FREE_SLOT = 0x70 };
+enum mutant_tree_fault { MUTANT_TREE_SKIPS_CALLABLES, MUTANT_TREE_ALWAYS_DEALLOCATES, MUTANT_TREE_KEEPS_POINTER,
+                         MUTANT_TREE_LEFT_AFTER_FREE, MUTANT_TREE_LEFT_FIRST, MUTANT_TREE_CLEARS_FIRST,
+                         MUTANT_TREE_ALLOCATOR_EARLY };
+
+typedef void mutant_delete_fn(void *callable, _Bool deallocate);
+typedef void mutant_free_fn(void *allocator, void *block);
+
+static void mutant_tree_free_node(void *allocator, uint8_t *node)
+{
+    (*(mutant_free_fn **)(*(uint8_t **)allocator + MUTANT_ALLOCATOR_FREE_SLOT))(allocator, node);
+}
+
+static void mutant_tree_reset(uint8_t *node, enum mutant_tree_fault fault)
+{
+    uint8_t **slot = (uint8_t **)(node + MUTANT_NODE_CALLABLE);
+    if (!*slot || fault == MUTANT_TREE_SKIPS_CALLABLES)
+        return;
+    _Bool outside = fault == MUTANT_TREE_ALWAYS_DEALLOCATES || *slot != node + MUTANT_NODE_SPACE;
+    uint8_t *callable = *slot;
+    if (fault == MUTANT_TREE_CLEARS_FIRST)
+        *slot = 0;
+    (*(mutant_delete_fn **)(*(uint8_t **)callable + MUTANT_CALLABLE_DELETE_SLOT))(callable, outside);
+    if (fault != MUTANT_TREE_KEEPS_POINTER && fault != MUTANT_TREE_CLEARS_FIRST)
+        *slot = 0;
+}
+
+static void mutant_tree_erase(uint8_t *tree, uint8_t *node, enum mutant_tree_fault fault)
+{
+    while (!node[MUTANT_NODE_IS_NIL]) {
+        uint8_t *left = *(uint8_t **)node;
+        if (fault == MUTANT_TREE_LEFT_FIRST) {
+            mutant_tree_erase(tree, left, fault);
+            left = *(uint8_t **)(node + MUTANT_NODE_RIGHT);
+        } else {
+            mutant_tree_erase(tree, *(uint8_t **)(node + MUTANT_NODE_RIGHT), fault);
+        }
+        void *early_allocator = *(void **)(tree + MUTANT_TREE_ALLOCATOR);
+        mutant_tree_reset(node, fault);
+        void *allocator = fault == MUTANT_TREE_ALLOCATOR_EARLY ? early_allocator : *(void **)(tree + MUTANT_TREE_ALLOCATOR);
+        mutant_tree_free_node(allocator, node);
+        node = fault == MUTANT_TREE_LEFT_AFTER_FREE ? *(uint8_t **)node : left;
+    }
+}
+
+/* Frees the nodes without deleting their callables. */
+void bb_mutant_callable_tree_skips_callables(uint8_t *tree, uint8_t *node)
+{
+    mutant_tree_erase(tree, node, MUTANT_TREE_SKIPS_CALLABLES);
+}
+
+/* Tells every callable to deallocate, also one in the node's own space. */
+void bb_mutant_callable_tree_always_deallocates(uint8_t *tree, uint8_t *node)
+{
+    mutant_tree_erase(tree, node, MUTANT_TREE_ALWAYS_DEALLOCATES);
+}
+
+/* Leaves the callable pointer set after the delete. */
+void bb_mutant_callable_tree_keeps_pointer(uint8_t *tree, uint8_t *node)
+{
+    mutant_tree_erase(tree, node, MUTANT_TREE_KEEPS_POINTER);
+}
+
+/* Reads the left child after the node is freed. */
+void bb_mutant_callable_tree_reads_left_after_free(uint8_t *tree, uint8_t *node)
+{
+    mutant_tree_erase(tree, node, MUTANT_TREE_LEFT_AFTER_FREE);
+}
+
+/* Erases the left subtree first and goes on along the right. */
+void bb_mutant_callable_tree_left_first(uint8_t *tree, uint8_t *node)
+{
+    mutant_tree_erase(tree, node, MUTANT_TREE_LEFT_FIRST);
+}
+
+/* Clears the callable pointer before the delete instead of after it. */
+void bb_mutant_callable_tree_clears_first(uint8_t *tree, uint8_t *node)
+{
+    mutant_tree_erase(tree, node, MUTANT_TREE_CLEARS_FIRST);
+}
+
+/* Reads the tree's allocator before the delete instead of after it. */
+void bb_mutant_callable_tree_allocator_early(uint8_t *tree, uint8_t *node)
+{
+    mutant_tree_erase(tree, node, MUTANT_TREE_ALLOCATOR_EARLY);
+}
+
+
+/* Keyed table writers (game/engine/keyed_table_writer.h). */
+struct mutant_offset_writer {
+    uint8_t swap_bytes;
+    uint8_t unknown_0x01[0x7];
+    uint8_t *base;
+    uint64_t *relocations;
+    uint32_t relocation_count;
+};
+
+struct mutant_keyed_table {
+    uint8_t unknown_0x00[0x8];
+    uint8_t *keys;
+    uint8_t *values;
+    int32_t key_count;
+};
+
+struct mutant_keyed_layout {
+    int value_words;
+    int values_per_key;
+    int extra_values;
+};
+
+enum mutant_keyed_fault { MUTANT_KEYED_NONE, MUTANT_KEYED_COUNT_ONCE, MUTANT_KEYED_VALUE_COUNT_LATE,
+                          MUTANT_KEYED_FLAG_ONCE, MUTANT_KEYED_NO_POINTER_SWAP, MUTANT_KEYED_RELOCATES_TARGET,
+                          MUTANT_KEYED_VALUES_EARLY };
+
+enum { MUTANT_KEYED_WORD_BYTES = 4 };
+
+static void mutant_keyed_reverse_word(void *word)
+{
+    uint32_t value;
+    __builtin_memcpy(&value, word, sizeof value);
+    value = __builtin_bswap32(value);
+    __builtin_memcpy(word, &value, sizeof value);
+}
+
+static _Bool mutant_keyed_swapping(const struct mutant_offset_writer *writer, enum mutant_keyed_fault fault,
+                                   _Bool swap_at_start)
+{
+    return fault == MUTANT_KEYED_FLAG_ONCE ? swap_at_start : writer->swap_bytes != 0;
+}
+
+static void mutant_keyed_relocate(struct mutant_offset_writer *writer, uint8_t **field, enum mutant_keyed_fault fault,
+                                  _Bool swap_at_start)
+{
+    uint8_t *base = writer->base;
+    uint64_t recorded = (uint64_t)((uint8_t *)field - base);
+    if (fault == MUTANT_KEYED_RELOCATES_TARGET)
+        recorded = (uint64_t)(*field - base);
+    *field = (uint8_t *)(uintptr_t)(*field - base);
+    writer->relocations[writer->relocation_count++] = recorded;
+    if (fault != MUTANT_KEYED_NO_POINTER_SWAP && mutant_keyed_swapping(writer, fault, swap_at_start)) {
+        uint64_t value;
+        __builtin_memcpy(&value, field, sizeof value);
+        value = __builtin_bswap64(value);
+        __builtin_memcpy(field, &value, sizeof value);
+    }
+}
+
+static _Bool mutant_keyed_write(struct mutant_offset_writer *writer, struct mutant_keyed_table *table,
+                                struct mutant_keyed_layout layout, enum mutant_keyed_fault fault)
+{
+    const _Bool swap_at_start = writer->swap_bytes != 0;
+    uint8_t *const early_values = table->values;
+    uint8_t *keys = table->keys;
+    if (keys)
+        mutant_keyed_relocate(writer, &table->keys, fault, swap_at_start);
+    const int32_t first_count = table->key_count;
+    for (int i = 0; i < (fault == MUTANT_KEYED_COUNT_ONCE ? first_count : table->key_count); ++i) {
+        if (mutant_keyed_swapping(writer, fault, swap_at_start))
+            mutant_keyed_reverse_word(keys + i * MUTANT_KEYED_WORD_BYTES);
+    }
+    int value_count = (int)((uint32_t)table->key_count * (uint32_t)layout.values_per_key + (uint32_t)layout.extra_values);
+    uint8_t *values = fault == MUTANT_KEYED_VALUES_EARLY ? early_values : table->values;
+    if (values)
+        mutant_keyed_relocate(writer, &table->values, fault, swap_at_start);
+    if (fault == MUTANT_KEYED_VALUE_COUNT_LATE) {
+        /* Read through memory: the relocation, a uint64_t store, may have written the count. */
+        int32_t late_count;
+        __builtin_memcpy(&late_count, &table->key_count, sizeof late_count);
+        value_count = (int)((uint32_t)late_count * (uint32_t)layout.values_per_key + (uint32_t)layout.extra_values);
+    }
+    for (int i = 0; i < value_count; ++i) {
+        if (!mutant_keyed_swapping(writer, fault, swap_at_start))
+            continue;
+        for (int word = 0; word < layout.value_words; ++word)
+            mutant_keyed_reverse_word(values + (i * layout.value_words + word) * MUTANT_KEYED_WORD_BYTES);
+    }
+    if (mutant_keyed_swapping(writer, fault, swap_at_start))
+        mutant_keyed_reverse_word(&table->key_count);
+    return 1;
+}
+
+static const struct mutant_keyed_layout MUTANT_KEYED_WORDS = { 1, 1, 0 };
+
+/* Reads the key count once instead of after every key. */
+_Bool bb_mutant_keyed_words_count_once(void *unused_self, struct mutant_offset_writer *writer,
+                                       struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_WORDS, MUTANT_KEYED_COUNT_ONCE);
+}
+
+/* Takes the value count after relocating the values pointer. */
+_Bool bb_mutant_keyed_words_value_count_late(void *unused_self, struct mutant_offset_writer *writer,
+                                             struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_WORDS, MUTANT_KEYED_VALUE_COUNT_LATE);
+}
+
+/* Reads the byte-order flag once, at the start. */
+_Bool bb_mutant_keyed_words_flag_once(void *unused_self, struct mutant_offset_writer *writer,
+                                      struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_WORDS, MUTANT_KEYED_FLAG_ONCE);
+}
+
+/* Leaves the relocated pointers in the native byte order. */
+_Bool bb_mutant_keyed_words_no_pointer_swap(void *unused_self, struct mutant_offset_writer *writer,
+                                            struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_WORDS, MUTANT_KEYED_NO_POINTER_SWAP);
+}
+
+/* Records the pointer target's offset instead of the pointer's own. */
+_Bool bb_mutant_keyed_words_relocates_target(void *unused_self, struct mutant_offset_writer *writer,
+                                             struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_WORDS, MUTANT_KEYED_RELOCATES_TARGET);
+}
+
+static const struct mutant_keyed_layout MUTANT_KEYED_RECORDS = { 1, 1, 0 };
+
+/* Reads the key count once instead of after every key. */
+_Bool bb_mutant_keyed_records_count_once(void *unused_self, struct mutant_offset_writer *writer,
+                                         struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS, MUTANT_KEYED_COUNT_ONCE);
+}
+
+/* Takes the value count after relocating the values pointer. */
+_Bool bb_mutant_keyed_records_value_count_late(void *unused_self, struct mutant_offset_writer *writer,
+                                               struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS, MUTANT_KEYED_VALUE_COUNT_LATE);
+}
+
+/* Reads the byte-order flag once, at the start. */
+_Bool bb_mutant_keyed_records_flag_once(void *unused_self, struct mutant_offset_writer *writer,
+                                        struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS, MUTANT_KEYED_FLAG_ONCE);
+}
+
+/* Leaves the relocated pointers in the native byte order. */
+_Bool bb_mutant_keyed_records_no_pointer_swap(void *unused_self, struct mutant_offset_writer *writer,
+                                              struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS, MUTANT_KEYED_NO_POINTER_SWAP);
+}
+
+/* Records the pointer target's offset instead of the pointer's own. */
+_Bool bb_mutant_keyed_records_relocates_target(void *unused_self, struct mutant_offset_writer *writer,
+                                               struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS, MUTANT_KEYED_RELOCATES_TARGET);
+}
+
+static const struct mutant_keyed_layout MUTANT_KEYED_RECORDS_X3 = { 1, 3, 0 };
+
+/* Reads the key count once instead of after every key. */
+_Bool bb_mutant_keyed_records_x3_count_once(void *unused_self, struct mutant_offset_writer *writer,
+                                            struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS_X3, MUTANT_KEYED_COUNT_ONCE);
+}
+
+/* Takes the value count after relocating the values pointer. */
+_Bool bb_mutant_keyed_records_x3_value_count_late(void *unused_self, struct mutant_offset_writer *writer,
+                                                  struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS_X3, MUTANT_KEYED_VALUE_COUNT_LATE);
+}
+
+/* Reads the byte-order flag once, at the start. */
+_Bool bb_mutant_keyed_records_x3_flag_once(void *unused_self, struct mutant_offset_writer *writer,
+                                           struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS_X3, MUTANT_KEYED_FLAG_ONCE);
+}
+
+/* Leaves the relocated pointers in the native byte order. */
+_Bool bb_mutant_keyed_records_x3_no_pointer_swap(void *unused_self, struct mutant_offset_writer *writer,
+                                                 struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS_X3, MUTANT_KEYED_NO_POINTER_SWAP);
+}
+
+/* Records the pointer target's offset instead of the pointer's own. */
+_Bool bb_mutant_keyed_records_x3_relocates_target(void *unused_self, struct mutant_offset_writer *writer,
+                                                  struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS_X3, MUTANT_KEYED_RELOCATES_TARGET);
+}
+
+static const struct mutant_keyed_layout MUTANT_KEYED_RECORDS_X3_PLUS_2 = { 1, 3, 2 };
+
+/* Reads the key count once instead of after every key. */
+_Bool bb_mutant_keyed_records_x3_plus_2_count_once(void *unused_self, struct mutant_offset_writer *writer,
+                                                   struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS_X3_PLUS_2, MUTANT_KEYED_COUNT_ONCE);
+}
+
+/* Takes the value count after relocating the values pointer. */
+_Bool bb_mutant_keyed_records_x3_plus_2_value_count_late(void *unused_self, struct mutant_offset_writer *writer,
+                                                         struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS_X3_PLUS_2, MUTANT_KEYED_VALUE_COUNT_LATE);
+}
+
+/* Reads the byte-order flag once, at the start. */
+_Bool bb_mutant_keyed_records_x3_plus_2_flag_once(void *unused_self, struct mutant_offset_writer *writer,
+                                                  struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS_X3_PLUS_2, MUTANT_KEYED_FLAG_ONCE);
+}
+
+/* Leaves the relocated pointers in the native byte order. */
+_Bool bb_mutant_keyed_records_x3_plus_2_no_pointer_swap(void *unused_self, struct mutant_offset_writer *writer,
+                                                        struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS_X3_PLUS_2, MUTANT_KEYED_NO_POINTER_SWAP);
+}
+
+/* Records the pointer target's offset instead of the pointer's own. */
+_Bool bb_mutant_keyed_records_x3_plus_2_relocates_target(void *unused_self, struct mutant_offset_writer *writer,
+                                                         struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS_X3_PLUS_2, MUTANT_KEYED_RELOCATES_TARGET);
+}
+
+static const struct mutant_keyed_layout MUTANT_KEYED_QUADS = { 4, 1, 0 };
+
+/* Reads the key count once instead of after every key. */
+_Bool bb_mutant_keyed_quads_count_once(void *unused_self, struct mutant_offset_writer *writer,
+                                       struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_QUADS, MUTANT_KEYED_COUNT_ONCE);
+}
+
+/* Takes the value count after relocating the values pointer. */
+_Bool bb_mutant_keyed_quads_value_count_late(void *unused_self, struct mutant_offset_writer *writer,
+                                             struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_QUADS, MUTANT_KEYED_VALUE_COUNT_LATE);
+}
+
+/* Reads the byte-order flag once, at the start. */
+_Bool bb_mutant_keyed_quads_flag_once(void *unused_self, struct mutant_offset_writer *writer,
+                                      struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_QUADS, MUTANT_KEYED_FLAG_ONCE);
+}
+
+/* Leaves the relocated pointers in the native byte order. */
+_Bool bb_mutant_keyed_quads_no_pointer_swap(void *unused_self, struct mutant_offset_writer *writer,
+                                            struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_QUADS, MUTANT_KEYED_NO_POINTER_SWAP);
+}
+
+/* Records the pointer target's offset instead of the pointer's own. */
+_Bool bb_mutant_keyed_quads_relocates_target(void *unused_self, struct mutant_offset_writer *writer,
+                                             struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_QUADS, MUTANT_KEYED_RELOCATES_TARGET);
+}
+
+static const struct mutant_keyed_layout MUTANT_KEYED_OCTETS = { 8, 1, 0 };
+
+/* Reads the key count once instead of after every key. */
+_Bool bb_mutant_keyed_octets_count_once(void *unused_self, struct mutant_offset_writer *writer,
+                                        struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_OCTETS, MUTANT_KEYED_COUNT_ONCE);
+}
+
+/* Takes the value count after relocating the values pointer. */
+_Bool bb_mutant_keyed_octets_value_count_late(void *unused_self, struct mutant_offset_writer *writer,
+                                              struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_OCTETS, MUTANT_KEYED_VALUE_COUNT_LATE);
+}
+
+/* Reads the byte-order flag once, at the start. */
+_Bool bb_mutant_keyed_octets_flag_once(void *unused_self, struct mutant_offset_writer *writer,
+                                       struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_OCTETS, MUTANT_KEYED_FLAG_ONCE);
+}
+
+/* Leaves the relocated pointers in the native byte order. */
+_Bool bb_mutant_keyed_octets_no_pointer_swap(void *unused_self, struct mutant_offset_writer *writer,
+                                             struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_OCTETS, MUTANT_KEYED_NO_POINTER_SWAP);
+}
+
+/* Records the pointer target's offset instead of the pointer's own. */
+_Bool bb_mutant_keyed_octets_relocates_target(void *unused_self, struct mutant_offset_writer *writer,
+                                              struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_OCTETS, MUTANT_KEYED_RELOCATES_TARGET);
+}
+
+/* One value per key instead of three. */
+_Bool bb_mutant_keyed_records_x3_one_per_key(void *unused_self, struct mutant_offset_writer *writer,
+                                             struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS, MUTANT_KEYED_NONE);
+}
+
+/* Three values per key without the two extra values. */
+_Bool bb_mutant_keyed_records_x3_plus_2_no_extra(void *unused_self, struct mutant_offset_writer *writer,
+                                                 struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS_X3, MUTANT_KEYED_NONE);
+}
+
+/* Reads the values pointer before the keys loop instead of after it. */
+_Bool bb_mutant_keyed_words_values_early(void *unused_self, struct mutant_offset_writer *writer,
+                                         struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_WORDS, MUTANT_KEYED_VALUES_EARLY);
+}
+
+/* Reads the values pointer before the keys loop instead of after it. */
+_Bool bb_mutant_keyed_records_values_early(void *unused_self, struct mutant_offset_writer *writer,
+                                           struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS, MUTANT_KEYED_VALUES_EARLY);
+}
+
+/* Reads the values pointer before the keys loop instead of after it. */
+_Bool bb_mutant_keyed_records_x3_values_early(void *unused_self, struct mutant_offset_writer *writer,
+                                              struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS_X3, MUTANT_KEYED_VALUES_EARLY);
+}
+
+/* Reads the values pointer before the keys loop instead of after it. */
+_Bool bb_mutant_keyed_records_x3_plus_2_values_early(void *unused_self, struct mutant_offset_writer *writer,
+                                                     struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS_X3_PLUS_2, MUTANT_KEYED_VALUES_EARLY);
+}
+
+/* Reads the values pointer before the keys loop instead of after it. */
+_Bool bb_mutant_keyed_quads_values_early(void *unused_self, struct mutant_offset_writer *writer,
+                                         struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_QUADS, MUTANT_KEYED_VALUES_EARLY);
+}
+
+/* Reads the values pointer before the keys loop instead of after it. */
+_Bool bb_mutant_keyed_octets_values_early(void *unused_self, struct mutant_offset_writer *writer,
+                                          struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_OCTETS, MUTANT_KEYED_VALUES_EARLY);
+}
+
+
+/* Keyed table packers (game/engine/keyed_table_pool.h). */
+enum { MUTANT_PACK_SLOTS = 22, MUTANT_PACK_KEY_SLOT = 5, MUTANT_PACK_SECOND_KEY_SLOT = 16,
+       MUTANT_PACK_RECORD_SLOT = 11, MUTANT_PACK_RECORD_SLOT_STEP = 9, MUTANT_PACK_KEY_BYTES = 4 };
+
+struct mutant_pack_pool {
+    void *map;
+    uint8_t *bases[MUTANT_PACK_SLOTS];
+    uint32_t used[MUTANT_PACK_SLOTS];
+};
+
+struct mutant_pack_layout {
+    uint32_t value_bytes_per_key;
+    _Bool record_slots;
+};
+
+enum mutant_pack_fault { MUTANT_PACK_COUNT_ONCE, MUTANT_PACK_USED_SNAPSHOT, MUTANT_PACK_VALUES_EARLY,
+                         MUTANT_PACK_WRONG_VALUE_SLOT, MUTANT_PACK_WIDE_BYTES, MUTANT_PACK_KEYED_BY_COPY,
+                         MUTANT_PACK_MAP_EARLY, MUTANT_PACK_BOOLEAN_RECORD_SLOT };
+
+typedef void (*mutant_pack_memcpy_fn)(void *, const void *, int64_t);
+typedef uint8_t **(*mutant_pack_map_entry_fn)(void *, const void *const *);
+
+static void mutant_pack_append(struct mutant_pack_pool *pool, uint32_t slot, const void *block, int64_t bytes,
+                               enum mutant_pack_fault fault)
+{
+    const uint32_t before = pool->used[slot];
+    uint8_t *destination = pool->bases[slot] + before;
+    void *const early_map = pool->map;
+    ((mutant_pack_memcpy_fn)rt_guest(VSP_ENGINE_MEMCPY))(destination, block, bytes);
+    pool->used[slot] = fault == MUTANT_PACK_USED_SNAPSHOT ? before + (uint32_t)bytes : pool->used[slot] + (uint32_t)bytes;
+    const void *key = fault == MUTANT_PACK_KEYED_BY_COPY ? (const void *)destination : block;
+    void *const map = fault == MUTANT_PACK_MAP_EARLY ? early_map : pool->map;
+    *((mutant_pack_map_entry_fn)rt_guest(VSP_POOL_MAP_ENTRY))(map, &key) = destination;
+}
+
+static int64_t mutant_pack_bytes(uint32_t count, uint32_t per_key, enum mutant_pack_fault fault)
+{
+    return fault == MUTANT_PACK_WIDE_BYTES ? (int64_t)count * per_key : (int64_t)(uint32_t)(count * per_key);
+}
+
+static _Bool mutant_pack(struct mutant_pack_pool *pool, const struct mutant_keyed_table *table, uint64_t selector,
+                         struct mutant_pack_layout layout, enum mutant_pack_fault fault)
+{
+    const uint8_t group = (uint8_t)selector;
+    const uint32_t key_slot = group ? MUTANT_PACK_SECOND_KEY_SLOT : MUTANT_PACK_KEY_SLOT;
+    const uint32_t record_group = fault == MUTANT_PACK_BOOLEAN_RECORD_SLOT ? group != 0 : group;
+    const uint32_t record_slot = MUTANT_PACK_RECORD_SLOT + MUTANT_PACK_RECORD_SLOT_STEP * record_group;
+    _Bool records = layout.record_slots;
+    if (fault == MUTANT_PACK_WRONG_VALUE_SLOT)
+        records = !records;
+    const uint8_t *const early_values = table->values;
+    const uint8_t *keys = table->keys;
+    uint32_t count = (uint32_t)table->key_count;
+    if (keys) {
+        mutant_pack_append(pool, key_slot, keys, mutant_pack_bytes(count, MUTANT_PACK_KEY_BYTES, fault), fault);
+        if (fault != MUTANT_PACK_COUNT_ONCE)
+            count = (uint32_t)table->key_count;
+    }
+    const uint8_t *values = fault == MUTANT_PACK_VALUES_EARLY ? early_values : table->values;
+    if (values)
+        mutant_pack_append(pool, records ? record_slot : key_slot, values,
+                           mutant_pack_bytes(count, layout.value_bytes_per_key, fault), fault);
+    return 1;
+}
+
+static const struct mutant_pack_layout MUTANT_PACK_QUADS = { 16, 1 };
+
+/* Keeps the first count for the values instead of reading it again. */
+_Bool bb_mutant_pack_quads_count_once(void *unused_self, struct mutant_pack_pool *pool,
+                                      const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS, MUTANT_PACK_COUNT_ONCE);
+}
+
+/* Moves the used size on from the value read before the copy. */
+_Bool bb_mutant_pack_quads_used_snapshot(void *unused_self, struct mutant_pack_pool *pool,
+                                         const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS, MUTANT_PACK_USED_SNAPSHOT);
+}
+
+/* Reads the values pointer before the keys are recorded. */
+_Bool bb_mutant_pack_quads_values_early(void *unused_self, struct mutant_pack_pool *pool,
+                                        const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS, MUTANT_PACK_VALUES_EARLY);
+}
+
+/* Copies the values to the other kind of slot. */
+_Bool bb_mutant_pack_quads_wrong_value_slot(void *unused_self, struct mutant_pack_pool *pool,
+                                            const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS, MUTANT_PACK_WRONG_VALUE_SLOT);
+}
+
+/* Counts the bytes in 64 bits, so they do not wrap. */
+_Bool bb_mutant_pack_quads_wide_bytes(void *unused_self, struct mutant_pack_pool *pool,
+                                      const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS, MUTANT_PACK_WIDE_BYTES);
+}
+
+/* Keys the map by the copy instead of the block. */
+_Bool bb_mutant_pack_quads_keyed_by_copy(void *unused_self, struct mutant_pack_pool *pool,
+                                         const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS, MUTANT_PACK_KEYED_BY_COPY);
+}
+
+static const struct mutant_pack_layout MUTANT_PACK_RECORDS_X3 = { 12, 0 };
+
+/* Keeps the first count for the values instead of reading it again. */
+_Bool bb_mutant_pack_records_x3_count_once(void *unused_self, struct mutant_pack_pool *pool,
+                                           const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_RECORDS_X3, MUTANT_PACK_COUNT_ONCE);
+}
+
+/* Moves the used size on from the value read before the copy. */
+_Bool bb_mutant_pack_records_x3_used_snapshot(void *unused_self, struct mutant_pack_pool *pool,
+                                              const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_RECORDS_X3, MUTANT_PACK_USED_SNAPSHOT);
+}
+
+/* Reads the values pointer before the keys are recorded. */
+_Bool bb_mutant_pack_records_x3_values_early(void *unused_self, struct mutant_pack_pool *pool,
+                                             const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_RECORDS_X3, MUTANT_PACK_VALUES_EARLY);
+}
+
+/* Copies the values to the other kind of slot. */
+_Bool bb_mutant_pack_records_x3_wrong_value_slot(void *unused_self, struct mutant_pack_pool *pool,
+                                                 const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_RECORDS_X3, MUTANT_PACK_WRONG_VALUE_SLOT);
+}
+
+/* Counts the bytes in 64 bits, so they do not wrap. */
+_Bool bb_mutant_pack_records_x3_wide_bytes(void *unused_self, struct mutant_pack_pool *pool,
+                                           const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_RECORDS_X3, MUTANT_PACK_WIDE_BYTES);
+}
+
+/* Keys the map by the copy instead of the block. */
+_Bool bb_mutant_pack_records_x3_keyed_by_copy(void *unused_self, struct mutant_pack_pool *pool,
+                                              const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_RECORDS_X3, MUTANT_PACK_KEYED_BY_COPY);
+}
+
+static const struct mutant_pack_layout MUTANT_PACK_QUADS_X3 = { 48, 1 };
+
+/* Keeps the first count for the values instead of reading it again. */
+_Bool bb_mutant_pack_quads_x3_count_once(void *unused_self, struct mutant_pack_pool *pool,
+                                         const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS_X3, MUTANT_PACK_COUNT_ONCE);
+}
+
+/* Moves the used size on from the value read before the copy. */
+_Bool bb_mutant_pack_quads_x3_used_snapshot(void *unused_self, struct mutant_pack_pool *pool,
+                                            const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS_X3, MUTANT_PACK_USED_SNAPSHOT);
+}
+
+/* Reads the values pointer before the keys are recorded. */
+_Bool bb_mutant_pack_quads_x3_values_early(void *unused_self, struct mutant_pack_pool *pool,
+                                           const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS_X3, MUTANT_PACK_VALUES_EARLY);
+}
+
+/* Copies the values to the other kind of slot. */
+_Bool bb_mutant_pack_quads_x3_wrong_value_slot(void *unused_self, struct mutant_pack_pool *pool,
+                                               const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS_X3, MUTANT_PACK_WRONG_VALUE_SLOT);
+}
+
+/* Counts the bytes in 64 bits, so they do not wrap. */
+_Bool bb_mutant_pack_quads_x3_wide_bytes(void *unused_self, struct mutant_pack_pool *pool,
+                                         const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS_X3, MUTANT_PACK_WIDE_BYTES);
+}
+
+/* Keys the map by the copy instead of the block. */
+_Bool bb_mutant_pack_quads_x3_keyed_by_copy(void *unused_self, struct mutant_pack_pool *pool,
+                                            const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS_X3, MUTANT_PACK_KEYED_BY_COPY);
+}
+
+/* The engine list's default constructor (game/engine/constructs_list_on_default_allocator.cpp). */
+#define MUTANT_LIST_DEFAULT_ALLOCATOR 0x05940670u
+#define MUTANT_LIST_CREATE_ALLOCATOR 0x02fa2b10u
+#define MUTANT_LIST_ACTIVE_OFFSET 0x057e4318u
+#define MUTANT_LIST_JUMP_OFFSET 0x057e4320u
+#define MUTANT_LIST_LONGJMP 0x02fbe978u
+#define MUTANT_LIST_INVALID_HEAP_MESSAGE 0x04b37dc0u
+#define MUTANT_LIST_FAILED_MESSAGE 0x04b37d80u
+
+enum { MUTANT_LIST_INVALID_HEAP_LINE = 0x3e, MUTANT_LIST_FAILED_LINE = 0x109, MUTANT_LIST_WRONG_FAILED_LINE = 0x10a, MUTANT_LIST_VALID_FLAG = 0x20,
+       MUTANT_LIST_NODE_BYTES = 0x18, MUTANT_LIST_NODE_ALIGNMENT = 8, MUTANT_LIST_WRONG_ALIGNMENT = 16,
+       MUTANT_LIST_INFO_WORDS = 4 };
+
+enum mutant_list_fault { MUTANT_LIST_SKIPS_HEAP_CHECK, MUTANT_LIST_KEEPS_GLOBAL, MUTANT_LIST_ONE_LINK,
+                         MUTANT_LIST_LEAVES_SIZE, MUTANT_LIST_WRONG_ALIGNMENT_FAULT, MUTANT_LIST_ALWAYS_JUMPS,
+                         MUTANT_LIST_WRONG_FAILED_LINE_FAULT, MUTANT_LIST_CHECKS_HEAP_FIRST };
+
+struct mutant_list_allocator;
+struct mutant_list_allocator_vtable {
+    uint8_t unknown_0x00[0x20];
+    void (*info)(uint32_t *info, struct mutant_list_allocator *allocator, int32_t unused);
+    uint8_t unknown_0x28[0x30];
+    void *(*allocate)(struct mutant_list_allocator *allocator, uint64_t size, uint64_t alignment);
+};
+
+struct mutant_list_allocator {
+    const struct mutant_list_allocator_vtable *vtable;
+};
+
+struct mutant_list_node {
+    struct mutant_list_node *next;
+    struct mutant_list_node *prev;
+    uint64_t value;
+};
+
+struct mutant_list {
+    void *proxy;
+    struct mutant_list_node *sentinel;
+    uint64_t size;
+    struct mutant_list_allocator *allocator;
+};
+
+typedef struct mutant_list_allocator *(*mutant_list_create_fn)(void);
+typedef void (*mutant_list_fatal_fn)(const char *file, int32_t line, const char *format, ...);
+typedef void (*mutant_list_longjmp_fn)(void *buffer, int32_t value);
+
+static uint8_t *mutant_list_thread_pointer(void)
+{
+    uint8_t *pointer;
+    __asm__ volatile("movq %%gs:0, %0" : "=r"(pointer));
+    return pointer;
+}
+
+static void mutant_list_check_heap(struct mutant_list_allocator *allocator)
+{
+    uint32_t info[MUTANT_LIST_INFO_WORDS];
+    allocator->vtable->info(info, allocator, 0);
+    if ((info[0] & MUTANT_LIST_VALID_FLAG) == 0)
+        ((mutant_list_fatal_fn)rt_guest(VSP_FATAL_ERROR))(0, MUTANT_LIST_INVALID_HEAP_LINE,
+                                                           (const char *)rt_guest(MUTANT_LIST_INVALID_HEAP_MESSAGE));
+}
+
+static void mutant_list_construct(struct mutant_list *list, enum mutant_list_fault fault)
+{
+    struct mutant_list_allocator **global = (struct mutant_list_allocator **)rt_guest(MUTANT_LIST_DEFAULT_ALLOCATOR);
+    struct mutant_list_allocator *allocator = *global;
+    if (!allocator) {
+        allocator = ((mutant_list_create_fn)rt_guest(MUTANT_LIST_CREATE_ALLOCATOR))();
+        if (fault == MUTANT_LIST_CHECKS_HEAP_FIRST)
+            mutant_list_check_heap(allocator);
+        if (fault != MUTANT_LIST_KEEPS_GLOBAL)
+            *global = allocator;
+    }
+    if (fault != MUTANT_LIST_SKIPS_HEAP_CHECK)
+        mutant_list_check_heap(allocator);
+    if (fault != MUTANT_LIST_LEAVES_SIZE)
+        list->size = 0;
+    list->sentinel = 0;
+    list->allocator = allocator;
+    const uint64_t alignment = fault == MUTANT_LIST_WRONG_ALIGNMENT_FAULT ? MUTANT_LIST_WRONG_ALIGNMENT
+                                                                          : MUTANT_LIST_NODE_ALIGNMENT;
+    struct mutant_list_node *node = allocator->vtable->allocate(allocator, MUTANT_LIST_NODE_BYTES, alignment);
+    if (node) {
+        node->next = node;
+    } else {
+        uint8_t *thread = mutant_list_thread_pointer();
+        if (fault == MUTANT_LIST_ALWAYS_JUMPS
+            || *(int32_t *)(thread + *(const int64_t *)rt_guest(MUTANT_LIST_ACTIVE_OFFSET)) != 0)
+            ((mutant_list_longjmp_fn)rt_guest(MUTANT_LIST_LONGJMP))(thread + *(const int64_t *)rt_guest(MUTANT_LIST_JUMP_OFFSET), 1);
+        const int32_t line = fault == MUTANT_LIST_WRONG_FAILED_LINE_FAULT ? MUTANT_LIST_WRONG_FAILED_LINE
+                                                                          : MUTANT_LIST_FAILED_LINE;
+        ((mutant_list_fatal_fn)rt_guest(VSP_FATAL_ERROR))(0, line, (const char *)rt_guest(MUTANT_LIST_FAILED_MESSAGE));
+    }
+    if (fault != MUTANT_LIST_ONE_LINK)
+        node->prev = node;
+    list->sentinel = node;
+}
+
+/* Builds the list without checking the heap. */
+void bb_mutant_list_construct_skips_heap_check(struct mutant_list *list)
+{
+    mutant_list_construct(list, MUTANT_LIST_SKIPS_HEAP_CHECK);
+}
+
+/* Creates the default allocator without keeping it in its global. */
+void bb_mutant_list_construct_keeps_global(struct mutant_list *list)
+{
+    mutant_list_construct(list, MUTANT_LIST_KEEPS_GLOBAL);
+}
+
+/* Links the sentinel's next pointer only. */
+void bb_mutant_list_construct_one_link(struct mutant_list *list)
+{
+    mutant_list_construct(list, MUTANT_LIST_ONE_LINK);
+}
+
+/* Leaves the size as it was. */
+void bb_mutant_list_construct_leaves_size(struct mutant_list *list)
+{
+    mutant_list_construct(list, MUTANT_LIST_LEAVES_SIZE);
+}
+
+/* Asks for the sentinel with 16-byte alignment. */
+void bb_mutant_list_construct_wrong_alignment(struct mutant_list *list)
+{
+    mutant_list_construct(list, MUTANT_LIST_WRONG_ALIGNMENT_FAULT);
+}
+
+/* Jumps to the transaction's start on a failed allocation even outside a transaction. */
+void bb_mutant_list_construct_always_jumps(struct mutant_list *list)
+{
+    mutant_list_construct(list, MUTANT_LIST_ALWAYS_JUMPS);
+}
+
+/* Reports a failed allocation with the wrong line. */
+void bb_mutant_list_construct_wrong_failed_line(struct mutant_list *list)
+{
+    mutant_list_construct(list, MUTANT_LIST_WRONG_FAILED_LINE_FAULT);
+}
+
+/* Checks a newly created allocator's heap before keeping it in its global. */
+void bb_mutant_list_construct_checks_heap_first(struct mutant_list *list)
+{
+    mutant_list_construct(list, MUTANT_LIST_CHECKS_HEAP_FIRST);
+}
+
+/* Reads the pool's map pointer before the copy instead of after it. */
+_Bool bb_mutant_pack_quads_map_early(void *unused_self, struct mutant_pack_pool *pool,
+                                     const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS, MUTANT_PACK_MAP_EARLY);
+}
+
+/* Picks record slot 11 or 20 by whether the low byte is set, not by its value. */
+_Bool bb_mutant_pack_quads_boolean_record_slot(void *unused_self, struct mutant_pack_pool *pool,
+                                               const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS, MUTANT_PACK_BOOLEAN_RECORD_SLOT);
+}
+
+/* Reads the pool's map pointer before the copy instead of after it. */
+_Bool bb_mutant_pack_records_x3_map_early(void *unused_self, struct mutant_pack_pool *pool,
+                                          const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_RECORDS_X3, MUTANT_PACK_MAP_EARLY);
+}
+
+/* Reads the pool's map pointer before the copy instead of after it. */
+_Bool bb_mutant_pack_quads_x3_map_early(void *unused_self, struct mutant_pack_pool *pool,
+                                        const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS_X3, MUTANT_PACK_MAP_EARLY);
+}
+
+/* Picks record slot 11 or 20 by whether the low byte is set, not by its value. */
+_Bool bb_mutant_pack_quads_x3_boolean_record_slot(void *unused_self, struct mutant_pack_pool *pool,
+                                                  const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS_X3, MUTANT_PACK_BOOLEAN_RECORD_SLOT);
+}
