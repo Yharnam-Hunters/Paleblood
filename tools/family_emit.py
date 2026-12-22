@@ -3078,6 +3078,37 @@ for family, which, comparison, what in (('returns_largest_of_float_values_at_0x1
     }
 
 
+# The deleting destructor beside destroys_entry_storage_with_vtable_0x057045e0
+# (game/engine/block_init_and_owned_release_families.cpp).
+MATCHING_TEMPLATES['deletes_entry_storage_owner_with_vtable_0x057045e0'] = {
+    'header': ('// Deleting destructor: the entry storage owner\'s destructor, then the owner handed back to the\n'
+               '// thread\'s allocator with its allocation size, or the class size when that says size_default.\n'),
+    'symbol_names': THREAD_ALLOCATOR_NAMES,
+    'shared': (THREAD_ALLOCATOR_SHARED + '\nstruct storage_allocator;\n'
+               'typedef void (*free_method)(struct storage_allocator *allocator, void *storage, uint64_t bytes);\n\n'
+               'struct storage_allocator_vtable {\n    uint8_t unknown_0x0[0x28];\n    free_method free;\n};\n\n'
+               'struct storage_allocator {\n    const struct storage_allocator_vtable *vtable;\n};\n\n'
+               'enum { size_default = 0xffff, half_bits = 16, vtable_header_entries = 2, entry_bytes_shift = 4,\n'
+               '       entry_storage_owner_size = 0x50 };\n'
+               '#define storage_released ((int32_t)0x80000000)\n\n'
+               'struct object_header {\n    uint32_t count : half_bits;\n    uint32_t allocation_size : half_bits;\n};\n\n'
+               'struct entry_storage_owner {\n    const void *const *vtable;\n    struct object_header header;\n'
+               '    uint8_t unknown_0xc[0xc];\n    void *storage;\n    uint32_t value_0x20;\n    int32_t count;\n};\n\n'
+               'extern const void *const entry_storage_owner_vtable[];\n'
+               'extern struct storage_allocator entry_storage_allocator;\n\n'
+               'static void free_storage(void *storage, uint64_t bytes)\n{\n'
+               '    entry_storage_allocator.vtable->free(&entry_storage_allocator, storage, bytes);\n}\n'),
+    'single': ('uint64_t {symbol}(struct entry_storage_owner *owner)\n{{\n'
+               '    owner->vtable = entry_storage_owner_vtable + vtable_header_entries;\n    owner->value_0x20 = 0;\n'
+               '    if (owner->count >= 0) {{\n        uint32_t bytes = (uint32_t)owner->count << entry_bytes_shift;\n'
+               '        free_storage(owner->storage, bytes);\n    }}\n'
+               '    owner->storage = 0;\n    owner->count = storage_released;\n'
+               '    struct thread_allocator *allocator = thread_allocator();\n'
+               '    free_sized_method free_owner = allocator->vtable->free_sized;\n'
+               '    uint32_t size = owner->header.allocation_size;\n'
+               '    return free_owner(allocator, owner, size != size_default ? size : entry_storage_owner_size);\n}}\n'),
+}
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])

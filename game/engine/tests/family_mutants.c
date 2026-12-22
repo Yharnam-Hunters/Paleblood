@@ -6241,3 +6241,69 @@ uint32_t bb_mutant_plain_store_never_inserts(uint8_t *s, const uint8_t *k, uint6
 uint32_t bb_mutant_plain_store_entry_with_data(uint8_t *s, const uint8_t *k, uint64_t n, const void *d) { return mutant_plain_store(s, k, n, d, PLAIN_STORE_ENTRY_WITH_DATA); }
 uint32_t bb_mutant_plain_store_wide_size(uint8_t *s, const uint8_t *k, uint64_t n, const void *d) { return mutant_plain_store(s, k, n, d, PLAIN_STORE_WIDE_SIZE); }
 uint32_t bb_mutant_plain_store_returns_one(uint8_t *s, const uint8_t *k, uint64_t n, const void *d) { return mutant_plain_store(s, k, n, d, PLAIN_STORE_RETURNS_ONE); }
+
+/* deletes_entry_storage_owner_with_vtable_0x057045e0: the destructor above, then the owner handed
+   back to the thread's allocator (holder at the thread-local offset 0x057e40f8 holds, allocator at
+   +0x58, sized free in slot 0x18) with its allocation size (+0xa) or 0x50 for 0xffff. */
+#define MUTANT_ENTRY_OWNER_THREAD_SLOT 0x057e40f8u
+#define MUTANT_ENTRY_OWNER_HOLDER_ALLOCATOR 0x58
+#define MUTANT_ENTRY_OWNER_FREE_SLOT 3
+#define MUTANT_ENTRY_OWNER_SIZE_AT 0xa
+#define MUTANT_ENTRY_OWNER_SIZE_DEFAULT 0xffffu
+#define MUTANT_ENTRY_OWNER_SIZE 0x50u
+#define MUTANT_ENTRY_OWNER_WRONG_SIZE 0x48u
+
+typedef uint64_t (*mutant_entry_owner_free)(void *allocator, void *object, uint64_t size);
+
+static uint64_t mutant_entry_owner_thread_free(void *object, uint32_t class_size, int ignore_own_size)
+{
+    uint8_t *thread;
+    __asm__ volatile("movq %%gs:0, %0" : "=r"(thread));
+    int64_t offset;
+    __builtin_memcpy(&offset, rt_guest(MUTANT_ENTRY_OWNER_THREAD_SLOT), sizeof offset);
+    uint8_t *holder;
+    __builtin_memcpy(&holder, thread + offset, sizeof holder);
+    void **allocator;
+    __builtin_memcpy(&allocator, holder + MUTANT_ENTRY_OWNER_HOLDER_ALLOCATOR, sizeof allocator);
+    void **vtable = (void **)allocator[0];
+    uint16_t size;
+    __builtin_memcpy(&size, (uint8_t *)object + MUTANT_ENTRY_OWNER_SIZE_AT, sizeof size);
+    const uint32_t bytes = size != MUTANT_ENTRY_OWNER_SIZE_DEFAULT && !ignore_own_size ? size : class_size;
+    return ((mutant_entry_owner_free)vtable[MUTANT_ENTRY_OWNER_FREE_SLOT])(allocator, object, bytes);
+}
+
+uint64_t bb_mutant_entry_owner_delete_frees_first(struct mutant_entry_storage_owner *owner)
+{
+    const uint64_t freed = mutant_entry_owner_thread_free(owner, MUTANT_ENTRY_OWNER_SIZE, 0);
+    mutant_entry_storage(owner, 0, 0, 0, 1);
+    return freed;
+}
+
+uint64_t bb_mutant_entry_owner_delete_skips_destroy(struct mutant_entry_storage_owner *owner)
+{
+    return mutant_entry_owner_thread_free(owner, MUTANT_ENTRY_OWNER_SIZE, 0);
+}
+
+uint64_t bb_mutant_entry_owner_delete_skips_free(struct mutant_entry_storage_owner *owner)
+{
+    mutant_entry_storage(owner, 0, 0, 0, 1);
+    return 0;
+}
+
+uint64_t bb_mutant_entry_owner_delete_class_size_0x48(struct mutant_entry_storage_owner *owner)
+{
+    mutant_entry_storage(owner, 0, 0, 0, 1);
+    return mutant_entry_owner_thread_free(owner, MUTANT_ENTRY_OWNER_WRONG_SIZE, 0);
+}
+
+uint64_t bb_mutant_entry_owner_delete_ignores_own_size(struct mutant_entry_storage_owner *owner)
+{
+    mutant_entry_storage(owner, 0, 0, 0, 1);
+    return mutant_entry_owner_thread_free(owner, MUTANT_ENTRY_OWNER_SIZE, 1);
+}
+
+uint64_t bb_mutant_entry_owner_delete_keeps_count(struct mutant_entry_storage_owner *owner)
+{
+    mutant_entry_storage(owner, 0, 0, 0, 0);
+    return mutant_entry_owner_thread_free(owner, MUTANT_ENTRY_OWNER_SIZE, 0);
+}

@@ -198,7 +198,8 @@ wins) and extreme ids.
 initializes_owner_block_six_pointers_to_0x05ac5cac,
 initializes_owner_block_pointers_to_0x05acd45c_and_0x05acd1bc,
 initializes_owner_block_first_pointer_to_0x05ac74a3, destroys_pair_owner_with_vtable_0x0570fb90,
-destroys_entry_storage_with_vtable_0x057045e0 and releases_counted_object_at_0x10
+destroys_entry_storage_with_vtable_0x057045e0, deletes_entry_storage_owner_with_vtable_0x057045e0
+and releases_counted_object_at_0x10
 (block_init_and_owned_release_families.cpp): the copies of six short functions. Their cases are
 block_init_and_owned_release_family_cases.py's, at each member's own address.
 
@@ -3210,12 +3211,39 @@ def _block_init(name: str):
     return getattr(_load('block_init_and_owned_release_family_cases'), name)
 
 
+ENTRY_OWNER_HEADER = 0x8          # the owner's count and allocation size (thread_allocator_free.h)
+ENTRY_OWNER_RECORDED = 0x28        # vtable to count: what the thread free sees
+
+
+def entry_storage_delete_cases(address: str, value: int | None) -> list[dict]:
+    """deletes_entry_storage_owner_with_vtable_0x057045e0: every case of the destructor, then the
+    thread allocator's sized free (thread_free_case's setup), which records the whole destroyed
+    owner, so a free made before the destructor finishes shows. The owner gives its own size or
+    size_default (then 0x50); the free's answer is returned."""
+    out = []
+    headers = (0x0060_0002, SIZE_DEFAULT << 16 | 1, 0xfffe_0000, SIZE_DEFAULT << 16)
+    for n, case in enumerate(_block_init('storage_cases')(address, value)):
+        thread = thread_free_case(address, case['id'], 0, n + 3)
+        case['returns'] = 'i64'
+        case['buffers'].update({k: v for k, v in thread['buffers'].items() if k != 'object'})
+        case['gs'] = thread['gs']
+        case['memory'] += [m for m in thread['memory']]
+        case['memory'].append({'addr': f'buf:owner+{ENTRY_OWNER_HEADER:#x}',
+                               'bytes': headers[n % len(headers)].to_bytes(4, 'little').hex()})
+        free = dict(thread['stubs'][0])
+        free['argmem'] = [{'arg': 1, 'offset': 0, 'size': ENTRY_OWNER_RECORDED}]
+        case['stubs'] = case['stubs'] + [free, {'address': SIZED_FREE, 'argc': 3, 'ret': '0x0'}]
+        out.append(case)
+    return out
+
+
 CASES.update({
     'initializes_owner_block_six_pointers_to_0x05ac5cac': _block_init('block_cases'),
     'initializes_owner_block_pointers_to_0x05acd45c_and_0x05acd1bc': _block_init('block_cases'),
     'initializes_owner_block_first_pointer_to_0x05ac74a3': _block_init('block_cases'),
     'destroys_pair_owner_with_vtable_0x0570fb90': _block_init('pair_cases'),
     'destroys_entry_storage_with_vtable_0x057045e0': _block_init('storage_cases'),
+    'deletes_entry_storage_owner_with_vtable_0x057045e0': entry_storage_delete_cases,
     'releases_counted_object_at_0x10': _block_init('counted_cases'),
 })
 
@@ -3227,6 +3255,7 @@ MUTANTS.update({
     'initializes_owner_block_first_pointer_to_0x05ac74a3': ['bb_mutant_does_nothing', 'bb_mutant_init_block_one_keeps_0x70', 'bb_mutant_init_block_returns_one'],
     'destroys_pair_owner_with_vtable_0x0570fb90': ['bb_mutant_does_nothing', 'bb_mutant_pair_owner_second_early', 'bb_mutant_pair_owner_first_cleared_late', 'bb_mutant_pair_owner_no_final_clear'],
     'destroys_entry_storage_with_vtable_0x057045e0': ['bb_mutant_does_nothing', 'bb_mutant_entry_storage_skips_zero_count', 'bb_mutant_entry_storage_wide_bytes', 'bb_mutant_entry_storage_clears_0x20_late', 'bb_mutant_entry_storage_keeps_count'],
+    'deletes_entry_storage_owner_with_vtable_0x057045e0': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_entry_owner_delete_frees_first', 'bb_mutant_entry_owner_delete_skips_destroy', 'bb_mutant_entry_owner_delete_skips_free', 'bb_mutant_entry_owner_delete_class_size_0x48', 'bb_mutant_entry_owner_delete_ignores_own_size', 'bb_mutant_entry_owner_delete_keeps_count'],
     'releases_counted_object_at_0x10': ['bb_mutant_does_nothing', 'bb_mutant_counted_0x10_field_once', 'bb_mutant_counted_0x10_counts_once', 'bb_mutant_counted_0x10_weak_zero', 'bb_mutant_counted_0x10_keeps_pointer'],
 })
 

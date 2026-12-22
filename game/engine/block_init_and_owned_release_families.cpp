@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Six engine families (symbols/families.csv, docs/FAMILIES.md), each the copies of one function.
+// Seven engine families (symbols/families.csv, docs/FAMILIES.md), each the copies of one function.
 //
 // Three fill a caller's 0x80-byte block for an owner and return 0 (the copies of
 // owner_block_families.cpp's kind with other fixed addresses and other counts of them):
@@ -12,7 +12,7 @@
 // All keep the owner (rdi) in qword 15 (+0x78). Nothing else in the block is written and nothing
 // is read from it.
 //
-// Three are destructors:
+// Four are destructors:
 // - destroys_pair_owner_with_vtable_0x0570fb90: the class's vtable; only when there is an
 //   object at +0x8: its release (vtable slot 0x18) and the field cleared, then the object at
 //   +0x10, read after that, likewise when there is one; finally both fields cleared again (a
@@ -21,6 +21,9 @@
 //   cleared; unless the count at +0x24 is negative, the storage at +0x18 (16 bytes per entry, a
 //   32-bit byte count) goes to slot 0x28 of the global allocator object at 0x058018b0; then the
 //   storage pointer cleared and the count set to 0x80000000;
+// - deletes_entry_storage_owner_with_vtable_0x057045e0: that destructor, then the object handed
+//   back to the thread's allocator (thread_allocator_free.h) with its allocation size, or 0x50
+//   when it says size_default; the free's answer is returned;
 // - releases_counted_object_at_0x10: when there is an object at +0x10, pass it to 0x027286b0,
 //   read the field again and, when it still holds one, drop that object's strong and weak counts
 //   (destroy slot 0x18, free slot 0x20) and clear the field; then the empty base destructor
@@ -32,6 +35,7 @@
 #include "block_addresses.h"
 #include "engine.h"
 #include "runtime/original.h"
+#include "thread_allocator_free.h"
 
 namespace {
 
@@ -111,6 +115,7 @@ RT_GLOBAL(0x057045e0, entry_storage_owner_vtable, const uint8_t);
 RT_GLOBAL(0x058018b0, entry_storage_allocator, StorageAllocator);
 constexpr uint32_t entry_bytes_shift = 4;  // 16 bytes per entry
 constexpr uint32_t storage_released = 0x80000000;
+constexpr uint32_t entry_storage_owner_size = 0x50;  // the deleting destructor's class size
 
 // releases_counted_object_at_0x10
 struct Counted;
@@ -158,6 +163,20 @@ void drop_counts(Counted *counted)
     }
 }
 
+void destroy_entry_storage(EntryStorageOwner *owner)
+{
+    owner->vtable = entry_storage_owner_vtable.address() + engine::vtable_address_point;
+    owner->value_0x20 = 0;
+    if (owner->count >= 0) {
+        // The byte count is 32 bits (it wraps); the original passes it zero-extended.
+        const uint32_t bytes = static_cast<uint32_t>(owner->count) << entry_bytes_shift;
+        StorageAllocator *allocator = entry_storage_allocator.address();
+        allocator->vtable->free(allocator, owner->storage, bytes);
+    }
+    owner->storage = nullptr;
+    owner->count = static_cast<int32_t>(storage_released);
+}
+
 }  // namespace
 
 extern "C" int32_t bb_engine_initializes_owner_block_six_pointers_to_0x05ac5cac(void *owner, OwnerBlock *block)
@@ -198,16 +217,13 @@ extern "C" void bb_engine_destroys_pair_owner_with_vtable_0x0570fb90(PairOwner *
 
 extern "C" void bb_engine_destroys_entry_storage_with_vtable_0x057045e0(EntryStorageOwner *owner)
 {
-    owner->vtable = entry_storage_owner_vtable.address() + engine::vtable_address_point;
-    owner->value_0x20 = 0;
-    if (owner->count >= 0) {
-        // The byte count is 32 bits (it wraps); the original passes it zero-extended.
-        const uint32_t bytes = static_cast<uint32_t>(owner->count) << entry_bytes_shift;
-        StorageAllocator *allocator = entry_storage_allocator.address();
-        allocator->vtable->free(allocator, owner->storage, bytes);
-    }
-    owner->storage = nullptr;
-    owner->count = static_cast<int32_t>(storage_released);
+    destroy_entry_storage(owner);
+}
+
+extern "C" uint64_t bb_engine_deletes_entry_storage_owner_with_vtable_0x057045e0(EntryStorageOwner *owner)
+{
+    destroy_entry_storage(owner);
+    return engine::thread_allocator_free::free_object(owner, entry_storage_owner_size);
 }
 
 extern "C" void bb_engine_releases_counted_object_at_0x10(CountedOwner *owner)
