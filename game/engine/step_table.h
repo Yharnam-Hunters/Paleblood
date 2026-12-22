@@ -2,7 +2,8 @@
 // Engine: step machines. An object whose state at +0xc indexes a table of steps at +0x20 (pointers
 // to its member functions, game/leaf/member_function.h); a step does part of the object's work and
 // may move the state on, setting the flag at +0x18 when it does. The menu step objects
-// (menu/title_menu_step.h) are such machines. Two runners take steps until one leaves the flag
+// (menu/title_menu_step.h) have the same state and flag, and most runner copies sit beside menu
+// code, but that they are run this way is not established. Two runners take steps until one leaves the flag
 // clear, at most 128 at a time: runs_step_table_for_task.cpp passes a task each step gets and
 // marks it when no step can run, runs_step_table.cpp passes none and says whether the steps ran.
 // What the task is beyond its status, and what status 3 means, is not established.

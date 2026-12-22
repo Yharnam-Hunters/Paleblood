@@ -3640,3 +3640,79 @@ _Bool bb_mutant_step_table_keeps_flag_plain(uint8_t *machine, float frame_time)
     }
     return 1;
 }
+
+/* A step from TABLE at the machine's state; UNADJUSTED_TABLE reads a virtual step's slot from the
+   machine's own virtual table instead of the adjusted object's. */
+static int mutant_run_step_from(uint8_t *machine, const struct mutant_step_entry *table, float frame_time,
+                                void *task, int unadjusted_table)
+{
+    const struct mutant_step_entry *entry = table + mutant_step_state(machine);
+    if (entry->function == 0)
+        return 0;
+    uint8_t *target = machine + entry->adjustment;
+    uint8_t *table_owner = unadjusted_table ? machine : target;
+    mutant_step_fn *step = (entry->function & 1)
+        ? *(mutant_step_fn **)(*(uint8_t **)table_owner + entry->function - 1)
+        : (mutant_step_fn *)entry->function;
+    step(target, frame_time, task);
+    return mutant_step_state(machine) >= 0;
+}
+
+static const struct mutant_step_entry *mutant_step_table(const uint8_t *machine)
+{
+    return *(const struct mutant_step_entry *const *)(machine + MUTANT_STEP_TABLE);
+}
+
+/* The runner with a task; UNADJUSTED_TABLE as above, READ_ONCE keeps the step table it saw first. */
+static void mutant_run_for_task(uint8_t *machine, float frame_time, uint8_t *task, int unadjusted_table,
+                                int read_once)
+{
+    const struct mutant_step_entry *first_table = mutant_step_table(machine);
+    for (int count = 0; count < MUTANT_MAX_STEPS; ++count) {
+        const struct mutant_step_entry *table = read_once ? first_table : mutant_step_table(machine);
+        if (!mutant_run_step_from(machine, table, frame_time, task, unadjusted_table)) {
+            *(int32_t *)(task + MUTANT_STEP_STATUS) = MUTANT_STATUS_NO_STEP;
+            return;
+        }
+        if (!machine[MUTANT_STEP_ADVANCED])
+            return;
+        machine[MUTANT_STEP_ADVANCED] = 0;
+    }
+}
+
+/* The runner without a task, with the same two faults to choose from. */
+static _Bool mutant_run_plain(uint8_t *machine, float frame_time, int unadjusted_table, int read_once)
+{
+    const struct mutant_step_entry *first_table = mutant_step_table(machine);
+    for (int count = 0; count < MUTANT_MAX_STEPS; ++count) {
+        const struct mutant_step_entry *table = read_once ? first_table : mutant_step_table(machine);
+        if (mutant_step_state(machine) < 0 || !mutant_run_step_from(machine, table, frame_time, 0, unadjusted_table))
+            return 0;
+        if (!machine[MUTANT_STEP_ADVANCED])
+            return 1;
+        machine[MUTANT_STEP_ADVANCED] = 0;
+    }
+    return 1;
+}
+
+/* A virtual step's slot read from the machine's own table, not the adjusted object's. */
+void bb_mutant_step_table_unadjusted_virtual_table(uint8_t *machine, float frame_time, uint8_t *task)
+{
+    mutant_run_for_task(machine, frame_time, task, 1, 0);
+}
+
+/* The step table pointer read once, before the first step. */
+void bb_mutant_step_table_reads_table_once(uint8_t *machine, float frame_time, uint8_t *task)
+{
+    mutant_run_for_task(machine, frame_time, task, 0, 1);
+}
+
+_Bool bb_mutant_step_table_plain_unadjusted_virtual_table(uint8_t *machine, float frame_time)
+{
+    return mutant_run_plain(machine, frame_time, 1, 0);
+}
+
+_Bool bb_mutant_step_table_plain_reads_table_once(uint8_t *machine, float frame_time)
+{
+    return mutant_run_plain(machine, frame_time, 0, 1);
+}
