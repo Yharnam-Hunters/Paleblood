@@ -1364,7 +1364,9 @@ FILL_SLOTS_FAMILIES = (
         ('fills_5_slots_with_05ac5cac', 'block_address_six', 5),
         ('fills_1_slot_with_05acd45c', 'block_address_a', 1),
         ('fills_2_slots_with_05acd45c', 'block_address_a', 2),
-        ('fills_1_slot_with_05acd1bc', 'block_address_b', 1))
+        ('fills_1_slot_with_05acd1bc', 'block_address_b', 1),
+        ('fills_1_slot_with_05acd14c', 'slot_bytes_05acd14c', 1),
+        ('fills_2_slots_with_05acd29b', 'slot_bytes_05acd29b', 2))
 MATCHING_TEMPLATES.update((family, fill_slots_template(name, filled)) for family, name, filled in FILL_SLOTS_FAMILIES)
 
 
@@ -1392,7 +1394,8 @@ MATCHING_TEMPLATES.update((family, fill_distinct_slots_template(first, second)) 
     ('fills_2_slots_05ac74a9_05ac5cac', 'slot_bytes_05ac74a9', 'block_address_six'),
     ('fills_2_slots_05ac74a7_05ac5cac', 'slot_bytes_05ac74a7', 'block_address_six'),
     ('fills_2_slots_05ac74a5_05ac74a3', 'slot_bytes_05ac74a5', 'block_address_one'),
-    ('fills_2_slots_05ac74a4_05ac74a3', 'slot_bytes_05ac74a4', 'block_address_one')))
+    ('fills_2_slots_05ac74a4_05ac74a3', 'slot_bytes_05ac74a4', 'block_address_one'),
+    ('fills_2_slots_05acd45c_05ac5e6b', 'block_address_a', 'slot_bytes_05ac5e6b')))
 
 
 def release_member_template(offset: int) -> dict:
@@ -2092,6 +2095,23 @@ MATCHING_TEMPLATES['stores_entry_by_key_at_0x30'] = {
                '    found.node->data = data;\n    found.node->size = size;\n'
                '    if (compare_bytes(key, default_entry_key, key_size) == 0)\n        store->default_data = data;\n'
                '    return 0;\n}}\n'),
+}
+
+# The same keyed store into a tree at +0x28, without a default entry.
+MATCHING_TEMPLATES['stores_entry_by_key_at_0x28'] = {
+    'header': ('// Keyed store: find the key\'s node in the tree at +0x28, inserting an empty entry when it is\n'
+               '// absent, and store the data and its size there.\n'),
+    'flags': 'ps4-o2-sspall',
+    'shared': MATCHING_TEMPLATES['stores_entry_by_key_at_0x30']['shared'].replace(
+        'struct keyed_store {\n    uint8_t unknown_0x0[0x18];\n    const void *default_data;\n'
+        '    uint8_t unknown_0x20[0x10];\n    struct tree tree;\n};\n',
+        'struct keyed_store {\n    uint8_t unknown_0x0[0x28];\n    struct tree tree;\n};\n').replace(
+        'extern int compare_bytes(const void *left, const void *right, uint64_t count);\n'
+        'extern const uint8_t default_entry_key[];\n', ''),
+    'single': ('uint32_t {symbol}(struct keyed_store *store, const void *key, uint32_t size, const void *data)\n{{\n'
+               '    struct iterator found;\n    find_entry(&found, &store->tree, key);\n'
+               '    if (found.node == store->tree.end)\n        insert_empty_entry(&found, &store->tree, key);\n'
+               '    found.node->data = data;\n    found.node->size = size;\n    return 0;\n}}\n'),
 }
 
 MATCHING_TEMPLATES['calls_0x022dc040_then_sets_byte_0x60'] = {
@@ -3112,6 +3132,59 @@ MATCHING_TEMPLATES['steps_clamped_value_by_input_flags'] = {
                '    int64_t index = stepper->index;\n'
                '    if (index >= 0 && index <= stepper->maximum)\n'
                '        *stepper->label = stepper->entries[index].label;\n}}\n'),
+}
+
+# The largest and smallest of an object's floats (game/engine/float_values_extremes_family.cpp).
+FLOAT_VALUES_SHARED = (STDINT + '\nstruct float_values;\nstruct float_values_vtable {\n    void *unknown_slots[17];\n'
+                       '    int32_t (*kind)(struct float_values *, int32_t);\n};\nstruct float_values {\n'
+                       '    const struct float_values_vtable *vtable;\n    void *unknown_0x08;\n    const float *values;\n'
+                       '    int32_t count;\n};\nenum { kind_argument = 0, kind_pair_mask = ~1, kind_with_stored_extremes = 6,\n'
+                       '       values_per_entry = 3, stored_minimum = 0, stored_maximum = 1 };\n')
+for family, which, comparison, what in (('returns_largest_of_float_values_at_0x10', 'stored_maximum', '>', 'largest'),
+                                        ('returns_smallest_of_float_values_at_0x10', 'stored_minimum', '<', 'smallest')):
+    MATCHING_TEMPLATES[family] = {
+        'header': (f'// The {what} of an object\'s floats: kinds 6 and 7 keep it after the values, any other kind scans\n'
+                   '// them (a tie or a NaN keeps the earlier value).\n'),
+        'shared': FLOAT_VALUES_SHARED,
+        'single': ('float {symbol}(struct float_values *object)\n{{\n'
+                   '    if ((object->vtable->kind(object, kind_argument) & kind_pair_mask) == kind_with_stored_extremes)\n'
+                   f'        return object->values[object->count * values_per_entry + {which}];\n'
+                   f'    float {what} = object->values[0];\n'
+                   '    for (int32_t i = 1; i < object->count; i++)\n'
+                   f'        {what} = object->values[i] {comparison} {what} ? object->values[i] : {what};\n'
+                   f'    return {what};\n}}}}\n'),
+    }
+
+
+# The deleting destructor beside destroys_entry_storage_with_vtable_0x057045e0
+# (game/engine/block_init_and_owned_release_families.cpp).
+MATCHING_TEMPLATES['deletes_entry_storage_owner_with_vtable_0x057045e0'] = {
+    'header': ('// Deleting destructor: the entry storage owner\'s destructor, then the owner handed back to the\n'
+               '// thread\'s allocator with its allocation size, or the class size when that says size_default.\n'),
+    'symbol_names': THREAD_ALLOCATOR_NAMES,
+    'shared': (THREAD_ALLOCATOR_SHARED + '\nstruct storage_allocator;\n'
+               'typedef void (*free_method)(struct storage_allocator *allocator, void *storage, uint64_t bytes);\n\n'
+               'struct storage_allocator_vtable {\n    uint8_t unknown_0x0[0x28];\n    free_method free;\n};\n\n'
+               'struct storage_allocator {\n    const struct storage_allocator_vtable *vtable;\n};\n\n'
+               'enum { size_default = 0xffff, half_bits = 16, vtable_header_entries = 2, entry_bytes_shift = 4,\n'
+               '       entry_storage_owner_size = 0x50 };\n'
+               '#define storage_released ((int32_t)0x80000000)\n\n'
+               'struct object_header {\n    uint32_t count : half_bits;\n    uint32_t allocation_size : half_bits;\n};\n\n'
+               'struct entry_storage_owner {\n    const void *const *vtable;\n    struct object_header header;\n'
+               '    uint8_t unknown_0xc[0xc];\n    void *storage;\n    uint32_t value_0x20;\n    int32_t count;\n};\n\n'
+               'extern const void *const entry_storage_owner_vtable[];\n'
+               'extern struct storage_allocator entry_storage_allocator;\n\n'
+               'static void free_storage(void *storage, uint64_t bytes)\n{\n'
+               '    entry_storage_allocator.vtable->free(&entry_storage_allocator, storage, bytes);\n}\n'),
+    'single': ('uint64_t {symbol}(struct entry_storage_owner *owner)\n{{\n'
+               '    owner->vtable = entry_storage_owner_vtable + vtable_header_entries;\n    owner->value_0x20 = 0;\n'
+               '    if (owner->count >= 0) {{\n        uint32_t bytes = (uint32_t)owner->count << entry_bytes_shift;\n'
+               '        free_storage(owner->storage, bytes);\n    }}\n'
+               '    owner->storage = 0;\n    owner->count = storage_released;\n'
+               '    struct thread_allocator *allocator = thread_allocator();\n'
+               '    free_sized_method free_owner = allocator->vtable->free_sized;\n'
+               '    uint32_t size = owner->header.allocation_size;\n'
+               '    return free_owner(allocator, owner, size != size_default ? size : entry_storage_owner_size);\n}}\n'),
 }
 
 # Clear a qword field, then tail-call a fixed function (game/engine/clear_then_tail_call_families.cpp).
