@@ -5880,20 +5880,27 @@ struct mutant_load_request {
 
 typedef void (*mutant_load_request_delete_fn)(void *);
 
-static void mutant_load_request_release(struct mutant_load_request_string *s, enum mutant_load_request_fault fault,
-                                        int empty)
+static void mutant_load_request_release_through(struct mutant_load_request_string *s,
+                                                struct mutant_shared_text_allocator *allocator,
+                                                enum mutant_load_request_fault fault, int empty)
 {
     int heap = fault == MUTANT_LOAD_REQUEST_SIGNED_CAPACITY
                    ? (int64_t)s->capacity >= (int64_t)MUTANT_LOAD_REQUEST_INLINE_CAPACITY
                    : s->capacity >= MUTANT_LOAD_REQUEST_INLINE_CAPACITY;
     if (heap)
-        s->allocator->vtable->free(s->allocator, s->heap);
+        allocator->vtable->free(allocator, s->heap);
     if (!empty)
         return;
     if (fault != MUTANT_LOAD_REQUEST_LEAVES_CAPACITY)
         s->capacity = MUTANT_LOAD_REQUEST_INLINE_CAPACITY - 1;
     s->size = 0;
     s->inline_text[0] = 0;
+}
+
+static void mutant_load_request_release(struct mutant_load_request_string *s, enum mutant_load_request_fault fault,
+                                        int empty)
+{
+    mutant_load_request_release_through(s, s->allocator, fault, empty);
 }
 
 static void mutant_load_request_destroy(struct mutant_load_request *request, enum mutant_load_request_fault fault,
@@ -5913,8 +5920,6 @@ static void mutant_load_request_destroy(struct mutant_load_request *request, enu
         }
     }
     const int empty_name = !deleting || fault == MUTANT_LOAD_REQUEST_EMPTIES_NAME;
-    if (fault == MUTANT_LOAD_REQUEST_WRONG_STRING_ALLOCATOR)
-        request->name.allocator = request->text_0xd8.allocator;
     if (fault == MUTANT_LOAD_REQUEST_RELEASES_IN_ORDER) {
         mutant_load_request_release(&request->name, fault, empty_name);
         mutant_load_request_release(&request->text_0xa0, fault, 1);
@@ -5923,7 +5928,9 @@ static void mutant_load_request_destroy(struct mutant_load_request *request, enu
     }
     mutant_load_request_release(&request->text_0xd8, fault, 1);
     mutant_load_request_release(&request->text_0xa0, fault, 1);
-    if (fault != MUTANT_LOAD_REQUEST_SKIPS_NAME)
+    if (fault == MUTANT_LOAD_REQUEST_WRONG_STRING_ALLOCATOR)
+        mutant_load_request_release_through(&request->name, request->text_0xd8.allocator, fault, empty_name);
+    else if (fault != MUTANT_LOAD_REQUEST_SKIPS_NAME)
         mutant_load_request_release(&request->name, fault, empty_name);
 }
 
