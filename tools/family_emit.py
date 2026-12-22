@@ -1182,7 +1182,8 @@ TYPED_FIELD_FAMILIES = {
     'reads_signed_byte_field': ('int8_t', 'int8_t', 'signed', 'movsx eax, byte [rdi+K]; ret',
                                'Getters of a signed 8-bit field, sign-extended to 32 bits'),
     # A load into al alone (no zero extension) is the compiler's body for returning a one-byte
-    # field as a one-byte value: bool getters, the is_/has_ flags of their callers.
+    # field as a one-byte value. The bytes cannot tell bool from an unsigned char; bool is taken
+    # from the callers, which mostly test al.
     'reads_bool_field': ('bool', 'bool', 'reader', 'mov al, [rdi+K]; ret',
                          'Getters of a bool field (only al is written; the rest of rax keeps the caller\'s)'),
     'reads_far_bool_field': ('bool', 'bool', 'reader', 'mov al, [rdi+K]; ret',
