@@ -10,7 +10,8 @@ allocator); the allocator's info slot (stubbed) reports the heap valid or not (t
 stubbed, then returns, or does not return, so the stores made before it show); its allocate slot
 (stubbed, comparing size and alignment) returns a node buffer of distinct bytes, or null inside a
 transaction (the jump, stubbed, does not return) or outside one (the fatal error, stubbed, does not
-return). The list buffer is of distinct bytes, so the first word left alone shows.
+return), or does not return itself, so the stores made before it show. The list buffer is of
+distinct bytes, so the first word left alone shows.
 """
 import struct
 
@@ -37,7 +38,7 @@ def q(value: int) -> str:
 
 def list_case(address: str, case_id: str, seed: int, allocator_set: bool = True, valid: bool = True,
               allocation: bool = True, in_transaction: bool = True, fatal_returns: bool = True,
-              node_size: int = LIST_NODE_BYTES) -> dict:
+              node_size: int = LIST_NODE_BYTES, allocate_returns: bool = True) -> dict:
     buffers = {'list': {'size': 0x20, 'bytes': distinct(seed, 0x20)},
                'allocator': {'size': 0x10, 'bytes': distinct(seed + 1, 0x10)},
                'allocator_vtable': {'size': ALLOCATE_SLOT + 8},
@@ -59,7 +60,11 @@ def list_case(address: str, case_id: str, seed: int, allocator_set: bool = True,
     if not valid:
         stubs.append({'address': FATAL_ERROR, 'argc': 3, 'argi': [0, 1, 2], 'ret': '0x0'} if fatal_returns
                      else {'address': FATAL_ERROR, 'argc': 3, 'argi': [0, 1, 2], 'noreturn': True})
-    stubs.append({'address': ALLOCATE, 'argc': 3, 'argi': [0, 1, 2], 'ret': 'buf:node' if allocation else '0x0'})
+    if allocate_returns:
+        stubs.append({'address': ALLOCATE, 'argc': 3, 'argi': [0, 1, 2], 'ret': 'buf:node' if allocation else '0x0'})
+    else:
+        # The allocation does not return: the stores made before it show.
+        stubs.append({'address': ALLOCATE, 'argc': 3, 'argi': [0, 1, 2], 'noreturn': True})
     case = {'schema': 1, 'address': address, 'id': case_id, 'returns': 'void', 'buffers': buffers,
             'memory': memory, 'imports': [], 'stubs': stubs,
             'args': {'rdi': 'buf:list', 'rsi': '0x1111111111111111', 'rax': '0x5aa5c33c0ff0e11e'}}
@@ -89,7 +94,8 @@ def container_cases(node_size: int):
                 case('created_invalid_heap', 4, allocator_set=False, valid=False),
                 case('allocation_fails_in_transaction', 5, allocation=False),
                 case('allocation_fails_outside_transaction', 6, allocation=False, in_transaction=False),
-                case('created_invalid_heap_stops', 7, allocator_set=False, valid=False, fatal_returns=False)]
+                case('created_invalid_heap_stops', 7, allocator_set=False, valid=False, fatal_returns=False),
+                case('allocation_stops', 8, allocate_returns=False)]
     return cases
 
 
@@ -104,7 +110,7 @@ MUTANTS = {FAMILY: ['bb_mutant_does_nothing', 'bb_mutant_list_construct_skips_he
                     'bb_mutant_list_construct_always_jumps', 'bb_mutant_list_construct_wrong_failed_line',
                     'bb_mutant_list_construct_checks_heap_first']}
 
-TREE_FAULTS = ('one_link', 'not_nil', 'red', 'wrong_alignment', 'keeps_global', 'leaves_size', 'skips_heap_check')
+TREE_FAULTS = ('stores_late', 'one_link', 'not_nil', 'red', 'wrong_alignment', 'keeps_global', 'leaves_size', 'skips_heap_check')
 # Each tree family also catches the other's node size.
 for tree_family, tree_node, other_node in (('constructs_tree_on_default_allocator_0x30', 0x30, 0x60),
                                            ('constructs_tree_on_default_allocator_0x60', 0x60, 0x30)):

@@ -4650,7 +4650,7 @@ void bb_mutant_list_construct_checks_heap_first(struct mutant_list *list)
    list constructor's allocator and transaction handling above. */
 enum { MUTANT_TREE_CONSTRUCT_BLACK = 1, MUTANT_TREE_CONSTRUCT_RED_COLOR = 0, MUTANT_TREE_CONSTRUCT_SMALL_NODE = 0x30, MUTANT_TREE_CONSTRUCT_LARGE_NODE = 0x60 };
 
-enum mutant_tree_construct_fault { MUTANT_TREE_CONSTRUCT_CORRECT, MUTANT_TREE_CONSTRUCT_ONE_LINK, MUTANT_TREE_CONSTRUCT_NOT_NIL, MUTANT_TREE_CONSTRUCT_RED, MUTANT_TREE_CONSTRUCT_WRONG_ALIGNMENT, MUTANT_TREE_CONSTRUCT_KEEPS_GLOBAL, MUTANT_TREE_CONSTRUCT_LEAVES_SIZE, MUTANT_TREE_CONSTRUCT_SKIPS_HEAP_CHECK };
+enum mutant_tree_construct_fault { MUTANT_TREE_CONSTRUCT_CORRECT, MUTANT_TREE_CONSTRUCT_STORES_LATE, MUTANT_TREE_CONSTRUCT_ONE_LINK, MUTANT_TREE_CONSTRUCT_NOT_NIL, MUTANT_TREE_CONSTRUCT_RED, MUTANT_TREE_CONSTRUCT_WRONG_ALIGNMENT, MUTANT_TREE_CONSTRUCT_KEEPS_GLOBAL, MUTANT_TREE_CONSTRUCT_LEAVES_SIZE, MUTANT_TREE_CONSTRUCT_SKIPS_HEAP_CHECK };
 
 struct mutant_tree_head {
     struct mutant_tree_head *left;
@@ -4667,6 +4667,15 @@ struct mutant_tree_container {
     struct mutant_list_allocator *allocator;
 };
 
+static void mutant_tree_clear(struct mutant_tree_container *tree, struct mutant_list_allocator *allocator,
+                              enum mutant_tree_construct_fault fault)
+{
+    if (fault != MUTANT_TREE_CONSTRUCT_LEAVES_SIZE)
+        tree->size = 0;
+    tree->head = 0;
+    tree->allocator = allocator;
+}
+
 static void mutant_tree_construct(struct mutant_tree_container *tree, uint64_t node_bytes, enum mutant_tree_construct_fault fault)
 {
     struct mutant_list_allocator **global = (struct mutant_list_allocator **)rt_guest(MUTANT_LIST_DEFAULT_ALLOCATOR);
@@ -4678,13 +4687,13 @@ static void mutant_tree_construct(struct mutant_tree_container *tree, uint64_t n
     }
     if (fault != MUTANT_TREE_CONSTRUCT_SKIPS_HEAP_CHECK)
         mutant_list_check_heap(allocator);
-    if (fault != MUTANT_TREE_CONSTRUCT_LEAVES_SIZE)
-        tree->size = 0;
-    tree->head = 0;
-    tree->allocator = allocator;
+    if (fault != MUTANT_TREE_CONSTRUCT_STORES_LATE)
+        mutant_tree_clear(tree, allocator, fault);
     const uint64_t alignment = fault == MUTANT_TREE_CONSTRUCT_WRONG_ALIGNMENT ? MUTANT_LIST_WRONG_ALIGNMENT
                                                                               : MUTANT_LIST_NODE_ALIGNMENT;
     struct mutant_tree_head *head = allocator->vtable->allocate(allocator, node_bytes, alignment);
+    if (fault == MUTANT_TREE_CONSTRUCT_STORES_LATE)
+        mutant_tree_clear(tree, allocator, fault);
     if (head) {
         head->left = head;
     } else {
@@ -5009,4 +5018,16 @@ _Bool bb_mutant_bind_layout_marked_bits_first(struct mutant_resource_binder *bin
                                               const struct mutant_resource_layout *layout)
 {
     return mutant_bind_layout(binder, stage, layout, MUTANT_BIND_MARKED_BITS_FIRST);
+}
+
+/* Clears the tree and stores the allocator only after the head is allocated. */
+void bb_mutant_tree_0x30_construct_stores_late(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_SMALL_NODE, MUTANT_TREE_CONSTRUCT_STORES_LATE);
+}
+
+/* Clears the tree and stores the allocator only after the head is allocated. */
+void bb_mutant_tree_0x60_construct_stores_late(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_LARGE_NODE, MUTANT_TREE_CONSTRUCT_STORES_LATE);
 }
