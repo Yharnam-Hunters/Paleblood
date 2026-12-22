@@ -5183,7 +5183,8 @@ enum { MUTANT_FIXED_CALLABLE_SPACE = 0x20, MUTANT_FIXED_CALLABLE_MODE = 2, MUTAN
 
 enum mutant_fixed_callable_fault { MUTANT_FIXED_CALLABLE_KEEPS_CALLABLE, MUTANT_FIXED_CALLABLE_HEAP_NOT_DEALLOCATED,
                                    MUTANT_FIXED_CALLABLE_NO_REFERENCE_TAKEN, MUTANT_FIXED_CALLABLE_NO_REFERENCE_DROPPED,
-                                   MUTANT_FIXED_CALLABLE_MODE_1, MUTANT_FIXED_CALLABLE_DESTROYS_AT_ZERO };
+                                   MUTANT_FIXED_CALLABLE_MODE_1, MUTANT_FIXED_CALLABLE_DESTROYS_AT_ZERO,
+                                   MUTANT_FIXED_CALLABLE_NOT_CONNECTED, MUTANT_FIXED_CALLABLE_DESTROYS_CALLABLE_LATE };
 
 struct mutant_callable_impl;
 struct mutant_callable_impl_vtable {
@@ -5213,20 +5214,26 @@ struct mutant_ref_object {
 typedef void (*mutant_fixed_callable_make_fn)(struct mutant_ref_object **out, struct mutant_callable *callable, int32_t mode);
 typedef void (*mutant_fixed_callable_fatal_fn)(const char *file, int32_t line, const char *format, ...);
 
+static void mutant_fixed_callable_destroy(struct mutant_callable *callable, enum mutant_fixed_callable_fault fault)
+{
+    if (callable->impl && fault != MUTANT_FIXED_CALLABLE_KEEPS_CALLABLE) {
+        const _Bool on_heap = (void *)callable->impl != (void *)callable->storage.space;
+        callable->impl->vtable->delete_this(callable->impl, on_heap && fault != MUTANT_FIXED_CALLABLE_HEAP_NOT_DEALLOCATED);
+        callable->impl = 0;
+    }
+}
+
 static struct mutant_ref_object **mutant_fixed_callable(struct mutant_ref_object **out,
                                                         enum mutant_fixed_callable_fault fault)
 {
     struct mutant_callable callable;
     callable.storage.inline_impl.vtable = (const struct mutant_callable_impl_vtable *)rt_guest(MUTANT_FIXED_CALLABLE_VTABLE);
-    callable.impl = &callable.storage.inline_impl;
+    callable.impl = fault == MUTANT_FIXED_CALLABLE_NOT_CONNECTED ? 0 : &callable.storage.inline_impl;
     struct mutant_ref_object *made;
     ((mutant_fixed_callable_make_fn)rt_guest(MUTANT_FIXED_CALLABLE_MAKE))(
         &made, &callable, fault == MUTANT_FIXED_CALLABLE_MODE_1 ? MUTANT_FIXED_CALLABLE_WRONG_MODE : MUTANT_FIXED_CALLABLE_MODE);
-    if (callable.impl && fault != MUTANT_FIXED_CALLABLE_KEEPS_CALLABLE) {
-        const _Bool on_heap = (void *)callable.impl != (void *)callable.storage.space;
-        callable.impl->vtable->delete_this(callable.impl, on_heap && fault != MUTANT_FIXED_CALLABLE_HEAP_NOT_DEALLOCATED);
-        callable.impl = 0;
-    }
+    if (fault != MUTANT_FIXED_CALLABLE_DESTROYS_CALLABLE_LATE)
+        mutant_fixed_callable_destroy(&callable, fault);
     *out = made;
     if (made) {
         if (fault != MUTANT_FIXED_CALLABLE_NO_REFERENCE_TAKEN)
@@ -5241,6 +5248,8 @@ static struct mutant_ref_object **mutant_fixed_callable(struct mutant_ref_object
                                                                             (const char *)rt_guest(VSP_INVALID_UNREF_MESSAGE));
         }
     }
+    if (fault == MUTANT_FIXED_CALLABLE_DESTROYS_CALLABLE_LATE)
+        mutant_fixed_callable_destroy(&callable, fault);
     return out;
 }
 
@@ -5278,4 +5287,16 @@ struct mutant_ref_object **bb_mutant_fixed_callable_mode_1(struct mutant_ref_obj
 struct mutant_ref_object **bb_mutant_fixed_callable_destroys_at_zero(struct mutant_ref_object **out)
 {
     return mutant_fixed_callable(out, MUTANT_FIXED_CALLABLE_DESTROYS_AT_ZERO);
+}
+
+/* Never points the callable at its implementation. */
+struct mutant_ref_object **bb_mutant_fixed_callable_not_connected(struct mutant_ref_object **out)
+{
+    return mutant_fixed_callable(out, MUTANT_FIXED_CALLABLE_NOT_CONNECTED);
+}
+
+/* Destroys the callable after the result's references are settled. */
+struct mutant_ref_object **bb_mutant_fixed_callable_destroys_callable_late(struct mutant_ref_object **out)
+{
+    return mutant_fixed_callable(out, MUTANT_FIXED_CALLABLE_DESTROYS_CALLABLE_LATE);
 }

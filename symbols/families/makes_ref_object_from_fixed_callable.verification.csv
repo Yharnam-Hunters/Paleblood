@@ -1,9 +1,9 @@
 function,cases,option,total,passed,failed,quarantined,source,date
-engine_makes_ref_object_from_fixed_callable_01ef64c0,edge,,10,10,0,0,2cc7941995bc6923,2026-12-22
-engine_makes_ref_object_from_fixed_callable_01f6e660,edge,,10,10,0,0,2cc7941995bc6923,2026-12-22
-engine_makes_ref_object_from_fixed_callable_01fd9dd0,edge,,10,10,0,0,2cc7941995bc6923,2026-12-22
-engine_makes_ref_object_from_fixed_callable_01fd9f90,edge,,10,10,0,0,2cc7941995bc6923,2026-12-22
-engine_makes_ref_object_from_fixed_callable_01fda150,edge,,10,10,0,0,2cc7941995bc6923,2026-12-22
-engine_makes_ref_object_from_fixed_callable_01fe2880,edge,,10,10,0,0,2cc7941995bc6923,2026-12-22
-engine_makes_ref_object_from_fixed_callable_0203eb80,edge,,10,10,0,0,2cc7941995bc6923,2026-12-22
-engine_makes_ref_object_from_fixed_callable_02045a30,edge,,10,10,0,0,2cc7941995bc6923,2026-12-22
+engine_makes_ref_object_from_fixed_callable_01ef64c0,edge,,11,11,0,0,2cc7941995bc6923,2026-12-22
+engine_makes_ref_object_from_fixed_callable_01f6e660,edge,,11,11,0,0,2cc7941995bc6923,2026-12-22
+engine_makes_ref_object_from_fixed_callable_01fd9dd0,edge,,11,11,0,0,2cc7941995bc6923,2026-12-22
+engine_makes_ref_object_from_fixed_callable_01fd9f90,edge,,11,11,0,0,2cc7941995bc6923,2026-12-22
+engine_makes_ref_object_from_fixed_callable_01fda150,edge,,11,11,0,0,2cc7941995bc6923,2026-12-22
+engine_makes_ref_object_from_fixed_callable_01fe2880,edge,,11,11,0,0,2cc7941995bc6923,2026-12-22
+engine_makes_ref_object_from_fixed_callable_0203eb80,edge,,11,11,0,0,2cc7941995bc6923,2026-12-22
+engine_makes_ref_object_from_fixed_callable_02045a30,edge,,11,11,0,0,2cc7941995bc6923,2026-12-22
