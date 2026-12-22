@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // finds_wide_string_key_in_tree (symbols/families.csv): the copies of one find in an ordered tree
-// keyed by wide strings (a red-black tree as the C++ library's map keeps it: a head node at +0x8 of
-// the tree whose parent is the root, nil nodes marked at +0x19, each node's key at +0x20). The
-// walk keeps the last node whose key is not below the one looked for (the lower bound); the
+// keyed by wide strings (the engine's tree, tree_container.h: a head node whose parent is the
+// root, nil nodes marked, each node's key at +0x20; a map's value after the key is never read).
+// The walk keeps the last node whose key is not below the one looked for (the lower bound); the
 // result is that node when its key is not above the one looked for either, otherwise the head
 // (the end). Keys compare as the library's wide strings do: wmemcmp over the shorter length,
 // then the lengths. The iterator the caller passes is pointed at the result and returned. When the
@@ -11,47 +11,31 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "../loading/disk_file_device.h"  // the C library's wmemcmp (c_wmemcmp)
+#include "../loading/disk_file_device.h"  // the C library's wmemcmp and the string's text
+#include "tree_container.h"
 #include "wide_string.h"
 
 namespace {
 
 using engine::WideString;
-
-struct TreeNode {
-    TreeNode *left;
-    TreeNode *parent;
-    TreeNode *right;
-    uint8_t color;
-    uint8_t is_nil;
-    uint8_t unknown_0x1a[0x6];
-    WideString key;
-};
-static_assert(offsetof(TreeNode, right) == 0x10 && offsetof(TreeNode, is_nil) == 0x19);
-static_assert(offsetof(TreeNode, key) == 0x20);
-
-struct Tree {
-    uint8_t unknown_0x00[0x8];
-    TreeNode *head;
-};
+using loading::disk_file_device::c_wmemcmp;
+using loading::disk_file_device::text_of;
+using Node = engine::TreeSetNode<WideString>;
+using Tree = engine::Tree<Node>;
+static_assert(offsetof(Node, right) == 0x10 && offsetof(Node, is_nil) == 0x19 && offsetof(Node, key) == 0x20);
 static_assert(offsetof(Tree, head) == 0x8);
 
 struct TreeIterator {
     uint8_t unknown_0x00[0x10];
-    TreeNode *node;
+    Node *node;
 };
 static_assert(offsetof(TreeIterator, node) == 0x10);
-
-const char16_t *text_of(const WideString &s)
-{
-    return s.capacity >= engine::wide_string_inline_capacity ? s.heap : s.inline_text;
-}
 
 // Whether a orders before b.
 bool below(const WideString &a, const WideString &b)
 {
     const uint64_t common = a.size < b.size ? a.size : b.size;
-    const int32_t order = common ? loading::disk_file_device::c_wmemcmp(text_of(a), text_of(b), common) : 0;
+    const int32_t order = common ? c_wmemcmp(text_of(a), text_of(b), common) : 0;
     return order != 0 ? order < 0 : a.size < b.size;
 }
 
@@ -59,8 +43,8 @@ bool below(const WideString &a, const WideString &b)
 
 extern "C" TreeIterator *bb_engine_finds_wide_string_key_in_tree(TreeIterator *out, Tree *tree, const WideString *key)
 {
-    TreeNode *result = tree->head;
-    for (TreeNode *node = tree->head->parent; !node->is_nil;) {
+    Node *result = tree->head;
+    for (Node *node = tree->head->parent; !node->is_nil;) {
         if (below(node->key, *key)) {
             node = node->right;
         } else {
