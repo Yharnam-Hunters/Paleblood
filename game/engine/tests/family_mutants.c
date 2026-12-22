@@ -4692,7 +4692,8 @@ enum { MUTANT_BIND_SLOTS = 64, MUTANT_BIND_LAST_SLOTS = 58, MUTANT_BIND_LAST_IND
 
 enum mutant_bind_fault { MUTANT_BIND_SKIPS_THIRD_GROUP, MUTANT_BIND_SECOND_FROM_FIRST_INDICES,
                          MUTANT_BIND_MARKED_BIT_BELOW_63, MUTANT_BIND_NOT_DIRTY, MUTANT_BIND_KEEPS_LAYOUT_WHEN_CLEARED,
-                         MUTANT_BIND_CLEAR_KEEPS_DIRTY, MUTANT_BIND_REBINDS_SAME, MUTANT_BIND_SKIPS_SECOND_MARKED_BIT };
+                         MUTANT_BIND_CLEAR_KEEPS_DIRTY, MUTANT_BIND_REBINDS_SAME, MUTANT_BIND_SKIPS_SECOND_MARKED_BIT,
+                         MUTANT_BIND_THIRD_STOPS_AT_58, MUTANT_BIND_MARKED_BITS_FIRST };
 
 struct mutant_resource_layout {
     uint64_t slot_masks[MUTANT_BIND_GROUPS];
@@ -4724,9 +4725,10 @@ struct mutant_resource_binder {
 };
 
 static void mutant_bind_group(uint64_t *out, uint64_t *mask_out, uint64_t mask, const uint8_t *indices,
-                              const uint64_t *resources)
+                              const uint64_t *resources, uint64_t copied)
 {
     *mask_out = mask;
+    mask &= copied;
     while (mask) {
         const unsigned slot = (unsigned)__builtin_ctzll(mask);
         out[slot] = resources[indices[slot]];
@@ -4739,9 +4741,17 @@ static uint64_t mutant_bind_slot_bit(uint8_t slot, unsigned limit)
     return slot < limit ? (uint64_t)1 << slot : 0;
 }
 
+static void mutant_bind_marked_bits(struct mutant_stage_bindings *bindings, const struct mutant_resource_layout *layout)
+{
+    bindings->first_marked_bit = mutant_bind_slot_bit(layout->first_marked_slot, MUTANT_BIND_SLOTS);
+    bindings->second_marked_bit = mutant_bind_slot_bit(layout->second_marked_slot, MUTANT_BIND_SLOTS);
+}
+
 static _Bool mutant_bind_layout(struct mutant_resource_binder *binder, uint32_t stage,
                                 const struct mutant_resource_layout *layout, enum mutant_bind_fault fault)
 {
+    const uint64_t every_slot = ~(uint64_t)0;
+    const uint64_t third_slots = ((uint64_t)1 << MUTANT_BIND_LAST_SLOTS) - 1;
     struct mutant_stage_bindings *bindings = &binder->stages[stage];
     if (bindings->layout == layout && fault != MUTANT_BIND_REBINDS_SAME)
         return 0;
@@ -4754,21 +4764,26 @@ static _Bool mutant_bind_layout(struct mutant_resource_binder *binder, uint32_t 
             return 1;
     } else {
         mutant_bind_group(bindings->first_resources, &bindings->slot_masks[MUTANT_BIND_FIRST], layout->slot_masks[MUTANT_BIND_FIRST],
-                          layout->first_indices, layout->resources);
+                          layout->first_indices, layout->resources, every_slot);
         mutant_bind_group(bindings->second_resources, &bindings->slot_masks[MUTANT_BIND_SECOND], layout->slot_masks[MUTANT_BIND_SECOND],
                           fault == MUTANT_BIND_SECOND_FROM_FIRST_INDICES ? layout->first_indices
                                                                          : layout->second_indices,
-                          layout->resources);
+                          layout->resources, every_slot);
+        if (fault == MUTANT_BIND_MARKED_BITS_FIRST)
+            mutant_bind_marked_bits(bindings, layout);
         if (fault != MUTANT_BIND_SKIPS_THIRD_GROUP)
             mutant_bind_group(bindings->third_resources, &bindings->slot_masks[MUTANT_BIND_THIRD], layout->slot_masks[MUTANT_BIND_THIRD],
-                              layout->third_indices, layout->resources);
+                              layout->third_indices, layout->resources,
+                              fault == MUTANT_BIND_THIRD_STOPS_AT_58 ? third_slots : every_slot);
         if (fault != MUTANT_BIND_NOT_DIRTY)
             bindings->dirty_mask = -1;
-        bindings->first_marked_bit = mutant_bind_slot_bit(layout->first_marked_slot,
-                                                          fault == MUTANT_BIND_MARKED_BIT_BELOW_63 ? MUTANT_BIND_SLOTS - 1
-                                                                                                   : MUTANT_BIND_SLOTS);
-        if (fault != MUTANT_BIND_SKIPS_SECOND_MARKED_BIT)
-            bindings->second_marked_bit = mutant_bind_slot_bit(layout->second_marked_slot, MUTANT_BIND_SLOTS);
+        if (fault != MUTANT_BIND_MARKED_BITS_FIRST) {
+            bindings->first_marked_bit = mutant_bind_slot_bit(layout->first_marked_slot,
+                                                              fault == MUTANT_BIND_MARKED_BIT_BELOW_63 ? MUTANT_BIND_SLOTS - 1
+                                                                                                       : MUTANT_BIND_SLOTS);
+            if (fault != MUTANT_BIND_SKIPS_SECOND_MARKED_BIT)
+                bindings->second_marked_bit = mutant_bind_slot_bit(layout->second_marked_slot, MUTANT_BIND_SLOTS);
+        }
     }
     bindings->layout = layout;
     return 1;
@@ -4828,4 +4843,18 @@ _Bool bb_mutant_bind_layout_skips_second_marked_bit(struct mutant_resource_binde
                                                     const struct mutant_resource_layout *layout)
 {
     return mutant_bind_layout(binder, stage, layout, MUTANT_BIND_SKIPS_SECOND_MARKED_BIT);
+}
+
+/* Copies only the third group's first 58 slots (the mask is still stored whole). */
+_Bool bb_mutant_bind_layout_third_stops_at_58(struct mutant_resource_binder *binder, uint32_t stage,
+                                              const struct mutant_resource_layout *layout)
+{
+    return mutant_bind_layout(binder, stage, layout, MUTANT_BIND_THIRD_STOPS_AT_58);
+}
+
+/* Stores the marked bits before the third group's copy. */
+_Bool bb_mutant_bind_layout_marked_bits_first(struct mutant_resource_binder *binder, uint32_t stage,
+                                              const struct mutant_resource_layout *layout)
+{
+    return mutant_bind_layout(binder, stage, layout, MUTANT_BIND_MARKED_BITS_FIRST);
 }

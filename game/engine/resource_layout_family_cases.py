@@ -7,8 +7,8 @@ The binder buffer holds every stage (callers pass 1 to 5), all of distinct bytes
 wrong stage, slot or field shows. The layout has distinct index bytes and a resource table of 256
 distinct words; the stage index comes with junk in the upper half of its register. Cases: the same
 layout again (nothing changes), no layout (masks and dirty mask cleared, the resources and marked
-bits left), full, empty and sparse masks in each group, marked slots below, at and past 64, and every
-stage.
+bits left), full, empty and sparse masks in each group, a full third mask (past its 58 slots), marked slots below, at and past
+64, and every stage.
 """
 import struct
 
@@ -72,6 +72,9 @@ def binding_cases(address: str, value: int | None) -> list[dict]:
         binding_case(address, 'second_group_only', 8, 3, masks=(0, 0x00ff00ff00ff00ff, 0), marked=(0x80, 1)),
         binding_case(address, 'third_group_only', 9, 4, masks=(0, 0, 0x200000000000001), marked=(62, 0)),
         binding_case(address, 'from_unbound', 10, 5, masks=(1, 2, 4), marked=(1, 2), bound=False),
+        # Bits 58 and 59 of the third mask land on the marked bits (then rewritten), 60 to 63 on the
+        # next stage.
+        binding_case(address, 'third_past_58', 12, 2, masks=(1, 2, FULL), marked=(3, 4)),
         binding_case(address, 'stage_zero', 11, 0, masks=(0x10, 0x20, 0x40), marked=(3, 4)),
     ]
 
@@ -82,4 +85,5 @@ MUTANTS = {FAMILY: ['bb_mutant_does_nothing', 'bb_mutant_returns_zero',
                     'bb_mutant_bind_layout_skips_third_group', 'bb_mutant_bind_layout_second_from_first_indices',
                     'bb_mutant_bind_layout_marked_bit_below_63', 'bb_mutant_bind_layout_not_dirty',
                     'bb_mutant_bind_layout_keeps_layout_when_cleared', 'bb_mutant_bind_layout_clear_keeps_dirty',
-                    'bb_mutant_bind_layout_rebinds_same', 'bb_mutant_bind_layout_skips_second_marked_bit']}
+                    'bb_mutant_bind_layout_rebinds_same', 'bb_mutant_bind_layout_skips_second_marked_bit',
+                    'bb_mutant_bind_layout_third_stops_at_58', 'bb_mutant_bind_layout_marked_bits_first']}

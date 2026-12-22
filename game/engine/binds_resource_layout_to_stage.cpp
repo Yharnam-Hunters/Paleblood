@@ -6,6 +6,10 @@
 // resources its set slots select, marks every slot dirty, and turns the layout's two marked slots
 // into bits (none for a slot past a group's 64). Without a layout the masks and the dirty mask are
 // cleared. Returns false when the stage already has the layout.
+//
+// The third group has room for 58 resources, but its copy follows every set bit of the mask: bits
+// 58 and 59 land on the marked bits (rewritten just after), 60 to 63 on the next stage. The game's
+// layouts are expected to stay below 58; past it this writes where the game writes.
 #include <cstddef>
 #include <cstdint>
 
@@ -17,7 +21,8 @@ constexpr int slots_per_group = 64;
 constexpr int last_group_slots = 58;
 constexpr int last_group_indices = 59;
 constexpr int64_t every_slot_dirty = -1;
-// Each copy serves one stage; callers pass stages 1 to 5.
+// Each copy serves one stage; callers pass stages 1 to 5. Stage 0 is assumed from the indexing,
+// nothing here uses it.
 constexpr int stage_count = 6;
 
 struct ResourceLayout {
