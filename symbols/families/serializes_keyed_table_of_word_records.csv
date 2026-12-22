@@ -1,7 +1,7 @@
 address,size,extent,value,status
-0x02eccba0,267,272,,edge-verified
-0x02ecccb0,267,272,,edge-verified
-0x02eccdc0,267,272,,edge-verified
-0x02ecced0,267,272,,edge-verified
-0x02eced10,267,272,,edge-verified
-0x02ecee20,267,272,,edge-verified
+0x02eccba0,267,272,,verified
+0x02ecccb0,267,272,,verified
+0x02eccdc0,267,272,,verified
+0x02ecced0,267,272,,verified
+0x02eced10,267,272,,verified
+0x02ecee20,267,272,,verified
