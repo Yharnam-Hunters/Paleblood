@@ -574,12 +574,14 @@ def render_all(root: str) -> dict[str, str]:
         return {}
     data = progress.compute(root)
     rows = status_rows(root)
-    t, r, v = data['total'], data['replaced'], data['verified']
+    t, r = data['total'], data['replaced']
+    e = data['scopes']['engine']
     week = replaced_in_week(rows, first_tested(root))
     return {
         MAP: render_map(root, data, rows),
-        'badge-verified.svg': badge('functions verified', f"{pct_text(v['functions'], t['functions'])} "
-                                    f"({v['functions']:,})", STATUS_FILL['verified']),
+        # Verified counts the target: the engine's scope (engine and unattributed code), as the map's headline.
+        'badge-verified.svg': badge('engine functions verified', f"{pct_text(e['verified'], e['functions'])} "
+                                    f"({e['verified']:,})", STATUS_FILL['verified']),
         'badge-replaced.svg': badge('functions replaced', f"{pct_text(r['functions'], t['functions'])} "
                                     f"({r['functions']:,})", STATUS_FILL['replaced']),
         'badge-code.svg': badge('code replaced', f"{pct_text(r['bytes'], t['bytes'])} of {mb(t['bytes'])}",

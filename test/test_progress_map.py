@@ -80,7 +80,7 @@ class Synthetic(unittest.TestCase):
         # the headline counts the engine's scope (the engine and unattributed code), not Havok
         self.assertIn('Engine and game code verified: 25.00% (1/4 functions)', out[progress_map.MAP])
         self.assertIn('All functions: 16.67% verified (1/6)', out[progress_map.MAP])
-        self.assertIn('functions verified: 16.67% (1)', out['badge-verified.svg'])
+        self.assertIn('engine functions verified: 25.00% (1)', out['badge-verified.svg'])
         self.assertIn('+1 functions', out['badge-week.svg'])
 
     def test_every_block_has_a_tooltip(self):
