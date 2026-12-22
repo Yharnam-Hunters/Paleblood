@@ -3358,3 +3358,172 @@ void bb_mutant_clears_released_flag_only(struct released_object *object)
 {
     object->flags &= ~FLAG_RELEASED;
 }
+
+/* The forwards_to_registry_member_with_0x<T> families (game/engine/named_registry.h):
+   the registry function T on the member 0x10 or 0x18 bytes into the object, the other arguments
+   as they came. Each mutant passes all five on; the stub compares the ones T takes. */
+typedef uint64_t mutant_registry_function(void *registry, uint64_t second, uint64_t third,
+                                          uint64_t fourth, uint64_t fifth);
+
+static uint64_t mutant_registry_call(uint32_t function, void *registry, uint64_t second,
+                                     uint64_t third, uint64_t fourth, uint64_t fifth)
+{
+    return ((mutant_registry_function *)rt_guest(function))(registry, second, third, fourth, fifth);
+}
+
+/* Per target: T on the object itself (no member offset), T on a member 8 bytes in (wrong for
+   both offsets), and T's answer inverted (on the member 0x18 bytes in). */
+#define MUTANT_REGISTRY_WRONG_OFFSET 8
+#define MUTANT_REGISTRY_OFFSET 0x18
+#define MUTANT_REGISTRY_0x013878a0 0x013878a0u
+uint64_t bb_mutant_registry_0x013878a0_unadjusted(uint8_t *object, uint64_t second, uint64_t third, uint64_t fourth,
+                                                  uint64_t fifth)
+{
+    uint64_t result = mutant_registry_call(MUTANT_REGISTRY_0x013878a0, object, second, third, fourth, fifth);
+    return result;
+}
+uint64_t bb_mutant_registry_0x013878a0_member_at_8(uint8_t *object, uint64_t second, uint64_t third, uint64_t fourth,
+                                                   uint64_t fifth)
+{
+    uint64_t result = mutant_registry_call(MUTANT_REGISTRY_0x013878a0, object + MUTANT_REGISTRY_WRONG_OFFSET, second, third, fourth, fifth);
+    return result;
+}
+uint64_t bb_mutant_registry_0x013878a0_inverted(uint8_t *object, uint64_t second, uint64_t third, uint64_t fourth,
+                                                uint64_t fifth)
+{
+    uint64_t result = mutant_registry_call(MUTANT_REGISTRY_0x013878a0, object + MUTANT_REGISTRY_OFFSET, second, third, fourth, fifth);
+    return !(uint8_t)result;
+}
+#define MUTANT_REGISTRY_0x013878e0 0x013878e0u
+uint64_t bb_mutant_registry_0x013878e0_unadjusted(uint8_t *object, uint64_t second, uint64_t third, uint64_t fourth,
+                                                  uint64_t fifth)
+{
+    uint64_t result = mutant_registry_call(MUTANT_REGISTRY_0x013878e0, object, second, third, fourth, fifth);
+    return result;
+}
+uint64_t bb_mutant_registry_0x013878e0_member_at_8(uint8_t *object, uint64_t second, uint64_t third, uint64_t fourth,
+                                                   uint64_t fifth)
+{
+    uint64_t result = mutant_registry_call(MUTANT_REGISTRY_0x013878e0, object + MUTANT_REGISTRY_WRONG_OFFSET, second, third, fourth, fifth);
+    return result;
+}
+uint64_t bb_mutant_registry_0x013878e0_inverted(uint8_t *object, uint64_t second, uint64_t third, uint64_t fourth,
+                                                uint64_t fifth)
+{
+    uint64_t result = mutant_registry_call(MUTANT_REGISTRY_0x013878e0, object + MUTANT_REGISTRY_OFFSET, second, third, fourth, fifth);
+    return !(uint8_t)result;
+}
+#define MUTANT_REGISTRY_0x01387c60 0x01387c60u
+uint64_t bb_mutant_registry_0x01387c60_unadjusted(uint8_t *object, uint64_t second, uint64_t third, uint64_t fourth,
+                                                  uint64_t fifth)
+{
+    uint64_t result = mutant_registry_call(MUTANT_REGISTRY_0x01387c60, object, second, third, fourth, fifth);
+    return result;
+}
+uint64_t bb_mutant_registry_0x01387c60_member_at_8(uint8_t *object, uint64_t second, uint64_t third, uint64_t fourth,
+                                                   uint64_t fifth)
+{
+    uint64_t result = mutant_registry_call(MUTANT_REGISTRY_0x01387c60, object + MUTANT_REGISTRY_WRONG_OFFSET, second, third, fourth, fifth);
+    return result;
+}
+uint64_t bb_mutant_registry_0x01387c60_inverted(uint8_t *object, uint64_t second, uint64_t third, uint64_t fourth,
+                                                uint64_t fifth)
+{
+    uint64_t result = mutant_registry_call(MUTANT_REGISTRY_0x01387c60, object + MUTANT_REGISTRY_OFFSET, second, third, fourth, fifth);
+    return !(uint8_t)result;
+}
+#define MUTANT_REGISTRY_0x01387ca0 0x01387ca0u
+uint64_t bb_mutant_registry_0x01387ca0_unadjusted(uint8_t *object, uint64_t second, uint64_t third, uint64_t fourth,
+                                                  uint64_t fifth)
+{
+    uint64_t result = mutant_registry_call(MUTANT_REGISTRY_0x01387ca0, object, second, third, fourth, fifth);
+    return result;
+}
+uint64_t bb_mutant_registry_0x01387ca0_member_at_8(uint8_t *object, uint64_t second, uint64_t third, uint64_t fourth,
+                                                   uint64_t fifth)
+{
+    uint64_t result = mutant_registry_call(MUTANT_REGISTRY_0x01387ca0, object + MUTANT_REGISTRY_WRONG_OFFSET, second, third, fourth, fifth);
+    return result;
+}
+uint64_t bb_mutant_registry_0x01387ca0_inverted(uint8_t *object, uint64_t second, uint64_t third, uint64_t fourth,
+                                                uint64_t fifth)
+{
+    uint64_t result = mutant_registry_call(MUTANT_REGISTRY_0x01387ca0, object + MUTANT_REGISTRY_OFFSET, second, third, fourth, fifth);
+    return !(uint8_t)result;
+}
+#define MUTANT_REGISTRY_0x013880a0 0x013880a0u
+uint64_t bb_mutant_registry_0x013880a0_unadjusted(uint8_t *object, uint64_t second, uint64_t third, uint64_t fourth,
+                                                  uint64_t fifth)
+{
+    uint64_t result = mutant_registry_call(MUTANT_REGISTRY_0x013880a0, object, second, third, fourth, fifth);
+    return result;
+}
+uint64_t bb_mutant_registry_0x013880a0_member_at_8(uint8_t *object, uint64_t second, uint64_t third, uint64_t fourth,
+                                                   uint64_t fifth)
+{
+    uint64_t result = mutant_registry_call(MUTANT_REGISTRY_0x013880a0, object + MUTANT_REGISTRY_WRONG_OFFSET, second, third, fourth, fifth);
+    return result;
+}
+uint64_t bb_mutant_registry_0x013880a0_inverted(uint8_t *object, uint64_t second, uint64_t third, uint64_t fourth,
+                                                uint64_t fifth)
+{
+    uint64_t result = mutant_registry_call(MUTANT_REGISTRY_0x013880a0, object + MUTANT_REGISTRY_OFFSET, second, third, fourth, fifth);
+    return !(uint8_t)result;
+}
+#define MUTANT_REGISTRY_0x01387c10 0x01387c10u
+uint64_t bb_mutant_registry_0x01387c10_unadjusted(uint8_t *object, uint64_t second, uint64_t third, uint64_t fourth,
+                                                  uint64_t fifth)
+{
+    uint64_t result = mutant_registry_call(MUTANT_REGISTRY_0x01387c10, object, second, third, fourth, fifth);
+    return result;
+}
+uint64_t bb_mutant_registry_0x01387c10_member_at_8(uint8_t *object, uint64_t second, uint64_t third, uint64_t fourth,
+                                                   uint64_t fifth)
+{
+    uint64_t result = mutant_registry_call(MUTANT_REGISTRY_0x01387c10, object + MUTANT_REGISTRY_WRONG_OFFSET, second, third, fourth, fifth);
+    return result;
+}
+uint64_t bb_mutant_registry_0x01387c10_inverted(uint8_t *object, uint64_t second, uint64_t third, uint64_t fourth,
+                                                uint64_t fifth)
+{
+    uint64_t result = mutant_registry_call(MUTANT_REGISTRY_0x01387c10, object + MUTANT_REGISTRY_OFFSET, second, third, fourth, fifth);
+    return !(uint8_t)result;
+}
+#define MUTANT_REGISTRY_0x01387f00 0x01387f00u
+uint64_t bb_mutant_registry_0x01387f00_unadjusted(uint8_t *object, uint64_t second, uint64_t third, uint64_t fourth,
+                                                  uint64_t fifth)
+{
+    uint64_t result = mutant_registry_call(MUTANT_REGISTRY_0x01387f00, object, second, third, fourth, fifth);
+    return result;
+}
+uint64_t bb_mutant_registry_0x01387f00_member_at_8(uint8_t *object, uint64_t second, uint64_t third, uint64_t fourth,
+                                                   uint64_t fifth)
+{
+    uint64_t result = mutant_registry_call(MUTANT_REGISTRY_0x01387f00, object + MUTANT_REGISTRY_WRONG_OFFSET, second, third, fourth, fifth);
+    return result;
+}
+uint64_t bb_mutant_registry_0x01387f00_inverted(uint8_t *object, uint64_t second, uint64_t third, uint64_t fourth,
+                                                uint64_t fifth)
+{
+    uint64_t result = mutant_registry_call(MUTANT_REGISTRY_0x01387f00, object + MUTANT_REGISTRY_OFFSET, second, third, fourth, fifth);
+    return !(uint8_t)result;
+}
+#define MUTANT_REGISTRY_0x01387f90 0x01387f90u
+uint64_t bb_mutant_registry_0x01387f90_unadjusted(uint8_t *object, uint64_t second, uint64_t third, uint64_t fourth,
+                                                  uint64_t fifth)
+{
+    uint64_t result = mutant_registry_call(MUTANT_REGISTRY_0x01387f90, object, second, third, fourth, fifth);
+    return result;
+}
+uint64_t bb_mutant_registry_0x01387f90_member_at_8(uint8_t *object, uint64_t second, uint64_t third, uint64_t fourth,
+                                                   uint64_t fifth)
+{
+    uint64_t result = mutant_registry_call(MUTANT_REGISTRY_0x01387f90, object + MUTANT_REGISTRY_WRONG_OFFSET, second, third, fourth, fifth);
+    return result;
+}
+uint64_t bb_mutant_registry_0x01387f90_inverted(uint8_t *object, uint64_t second, uint64_t third, uint64_t fourth,
+                                                uint64_t fifth)
+{
+    uint64_t result = mutant_registry_call(MUTANT_REGISTRY_0x01387f90, object + MUTANT_REGISTRY_OFFSET, second, third, fourth, fifth);
+    return !(uint8_t)result;
+}
