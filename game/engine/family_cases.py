@@ -78,6 +78,11 @@ packs_keyed_table_*: the copies of the keyed table packers, one family per value
 or values missing, byte counts and used sizes that wrap, and copies and map lookups that change
 the count, the values pointer or the used size read after them.
 
+constructs_list_on_default_allocator: the copies of the engine list's default constructor
+(constructs_list_on_default_allocator.cpp). Their cases are list_construct_family_cases.py's: the
+default allocator set or created, a valid or invalid heap, and a failed allocation inside a
+transaction.
+
 sorts_16_byte_elements_with_comparator: the copies of 0x0292d520's quicksort
 (sort_16_byte_elements_family.cpp). The cases replay the sort in Python to script every
 comparator call: one to seven elements in order, reversed, mixed, with equal and negative keys,
@@ -3389,3 +3394,8 @@ MUTANTS.update(_keyed_table.MUTANTS)
 _keyed_table_pool = _load('keyed_table_pool_family_cases')
 CASES.update(_keyed_table_pool.CASES)
 MUTANTS.update(_keyed_table_pool.MUTANTS)
+
+# The engine list's default constructor (constructs_list_on_default_allocator.cpp).
+_list_construct = _load('list_construct_family_cases')
+CASES.update(_list_construct.CASES)
+MUTANTS.update(_list_construct.MUTANTS)

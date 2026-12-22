@@ -4494,3 +4494,122 @@ _Bool bb_mutant_pack_quads_x3_keyed_by_copy(void *unused_self, struct mutant_pac
     (void)unused_self;
     return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS_X3, MUTANT_PACK_KEYED_BY_COPY);
 }
+
+/* The engine list's default constructor (game/engine/constructs_list_on_default_allocator.cpp). */
+#define MUTANT_LIST_DEFAULT_ALLOCATOR 0x05940670u
+#define MUTANT_LIST_CREATE_ALLOCATOR 0x02fa2b10u
+#define MUTANT_LIST_ACTIVE_OFFSET 0x057e4318u
+#define MUTANT_LIST_JUMP_OFFSET 0x057e4320u
+#define MUTANT_LIST_LONGJMP 0x02fbe978u
+#define MUTANT_LIST_INVALID_HEAP_MESSAGE 0x04b37dc0u
+#define MUTANT_LIST_FAILED_MESSAGE 0x04b37d80u
+
+enum { MUTANT_LIST_INVALID_HEAP_LINE = 0x3e, MUTANT_LIST_FAILED_LINE = 0x109, MUTANT_LIST_VALID_FLAG = 0x20,
+       MUTANT_LIST_NODE_BYTES = 0x18, MUTANT_LIST_NODE_ALIGNMENT = 8, MUTANT_LIST_WRONG_ALIGNMENT = 16,
+       MUTANT_LIST_INFO_WORDS = 4 };
+
+enum mutant_list_fault { MUTANT_LIST_SKIPS_HEAP_CHECK, MUTANT_LIST_KEEPS_GLOBAL, MUTANT_LIST_ONE_LINK,
+                         MUTANT_LIST_LEAVES_SIZE, MUTANT_LIST_WRONG_ALIGNMENT_FAULT };
+
+struct mutant_list_allocator;
+struct mutant_list_allocator_vtable {
+    uint8_t unknown_0x00[0x20];
+    void (*info)(uint32_t *info, struct mutant_list_allocator *allocator, int32_t unused);
+    uint8_t unknown_0x28[0x30];
+    void *(*allocate)(struct mutant_list_allocator *allocator, uint64_t size, uint64_t alignment);
+};
+
+struct mutant_list_allocator {
+    const struct mutant_list_allocator_vtable *vtable;
+};
+
+struct mutant_list_node {
+    struct mutant_list_node *next;
+    struct mutant_list_node *prev;
+    uint64_t value;
+};
+
+struct mutant_list {
+    void *proxy;
+    struct mutant_list_node *sentinel;
+    uint64_t size;
+    struct mutant_list_allocator *allocator;
+};
+
+typedef struct mutant_list_allocator *(*mutant_list_create_fn)(void);
+typedef void (*mutant_list_fatal_fn)(const char *file, int32_t line, const char *format, ...);
+typedef void (*mutant_list_longjmp_fn)(void *buffer, int32_t value);
+
+static uint8_t *mutant_list_thread_pointer(void)
+{
+    uint8_t *pointer;
+    __asm__ volatile("movq %%gs:0, %0" : "=r"(pointer));
+    return pointer;
+}
+
+static void mutant_list_construct(struct mutant_list *list, enum mutant_list_fault fault)
+{
+    struct mutant_list_allocator **global = (struct mutant_list_allocator **)rt_guest(MUTANT_LIST_DEFAULT_ALLOCATOR);
+    struct mutant_list_allocator *allocator = *global;
+    if (!allocator) {
+        allocator = ((mutant_list_create_fn)rt_guest(MUTANT_LIST_CREATE_ALLOCATOR))();
+        if (fault != MUTANT_LIST_KEEPS_GLOBAL)
+            *global = allocator;
+    }
+    if (fault != MUTANT_LIST_SKIPS_HEAP_CHECK) {
+        uint32_t info[MUTANT_LIST_INFO_WORDS];
+        allocator->vtable->info(info, allocator, 0);
+        if ((info[0] & MUTANT_LIST_VALID_FLAG) == 0)
+            ((mutant_list_fatal_fn)rt_guest(VSP_FATAL_ERROR))(0, MUTANT_LIST_INVALID_HEAP_LINE,
+                                                               (const char *)rt_guest(MUTANT_LIST_INVALID_HEAP_MESSAGE));
+    }
+    if (fault != MUTANT_LIST_LEAVES_SIZE)
+        list->size = 0;
+    list->sentinel = 0;
+    list->allocator = allocator;
+    const uint64_t alignment = fault == MUTANT_LIST_WRONG_ALIGNMENT_FAULT ? MUTANT_LIST_WRONG_ALIGNMENT
+                                                                          : MUTANT_LIST_NODE_ALIGNMENT;
+    struct mutant_list_node *node = allocator->vtable->allocate(allocator, MUTANT_LIST_NODE_BYTES, alignment);
+    if (node) {
+        node->next = node;
+    } else {
+        uint8_t *thread = mutant_list_thread_pointer();
+        if (*(int32_t *)(thread + *(const int64_t *)rt_guest(MUTANT_LIST_ACTIVE_OFFSET)) != 0)
+            ((mutant_list_longjmp_fn)rt_guest(MUTANT_LIST_LONGJMP))(thread + *(const int64_t *)rt_guest(MUTANT_LIST_JUMP_OFFSET), 1);
+        ((mutant_list_fatal_fn)rt_guest(VSP_FATAL_ERROR))(0, MUTANT_LIST_FAILED_LINE,
+                                                           (const char *)rt_guest(MUTANT_LIST_FAILED_MESSAGE));
+    }
+    if (fault != MUTANT_LIST_ONE_LINK)
+        node->prev = node;
+    list->sentinel = node;
+}
+
+/* Builds the list without checking the heap. */
+void bb_mutant_list_construct_skips_heap_check(struct mutant_list *list)
+{
+    mutant_list_construct(list, MUTANT_LIST_SKIPS_HEAP_CHECK);
+}
+
+/* Creates the default allocator without keeping it in its global. */
+void bb_mutant_list_construct_keeps_global(struct mutant_list *list)
+{
+    mutant_list_construct(list, MUTANT_LIST_KEEPS_GLOBAL);
+}
+
+/* Links the sentinel's next pointer only. */
+void bb_mutant_list_construct_one_link(struct mutant_list *list)
+{
+    mutant_list_construct(list, MUTANT_LIST_ONE_LINK);
+}
+
+/* Leaves the size as it was. */
+void bb_mutant_list_construct_leaves_size(struct mutant_list *list)
+{
+    mutant_list_construct(list, MUTANT_LIST_LEAVES_SIZE);
+}
+
+/* Asks for the sentinel with 16-byte alignment. */
+void bb_mutant_list_construct_wrong_alignment(struct mutant_list *list)
+{
+    mutant_list_construct(list, MUTANT_LIST_WRONG_ALIGNMENT_FAULT);
+}
