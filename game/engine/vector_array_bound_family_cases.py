@@ -8,7 +8,7 @@ The object's kind slot (vtable +0x88) is stubbed, compared on its query and retu
 vectors hold, after the scanned ones, two distinct stored bounds; the scan meets
 vectors above or below the current one in all lanes, in only some, equal in a lane, with NaN, signed
 zeros and infinities, one lane holding a vector back (each lane in turn, and an unordered one), a
-vector between the first and the current one, and counts 0, 1, 2 and 6.
+vector between the first and the current one, a first vector with a NaN lane, negative vectors, and counts 0, 1, 2 and 6.
 """
 import math
 import struct
@@ -74,7 +74,9 @@ def bound_cases(address: str, value: int | None) -> list[dict]:
                                             (0, 0, 0, 2), (0, 0, 2, 0), (0, 2, 0, 0), (2, 0, 0, 0)]),
             case('one_lane_unordered', 0, [(1, 1, 1, 1), (2, 2, 2, NAN), (0, 0, 0, NAN)]),
             case('between_after_greater', 0, [(1, 1, 1, 1), (5, 5, 5, 5), (3, 3, 3, 3)]),
-            case('between_after_less', 0, [(5, 5, 5, 5), (1, 1, 1, 1), (3, 3, 3, 3)])]
+            case('between_after_less', 0, [(5, 5, 5, 5), (1, 1, 1, 1), (3, 3, 3, 3)]),
+            case('first_unordered', 0, [(NAN, 1, 1, 1), (2, 2, 2, 2), (0, 0, 0, 0)]),
+            case('negative_vectors', 0, [(-5, -5, -5, -5), (-1, -1, -1, -1), (-9, -9, -9, -9), (-3, -3, -3, -3)])]
 
 
 GREATEST, LEAST = 'returns_greatest_vector_of_array', 'returns_least_vector_of_array'
