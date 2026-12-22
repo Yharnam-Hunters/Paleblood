@@ -6,16 +6,16 @@
 
 #include <stdint.h>
 
-_Bool named_registry_add_reporting_0x013878e0(void *registry, const uint16_t *name, void *entry, _Bool *added, int32_t mode);
+_Bool named_registry_add_reporting_0x013878e0(void *registry, const uint16_t *name, void *entry, _Bool *accepted, int32_t mode);
 
 enum { registry_offset_0x10 = 0x10 };
-_Bool engine_forwards_to_registry_member_with_0x013878e0_0x10(uint8_t *object, const uint16_t *name, void *entry, _Bool *added, int32_t mode)
+_Bool engine_forwards_to_registry_member_with_0x013878e0_0x10(uint8_t *object, const uint16_t *name, void *entry, _Bool *accepted, int32_t mode)
 {
-    return named_registry_add_reporting_0x013878e0(object + registry_offset_0x10, name, entry, added, mode);
+    return named_registry_add_reporting_0x013878e0(object + registry_offset_0x10, name, entry, accepted, mode);
 }
 
 enum { registry_offset_0x18 = 0x18 };
-_Bool engine_forwards_to_registry_member_with_0x013878e0_0x18(uint8_t *object, const uint16_t *name, void *entry, _Bool *added, int32_t mode)
+_Bool engine_forwards_to_registry_member_with_0x013878e0_0x18(uint8_t *object, const uint16_t *name, void *entry, _Bool *accepted, int32_t mode)
 {
-    return named_registry_add_reporting_0x013878e0(object + registry_offset_0x18, name, entry, added, mode);
+    return named_registry_add_reporting_0x013878e0(object + registry_offset_0x18, name, entry, accepted, mode);
 }

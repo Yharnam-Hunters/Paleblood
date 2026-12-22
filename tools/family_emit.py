@@ -3290,9 +3290,9 @@ for empty in ('02c82960', '00825fd0'):
 # Forwarders to a registry member 0x10 or 0x18 bytes in (game/engine/named_registry.h).
 REGISTRY_MEMBER_TARGETS = (
     ('013878a0', 'named_registry_add_0x013878a0', 'const uint16_t *name, void *entry, int32_t mode', 'name, entry, mode'),
-    ('013878e0', 'named_registry_add_reporting_0x013878e0', 'const uint16_t *name, void *entry, _Bool *added, int32_t mode', 'name, entry, added, mode'),
+    ('013878e0', 'named_registry_add_reporting_0x013878e0', 'const uint16_t *name, void *entry, _Bool *accepted, int32_t mode', 'name, entry, accepted, mode'),
     ('01387c60', 'named_registry_add_0x01387c60', 'const uint16_t *name, void *entry, int32_t mode', 'name, entry, mode'),
-    ('01387ca0', 'named_registry_add_reporting_0x01387ca0', 'const uint16_t *name, void *entry, _Bool *added, int32_t mode', 'name, entry, added, mode'),
+    ('01387ca0', 'named_registry_add_reporting_0x01387ca0', 'const uint16_t *name, void *entry, _Bool *accepted, int32_t mode', 'name, entry, accepted, mode'),
     ('013880a0', 'named_registry_entry_ready_0x013880a0', 'const uint16_t *name', 'name'),
     ('01387c10', 'named_registry_call_entry_0x01387c10', 'const uint16_t *name', 'name'),
     ('01387f00', 'named_registry_remove_0x01387f00', 'const uint16_t *name', 'name'),
@@ -3300,10 +3300,10 @@ REGISTRY_MEMBER_TARGETS = (
 )
 # Their replacements: the same call on the member, through game/engine/named_registry.h.
 REGISTRY_MEMBER_REPLACEMENTS = (
-    ('013878a0', 'named_registry_add_0x013878a0', 'const char16_t *name, void *entry, int32_t mode', 'name, entry, mode', 'add an entry under a name (0x013878e0 without the added flag)'),
-    ('013878e0', 'named_registry_add_reporting_0x013878e0', 'const char16_t *name, void *entry, bool *added, int32_t mode', 'name, entry, added, mode', 'add an entry under a name, or update the one there by mode, setting *added when it registers a new one'),
-    ('01387c60', 'named_registry_add_0x01387c60', 'const char16_t *name, void *entry, int32_t mode', 'name, entry, mode', 'add an entry under a name (0x01387ca0 without the added flag)'),
-    ('01387ca0', 'named_registry_add_reporting_0x01387ca0', 'const char16_t *name, void *entry, bool *added, int32_t mode', 'name, entry, added, mode', 'the other add of an entry under a name (it checks the entry state at +0x4c for 1 where 0x013878e0 checks 0)'),
+    ('013878a0', 'named_registry_add_0x013878a0', 'const char16_t *name, void *entry, int32_t mode', 'name, entry, mode', 'add an entry under a name (0x013878e0 without the accepted flag)'),
+    ('013878e0', 'named_registry_add_reporting_0x013878e0', 'const char16_t *name, void *entry, bool *accepted, int32_t mode', 'name, entry, accepted, mode', 'add an entry under a name or keep, replace or update the one there by mode; *accepted is set when the entry was registered or the existing one took it (modes 0 to 2), cleared otherwise'),
+    ('01387c60', 'named_registry_add_0x01387c60', 'const char16_t *name, void *entry, int32_t mode', 'name, entry, mode', 'add an entry under a name (0x01387ca0 without the accepted flag)'),
+    ('01387ca0', 'named_registry_add_reporting_0x01387ca0', 'const char16_t *name, void *entry, bool *accepted, int32_t mode', 'name, entry, accepted, mode', 'the other add under a name (it expects the existing entry in state 1 where 0x013878e0 expects 0; modes 0 and 1); *accepted as for 0x013878e0'),
     ('013880a0', 'named_registry_entry_ready_0x013880a0', 'const char16_t *name', 'name', 'whether the entry under a name is ready (its cached flag, or slot 0x18), then slot 0x20 of the entry'),
     ('01387c10', 'named_registry_call_entry_0x01387c10', 'const char16_t *name', 'name', 'slot 0x20 of the entry under a name; whether there was one'),
     ('01387f00', 'named_registry_remove_0x01387f00', 'const char16_t *name', 'name', 'remove the entry under a name and delete it through its allocator'),

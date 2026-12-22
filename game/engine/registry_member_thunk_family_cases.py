@@ -8,7 +8,7 @@ offset, included) and answers a scripted value whose low byte is the bool the me
 Generated fixtures, not game data.
 
 Arguments: the object a buffer; the name a wide-string buffer, null, or all bits; the
-entry a buffer or null; the added flag a buffer; the mode 0, 1, 2 and all bits. Answers 0, 1,
+entry a buffer or null; the accepted flag a buffer (all 0xa5, so a store of 0 shows); the mode 0, 1, 2 and all bits. Answers 0, 1,
 0x100 (true in a register, false in its low byte) and all bits.
 """
 from __future__ import annotations
@@ -18,9 +18,9 @@ MASK = 0xffffffffffffffff
 # The registry functions: the parameters after the registry, in order.
 TARGETS = {
     '0x013878a0': ('name', 'entry', 'mode'),
-    '0x013878e0': ('name', 'entry', 'added', 'mode'),
+    '0x013878e0': ('name', 'entry', 'accepted', 'mode'),
     '0x01387c60': ('name', 'entry', 'mode'),
-    '0x01387ca0': ('name', 'entry', 'added', 'mode'),
+    '0x01387ca0': ('name', 'entry', 'accepted', 'mode'),
     '0x013880a0': ('name',),
     '0x01387c10': ('name',),
     '0x01387f00': ('name',),
@@ -29,12 +29,12 @@ TARGETS = {
 REGISTERS = ('rsi', 'rdx', 'rcx', 'r8', 'r9')
 # What each parameter is in each case row: (case id, {parameter: value}, answer).
 ROWS = [
-    ('first', {'name': 'buf:name', 'entry': 'buf:entry', 'added': 'buf:added', 'mode': '0x0'}, '0x1'),
-    ('answers_false', {'name': 'buf:name', 'entry': 'buf:entry', 'added': 'buf:added', 'mode': '0x1'}, '0x0'),
-    ('answers_0x100', {'name': 'buf:name+0x10', 'entry': 'buf:entry', 'added': 'buf:added', 'mode': '0x2'}, '0x100'),
-    ('answers_all_bits', {'name': 'buf:name', 'entry': 'buf:entry+0x8', 'added': 'buf:added', 'mode': '0x1'}, hex(MASK)),
-    ('null_name_and_entry', {'name': '0x0', 'entry': '0x0', 'added': 'buf:added', 'mode': '0x2'}, '0x1'),
-    ('all_bits', {'name': hex(MASK), 'entry': hex(MASK), 'added': 'buf:added+0x1', 'mode': '0xffffffff'},
+    ('first', {'name': 'buf:name', 'entry': 'buf:entry', 'accepted': 'buf:accepted', 'mode': '0x0'}, '0x1'),
+    ('answers_false', {'name': 'buf:name', 'entry': 'buf:entry', 'accepted': 'buf:accepted', 'mode': '0x1'}, '0x0'),
+    ('answers_0x100', {'name': 'buf:name+0x10', 'entry': 'buf:entry', 'accepted': 'buf:accepted', 'mode': '0x2'}, '0x100'),
+    ('answers_all_bits', {'name': 'buf:name', 'entry': 'buf:entry+0x8', 'accepted': 'buf:accepted', 'mode': '0x1'}, hex(MASK)),
+    ('null_name_and_entry', {'name': '0x0', 'entry': '0x0', 'accepted': 'buf:accepted', 'mode': '0x2'}, '0x1'),
+    ('all_bits', {'name': hex(MASK), 'entry': hex(MASK), 'accepted': 'buf:accepted+0x1', 'mode': '0xffffffff'},
      '0x5a5a5a5a5a5a5a01'),
 ]
 
@@ -64,7 +64,7 @@ def thunk_cases(target: str):
                         'buffers': {'object': {'size': 0x40, 'bytes': _pattern(0x40, seed + 1)},
                                     'name': {'size': 0x40, 'bytes': _name('registry_entry')},
                                     'entry': {'size': 0x60, 'bytes': _pattern(0x60, seed + 7)},
-                                    'added': {'size': 0x8, 'bytes': '00' * 8}},
+                                    'accepted': {'size': 0x8, 'bytes': 'a5' * 8}},
                         'memory': [], 'imports': [],
                         'stubs': [{'address': target, 'argc': 1 + len(parameters), 'ret': answer}]})
         return out
