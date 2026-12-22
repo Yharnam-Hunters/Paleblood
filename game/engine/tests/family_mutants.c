@@ -5053,3 +5053,123 @@ void bb_mutant_tree_0x60_construct_stores_late(struct mutant_tree_container *tre
 {
     mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_LARGE_NODE, MUTANT_TREE_CONSTRUCT_STORES_LATE);
 }
+
+/* The step counters of the eight-step machines (game/engine/counts_step_of_8_step_machine.cpp), on the
+   list constructor's default heap helpers above. */
+#define MUTANT_STEP8_WIDE_FORMAT 0x02a295d0u
+#define MUTANT_STEP8_DEBUG_MESSAGE 0x01385b10u
+#define MUTANT_STEP8_MESSAGE_FORMAT 0x04dc0d20u
+
+enum { MUTANT_STEP8_STEPS = 8, MUTANT_STEP8_WRONG_STEPS = 9, MUTANT_STEP8_MESSAGE_ID = 0x59682f01,
+       MUTANT_STEP8_INLINE_CAPACITY = 8 };
+
+enum mutant_step8_fault { MUTANT_STEP8_LIMIT_9, MUTANT_STEP8_SIGNED_STEP, MUTANT_STEP8_COUNTS_WHEN_QUIET,
+                          MUTANT_STEP8_SKIPS_HEAP_CHECK, MUTANT_STEP8_KEEPS_TEXT, MUTANT_STEP8_FREES_WITH_DEFAULT_HEAP };
+
+struct mutant_step8_heap;
+struct mutant_step8_heap_vtable {
+    uint8_t unknown_0x00[0x70];
+    void (*free)(struct mutant_step8_heap *heap, void *block);
+};
+struct mutant_step8_heap {
+    const struct mutant_step8_heap_vtable *vtable;
+};
+
+struct mutant_step8_string {
+    uint64_t unknown_0x00;
+    union {
+        uint16_t inline_text[MUTANT_STEP8_INLINE_CAPACITY];
+        uint16_t *heap_text;
+    } text;
+    uint64_t size;
+    uint64_t capacity;
+    struct mutant_step8_heap *heap;
+    uint8_t owns;
+};
+
+struct mutant_step_machine {
+    uint8_t unknown_0x00[0x58];
+    uint32_t step;
+    uint32_t steps_counted;
+};
+
+typedef void (*mutant_step8_format_fn)(struct mutant_step8_string *out, const uint16_t *format, ...);
+typedef void (*mutant_step8_message_fn)(uint32_t id, const uint16_t *format, ...);
+
+static void mutant_step8_report(enum mutant_step8_fault fault)
+{
+    struct mutant_list_allocator **global = (struct mutant_list_allocator **)rt_guest(MUTANT_LIST_DEFAULT_ALLOCATOR);
+    if (!*global)
+        *global = ((mutant_list_create_fn)rt_guest(MUTANT_LIST_CREATE_ALLOCATOR))();
+    struct mutant_list_allocator *allocator = *global;
+    if (fault != MUTANT_STEP8_SKIPS_HEAP_CHECK)
+        mutant_list_check_heap(allocator);
+    struct mutant_step8_string message;
+    message.unknown_0x00 = 0;
+    message.heap = (struct mutant_step8_heap *)allocator;
+    message.capacity = MUTANT_STEP8_INLINE_CAPACITY - 1;
+    message.size = 0;
+    message.text.inline_text[0] = 0;
+    message.owns = 1;
+    ((mutant_step8_format_fn)rt_guest(MUTANT_STEP8_WIDE_FORMAT))(&message,
+                                                                 (const uint16_t *)rt_guest(MUTANT_STEP8_MESSAGE_FORMAT));
+    const _Bool on_heap = message.capacity >= MUTANT_STEP8_INLINE_CAPACITY;
+    ((mutant_step8_message_fn)rt_guest(MUTANT_STEP8_DEBUG_MESSAGE))(
+        MUTANT_STEP8_MESSAGE_ID, on_heap ? message.text.heap_text : message.text.inline_text);
+    if (on_heap && fault != MUTANT_STEP8_KEEPS_TEXT) {
+        struct mutant_step8_heap *heap = fault == MUTANT_STEP8_FREES_WITH_DEFAULT_HEAP
+                                             ? (struct mutant_step8_heap *)allocator : message.heap;
+        heap->vtable->free(heap, message.text.heap_text);
+    }
+}
+
+static void mutant_step8_count(struct mutant_step_machine *machine, enum mutant_step8_fault fault)
+{
+    _Bool quiet;
+    if (fault == MUTANT_STEP8_LIMIT_9)
+        quiet = machine->step + 1 < MUTANT_STEP8_WRONG_STEPS;
+    else if (fault == MUTANT_STEP8_SIGNED_STEP)
+        quiet = (int32_t)machine->step + 1 < MUTANT_STEP8_STEPS;
+    else
+        quiet = machine->step + 1 < MUTANT_STEP8_STEPS;
+    if (fault != MUTANT_STEP8_COUNTS_WHEN_QUIET || quiet)
+        ++machine->steps_counted;
+    if (!quiet)
+        mutant_step8_report(fault);
+}
+
+/* Takes nine steps as the limit. */
+void bb_mutant_step8_limit_9(struct mutant_step_machine *machine)
+{
+    mutant_step8_count(machine, MUTANT_STEP8_LIMIT_9);
+}
+
+/* Compares the step after the current one as signed. */
+void bb_mutant_step8_signed_step(struct mutant_step_machine *machine)
+{
+    mutant_step8_count(machine, MUTANT_STEP8_SIGNED_STEP);
+}
+
+/* Counts the step only when it does not report. */
+void bb_mutant_step8_counts_when_quiet(struct mutant_step_machine *machine)
+{
+    mutant_step8_count(machine, MUTANT_STEP8_COUNTS_WHEN_QUIET);
+}
+
+/* Builds the message without checking the heap. */
+void bb_mutant_step8_skips_heap_check(struct mutant_step_machine *machine)
+{
+    mutant_step8_count(machine, MUTANT_STEP8_SKIPS_HEAP_CHECK);
+}
+
+/* Leaves a heap text unfreed. */
+void bb_mutant_step8_keeps_text(struct mutant_step_machine *machine)
+{
+    mutant_step8_count(machine, MUTANT_STEP8_KEEPS_TEXT);
+}
+
+/* Frees the text with the default heap instead of the string's own allocator. */
+void bb_mutant_step8_frees_with_default_heap(struct mutant_step_machine *machine)
+{
+    mutant_step8_count(machine, MUTANT_STEP8_FREES_WITH_DEFAULT_HEAP);
+}

@@ -113,6 +113,10 @@ element types and of a range erase from an array of the last (array_resize_famil
 16-byte 4-aligned one in reallocates_array_of_16_byte_4_aligned_elements.cpp). Their cases are
 array_resize_family_cases.py's, at each member's own address.
 
+counts_step_of_8_step_machine: the copies of an eight-step machine's step counter
+(counts_step_of_8_step_machine.cpp). Their cases are step_machine_family_cases.py's: the dungeon
+gate's step counter cases at each member's own address, around the limit of 8.
+
 The kind-sized storage families (game/engine/kind_sized_storage.cpp) run every kind and count rule
 (kinds 4 and 6 with and without the ignored low bit, other kinds, a second answer that differs from
 the first, empty, negative and wrapping counts), kind calls that change the count, the vtable or
@@ -3419,3 +3423,8 @@ MUTANTS.update(_list_construct.MUTANTS)
 _resource_layout = _load('resource_layout_family_cases')
 CASES.update(_resource_layout.CASES)
 MUTANTS.update(_resource_layout.MUTANTS)
+
+# The eight-step machines' step counter (counts_step_of_8_step_machine.cpp).
+_step_machine = _load('step_machine_family_cases')
+CASES.update(_step_machine.CASES)
+MUTANTS.update(_step_machine.MUTANTS)

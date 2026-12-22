@@ -121,14 +121,16 @@ def query_cases():
     return out
 
 
-def count_case(cid, step=26, counted=7, heap='present', bits=CONTAINER_BIT, text='inline'):
+def count_case(cid, step=26, counted=7, heap='present', bits=CONTAINER_BIT, text='inline', address=COUNT_STEP,
+               step_offset=STEP):
     """heap: 'present' or 'made' (missing, made by 0x02fa2b10). text: what the format leaves:
     'inline', 'heap' (capacity 8), 'heap_large' (capacity 0x40) or 'other_allocator' (on the heap
-    with the string's allocator swapped)."""
-    buffers = {'machine': {'size': 0x60}, 'guard': {'size': 8}, 'heap': {'size': 8}, 'heap_vt': {'size': 0x80},
+    with the string's allocator swapped). address and step_offset: another step machine's copy of the
+    code (game/engine/step_machine_family_cases.py) and where its step and counter sit."""
+    buffers = {'machine': {'size': step_offset + 0x10}, 'guard': {'size': 8}, 'heap': {'size': 8}, 'heap_vt': {'size': 0x80},
                'other': {'size': 8}, 'other_vt': {'size': 0x80}, 'text': {'size': 0x80}}
-    memory = [{'addr': 'buf:machine+0x48', 'bytes': q(0x4848484848484848)},
-              {'addr': f'buf:machine+{STEP}', 'bytes': d(step) + d(counted) + q(0x5858585858585858)},
+    memory = [{'addr': f'buf:machine+{step_offset - 8:#x}', 'bytes': q(0x4848484848484848)},
+              {'addr': f'buf:machine+{step_offset}', 'bytes': d(step) + d(counted) + q(0x5858585858585858)},
               {'addr': GUARD, 'pointer': 'guard'}, {'addr': 'buf:guard', 'bytes': q(0x0123456789abcdef)},
               {'addr': 'buf:heap', 'pointer': 'heap_vt'},
               {'addr': f'buf:heap_vt+{INFO_SLOT}', 'guest': HEAP_INFO}, {'addr': f'buf:heap_vt+{FREE_SLOT}', 'guest': HEAP_FREE},
@@ -155,7 +157,7 @@ def count_case(cid, step=26, counted=7, heap='present', bits=CONTAINER_BIT, text
               message,
               {'address': HEAP_FREE, 'argc': 2, 'argi': [0, 1]},
               {'address': OTHER_HEAP_FREE, 'argc': 2, 'argi': [0, 1]}]
-    return {'schema': 1, 'address': COUNT_STEP, 'id': cid, 'returns': 'void', 'args': {'rdi': 'buf:machine'},
+    return {'schema': 1, 'address': address, 'id': cid, 'returns': 'void', 'args': {'rdi': 'buf:machine'},
             'buffers': buffers, 'memory': memory, 'imports': [], 'stubs': stubs}
 
 
