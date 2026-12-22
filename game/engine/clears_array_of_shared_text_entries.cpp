@@ -4,6 +4,10 @@
 // reference-counted wide string; clearing an entry clears its second word and drops its
 // reference, and the last reference destroys the string and frees it to the shared text heap.
 // The array keeps its buffer: its end comes back to its begin.
+//
+// The order is the game's and shows to the frees: the end is read once, before the loop, and the
+// begin again after it; the heap is read before the string's buffer is freed, and the string is
+// left empty before the text is freed.
 #include <cstddef>
 #include <cstdint>
 

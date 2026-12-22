@@ -5612,6 +5612,13 @@ enum mutant_shared_text_fault {
     MUTANT_SHARED_TEXT_FREES_TO_STRING_ALLOCATOR,
     MUTANT_SHARED_TEXT_KEEPS_DROPPED_POINTER,
     MUTANT_SHARED_TEXT_SIXTEEN_BIT_COUNT,
+    MUTANT_SHARED_TEXT_READS_HEAP_LATE,
+    MUTANT_SHARED_TEXT_READS_END_EACH_PASS,
+    MUTANT_SHARED_TEXT_KEEPS_FIRST_BEGIN,
+    MUTANT_SHARED_TEXT_RESETS_AFTER_FREE,
+    MUTANT_SHARED_TEXT_CLEARS_POINTER_FIRST,
+    MUTANT_SHARED_TEXT_CLEARS_SECOND_WORD_LATE,
+    MUTANT_SHARED_TEXT_SIGNED_CAPACITY,
 };
 
 struct mutant_shared_text_allocator;
@@ -5659,37 +5666,65 @@ static int mutant_shared_text_drop(struct mutant_shared_text *text, enum mutant_
     return fault == MUTANT_SHARED_TEXT_FREES_AT_TWO ? text->references <= 1 : text->references == 0;
 }
 
+static struct mutant_shared_text_allocator *mutant_shared_text_heap(void)
+{
+    return *(struct mutant_shared_text_allocator **)rt_guest(MUTANT_SHARED_TEXT_HEAP);
+}
+
+static void mutant_shared_text_reset(struct mutant_shared_text *text, enum mutant_shared_text_fault fault)
+{
+    if (fault != MUTANT_SHARED_TEXT_LEAVES_TEXT_CAPACITY)
+        text->capacity = MUTANT_SHARED_TEXT_INLINE_CAPACITY - 1;
+    text->size = 0;
+    text->inline_text[0] = 0;
+}
+
+static void mutant_shared_text_destroy(struct mutant_shared_text *text, enum mutant_shared_text_fault fault)
+{
+    struct mutant_shared_text_allocator *heap = mutant_shared_text_heap();
+    int heap_text = fault == MUTANT_SHARED_TEXT_SIGNED_CAPACITY
+                        ? (int64_t)text->capacity >= (int64_t)MUTANT_SHARED_TEXT_INLINE_CAPACITY
+                        : text->capacity >= MUTANT_SHARED_TEXT_INLINE_CAPACITY;
+    if (heap_text || fault == MUTANT_SHARED_TEXT_FREES_INLINE_TEXT)
+        text->allocator->vtable->free(text->allocator, text->heap);
+    if (fault == MUTANT_SHARED_TEXT_READS_HEAP_LATE)
+        heap = mutant_shared_text_heap();
+    if (fault != MUTANT_SHARED_TEXT_RESETS_AFTER_FREE)
+        mutant_shared_text_reset(text, fault);
+    if (fault == MUTANT_SHARED_TEXT_FREES_TO_STRING_ALLOCATOR)
+        heap = text->allocator;
+    heap->vtable->free(heap, text);
+    if (fault == MUTANT_SHARED_TEXT_RESETS_AFTER_FREE)
+        mutant_shared_text_reset(text, fault);
+}
+
 static void mutant_shared_text_clear(struct mutant_shared_text_owner *owner, enum mutant_shared_text_fault fault)
 {
+    struct mutant_shared_text_entry *const begin = owner->begin;
     struct mutant_shared_text_entry *end = owner->end;
-    if (fault == MUTANT_SHARED_TEXT_SKIPS_LAST && end != owner->begin)
+    if (fault == MUTANT_SHARED_TEXT_SKIPS_LAST && end != begin)
         --end;
-    for (struct mutant_shared_text_entry *entry = owner->begin; entry != end; ++entry) {
-        if (fault != MUTANT_SHARED_TEXT_KEEPS_SECOND_WORD)
+    for (struct mutant_shared_text_entry *entry = begin;
+         entry != (fault == MUTANT_SHARED_TEXT_READS_END_EACH_PASS ? owner->end : end); ++entry) {
+        if (fault != MUTANT_SHARED_TEXT_KEEPS_SECOND_WORD && fault != MUTANT_SHARED_TEXT_CLEARS_SECOND_WORD_LATE)
             entry->unknown_0x08 = 0;
         struct mutant_shared_text *text = entry->text;
         if (!text)
             continue;
+        if (fault == MUTANT_SHARED_TEXT_CLEARS_POINTER_FIRST)
+            entry->text = 0;
         int last = mutant_shared_text_drop(text, fault);
-        if (last) {
-            struct mutant_shared_text_allocator *heap =
-                *(struct mutant_shared_text_allocator **)rt_guest(MUTANT_SHARED_TEXT_HEAP);
-            if (text->capacity >= MUTANT_SHARED_TEXT_INLINE_CAPACITY || fault == MUTANT_SHARED_TEXT_FREES_INLINE_TEXT)
-                text->allocator->vtable->free(text->allocator, text->heap);
-            if (fault != MUTANT_SHARED_TEXT_LEAVES_TEXT_CAPACITY)
-                text->capacity = MUTANT_SHARED_TEXT_INLINE_CAPACITY - 1;
-            text->size = 0;
-            text->inline_text[0] = 0;
-            if (fault == MUTANT_SHARED_TEXT_FREES_TO_STRING_ALLOCATOR)
-                heap = text->allocator;
-            heap->vtable->free(heap, text);
-        }
-        if (fault == MUTANT_SHARED_TEXT_KEEPS_POINTER || (fault == MUTANT_SHARED_TEXT_KEEPS_DROPPED_POINTER && !last))
+        if (last)
+            mutant_shared_text_destroy(text, fault);
+        if (fault == MUTANT_SHARED_TEXT_CLEARS_SECOND_WORD_LATE)
+            entry->unknown_0x08 = 0;
+        if (fault == MUTANT_SHARED_TEXT_KEEPS_POINTER || fault == MUTANT_SHARED_TEXT_CLEARS_POINTER_FIRST
+            || (fault == MUTANT_SHARED_TEXT_KEEPS_DROPPED_POINTER && !last))
             continue;
         entry->text = 0;
     }
     if (fault != MUTANT_SHARED_TEXT_KEEPS_END)
-        owner->end = owner->begin;
+        owner->end = fault == MUTANT_SHARED_TEXT_KEEPS_FIRST_BEGIN ? begin : owner->begin;
 }
 
 /* Leaves each entry's second word as it was. */
@@ -5750,4 +5785,46 @@ void bb_mutant_shared_text_clear_keeps_dropped_pointer(struct mutant_shared_text
 void bb_mutant_shared_text_clear_sixteen_bit_count(struct mutant_shared_text_owner *owner)
 {
     mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_SIXTEEN_BIT_COUNT);
+}
+
+/* Reads the shared text heap after freeing the string's buffer. */
+void bb_mutant_shared_text_clear_reads_heap_late(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_READS_HEAP_LATE);
+}
+
+/* Reads the array's end on every pass. */
+void bb_mutant_shared_text_clear_reads_end_each_pass(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_READS_END_EACH_PASS);
+}
+
+/* Sets the end to the begin read before the loop. */
+void bb_mutant_shared_text_clear_keeps_first_begin(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_KEEPS_FIRST_BEGIN);
+}
+
+/* Leaves the string empty only after freeing the text. */
+void bb_mutant_shared_text_clear_resets_after_free(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_RESETS_AFTER_FREE);
+}
+
+/* Clears the entry's pointer before dropping its reference. */
+void bb_mutant_shared_text_clear_clears_pointer_first(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_CLEARS_POINTER_FIRST);
+}
+
+/* Clears the entry's second word after dropping its reference. */
+void bb_mutant_shared_text_clear_clears_second_word_late(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_CLEARS_SECOND_WORD_LATE);
+}
+
+/* Compares the string's capacity as signed. */
+void bb_mutant_shared_text_clear_signed_capacity(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_SIGNED_CAPACITY);
 }

@@ -7,9 +7,15 @@ The owner's array holds entries that are null or point at shared texts: a refere
 (the last reference: the string's heap buffer, if its capacity is 8 or more, is freed through the
 string's allocator, then the text through the shared text heap), more than one (only dropped), or
 zero (wraps, nothing freed). Texts shared by two entries, capacities 7 and 8 at the inline
-boundary, an empty array and a long one are covered. Both frees are stubbed on different
-allocators and compare their arguments; every buffer is of distinct bytes, so each word the
-clear leaves alone shows.
+boundary, a capacity with the top bit set, an empty array and a long one are covered. Both
+frees are stubbed on different allocators and compare their arguments; every buffer is of
+distinct bytes, so each word the clear leaves alone shows.
+
+The stubbed frees also change what the clear reads and writes after them, so its order shows: the
+string's free moves the shared text heap (read before it, once per text); the heap's free
+records the string it is given (reset before), dirties the current entry (its second word was
+cleared before, its pointer is cleared after), moves the owner's begin (read again at the end)
+and moves its end to the next entry (read once, before the loop).
 """
 import struct
 
@@ -40,13 +46,15 @@ def clear_case(address: str, case_id: str, seed: int, entries: list, texts: dict
                'string_allocator': {'size': 0x10, 'bytes': distinct(seed + 2, 0x10)},
                'string_vtable': {'size': FREE_SLOT + 8},
                'heap': {'size': 0x10, 'bytes': distinct(seed + 3, 0x10)},
-               'heap_vtable': {'size': FREE_SLOT + 8}}
+               'heap_vtable': {'size': FREE_SLOT + 8},
+               'moved_heap': {'size': 0x10, 'bytes': distinct(seed + 4, 0x10)}}
     memory = [{'addr': 'buf:owner+0x18', 'pointer': 'entries'},
               {'addr': 'buf:owner+0x20', 'pointer': f'entries+{count * ENTRY_BYTES:#x}'},
               {'addr': 'buf:string_allocator+0x0', 'pointer': 'string_vtable'},
               {'addr': f'buf:string_vtable+{FREE_SLOT:#x}', 'guest': STRING_FREE},
               {'addr': 'buf:heap+0x0', 'pointer': 'heap_vtable'},
               {'addr': f'buf:heap_vtable+{FREE_SLOT:#x}', 'guest': HEAP_FREE},
+              {'addr': 'buf:moved_heap+0x0', 'pointer': 'heap_vtable'},
               {'addr': SHARED_TEXT_HEAP, 'pointer': 'heap'}]
     for i, (name, (references, capacity)) in enumerate(texts.items()):
         buffers[name] = {'size': TEXT_BYTES, 'bytes': distinct(seed + 10 + i, TEXT_BYTES)}
@@ -62,14 +70,22 @@ def clear_case(address: str, case_id: str, seed: int, entries: list, texts: dict
     # The frees the game makes, in order: a text's last reference frees its heap buffer, then it.
     stubs = []
     left = {name: references for name, (references, _) in texts.items()}
-    for name in entries:
+    for i, name in enumerate(entries):
         if not name:
             continue
         left[name] = (left[name] - 1) & 0xffffffff
         if left[name] == 0:
             if texts[name][1] >= INLINE_CAPACITY:
-                stubs.append({'address': STRING_FREE, 'argc': 2, 'argi': [0, 1], 'ret': '0x0'})
-            stubs.append({'address': HEAP_FREE, 'argc': 2, 'argi': [0, 1], 'ret': '0x0'})
+                stubs.append({'address': STRING_FREE, 'argc': 2, 'argi': [0, 1], 'ret': '0x0',
+                              'writes': [{'addr': SHARED_TEXT_HEAP, 'pointer': 'moved_heap'}]})
+            entry = f'buf:entries+{i * ENTRY_BYTES:#x}'
+            writes = [{'addr': entry, 'bytes': q(0x0bad0bad0bad0bad)},
+                      {'addr': f'buf:entries+{i * ENTRY_BYTES + 8:#x}', 'bytes': q(0x5ec0d5ec0d5ec0d)},
+                      {'addr': 'buf:owner+0x18', 'pointer': f'entries+{ENTRY_BYTES:#x}'}]
+            if i + 1 < count:
+                writes.append({'addr': 'buf:owner+0x20', 'pointer': f'entries+{(i + 1) * ENTRY_BYTES:#x}'})
+            stubs.append({'address': HEAP_FREE, 'argc': 2, 'argi': [0, 1], 'ret': '0x0', 'writes': writes,
+                          'argmem': [{'arg': 1, 'offset': 8, 'size': 0x20}]})
     # Spares the game never calls: a wrong clear's extra free ends cleanly.
     stubs += [{'address': STRING_FREE, 'argc': 2, 'ret': '0x0'}, {'address': HEAP_FREE, 'argc': 2, 'ret': '0x0'}]
     return {'schema': 1, 'address': address, 'id': case_id, 'returns': 'void', 'buffers': buffers,
@@ -88,6 +104,7 @@ def clear_cases(address: str, value: int | None) -> list[dict]:
             case('shared_reference', 6, ['a'], {'a': (2, 8)}),
             case('zero_references_wrap', 7, ['a'], {'a': (0, 8)}),
             case('many_references', 8, ['a'], {'a': (0x10001, 8)}),
+            case('top_bit_capacity', 13, ['a', 'b'], {'a': (1, 1 << 63), 'b': (1, 8)}),
             case('same_text_twice', 9, ['a', 'a'], {'a': (2, 8)}),
             case('same_text_twice_kept', 10, ['a', None, 'a'], {'a': (3, 7)}),
             case('mixed', 11, [None, 'a', 'b', None, 'c', 'b'], {'a': (1, 8), 'b': (2, 7), 'c': (5, 9)}),
@@ -99,4 +116,6 @@ FAMILY = 'clears_array_of_shared_text_entries'
 CASES = {FAMILY: clear_cases}
 MUTANTS = {FAMILY: ['bb_mutant_does_nothing'] + [f'bb_mutant_shared_text_clear_{fault}' for fault in (
     'keeps_second_word', 'keeps_pointer', 'keeps_end', 'frees_inline_text', 'frees_at_two', 'skips_last',
-    'leaves_text_capacity', 'frees_to_string_allocator', 'keeps_dropped_pointer', 'sixteen_bit_count')]}
+    'leaves_text_capacity', 'frees_to_string_allocator', 'keeps_dropped_pointer', 'sixteen_bit_count',
+    'reads_heap_late', 'reads_end_each_pass', 'keeps_first_begin', 'resets_after_free', 'clears_pointer_first',
+    'clears_second_word_late', 'signed_capacity')]}
