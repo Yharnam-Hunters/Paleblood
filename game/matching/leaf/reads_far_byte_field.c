@@ -46,3 +46,13 @@ uint8_t leaf_reads_far_byte_field_0x124(const struct object_with_byte_at_0x124 *
 {
     return object->field;
 }
+
+enum { offset_0x8f0 = 0x8f0 };
+struct object_with_byte_at_0x8f0 {
+    uint8_t unknown_before_field[offset_0x8f0];
+    uint8_t field;
+} __attribute__((packed));
+uint8_t leaf_reads_far_byte_field_0x8f0(const struct object_with_byte_at_0x8f0 *object)
+{
+    return object->field;
+}

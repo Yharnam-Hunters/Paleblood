@@ -36,6 +36,16 @@ void leaf_writes_byte_field_0x5(struct object_with_byte_at_0x5 *object, uint8_t 
     object->field = value;
 }
 
+enum { offset_0x6 = 0x6 };
+struct object_with_byte_at_0x6 {
+    uint8_t unknown_before_field[offset_0x6];
+    uint8_t field;
+} __attribute__((packed));
+void leaf_writes_byte_field_0x6(struct object_with_byte_at_0x6 *object, uint8_t value)
+{
+    object->field = value;
+}
+
 enum { offset_0x8 = 0x8 };
 struct object_with_byte_at_0x8 {
     uint8_t unknown_before_field[offset_0x8];
@@ -246,26 +256,6 @@ void leaf_writes_byte_field_0x29(struct object_with_byte_at_0x29 *object, uint8_
     object->field = value;
 }
 
-enum { offset_0x2a = 0x2a };
-struct object_with_byte_at_0x2a {
-    uint8_t unknown_before_field[offset_0x2a];
-    uint8_t field;
-} __attribute__((packed));
-void leaf_writes_byte_field_0x2a(struct object_with_byte_at_0x2a *object, uint8_t value)
-{
-    object->field = value;
-}
-
-enum { offset_0x2b = 0x2b };
-struct object_with_byte_at_0x2b {
-    uint8_t unknown_before_field[offset_0x2b];
-    uint8_t field;
-} __attribute__((packed));
-void leaf_writes_byte_field_0x2b(struct object_with_byte_at_0x2b *object, uint8_t value)
-{
-    object->field = value;
-}
-
 enum { offset_0x2c = 0x2c };
 struct object_with_byte_at_0x2c {
     uint8_t unknown_before_field[offset_0x2c];
@@ -312,16 +302,6 @@ struct object_with_byte_at_0x51 {
     uint8_t field;
 } __attribute__((packed));
 void leaf_writes_byte_field_0x51(struct object_with_byte_at_0x51 *object, uint8_t value)
-{
-    object->field = value;
-}
-
-enum { offset_0x60 = 0x60 };
-struct object_with_byte_at_0x60 {
-    uint8_t unknown_before_field[offset_0x60];
-    uint8_t field;
-} __attribute__((packed));
-void leaf_writes_byte_field_0x60(struct object_with_byte_at_0x60 *object, uint8_t value)
 {
     object->field = value;
 }

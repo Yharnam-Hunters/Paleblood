@@ -8,7 +8,9 @@ Derived only from committed files (no game data), the same ones the map reads:
 - symbols/source_files.csv: the library and source file each run of functions was compiled from;
 - symbols/verification.csv, symbols/matching.csv, symbols/reviews.csv: the evidence behind verified functions;
 - symbols/imports.csv and symbols/boot.json: which system imports the runtime or a bundled module provides;
-- game/progress_map.csv: the libraries' display names.
+- game/progress_map.csv: the libraries' display names; game/library_scope.csv: each library's scope
+  (the engine and game code is the completion target, open-source libraries are matched as blocks,
+  licensed middleware stays original).
 
 Optionally, --open-prs FILE adds what open pull requests would add. That file comes from
 --fetch-open-prs, which reads the function tables of each open pull request's head through the
@@ -200,7 +202,8 @@ def compute(root: str, prs: list[dict] | None = None, source_sha: str = '') -> d
     rows = pm.status_rows(root)
     names = pm.Names(root)
     libs = pm.library_totals(root, rows)
-    order = sorted(libs, key=lambda k: (-libs[k]['bytes'], k))
+    scope = pm.Libraries(root).scope
+    order = sorted(libs, key=lambda k: (progress.SCOPES.index(scope(k)), -libs[k]['functions'], k))
     out = {
         'schema': 1,
         'source_sha': source_sha,
@@ -208,7 +211,9 @@ def compute(root: str, prs: list[dict] | None = None, source_sha: str = '') -> d
         'replaced': data['replaced'],
         'edge_verified': data['edge_verified'],
         'verified': data['verified'],
-        'libraries': [{'library': k, 'name': names.name(k), 'short': names.short(k), **libs[k]} for k in order],
+        'scopes': data['scopes'],
+        'libraries': [{'library': k, 'name': names.name(k), 'short': names.short(k), 'scope': scope(k), **libs[k]}
+                      for k in order],
         'systems': data['systems'],
         'source_files': by_source_file(root, rows),
         'evidence': {**pm.evidence(root, rows), 'approved by an independent review': reviewed(root, rows)},
@@ -323,6 +328,26 @@ def table(head: list[str], body: list[str], numeric_from: int = 1, narrow_hide: 
 
 def key(*items: tuple[str, str]) -> str:
     return '<p class="note key">' + ''.join(f'<i class="{c}"></i>{esc(t)}' for c, t in items) + '</p>'
+
+
+def scope_table(d: dict) -> str:
+    """The three numbers: the engine (the target), open-source libraries, licensed middleware."""
+    body = []
+    for s in progress.SCOPES:
+        e = d['scopes'][s]
+        if s == 'proprietary':
+            body.append(f'<tr><td>{esc(progress.SCOPE_NAMES[s])}</td>{num(e["functions"])}'
+                        '<td class="n" colspan="3">stays original, not counted</td></tr>')
+        else:
+            body.append(bar_row(esc(progress.SCOPE_NAMES[s]), num(e['functions']) + num(e['verified'])
+                                + pct_cell(e['verified'], e['functions']), e['functions'], (e['verified'], 'v')))
+    return ('<h2 id="scope">What counts</h2>\n'
+            + table(['Scope', 'Functions', 'Verified', '% verified', ''], body)
+            + '<p class="note">The game\'s own engine and game code (with code not yet attributed to a library) is '
+              'the completion target. Open-source libraries are matched as whole blocks against their upstream '
+              'source. Licensed middleware and Sony SDK code stays original: it runs as the original machine code '
+              'and is not rewritten (CONTRIBUTING.md, "What is in scope"). Scopes come from '
+              'game/library_scope.csv.</p>')
 
 
 def library_tables(d: dict) -> str:
@@ -486,6 +511,7 @@ def render_html(d: dict, repo_url: str = '', wiki_url: str = '') -> str:
     def link(path: str) -> str:
         return f'{repo_url}/blob/main/{path}' if repo_url else path
     t, r, v = d['total'], d['replaced'], d['verified']
+    e = d['scopes']['engine']
     built = f' This build: main <code>{esc(d["source_sha"][:12])}</code>.' if d['source_sha'] else ''
     footer_links = [f'<a href="{esc(link("STATUS.md"))}">STATUS.md</a>']
     if wiki_url:
@@ -508,12 +534,14 @@ def render_html(d: dict, repo_url: str = '', wiki_url: str = '') -> str:
         f'push to <code>main</code>, daily, and when the Pages workflow is run manually.{built} '
         'Raw numbers: <a href="progress.json">progress.json</a>.</p>',
         f'<p class="badges">{badges}</p>',
-        f'<p><b>{pm.pct_text(v["functions"], t["functions"])}</b> of the executable\'s {t["functions"]:,} functions '
-        f'are verified ({v["functions"]:,}) and {pm.pct_text(r["functions"], t["functions"])} replaced '
-        f'({r["functions"]:,}); {pm.pct_text(r["bytes"], t["bytes"])} of its {pm.mb(t["bytes"])} of code is replaced.</p>',
+        f'<p><b>{pm.pct_text(e["verified"], e["functions"])}</b> of the {e["functions"]:,} engine and game '
+        f'functions are verified ({e["verified"]:,}). Across the whole executable, {v["functions"]:,} of '
+        f'{t["functions"]:,} functions are verified and {pm.pct_text(r["functions"], t["functions"])} replaced '
+        f'({r["functions"]:,}).</p>',
         '<figure style="margin:0"><a href="progress.svg"><img src="progress.svg" alt="Progress map: the executable\'s '
-        'code by library, its area in bytes; green where verified, amber where replaced, grey where not yet '
-        'replaced"></a></figure>',
+        'functions by library and source area, one cell per equal share of each block; green where verified, amber '
+        'where replaced, grey where not yet replaced, dark where licensed middleware stays original"></a></figure>',
+        scope_table(d),
         library_tables(d),
         verification_tables(d),
         source_tables(d),

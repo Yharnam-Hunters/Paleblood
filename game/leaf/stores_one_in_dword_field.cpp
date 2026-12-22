@@ -6,23 +6,16 @@
 
 #include "object_field.h"
 
-constexpr std::size_t offset_0x8 = 0x8u;
-static_assert(field_is_at_offset<offset_0x8, uint32_t>);
-extern "C" void bb_leaf_stores_one_in_dword_field_0x8(ObjectWithFieldAt<offset_0x8, uint32_t> *object)
-{
-    object->field = 1;
-}
-
-constexpr std::size_t offset_0xc = 0xcu;
-static_assert(field_is_at_offset<offset_0xc, uint32_t>);
-extern "C" void bb_leaf_stores_one_in_dword_field_0xc(ObjectWithFieldAt<offset_0xc, uint32_t> *object)
-{
-    object->field = 1;
-}
-
 constexpr std::size_t offset_0x18 = 0x18u;
 static_assert(field_is_at_offset<offset_0x18, uint32_t>);
 extern "C" void bb_leaf_stores_one_in_dword_field_0x18(ObjectWithFieldAt<offset_0x18, uint32_t> *object)
+{
+    object->field = 1;
+}
+
+constexpr std::size_t offset_0x20 = 0x20u;
+static_assert(field_is_at_offset<offset_0x20, uint32_t>);
+extern "C" void bb_leaf_stores_one_in_dword_field_0x20(ObjectWithFieldAt<offset_0x20, uint32_t> *object)
 {
     object->field = 1;
 }

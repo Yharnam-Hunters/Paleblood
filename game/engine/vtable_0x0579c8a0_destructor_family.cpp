@@ -105,7 +105,7 @@ constexpr std::ptrdiff_t base_second_table = 0x78;
 
 RT_ORIGINAL(0x01f4cbb0, destroy_first_member, void(void *member));
 RT_ORIGINAL(0x01ed24f0, destroy_base_member, void(void *member));
-RT_ORIGINAL(0x01ed5390, destroy_base, void(Object *));
+RT_ORIGINAL(0x01ed5390, destructor_01ed5390, void(Object *));
 RT_ORIGINAL(0x02fbe588, operator_delete, void(void *));
 
 void release_held_block(HeldBlock *held)
@@ -142,7 +142,7 @@ void destroy(Object *object)
     object->second_vtable = base_tables.address() + base_second_table;
     release_held_block(&object->base_held);
     destroy_base_member(object->unknown_0xa70);
-    destroy_base(object);
+    destructor_01ed5390(object);
 }
 
 }  // namespace

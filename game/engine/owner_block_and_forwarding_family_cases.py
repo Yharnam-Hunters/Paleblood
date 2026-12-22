@@ -108,8 +108,11 @@ def _update_case(address: str, cid: str, target: bool, answer: int = 1, value: i
         if update_replaces_table:
             update['writes'] = [{'arg': 0, 'offset': 0, 'pointer': 'other_vtable'}]
         stubs.append(update)
-        method = FAKE_OTHER_METHOD_38 if update_replaces_table else FAKE_METHOD_38
-        stubs.append({'address': method, 'argc': 1, 'argi': [0], 'ret': '0x5a5a5a5a00000001'})
+        # Both tables' slot 0x38 are stubs, so code that calls the old table's method runs to the end
+        # and shows up as the wrong call.
+        methods = [FAKE_METHOD_38, FAKE_OTHER_METHOD_38] if update_replaces_table else [FAKE_METHOD_38]
+        for method in methods:
+            stubs.append({'address': method, 'argc': 1, 'argi': [0], 'ret': '0x5a5a5a5a00000001'})
     return _case(address, cid, 'void', {'rdi': 'buf:object'}, buffers, memory, stubs)
 
 

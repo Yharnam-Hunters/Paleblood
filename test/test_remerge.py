@@ -63,11 +63,19 @@ class MergeTable(unittest.TestCase):
                               '0x00401000,a,2026-11-12,s,approved,\n0x00402000,b,2026-11-01,s,approved,\n'
                               '0x00402000,b,2026-11-12,s,approved,again\n')
 
+    def test_family_reviews_keep_each_members_newer_row(self):
+        base = REVIEWS + '0x00401000,a,2026-11-01,s,approved,\n'
+        ours = REVIEWS + '0x00401000,a,2026-11-12,s,approved,again\n'
+        theirs = REVIEWS + '0x00401000,a,2026-11-01,s,approved,\n0x00402000,b,2026-11-03,s,approved,\n'
+        out = remerge.merge_table('symbols/families/returns_zero.reviews.csv', base, ours, theirs)
+        self.assertEqual(out, REVIEWS + '0x00401000,a,2026-11-12,s,approved,again\n'
+                              '0x00402000,b,2026-11-03,s,approved,\n')
+
     def test_family_tables_are_keyed_by_their_kind(self):
         self.assertEqual(remerge.table_for('symbols/families/returns_zero.csv')[0], ('address',))
         self.assertEqual(remerge.table_for('symbols/families/returns_zero.verification.csv')[0],
                          ('function', 'cases', 'option'))
-        self.assertIsNone(remerge.table_for('symbols/families/returns_zero.reviews.csv')[0])
+        self.assertEqual(remerge.table_for('symbols/families/returns_zero.reviews.csv')[0], ('address',))
         self.assertIsNone(remerge.table_for('symbols/ghidra_functions.csv'))
 
 

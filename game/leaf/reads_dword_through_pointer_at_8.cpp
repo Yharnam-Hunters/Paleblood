@@ -18,23 +18,9 @@ extern "C" uint64_t bb_leaf_reads_dword_through_pointer_at_8_0x8(const ObjectPoi
     return object->target->field;
 }
 
-constexpr std::size_t offset_0x20 = 0x20u;
-static_assert(field_is_at_offset<offset_0x20, uint32_t>);
-extern "C" uint64_t bb_leaf_reads_dword_through_pointer_at_8_0x20(const ObjectPointingAt<ObjectWithFieldAt<offset_0x20, uint32_t>> *object)
-{
-    return object->target->field;
-}
-
 constexpr std::size_t offset_0x28 = 0x28u;
 static_assert(field_is_at_offset<offset_0x28, uint32_t>);
 extern "C" uint64_t bb_leaf_reads_dword_through_pointer_at_8_0x28(const ObjectPointingAt<ObjectWithFieldAt<offset_0x28, uint32_t>> *object)
-{
-    return object->target->field;
-}
-
-constexpr std::size_t offset_0x48 = 0x48u;
-static_assert(field_is_at_offset<offset_0x48, uint32_t>);
-extern "C" uint64_t bb_leaf_reads_dword_through_pointer_at_8_0x48(const ObjectPointingAt<ObjectWithFieldAt<offset_0x48, uint32_t>> *object)
 {
     return object->target->field;
 }

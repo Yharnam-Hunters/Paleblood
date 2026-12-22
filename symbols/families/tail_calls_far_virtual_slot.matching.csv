@@ -1,0 +1,12 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x01096fb0,leaf_tail_calls_far_virtual_slot_01096fb0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_calls_far_virtual_slot.c,3271b93047c050ad,2026-12-21
+0x01b5e3d0,leaf_tail_calls_far_virtual_slot_01b5e3d0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_calls_far_virtual_slot.c,839744f1b933729a,2026-12-21
+0x029d9480,leaf_tail_calls_far_virtual_slot_029d9480,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_calls_far_virtual_slot.c,5fc3cb451ec3bce3,2026-12-21
+0x029d9490,leaf_tail_calls_far_virtual_slot_029d9490,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_calls_far_virtual_slot.c,5fc3cb451ec3bce3,2026-12-21
+0x029d94c0,leaf_tail_calls_far_virtual_slot_029d94c0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_calls_far_virtual_slot.c,5fc3cb451ec3bce3,2026-12-21
+0x029d94d0,leaf_tail_calls_far_virtual_slot_029d94d0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_calls_far_virtual_slot.c,5fc3cb451ec3bce3,2026-12-21
+0x029d94e0,leaf_tail_calls_far_virtual_slot_029d94e0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_calls_far_virtual_slot.c,5fc3cb451ec3bce3,2026-12-21
+0x029d94f0,leaf_tail_calls_far_virtual_slot_029d94f0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_calls_far_virtual_slot.c,5fc3cb451ec3bce3,2026-12-21
+0x029d9500,leaf_tail_calls_far_virtual_slot_029d9500,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_calls_far_virtual_slot.c,5fc3cb451ec3bce3,2026-12-21
+0x02c1f4b0,leaf_tail_calls_far_virtual_slot_02c1f4b0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_calls_far_virtual_slot.c,bb99e5db8c9e1b57,2026-12-21
+0x02f96da0,leaf_tail_calls_far_virtual_slot_02f96da0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_calls_far_virtual_slot.c,2b88f8dfbbd469be,2026-12-21

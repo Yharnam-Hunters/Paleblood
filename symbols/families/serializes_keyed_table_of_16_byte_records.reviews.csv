@@ -1,0 +1,9 @@
+address,name,date,reviewer,verdict,notes
+0x02ecd200,engine_serializes_keyed_table_of_16_byte_records_02ecd200,2026-12-22,independent AI review session,approved,"disassembly checked; byte-exact; edge cases pass, all mutants killed (re-check after values-pointer case added)"
+0x02ecd320,engine_serializes_keyed_table_of_16_byte_records_02ecd320,2026-12-22,independent AI review session,approved,"disassembly checked; byte-exact; edge cases pass, all mutants killed (re-check after values-pointer case added)"
+0x02ecd440,engine_serializes_keyed_table_of_16_byte_records_02ecd440,2026-12-22,independent AI review session,approved,"disassembly checked; byte-exact; edge cases pass, all mutants killed (re-check after values-pointer case added)"
+0x02ecd560,engine_serializes_keyed_table_of_16_byte_records_02ecd560,2026-12-22,independent AI review session,approved,"disassembly checked; byte-exact; edge cases pass, all mutants killed (re-check after values-pointer case added)"
+0x02ecd8c0,engine_serializes_keyed_table_of_16_byte_records_02ecd8c0,2026-12-22,independent AI review session,approved,"disassembly checked; byte-exact; edge cases pass, all mutants killed (re-check after values-pointer case added)"
+0x02ecd9e0,engine_serializes_keyed_table_of_16_byte_records_02ecd9e0,2026-12-22,independent AI review session,approved,"disassembly checked; byte-exact; edge cases pass, all mutants killed (re-check after values-pointer case added)"
+0x02ecdb00,engine_serializes_keyed_table_of_16_byte_records_02ecdb00,2026-12-22,independent AI review session,approved,"disassembly checked; byte-exact; edge cases pass, all mutants killed (re-check after values-pointer case added)"
+0x02ecdc20,engine_serializes_keyed_table_of_16_byte_records_02ecdc20,2026-12-22,independent AI review session,approved,"disassembly checked; byte-exact; edge cases pass, all mutants killed (re-check after values-pointer case added)"

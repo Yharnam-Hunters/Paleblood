@@ -8,36 +8,6 @@
 
 static const uint64_t tag_bit = 1;
 
-enum { offset_0x10 = 0x10 };
-struct object_with_qword_at_0x10 {
-    uint8_t unknown_before_field[offset_0x10];
-    uint64_t field;
-} __attribute__((packed));
-uint64_t leaf_reads_pointer_without_low_bit_0x10(const struct object_with_qword_at_0x10 *object)
-{
-    return object->field & ~tag_bit;
-}
-
-enum { offset_0x18 = 0x18 };
-struct object_with_qword_at_0x18 {
-    uint8_t unknown_before_field[offset_0x18];
-    uint64_t field;
-} __attribute__((packed));
-uint64_t leaf_reads_pointer_without_low_bit_0x18(const struct object_with_qword_at_0x18 *object)
-{
-    return object->field & ~tag_bit;
-}
-
-enum { offset_0x20 = 0x20 };
-struct object_with_qword_at_0x20 {
-    uint8_t unknown_before_field[offset_0x20];
-    uint64_t field;
-} __attribute__((packed));
-uint64_t leaf_reads_pointer_without_low_bit_0x20(const struct object_with_qword_at_0x20 *object)
-{
-    return object->field & ~tag_bit;
-}
-
 enum { offset_0x30 = 0x30 };
 struct object_with_qword_at_0x30 {
     uint8_t unknown_before_field[offset_0x30];
@@ -48,32 +18,12 @@ uint64_t leaf_reads_pointer_without_low_bit_0x30(const struct object_with_qword_
     return object->field & ~tag_bit;
 }
 
-enum { offset_0x38 = 0x38 };
-struct object_with_qword_at_0x38 {
-    uint8_t unknown_before_field[offset_0x38];
-    uint64_t field;
-} __attribute__((packed));
-uint64_t leaf_reads_pointer_without_low_bit_0x38(const struct object_with_qword_at_0x38 *object)
-{
-    return object->field & ~tag_bit;
-}
-
 enum { offset_0x40 = 0x40 };
 struct object_with_qword_at_0x40 {
     uint8_t unknown_before_field[offset_0x40];
     uint64_t field;
 } __attribute__((packed));
 uint64_t leaf_reads_pointer_without_low_bit_0x40(const struct object_with_qword_at_0x40 *object)
-{
-    return object->field & ~tag_bit;
-}
-
-enum { offset_0x50 = 0x50 };
-struct object_with_qword_at_0x50 {
-    uint8_t unknown_before_field[offset_0x50];
-    uint64_t field;
-} __attribute__((packed));
-uint64_t leaf_reads_pointer_without_low_bit_0x50(const struct object_with_qword_at_0x50 *object)
 {
     return object->field & ~tag_bit;
 }

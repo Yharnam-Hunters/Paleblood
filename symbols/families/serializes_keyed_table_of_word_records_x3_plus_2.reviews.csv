@@ -1,0 +1,3 @@
+address,name,date,reviewer,verdict,notes
+0x02ece670,engine_serializes_keyed_table_of_word_records_x3_plus_2_02ece670,2026-12-22,independent AI review session,approved,"disassembly checked; byte-exact; edge cases pass, all mutants killed (re-check after values-pointer case added)"
+0x02ece780,engine_serializes_keyed_table_of_word_records_x3_plus_2_02ece780,2026-12-22,independent AI review session,approved,"disassembly checked; byte-exact; edge cases pass, all mutants killed (re-check after values-pointer case added)"

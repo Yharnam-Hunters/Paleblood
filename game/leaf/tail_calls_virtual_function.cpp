@@ -6,12 +6,6 @@
 
 #include "virtual_call.h"
 
-constexpr std::size_t slot_0x8 = 0x8u;
-extern "C" uint64_t bb_leaf_tail_calls_virtual_function_0x8(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
-{
-    BB_TAIL_CALL return virtual_function<slot_0x8>(object)(object, second, third, fourth, fifth, sixth);
-}
-
 constexpr std::size_t slot_0x10 = 0x10u;
 extern "C" uint64_t bb_leaf_tail_calls_virtual_function_0x10(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
 {
@@ -58,12 +52,6 @@ constexpr std::size_t slot_0x48 = 0x48u;
 extern "C" uint64_t bb_leaf_tail_calls_virtual_function_0x48(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
 {
     BB_TAIL_CALL return virtual_function<slot_0x48>(object)(object, second, third, fourth, fifth, sixth);
-}
-
-constexpr std::size_t slot_0x50 = 0x50u;
-extern "C" uint64_t bb_leaf_tail_calls_virtual_function_0x50(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
-{
-    BB_TAIL_CALL return virtual_function<slot_0x50>(object)(object, second, third, fourth, fifth, sixth);
 }
 
 constexpr std::size_t slot_0x58 = 0x58u;

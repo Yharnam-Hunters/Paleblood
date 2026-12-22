@@ -1,0 +1,10 @@
+address,name,date,reviewer,verdict,notes
+0x01727b20,engine_constructs_list_on_default_allocator_01727b20,2026-12-22,independent AI review session,approved,re-check: disassembly checked; 63 cases pass incl. no-transaction failure; all mutants killed
+0x02d07710,engine_constructs_list_on_default_allocator_02d07710,2026-12-22,independent AI review session,approved,re-check: disassembly checked; 63 cases pass incl. no-transaction failure; all mutants killed
+0x02d51770,engine_constructs_list_on_default_allocator_02d51770,2026-12-22,independent AI review session,approved,re-check: disassembly checked; 63 cases pass incl. no-transaction failure; all mutants killed
+0x02d51880,engine_constructs_list_on_default_allocator_02d51880,2026-12-22,independent AI review session,approved,re-check: disassembly checked; 63 cases pass incl. no-transaction failure; all mutants killed
+0x02d52700,engine_constructs_list_on_default_allocator_02d52700,2026-12-22,independent AI review session,approved,re-check: disassembly checked; 63 cases pass incl. no-transaction failure; all mutants killed
+0x02d9f4e0,engine_constructs_list_on_default_allocator_02d9f4e0,2026-12-22,independent AI review session,approved,re-check: disassembly checked; 63 cases pass incl. no-transaction failure; all mutants killed
+0x02da0660,engine_constructs_list_on_default_allocator_02da0660,2026-12-22,independent AI review session,approved,re-check: disassembly checked; 63 cases pass incl. no-transaction failure; all mutants killed
+0x02db66d0,engine_constructs_list_on_default_allocator_02db66d0,2026-12-22,independent AI review session,approved,re-check: disassembly checked; 63 cases pass incl. no-transaction failure; all mutants killed
+0x02dd3630,engine_constructs_list_on_default_allocator_02dd3630,2026-12-22,independent AI review session,approved,re-check: disassembly checked; 63 cases pass incl. no-transaction failure; all mutants killed

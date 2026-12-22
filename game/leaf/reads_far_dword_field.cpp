@@ -27,13 +27,6 @@ extern "C" uint64_t bb_leaf_reads_far_dword_field_0x88(const ObjectWithFieldAt<o
     return object->field;
 }
 
-constexpr std::size_t offset_0x8c = 0x8cu;
-static_assert(field_is_at_offset<offset_0x8c, uint32_t>);
-extern "C" uint64_t bb_leaf_reads_far_dword_field_0x8c(const ObjectWithFieldAt<offset_0x8c, uint32_t> *object)
-{
-    return object->field;
-}
-
 constexpr std::size_t offset_0x90 = 0x90u;
 static_assert(field_is_at_offset<offset_0x90, uint32_t>);
 extern "C" uint64_t bb_leaf_reads_far_dword_field_0x90(const ObjectWithFieldAt<offset_0x90, uint32_t> *object)
@@ -72,13 +65,6 @@ extern "C" uint64_t bb_leaf_reads_far_dword_field_0xa4(const ObjectWithFieldAt<o
 constexpr std::size_t offset_0xa8 = 0xa8u;
 static_assert(field_is_at_offset<offset_0xa8, uint32_t>);
 extern "C" uint64_t bb_leaf_reads_far_dword_field_0xa8(const ObjectWithFieldAt<offset_0xa8, uint32_t> *object)
-{
-    return object->field;
-}
-
-constexpr std::size_t offset_0xac = 0xacu;
-static_assert(field_is_at_offset<offset_0xac, uint32_t>);
-extern "C" uint64_t bb_leaf_reads_far_dword_field_0xac(const ObjectWithFieldAt<offset_0xac, uint32_t> *object)
 {
     return object->field;
 }
@@ -258,13 +244,6 @@ extern "C" uint64_t bb_leaf_reads_far_dword_field_0x130(const ObjectWithFieldAt<
     return object->field;
 }
 
-constexpr std::size_t offset_0x134 = 0x134u;
-static_assert(field_is_at_offset<offset_0x134, uint32_t>);
-extern "C" uint64_t bb_leaf_reads_far_dword_field_0x134(const ObjectWithFieldAt<offset_0x134, uint32_t> *object)
-{
-    return object->field;
-}
-
 constexpr std::size_t offset_0x138 = 0x138u;
 static_assert(field_is_at_offset<offset_0x138, uint32_t>);
 extern "C" uint64_t bb_leaf_reads_far_dword_field_0x138(const ObjectWithFieldAt<offset_0x138, uint32_t> *object)
@@ -275,13 +254,6 @@ extern "C" uint64_t bb_leaf_reads_far_dword_field_0x138(const ObjectWithFieldAt<
 constexpr std::size_t offset_0x13c = 0x13cu;
 static_assert(field_is_at_offset<offset_0x13c, uint32_t>);
 extern "C" uint64_t bb_leaf_reads_far_dword_field_0x13c(const ObjectWithFieldAt<offset_0x13c, uint32_t> *object)
-{
-    return object->field;
-}
-
-constexpr std::size_t offset_0x140 = 0x140u;
-static_assert(field_is_at_offset<offset_0x140, uint32_t>);
-extern "C" uint64_t bb_leaf_reads_far_dword_field_0x140(const ObjectWithFieldAt<offset_0x140, uint32_t> *object)
 {
     return object->field;
 }
@@ -324,13 +296,6 @@ extern "C" uint64_t bb_leaf_reads_far_dword_field_0x188(const ObjectWithFieldAt<
 constexpr std::size_t offset_0x18c = 0x18cu;
 static_assert(field_is_at_offset<offset_0x18c, uint32_t>);
 extern "C" uint64_t bb_leaf_reads_far_dword_field_0x18c(const ObjectWithFieldAt<offset_0x18c, uint32_t> *object)
-{
-    return object->field;
-}
-
-constexpr std::size_t offset_0x1a0 = 0x1a0u;
-static_assert(field_is_at_offset<offset_0x1a0, uint32_t>);
-extern "C" uint64_t bb_leaf_reads_far_dword_field_0x1a0(const ObjectWithFieldAt<offset_0x1a0, uint32_t> *object)
 {
     return object->field;
 }
@@ -380,13 +345,6 @@ extern "C" uint64_t bb_leaf_reads_far_dword_field_0x1bc(const ObjectWithFieldAt<
 constexpr std::size_t offset_0x1c8 = 0x1c8u;
 static_assert(field_is_at_offset<offset_0x1c8, uint32_t>);
 extern "C" uint64_t bb_leaf_reads_far_dword_field_0x1c8(const ObjectWithFieldAt<offset_0x1c8, uint32_t> *object)
-{
-    return object->field;
-}
-
-constexpr std::size_t offset_0x1d0 = 0x1d0u;
-static_assert(field_is_at_offset<offset_0x1d0, uint32_t>);
-extern "C" uint64_t bb_leaf_reads_far_dword_field_0x1d0(const ObjectWithFieldAt<offset_0x1d0, uint32_t> *object)
 {
     return object->field;
 }
@@ -454,51 +412,9 @@ extern "C" uint64_t bb_leaf_reads_far_dword_field_0x310(const ObjectWithFieldAt<
     return object->field;
 }
 
-constexpr std::size_t offset_0x320 = 0x320u;
-static_assert(field_is_at_offset<offset_0x320, uint32_t>);
-extern "C" uint64_t bb_leaf_reads_far_dword_field_0x320(const ObjectWithFieldAt<offset_0x320, uint32_t> *object)
-{
-    return object->field;
-}
-
-constexpr std::size_t offset_0x338 = 0x338u;
-static_assert(field_is_at_offset<offset_0x338, uint32_t>);
-extern "C" uint64_t bb_leaf_reads_far_dword_field_0x338(const ObjectWithFieldAt<offset_0x338, uint32_t> *object)
-{
-    return object->field;
-}
-
-constexpr std::size_t offset_0x348 = 0x348u;
-static_assert(field_is_at_offset<offset_0x348, uint32_t>);
-extern "C" uint64_t bb_leaf_reads_far_dword_field_0x348(const ObjectWithFieldAt<offset_0x348, uint32_t> *object)
-{
-    return object->field;
-}
-
-constexpr std::size_t offset_0x360 = 0x360u;
-static_assert(field_is_at_offset<offset_0x360, uint32_t>);
-extern "C" uint64_t bb_leaf_reads_far_dword_field_0x360(const ObjectWithFieldAt<offset_0x360, uint32_t> *object)
-{
-    return object->field;
-}
-
-constexpr std::size_t offset_0x3a4 = 0x3a4u;
-static_assert(field_is_at_offset<offset_0x3a4, uint32_t>);
-extern "C" uint64_t bb_leaf_reads_far_dword_field_0x3a4(const ObjectWithFieldAt<offset_0x3a4, uint32_t> *object)
-{
-    return object->field;
-}
-
 constexpr std::size_t offset_0x3d0 = 0x3d0u;
 static_assert(field_is_at_offset<offset_0x3d0, uint32_t>);
 extern "C" uint64_t bb_leaf_reads_far_dword_field_0x3d0(const ObjectWithFieldAt<offset_0x3d0, uint32_t> *object)
-{
-    return object->field;
-}
-
-constexpr std::size_t offset_0x3e8 = 0x3e8u;
-static_assert(field_is_at_offset<offset_0x3e8, uint32_t>);
-extern "C" uint64_t bb_leaf_reads_far_dword_field_0x3e8(const ObjectWithFieldAt<offset_0x3e8, uint32_t> *object)
 {
     return object->field;
 }
@@ -538,6 +454,13 @@ extern "C" uint64_t bb_leaf_reads_far_dword_field_0x4ac(const ObjectWithFieldAt<
     return object->field;
 }
 
+constexpr std::size_t offset_0x4c0 = 0x4c0u;
+static_assert(field_is_at_offset<offset_0x4c0, uint32_t>);
+extern "C" uint64_t bb_leaf_reads_far_dword_field_0x4c0(const ObjectWithFieldAt<offset_0x4c0, uint32_t> *object)
+{
+    return object->field;
+}
+
 constexpr std::size_t offset_0x528 = 0x528u;
 static_assert(field_is_at_offset<offset_0x528, uint32_t>);
 extern "C" uint64_t bb_leaf_reads_far_dword_field_0x528(const ObjectWithFieldAt<offset_0x528, uint32_t> *object)
@@ -555,13 +478,6 @@ extern "C" uint64_t bb_leaf_reads_far_dword_field_0x52c(const ObjectWithFieldAt<
 constexpr std::size_t offset_0x530 = 0x530u;
 static_assert(field_is_at_offset<offset_0x530, uint32_t>);
 extern "C" uint64_t bb_leaf_reads_far_dword_field_0x530(const ObjectWithFieldAt<offset_0x530, uint32_t> *object)
-{
-    return object->field;
-}
-
-constexpr std::size_t offset_0x56c = 0x56cu;
-static_assert(field_is_at_offset<offset_0x56c, uint32_t>);
-extern "C" uint64_t bb_leaf_reads_far_dword_field_0x56c(const ObjectWithFieldAt<offset_0x56c, uint32_t> *object)
 {
     return object->field;
 }
@@ -587,13 +503,6 @@ extern "C" uint64_t bb_leaf_reads_far_dword_field_0x8d4(const ObjectWithFieldAt<
     return object->field;
 }
 
-constexpr std::size_t offset_0x9e8 = 0x9e8u;
-static_assert(field_is_at_offset<offset_0x9e8, uint32_t>);
-extern "C" uint64_t bb_leaf_reads_far_dword_field_0x9e8(const ObjectWithFieldAt<offset_0x9e8, uint32_t> *object)
-{
-    return object->field;
-}
-
 constexpr std::size_t offset_0xb98 = 0xb98u;
 static_assert(field_is_at_offset<offset_0xb98, uint32_t>);
 extern "C" uint64_t bb_leaf_reads_far_dword_field_0xb98(const ObjectWithFieldAt<offset_0xb98, uint32_t> *object)
@@ -615,30 +524,9 @@ extern "C" uint64_t bb_leaf_reads_far_dword_field_0xd90(const ObjectWithFieldAt<
     return object->field;
 }
 
-constexpr std::size_t offset_0x23f0 = 0x23f0u;
-static_assert(field_is_at_offset<offset_0x23f0, uint32_t>);
-extern "C" uint64_t bb_leaf_reads_far_dword_field_0x23f0(const ObjectWithFieldAt<offset_0x23f0, uint32_t> *object)
-{
-    return object->field;
-}
-
-constexpr std::size_t offset_0x23f4 = 0x23f4u;
-static_assert(field_is_at_offset<offset_0x23f4, uint32_t>);
-extern "C" uint64_t bb_leaf_reads_far_dword_field_0x23f4(const ObjectWithFieldAt<offset_0x23f4, uint32_t> *object)
-{
-    return object->field;
-}
-
 constexpr std::size_t offset_0x351c = 0x351cu;
 static_assert(field_is_at_offset<offset_0x351c, uint32_t>);
 extern "C" uint64_t bb_leaf_reads_far_dword_field_0x351c(const ObjectWithFieldAt<offset_0x351c, uint32_t> *object)
-{
-    return object->field;
-}
-
-constexpr std::size_t offset_0x5488 = 0x5488u;
-static_assert(field_is_at_offset<offset_0x5488, uint32_t>);
-extern "C" uint64_t bb_leaf_reads_far_dword_field_0x5488(const ObjectWithFieldAt<offset_0x5488, uint32_t> *object)
 {
     return object->field;
 }

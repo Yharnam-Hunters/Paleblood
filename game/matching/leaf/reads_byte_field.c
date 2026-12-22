@@ -107,16 +107,6 @@ uint8_t leaf_reads_byte_field_0x17(const struct object_with_byte_at_0x17 *object
     return object->field;
 }
 
-enum { offset_0x19 = 0x19 };
-struct object_with_byte_at_0x19 {
-    uint8_t unknown_before_field[offset_0x19];
-    uint8_t field;
-} __attribute__((packed));
-uint8_t leaf_reads_byte_field_0x19(const struct object_with_byte_at_0x19 *object)
-{
-    return object->field;
-}
-
 enum { offset_0x20 = 0x20 };
 struct object_with_byte_at_0x20 {
     uint8_t unknown_before_field[offset_0x20];
@@ -137,42 +127,12 @@ uint8_t leaf_reads_byte_field_0x28(const struct object_with_byte_at_0x28 *object
     return object->field;
 }
 
-enum { offset_0x29 = 0x29 };
-struct object_with_byte_at_0x29 {
-    uint8_t unknown_before_field[offset_0x29];
-    uint8_t field;
-} __attribute__((packed));
-uint8_t leaf_reads_byte_field_0x29(const struct object_with_byte_at_0x29 *object)
-{
-    return object->field;
-}
-
-enum { offset_0x31 = 0x31 };
-struct object_with_byte_at_0x31 {
-    uint8_t unknown_before_field[offset_0x31];
-    uint8_t field;
-} __attribute__((packed));
-uint8_t leaf_reads_byte_field_0x31(const struct object_with_byte_at_0x31 *object)
-{
-    return object->field;
-}
-
 enum { offset_0x5c = 0x5c };
 struct object_with_byte_at_0x5c {
     uint8_t unknown_before_field[offset_0x5c];
     uint8_t field;
 } __attribute__((packed));
 uint8_t leaf_reads_byte_field_0x5c(const struct object_with_byte_at_0x5c *object)
-{
-    return object->field;
-}
-
-enum { offset_0x78 = 0x78 };
-struct object_with_byte_at_0x78 {
-    uint8_t unknown_before_field[offset_0x78];
-    uint8_t field;
-} __attribute__((packed));
-uint8_t leaf_reads_byte_field_0x78(const struct object_with_byte_at_0x78 *object)
 {
     return object->field;
 }

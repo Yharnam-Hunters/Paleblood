@@ -23,6 +23,7 @@
 #include "../engine/allocator.h"
 #include "../engine/engine.h"
 #include "../engine/scalar.h"
+#include "../engine/temporary_heap.h"
 #include "../engine/thread.h"
 #include "../engine/wide_string.h"
 #include "../frame_timing/frame_time.h"
@@ -178,20 +179,12 @@ static_assert(offsetof(ChrIns, param_words) == 0x380 && offsetof(ChrIns, regen_r
 static_assert(offsetof(ChrIns, modules) == 0x3b0);
 constexpr uint8_t flags_no_name = 0xa0;
 
-// The thread's heap (thread-local): its allocator is an object at +0x28.
-struct ThreadHeap {
-    uint8_t unknown_0x00[0x28];
-    engine::Allocator allocator;
-};
-static_assert(offsetof(ThreadHeap, allocator) == 0x28);
-
 RT_ORIGINAL(0x01e59250, module_0x58_update, void(ChrModule *));
 RT_ORIGINAL(0x01e19e20, throw_event, void(AnimEvents *, const char *event));
 RT_ORIGINAL(0x01e5c440, module_step, void(ChrModule *, FrameTime *));
 RT_ORIGINAL(0x01e4a490, module_0x68_update, void(ChrModule *));
 RT_ORIGINAL(0x01cd92b0, module_0x1f8_update, void(ChrModule *));
 RT_ORIGINAL(0x01913c10, data_update, void(ChrData *, float frame_time));
-RT_ORIGINAL(0x0247d250, thread_heap_init, void());
 RT_ORIGINAL(0x02fbf228, c_wcslen, uint64_t(const char16_t *));
 RT_GLOBAL(0x04d32f5d, event_throw_attack, const char);   // "W_ThrowAtk"
 RT_GLOBAL(0x04d32f68, event_throw_defend, const char);   // "W_ThrowDef"
@@ -201,7 +194,6 @@ RT_GLOBAL(0x04d27c5c, regen_scale, const float);          // 0.01
 RT_GLOBAL(0x0593e880, world_chr_man_dbg_instance, void *);
 RT_GLOBAL(0x04d35c4a, world_chr_man_dbg_name, const char);
 RT_GLOBAL(0x0593e88a, debug_no_drop, const uint8_t);
-RT_GLOBAL(0x057e4568, thread_heap_offset, const int64_t);   // the heap pointer's place, from the thread pointer
 constexpr int32_t line_invalid_heap = 0x3e;
 constexpr uint32_t frame_time_27_bits = 0x3d17b426;   // 1/27 s
 
@@ -264,13 +256,7 @@ void copy_linked_value(ChrIns *self, const ChrInsVtable *vtable, ChrData *data)
 // Builds the character's name as a wide string with the thread's allocator, and drops it.
 void build_and_drop_name(ChrIns *self)
 {
-    const int64_t offset = thread_heap_offset.get();
-    ThreadHeap *heap = *reinterpret_cast<ThreadHeap **>(engine::thread_pointer() + offset);
-    if (!heap) {
-        thread_heap_init();
-        heap = *reinterpret_cast<ThreadHeap **>(engine::thread_pointer() + offset);
-    }
-    engine::Allocator *allocator = &heap->allocator;
+    engine::Allocator *allocator = engine::temporary_heap::thread_allocator();
     engine::AllocatorInfo info{};
     allocator->vtable->info(&info, allocator, 0);
     if (!(info.flags & engine::allocator_info_valid))

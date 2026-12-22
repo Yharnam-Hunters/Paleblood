@@ -97,7 +97,7 @@ RT_ORIGINAL(0x013a2a00, debug_menu_find, DebugMenuItem *(DebugMenuManager *, con
 RT_ORIGINAL(0x0139cd80, debug_menu_add,
             void(DebugMenuItem *parent, const char16_t *label, const char16_t *text, MenuKey *key));
 RT_ORIGINAL(0x013a33a0, debug_menu_remove, void(DebugMenuManager *, MenuKey *key, int32_t, int32_t));
-RT_ORIGINAL(0x016e6cf0, wide_string_format, void(engine::WideString *out, const char16_t *format, ...));
+RT_ORIGINAL(0x016e6cf0, wide_string_format_016e6cf0, void(engine::WideString *out, const char16_t *format, ...));
 RT_ORIGINAL(0x013aeaf0, interned_name_construct, void(InternedName *, const char16_t *text));
 RT_ORIGINAL(0x013aebc0, interned_name_destroy, void(InternedName *));
 RT_ORIGINAL(0x02224a60, area_block_step, void(AreaBlock *));
@@ -111,7 +111,7 @@ void add_menu_entry(AreaGroup *group)
     DebugMenuItem *parent = debug_menu_find(menu, area_menu_parent_name.address());
     if (!parent) return;
     engine::WideString label;
-    wide_string_format(&label, area_menu_label_format.address(), static_cast<int32_t>(group->area->number));
+    wide_string_format_016e6cf0(&label, area_menu_label_format.address(), static_cast<int32_t>(group->area->number));
     const char16_t *text = label.capacity >= engine::wide_string_inline_capacity ? label.heap : label.inline_text;
     MenuKey key;
     key.owner = group;

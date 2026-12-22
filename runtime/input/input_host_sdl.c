@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* Host input through SDL3 (runtime/input_host.h): the first SDL gamepad and the window's keyboard.
+/* Host input through SDL3 (runtime/input_host.h): one SDL gamepad (PB_GAMEPAD chooses) and the window's keyboard.
 
    SDL's events are pumped by the display window, on its own thread (display_vulkan.c); this file
    never pumps them from a guest thread. After each pump the window calls rt_input_host_pump, which
@@ -21,6 +21,8 @@
 #include <SDL3/SDL.h>
 #include <pthread.h>
 #include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
 
 enum {
     RUMBLE_HOLD_MS = 0xffff,   /* the longest rumble SDL plays at once */
@@ -38,6 +40,7 @@ static _Atomic uint16_t wanted_vibration; /* large motor in the low byte, small 
 static uint16_t sent_vibration;
 static uint64_t sent_at_ms;
 static int vibration_sent;
+static int listed_before = -1; /* gamepads listed when they were last printed */
 
 static void sample_latest(rt_pad_sample *sample)
 {
@@ -89,7 +92,10 @@ static const SDL_GamepadAxis sdl_axes[RT_HOST_AXES] = {
     [RT_HOST_RIGHT_TRIGGER] = SDL_GAMEPAD_AXIS_RIGHT_TRIGGER,
 };
 
-/* Keeps the first connected gamepad open; a removed one is closed and the next one taken. */
+/* Keeps one connected gamepad open: the one PB_GAMEPAD names (part of its name, any case), else the
+   first; a removed one is closed and the choice made again. Each time the set of gamepads changes,
+   their names and the choice are printed, so a pad seen twice (Steam's virtual pad beside the
+   controller itself) can be told apart and chosen. */
 static void choose_gamepad(void)
 {
     if (gamepad && SDL_GamepadConnected(gamepad)) return;
@@ -100,8 +106,20 @@ static void choose_gamepad(void)
     int count = 0;
     SDL_JoystickID *const ids = SDL_GetGamepads(&count);
     if (!ids) return;
-    if (count > 0) {
-        gamepad = SDL_OpenGamepad(ids[0]);
+    enum { MAX_LISTED = 16 };
+    const char *names[MAX_LISTED];
+    const int listed = count < MAX_LISTED ? count : MAX_LISTED;
+    for (int i = 0; i < listed; i++) names[i] = SDL_GetGamepadNameForID(ids[i]);
+    const char *const wanted = getenv("PB_GAMEPAD");
+    const int chosen = rt_input_pick_gamepad(names, listed, wanted);
+    if (listed != listed_before) {
+        for (int i = 0; i < listed; i++)
+            fprintf(stderr, "input: gamepad %d: %s%s\n", i, names[i] ? names[i] : "(no name)", i == chosen ? " (used)" : "");
+        if (listed && chosen < 0) fprintf(stderr, "input: no gamepad name contains PB_GAMEPAD=%s; keyboard only\n", wanted);
+        listed_before = listed;
+    }
+    if (chosen >= 0) {
+        gamepad = SDL_OpenGamepad(ids[chosen]);
         vibration_sent = 0; /* a new gamepad gets the title's current speed */
     }
     SDL_free(ids);

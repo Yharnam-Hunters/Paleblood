@@ -14,6 +14,8 @@ from the member's address and its shape parameter.
 from __future__ import annotations
 
 import copy
+import csv
+import os
 
 import hashlib
 
@@ -80,7 +82,10 @@ STRING_CAPACITY = 0x20
 
 def wide_string_cases(address: str, value: int | None) -> list[dict]:
     """The text of the wide string at +0x30: capacities 0 and 7 (inline: the string's address plus
-    8) and 8 and 2**63 (the heap text pointer at +8, which points at its own buffer)."""
+    8) and 8 and 2**63 (the heap text pointer at +8, which points at its own buffer). The original
+    touches only rax, but a host compiler may compute the inline text in another caller-saved
+    register (GCC uses rdx, clang rcx; issue #1554), which no caller can rely on: the cases compare
+    rax and memory, not the argument registers, as part_pointer_cases does."""
     out = []
     for n, capacity in enumerate((0, 7, 8, 1 << 63)):
         case = base_case(address, f'capacity_{capacity:x}', 'i64')
@@ -96,7 +101,6 @@ def wide_string_cases(address: str, value: int | None) -> list[dict]:
                           {'addr': f'buf:string+0x{STRING_TEXT:x}', 'pointer': 'heap_text'}]
         case['args'] = {reg: f'buf:probe+0x{8 * i:x}' for i, reg in enumerate(ARGUMENT_REGISTERS)}
         case['args'].update({'rdi': 'buf:object', 'rax': hex(RAX_SEED)})
-        case['observe_registers'] = list(ARGUMENT_REGISTERS)
         out.append(case)
     return out
 
@@ -295,13 +299,13 @@ def object_bytes(seed: int, size: int) -> str:
     return b''.join(blocks)[:size].hex()
 
 
-def field_cases(address: str, value: int | None) -> list[dict]:
+def field_cases(address: str, value: int | None, room: int = 0) -> list[dict]:
     """A getter of the field at offset VALUE (0 for the first-field families): rdi points at an
     object buffer of distinct bytes, so a read at any other offset or width returns another
     value; the object starts at the buffer and 16 bytes into it, with two byte patterns. The
     other arguments point into a probe buffer and are compared after the call; rax is seeded."""
     out = []
-    size = object_size(value or 0)
+    size = object_size(max(value or 0, room))
     for case_id, seed, start in (('object_a', 3, 0), ('object_b', 101, 0), ('object_shifted', 57, SHIFTED_START)):
         case = base_case(address, case_id, 'i64')
         case['buffers'] = {'object': {'size': size, 'bytes': object_bytes(seed, size)},
@@ -339,14 +343,14 @@ def constant_setter_cases(address: str, value: int | None) -> list[dict]:
     return out
 
 
-def setter_cases(address: str, value: int | None) -> list[dict]:
+def setter_cases(address: str, value: int | None, room: int = 0) -> list[dict]:
     """A setter of the field at offset VALUE (0 for the first-field setters) from rsi: rdi points
     at an object of distinct bytes, and rsi holds the bitwise complement of the eight bytes at the
     field, so a store of any width at the field changes every byte it covers and a store at any
     other offset changes other bytes. rax is seeded (a setter leaves it), the other arguments point
     into a probe buffer, and the argument registers are compared."""
     offset = value or 0
-    size = object_size(offset)
+    size = object_size(max(offset, room))
     out = []
     for case_id, seed, start in (('object_a', 5, 0), ('object_b', 133, 0), ('object_shifted', 71, SHIFTED_START)):
         pattern = bytes.fromhex(object_bytes(seed, size))
@@ -422,6 +426,32 @@ def increment_cases(address: str, value: int | None) -> list[dict]:
 
 
 
+def second_argument_counter_cases(address: str, value: int | None) -> list[dict]:
+    """A DWORD counter at offset K of the second argument: counted up (wrapping) and the argument
+    returned, or a null second argument returned untouched.
+
+    The object around the counter and the first argument's bytes are distinct probes, so a count
+    at another offset, a write through the first argument or a missing count differs. Each case
+    seeds rax, so a replacement that leaves it differs too.
+    """
+    out = []
+    size = value + 0x10
+    for count in COUNTER_VALUES:
+        pattern = bytearray.fromhex(probe_bytes(41, size))
+        pattern[value:value + 4] = count.to_bytes(4, 'little')
+        case = base_case(address, f'counter_{count:08x}', 'i64')
+        case['buffers'] = {'object': {'size': size, 'bytes': pattern.hex()},
+                           'owner': {'size': PROBE_SIZE, 'bytes': probe_bytes(43)}}
+        case['args'] = {'rdi': 'buf:owner+0x0', 'rsi': 'buf:object+0x0', 'rax': hex(RAX_SEED)}
+        out.append(case)
+    for first in ('buf:owner+0x0', '0x0'):
+        case = base_case(address, f'null_object_first_{"zero" if first == "0x0" else "owner"}', 'i64')
+        case['buffers'] = {'owner': {'size': PROBE_SIZE, 'bytes': probe_bytes(47)}}
+        case['args'] = {'rdi': first, 'rsi': '0x0', 'rax': hex(RAX_SEED)}
+        out.append(case)
+    return out
+
+
 XMM0_SEED = '1e1fe00f3cc3a55a8899aabbccddeeff'
 XMM1_SEED = '00112233445566778899aabbccddeeff'
 
@@ -449,7 +479,7 @@ def float_field_cases(address: str, value: int | None) -> list[dict]:
 
 
 def float_setter_cases(address: str, value: int | None) -> list[dict]:
-    """A float or double setter of the field at offset VALUE from xmm0: the objects of
+    """A float setter of the field at offset VALUE from xmm0: the objects of
     setter_cases, with the low eight bytes of xmm0 the bitwise complement of the eight bytes at
     the field, so a store of 4 or 8 bytes changes every byte it covers and the width shows. Each
     runs returning i64 (rax is left) and vec (xmm0 and xmm1 are left)."""
@@ -484,8 +514,18 @@ def signed_field_cases(address: str, value: int | None) -> list[dict]:
     return out
 
 
+def bool_field_cases(address: str, value: int | None, room: int = 0) -> list[dict]:
+    """A bool getter (`mov al, [rdi+K]`): the objects of field_cases, compared on al alone (the
+    rest of rax keeps the seeded caller's value)."""
+    out = field_cases(address, value, room)
+    for case in out:
+        case['returns'] = 'i8'
+    return out
+
+
 CASES = {
     'increments_dword_field': increment_cases,
+    'counts_up_dword_of_second_argument': second_argument_counter_cases,
     'returns_nothing': returns_nothing,
     'returns_zero': returns_a_value,
     'returns_constant': returns_a_value,
@@ -512,9 +552,9 @@ CASES = {
     'reads_first_dword': field_cases,
     'reads_float_field': float_field_cases,
     'writes_float_field': float_setter_cases,
-    'writes_double_field': float_setter_cases,
     'reads_signed_word_field': signed_field_cases,
     'reads_signed_byte_field': signed_field_cases,
+    'reads_bool_field': bool_field_cases,
     'writes_qword_field': setter_cases,
     'writes_wide_string_at_0x28_to_sink': lambda address, value: sink_cases(address, 'writes_wide_string_at_0x28_to_sink'),
     'writes_wide_string_through_0x20_to_sink': lambda address, value: sink_cases(address, 'writes_wide_string_through_0x20_to_sink'),
@@ -524,7 +564,6 @@ CASES = {
     'resets_wide_string_at_8': lambda address, value: reset_cases(address, 8),
     'resets_wide_string_at_0x10': lambda address, value: reset_cases(address, 0x10),
     'tail_calls_slot_0_of_nth_node_at_0x30': lambda address, value: nth_node_cases(address),
-    'shifts_arguments_into_virtual_0x88': lambda address, value: shifted_arguments_cases(address),
     'calls_0x78_stores_dword_at_0x20_calls_0xa8': lambda address, value: restart_cases(address),
     'flushes_pending_through_member_at_0x40': lambda address, value: flush_cases(address),
     'tail_calls_0x68_of_what_0x38_returns': lambda address, value: returned_object_cases(address),
@@ -543,7 +582,6 @@ CASES = {
     'clears_first_qword': constant_setter_cases,
     'clears_first_dword': constant_setter_cases,
     'clears_first_byte': constant_setter_cases,
-    'stores_one_in_first_byte': constant_setter_cases,
     'returns_first_argument': returns_a_value,
     'atomically_increments_dword_at_8': count_cases,
     'reads_pointer_without_low_bit': tagged_pointer_cases,
@@ -557,6 +595,8 @@ CASES = {
 
 # Deliberately wrong replacements (test/family_mutants.c) every member's cases must catch.
 MUTANTS = {
+    'counts_up_dword_of_second_argument': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero',
+                                                  'bb_mutant_returns_second_argument'],
     'increments_dword_field': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero',
                                'bb_mutant_writes_first_argument'],
     'returns_nothing': ['bb_mutant_writes_first_argument', 'bb_mutant_returns_zero',
@@ -606,10 +646,9 @@ MUTANTS = {
                           'bb_mutant_zeroes_low_float_only'],
     'writes_float_field': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_writes_first_argument',
                            'bb_mutant_zeroes_xmm0_and_xmm1'],
-    'writes_double_field': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_writes_first_argument',
-                           'bb_mutant_zeroes_xmm0_and_xmm1'],
     'reads_signed_word_field': ['bb_mutant_does_nothing', 'bb_mutant_returns_first_argument'],
     'reads_signed_byte_field': ['bb_mutant_does_nothing', 'bb_mutant_returns_first_argument'],
+    'reads_bool_field': ['bb_mutant_does_nothing', 'bb_mutant_returns_first_argument'],
     # Setters: for the four {d8} families the neighbouring offset's replacement stores at the wrong
     # place; store-then-clear-eax shows a setter must leave rax.
     'writes_qword_field': ['bb_mutant_does_nothing', 'bb_mutant_writes_first_argument', 'bb_mutant_returns_zero'],
@@ -626,7 +665,6 @@ MUTANTS = {
     'resets_wide_string_at_8': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_resets_wide_string_at_8_without_free'],
     'resets_wide_string_at_0x10': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_resets_wide_string_at_0x10_without_free'],
     'tail_calls_slot_0_of_nth_node_at_0x30': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_calls_node_after_the_nth'],
-    'shifts_arguments_into_virtual_0x88': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_virtual_0x88_keeps_second_argument'],
     'calls_0x78_stores_dword_at_0x20_calls_0xa8': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_restarts_without_storing_dword'],
     'flushes_pending_through_member_at_0x40': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_flushes_while_flushing',
         'bb_mutant_flushes_through_table_read_before_prepare', 'bb_mutant_flushes_with_flags_read_before_calls'],
@@ -652,8 +690,6 @@ MUTANTS = {
                            'bb_mutant_clears_first_byte'],
     'clears_first_byte': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_stores_one_in_first_byte',
                           'bb_mutant_clears_first_dword'],
-    'stores_one_in_first_byte': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_clears_first_byte',
-                                 'bb_mutant_stores_one_in_first_dword'],
     'returns_first_argument': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_returns_second_argument'],
     # Small records: the count's new value or a 64-bit increment; clears that miss or pass the
     # record's end.
@@ -884,11 +920,6 @@ def own_table_case(address: str, case_id: str, seed: int, argc: dict[int, int], 
     return case
 
 
-def shifted_arguments_cases(address: str) -> list[dict]:
-    """Slot 0x88 compares all six arguments; r9 has more than its low byte set."""
-    return [own_table_case(address, f'seed_{seed}', seed, {0x88: 6}) for seed in (47, 149)]
-
-
 def restart_cases(address: str) -> list[dict]:
     """Slots 0x78 (two arguments) and 0xa8 (one); the dword at +0x20 and the byte at +8 change."""
     return [own_table_case(address, f'seed_{seed}', seed, {0x78: 2, 0xa8: 1}) for seed in (53, 157)]
@@ -1037,7 +1068,10 @@ def cases(family: str, address: str, value: int | None) -> list[dict]:
 
 
 # The far field families are the field getters and setters with a 32-bit displacement (an offset
-# of 0x80 or more): the same cases, with the object sized for the offset, and the same mutants.
+# of 0x80 or more): the same cases and mutants, with the object sized for the offset and for the
+# neighbouring value's field. tools/family_verify.py runs the neighbouring-value mutant with the
+# family's next larger offset (sibling_symbol); an object that ends at the member's own field
+# makes that mutant fault instead of leaving a wrong value to compare.
 FAR_FIELD_FAMILIES = {
     'reads_far_qword_field': 'reads_qword_field',
     'reads_far_dword_field': 'reads_dword_field',
@@ -1048,9 +1082,32 @@ FAR_FIELD_FAMILIES = {
     'writes_far_dword_field': 'writes_dword_field',
     'writes_far_word_field': 'writes_word_field',
     'writes_far_byte_field': 'writes_byte_field',
+    'reads_far_bool_field': 'reads_bool_field',
 }
+
+
+def family_offsets(family: str) -> list[int]:
+    """The family's distinct offsets (symbols/families/<family>.csv, value column), ascending."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'symbols', 'families',
+                        f'{family}.csv')
+    with open(path, newline='') as f:
+        return sorted({int(row['value'], 16) for row in csv.DictReader(f) if row['value']})
+
+
+def neighbouring_offset(family: str, offset: int) -> int:
+    """The next larger offset in the family (the neighbouring-value mutant's), or 0 for the
+    largest, whose neighbour is the smaller previous offset."""
+    return next((other for other in family_offsets(family) if other > offset), 0)
+
+
+def far_field_cases(family: str, near_cases):
+    def cases(address: str, value: int | None) -> list[dict]:
+        return near_cases(address, value, room=neighbouring_offset(family, value or 0))
+    return cases
+
+
 for far, near in FAR_FIELD_FAMILIES.items():
-    CASES[far] = CASES[near]
+    CASES[far] = far_field_cases(far, CASES[near])
     MUTANTS[far] = MUTANTS[near]
 
 
@@ -1223,13 +1280,7 @@ TABLE_SLOTS = 0x10       # room for every positive 8-bit slot offset
 FORWARDED_ARGUMENTS = 6
 
 
-CONSTANT_SLOT = 0x68     # the slot of the two offset-argument thunk families
-
-
 CONSTANT_CALL_SLOT = 0x40
-
-
-BASE_OFFSET = 0x20       # where the base thunks' base lies in the whole object
 
 
 WORD_MASK = 2**64 - 1
@@ -1240,13 +1291,12 @@ def stub_address(table: int, slot: int) -> str:
 
 
 def forward_case(address: str, case_id: str, seed: int, slot: int, member: int | None = None,
-                 base_offset: int = 0, argc: int = FORWARDED_ARGUMENTS, second: str | None = None) -> dict:
+                 argc: int = FORWARDED_ARGUMENTS, second: str | None = None) -> dict:
     """A thunk that calls slot SLOT of a virtual table: its own object's, or that of the object
-    the pointer MEMBER bytes into its object points at. rdi points BASE_OFFSET bytes into the
-    object (the base thunks). Every slot of every table is a stub returning its own value, so the
-    wrong slot or the wrong table is a different call; the stubs compare ARGC integer arguments
-    and the float in xmm0, which enters seeded. rsi..r9 hold distinct integers (SECOND, a buffer
-    address, replaces rsi)."""
+    the pointer MEMBER bytes into its object points at. Every slot of every table is a stub
+    returning its own value, so the wrong slot or the wrong table is a different call; the stubs
+    compare ARGC integer arguments and the float in xmm0, which enters seeded. rsi..r9 hold
+    distinct integers (SECOND, a buffer address, replaces rsi)."""
     case = base_case(address, case_id, 'i64')
     case['buffers'] = {'object': {'size': PROBE_SIZE, 'bytes': probe_bytes(seed)},
                        'own_table': {'size': 8 * TABLE_SLOTS},
@@ -1268,7 +1318,7 @@ def forward_case(address: str, case_id: str, seed: int, slot: int, member: int |
         case['args'][reg] = hex((seed * 0x9e3779b97f4a7c15 + 0x0123456789abcdef * (i + 1)) & WORD_MASK)
     if second is not None:
         case['args']['rsi'] = second
-    case['args'].update({'rdi': f'buf:object+0x{base_offset:x}', 'rax': hex(RAX_SEED), 'xmm0': XMM0_SEED})
+    case['args'].update({'rdi': 'buf:object+0x0', 'rax': hex(RAX_SEED), 'xmm0': XMM0_SEED})
     del slot  # the slot only names which stub the original calls; every slot is scripted
     return case
 
@@ -1282,16 +1332,6 @@ def own_slot_cases(address: str, value: int | None) -> list[dict]:
     """Slot VALUE of the object's own table, the other arguments as they came (the flag family's
     third argument enters as an integer other than 1)."""
     return forward_pair(address, value)
-
-
-def offset_argument_cases(address: str, value: int | None) -> list[dict]:
-    """Slot CONSTANT_SLOT of the object's own table with VALUE added to the second argument."""
-    return forward_pair(address, CONSTANT_SLOT)
-
-
-def base_offset_argument_cases(address: str, value: int | None) -> list[dict]:
-    """The same from a base BASE_OFFSET bytes into the object: the callee gets the whole object."""
-    return forward_pair(address, CONSTANT_SLOT, base_offset=BASE_OFFSET)
 
 
 def member_slot_cases(address: str, value: int | None) -> list[dict]:
@@ -1318,20 +1358,10 @@ def exported_member_cases(address: str, value: int | None) -> list[dict]:
     return forward_pair(address, 8, member=0x20, second='buf:probe+0x10')
 
 
-NULL_OBJECT_RESULT = 0x25
-
-
 FAR_STUB_BASE = 0x00508000
 
 
 FAR_WINDOW = 4           # far slots scripted on each side of the one called
-
-
-def null_checked_slot_cases(address: str, value: int | None) -> list[dict]:
-    """Slot VALUE of the object's own table, and a null object (no call, 0x25 in rax)."""
-    null = base_case(address, 'null_object', 'i64')
-    null['args'] = {'rdi': '0x0', 'rsi': hex(RAX_SEED ^ 1), 'rax': hex(RAX_SEED)}
-    return forward_pair(address, value) + [null]
 
 
 def member_at_8_slot_cases(address: str, value: int | None) -> list[dict]:
@@ -1393,14 +1423,12 @@ def table_entry_cases(address: str, value: int | None) -> list[dict]:
 CASES.update({
     'tail_calls_virtual_function': own_slot_cases,
     'tail_jumps_through_virtual_slot': own_slot_cases,
+    'tail_jumps_through_first_virtual_slot': lambda address, value: forward_pair(address, 0),
     'passes_flag_to_virtual_function': own_slot_cases,
-    'passes_part_at_0xe8_to_virtual_0x68': offset_argument_cases,
-    'adjusts_base_and_passes_part_at_0xe8': base_offset_argument_cases,
     'tail_calls_member_at_0x10': member_slot_cases,
     'passes_dword_argument_to_member_at_8': member_dword_argument_cases,
     'calls_member_at_8_with_constant': member_constant_call_cases,
     'exports_member_at_0x20_and_tail_calls_it': exported_member_cases,
-    'tail_calls_virtual_unless_null': null_checked_slot_cases,
     'tail_jumps_through_member_at_8': member_at_8_slot_cases,
     'tail_jumps_through_member_at_0x10': member_at_0x10_slot_cases,
     'tail_calls_member_at_8': member_at_8_slot_cases,
@@ -1411,25 +1439,105 @@ CASES.update({
 
 MUTANTS.update({
     # Forwarding thunks: the neighbouring slot's (or constant's) replacement calls another stub;
-    # a body that does not call returns the wrong value and records no call; the exact ones
-    # meet the same call without the part offset or without the store.
+    # a body that does not call returns the wrong value and records no call; the exact one
+    # meets the same call without the store.
     'tail_calls_virtual_function': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'tail_jumps_through_virtual_slot': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
+    'tail_jumps_through_first_virtual_slot': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'passes_flag_to_virtual_function': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
-    'passes_part_at_0xe8_to_virtual_0x68': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero',
-                                            'bb_mutant_virtual_0x68_without_part'],
-    'adjusts_base_and_passes_part_at_0xe8': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero',
-                                             'bb_mutant_base_virtual_0x68_without_part'],
     'tail_calls_member_at_0x10': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'passes_dword_argument_to_member_at_8': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'calls_member_at_8_with_constant': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'exports_member_at_0x20_and_tail_calls_it': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero',
                                                  'bb_mutant_tail_calls_member_at_0x20_without_export'],
-    'tail_calls_virtual_unless_null': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'tail_jumps_through_member_at_8': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'tail_jumps_through_member_at_0x10': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'tail_calls_member_at_8': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'tail_calls_far_virtual_slot': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'tail_jumps_through_far_virtual_slot': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'tail_jumps_through_table_with_second_argument': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
+})
+
+
+def returns_a_byte(address: str, value: int | None) -> list[dict]:
+    """A body that writes al and nothing else (returns_true): only the low byte of rax is
+    compared, so a replacement returning a bool matches, while rax enters with a seed whose low
+    bytes (0x1e, then 0xe1) are neither 0 nor 1, so a body that leaves al fails."""
+    return untouched_state_cases(address, 'i8')
+
+
+EMPTY_FORWARD_FLAG = '0x0586a48d'   # the byte tail_calls_empty_function_when_flag_0x0586a48d_set tests
+
+
+def flag_gated_empty_forward_cases(address: str, value: int | None) -> list[dict]:
+    """The returns_nothing cases with the flag clear (the no-call path) and with it set (the jump
+    to the empty function): either way rax, the argument registers and what they point at come
+    back unchanged."""
+    out = returns_nothing(address, value)
+    for case in untouched_state_cases(address, 'i64'):
+        case['id'] += '_flag_set'
+        case['memory'] = case.get('memory', []) + [{'addr': EMPTY_FORWARD_FLAG, 'bytes': '01'}]
+        out.append(case)
+    return out
+
+
+CASES.update({
+    'returns_true': returns_a_byte,
+    'tail_calls_empty_function': returns_nothing,
+    'tail_calls_empty_function_when_flag_0x0586a48d_set': flag_gated_empty_forward_cases,
+    'tail_calls_empty_function_0x02c82960': returns_nothing,
+    'tail_calls_empty_function_0x00825fd0': returns_nothing,
+})
+
+MUTANTS.update({
+    # returns_true: false, the caller's al, and a stray store all fail. tail_calls_empty_function:
+    # jumping to a bare ret changes nothing, so a store, a written rax or a clobbered rsi fails.
+    'returns_true': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_writes_first_argument'],
+    'tail_calls_empty_function': ['bb_mutant_writes_first_argument', 'bb_mutant_returns_zero',
+                                  'bb_mutant_clobbers_second_argument'],
+    'tail_calls_empty_function_when_flag_0x0586a48d_set': ['bb_mutant_writes_first_argument',
+                                                           'bb_mutant_returns_zero',
+                                                           'bb_mutant_clobbers_second_argument'],
+    'tail_calls_empty_function_0x02c82960': ['bb_mutant_writes_first_argument', 'bb_mutant_returns_zero',
+                                             'bb_mutant_clobbers_second_argument'],
+    'tail_calls_empty_function_0x00825fd0': ['bb_mutant_writes_first_argument', 'bb_mutant_returns_zero',
+                                             'bb_mutant_clobbers_second_argument'],
+})
+
+
+def dword_test_cases(constant: int):
+    """A test of whether the 32-bit field at offset VALUE equals CONSTANT (the dword_field_is_*
+    families): the objects of field_cases, with the field left as distinct bytes (false), set to
+    the constant (true, also in the shifted object) and set to the constant with its top byte
+    changed (false: a byte or word compare says true). Only al is compared (a bool)."""
+    near = constant ^ 0xff000000
+
+    def cases(address: str, value: int | None) -> list[dict]:
+        out = field_cases(address, value)
+        for case, field, case_id in zip(out, (None, constant, constant), ('field_differs', 'field_equal', 'field_equal_shifted')):
+            case['returns'] = 'i8'
+            case['id'] = case_id
+            if field is not None:
+                pattern = bytearray.fromhex(case['buffers']['object']['bytes'])
+                start = int(case['args']['rdi'].split('+')[1], 16) + (value or 0)
+                pattern[start:start + 4] = field.to_bytes(4, 'little')
+                case['buffers']['object']['bytes'] = pattern.hex()
+        near_case = copy.deepcopy(out[1])
+        near_case['id'] = 'top_byte_differs'
+        pattern = bytearray.fromhex(near_case['buffers']['object']['bytes'])
+        pattern[(value or 0):(value or 0) + 4] = near.to_bytes(4, 'little')
+        near_case['buffers']['object']['bytes'] = pattern.hex()
+        return out + [near_case]
+    return cases
+
+
+CASES.update({
+    'dword_field_is_all_bits': dword_test_cases(0xffffffff),
+    'dword_field_is_one': dword_test_cases(1),
+})
+
+MUTANTS.update({
+    # Always false, always true, and the caller's al; verify adds the neighbouring offset.
+    'dword_field_is_all_bits': ['bb_mutant_returns_zero', 'bb_mutant_returns_one', 'bb_mutant_does_nothing'],
+    'dword_field_is_one': ['bb_mutant_returns_zero', 'bb_mutant_returns_one', 'bb_mutant_does_nothing'],
 })

@@ -206,16 +206,6 @@ uint8_t *leaf_field_address_0x60(struct object_with_byte_at_0x60 *object)
     return &object->field;
 }
 
-enum { offset_0x64 = 0x64 };
-struct object_with_byte_at_0x64 {
-    uint8_t unknown_before_field[offset_0x64];
-    uint8_t field;
-} __attribute__((packed));
-uint8_t *leaf_field_address_0x64(struct object_with_byte_at_0x64 *object)
-{
-    return &object->field;
-}
-
 enum { offset_0x68 = 0x68 };
 struct object_with_byte_at_0x68 {
     uint8_t unknown_before_field[offset_0x68];

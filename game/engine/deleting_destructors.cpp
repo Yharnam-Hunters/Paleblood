@@ -11,6 +11,12 @@
 //  - calls_empty_destructor_then_deletes: the destructor is an empty function (a member of
 //    returns_nothing), so only operator delete is called; naming the empty function here would
 //    take it out of its family.
+//  - deletes_object: the class's destructor does nothing and was inlined away, so the deleting
+//    destructor is only operator delete.
+//  - destroys_with_0x024b5a60: the destructor of a class that adds nothing to its base: only the
+//    shared destructor, whose deleting twin is destroys_then_deletes.
+//  - destroys_with_<D>: likewise with the destructor D, the non-deleting twin of
+//    destroys_with_<D>_then_deletes.
 // All end in a tail call.
 #include <cstddef>
 #include <cstdint>
@@ -39,15 +45,11 @@ RT_ORIGINAL(0x010e7ca0, destructor_010e7ca0, void(void *object));
 RT_ORIGINAL(0x01401dc0, destructor_01401dc0, void(void *object));
 RT_ORIGINAL(0x01640e70, destructor_01640e70, void(void *object));
 RT_ORIGINAL(0x0139c4f0, destructor_0139c4f0, void(void *object));
-RT_ORIGINAL(0x007164e0, destructor_007164e0, void(void *object));
-RT_ORIGINAL(0x005696e0, destructor_005696e0, void(void *object));
-RT_ORIGINAL(0x006fa840, destructor_006fa840, void(void *object));
 RT_ORIGINAL(0x0045a480, destructor_0045a480, void(void *object));
 RT_ORIGINAL(0x010ee390, destructor_010ee390, void(void *object));
 RT_ORIGINAL(0x016ea820, destructor_016ea820, void(void *object));
 RT_ORIGINAL(0x02afd720, destructor_02afd720, void(void *object));
 RT_ORIGINAL(0x0274a7f0, destructor_0274a7f0, void(void *object));
-RT_ORIGINAL(0x006fbd50, destructor_006fbd50, void(void *object));
 
 template <typename Destroy>
 void destroy_then_delete(const Destroy &destroy, void *object)
@@ -106,21 +108,6 @@ extern "C" void bb_engine_destroys_with_0x0139c4f0_then_deletes(void *object)
     destroy_then_delete(destructor_0139c4f0, object);
 }
 
-extern "C" uint64_t bb_engine_destroys_with_0x007164e0_then_frees(void *object)
-{
-    return destroy_then_free(destructor_007164e0, object);
-}
-
-extern "C" uint64_t bb_engine_destroys_with_0x005696e0_then_frees(void *object)
-{
-    return destroy_then_free(destructor_005696e0, object);
-}
-
-extern "C" uint64_t bb_engine_destroys_with_0x006fa840_then_frees(void *object)
-{
-    return destroy_then_free(destructor_006fa840, object);
-}
-
 extern "C" uint64_t bb_engine_destroys_with_0x0045a480_then_frees(void *object)
 {
     return destroy_then_free(destructor_0045a480, object);
@@ -129,6 +116,16 @@ extern "C" uint64_t bb_engine_destroys_with_0x0045a480_then_frees(void *object)
 extern "C" void bb_engine_calls_empty_destructor_then_deletes(void *object)
 {
     operator_delete(object);
+}
+
+extern "C" void bb_engine_deletes_object(void *object)
+{
+    operator_delete(object);
+}
+
+extern "C" void bb_engine_destroys_with_0x024b5a60(void *object)
+{
+    shared_destructor(object);
 }
 
 extern "C" void bb_engine_destroys_with_0x010ee390_then_deletes(void *object)
@@ -151,7 +148,47 @@ extern "C" void bb_engine_destroys_with_0x0274a7f0_then_deletes(void *object)
     destroy_then_delete(destructor_0274a7f0, object);
 }
 
-extern "C" uint64_t bb_engine_destroys_with_0x006fbd50_then_frees(void *object)
+extern "C" void bb_engine_destroys_with_0x01402180(void *object)
 {
-    return destroy_then_free(destructor_006fbd50, object);
+    destructor_01402180(object);
+}
+
+extern "C" void bb_engine_destroys_with_0x010e7ca0(void *object)
+{
+    destructor_010e7ca0(object);
+}
+
+extern "C" void bb_engine_destroys_with_0x01640e70(void *object)
+{
+    destructor_01640e70(object);
+}
+
+extern "C" void bb_engine_destroys_with_0x01401dc0(void *object)
+{
+    destructor_01401dc0(object);
+}
+
+extern "C" void bb_engine_destroys_with_0x0139c4f0(void *object)
+{
+    destructor_0139c4f0(object);
+}
+
+extern "C" void bb_engine_destroys_with_0x010ee390(void *object)
+{
+    destructor_010ee390(object);
+}
+
+extern "C" void bb_engine_destroys_with_0x016ea820(void *object)
+{
+    destructor_016ea820(object);
+}
+
+extern "C" void bb_engine_destroys_with_0x02afd720(void *object)
+{
+    destructor_02afd720(object);
+}
+
+extern "C" void bb_engine_destroys_with_0x0274a7f0(void *object)
+{
+    destructor_0274a7f0(object);
 }

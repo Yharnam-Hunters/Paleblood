@@ -137,52 +137,12 @@ float leaf_reads_float_field_0x38(const struct object_with_float_at_0x38 *object
     return object->field;
 }
 
-enum { offset_0x3c = 0x3c };
-struct object_with_float_at_0x3c {
-    uint8_t unknown_before_field[offset_0x3c];
-    float field;
-} __attribute__((packed));
-float leaf_reads_float_field_0x3c(const struct object_with_float_at_0x3c *object)
-{
-    return object->field;
-}
-
-enum { offset_0x40 = 0x40 };
-struct object_with_float_at_0x40 {
-    uint8_t unknown_before_field[offset_0x40];
-    float field;
-} __attribute__((packed));
-float leaf_reads_float_field_0x40(const struct object_with_float_at_0x40 *object)
-{
-    return object->field;
-}
-
 enum { offset_0x4c = 0x4c };
 struct object_with_float_at_0x4c {
     uint8_t unknown_before_field[offset_0x4c];
     float field;
 } __attribute__((packed));
 float leaf_reads_float_field_0x4c(const struct object_with_float_at_0x4c *object)
-{
-    return object->field;
-}
-
-enum { offset_0x54 = 0x54 };
-struct object_with_float_at_0x54 {
-    uint8_t unknown_before_field[offset_0x54];
-    float field;
-} __attribute__((packed));
-float leaf_reads_float_field_0x54(const struct object_with_float_at_0x54 *object)
-{
-    return object->field;
-}
-
-enum { offset_0x5c = 0x5c };
-struct object_with_float_at_0x5c {
-    uint8_t unknown_before_field[offset_0x5c];
-    float field;
-} __attribute__((packed));
-float leaf_reads_float_field_0x5c(const struct object_with_float_at_0x5c *object)
 {
     return object->field;
 }

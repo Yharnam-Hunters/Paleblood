@@ -1,0 +1,12 @@
+address,name,date,reviewer,verdict,notes
+0x01e64140,engine_destroys_holder_of_shared_work_01e64140,2026-12-17,independent AI review session,approved,"Follow-up review: byte-exact 11/11, 187 cases pass, 4/4 mutants killed; unused helper removed"
+0x01e65c40,engine_destroys_holder_of_shared_work_01e65c40,2026-12-17,independent AI review session,approved,"Follow-up review: byte-exact 11/11, 187 cases pass, 4/4 mutants killed; unused helper removed"
+0x01e65d60,engine_destroys_holder_of_shared_work_01e65d60,2026-12-17,independent AI review session,approved,"Follow-up review: byte-exact 11/11, 187 cases pass, 4/4 mutants killed; unused helper removed"
+0x01e65e80,engine_destroys_holder_of_shared_work_01e65e80,2026-12-17,independent AI review session,approved,"Follow-up review: byte-exact 11/11, 187 cases pass, 4/4 mutants killed; unused helper removed"
+0x02182890,engine_destroys_holder_of_shared_work_02182890,2026-12-17,independent AI review session,approved,"Follow-up review: byte-exact 11/11, 187 cases pass, 4/4 mutants killed; unused helper removed"
+0x02239b70,engine_destroys_holder_of_shared_work_02239b70,2026-12-17,independent AI review session,approved,"Follow-up review: byte-exact 11/11, 187 cases pass, 4/4 mutants killed; unused helper removed"
+0x02276e40,engine_destroys_holder_of_shared_work_02276e40,2026-12-17,independent AI review session,approved,"Follow-up review: byte-exact 11/11, 187 cases pass, 4/4 mutants killed; unused helper removed"
+0x02363e40,engine_destroys_holder_of_shared_work_02363e40,2026-12-17,independent AI review session,approved,"Follow-up review: byte-exact 11/11, 187 cases pass, 4/4 mutants killed; unused helper removed"
+0x023aaf30,engine_destroys_holder_of_shared_work_023aaf30,2026-12-17,independent AI review session,approved,"Follow-up review: byte-exact 11/11, 187 cases pass, 4/4 mutants killed; unused helper removed"
+0x023be330,engine_destroys_holder_of_shared_work_023be330,2026-12-17,independent AI review session,approved,"Follow-up review: byte-exact 11/11, 187 cases pass, 4/4 mutants killed; unused helper removed"
+0x02432b00,engine_destroys_holder_of_shared_work_02432b00,2026-12-17,independent AI review session,approved,"Follow-up review: byte-exact 11/11, 187 cases pass, 4/4 mutants killed; unused helper removed"

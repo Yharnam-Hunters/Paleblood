@@ -13,6 +13,7 @@
 #include "../engine/temporary_heap.h"
 #include "../engine/vector.h"
 #include "../engine/wide_string.h"
+#include "../engine/wide_string_format.h"
 #include "runtime/original.h"
 
 namespace ai::area_block {
@@ -363,12 +364,6 @@ struct LoadingHelper {
 };
 static_assert(offsetof(LoadingHelper, is_loading) == 0x51);
 
-struct ThreadHeap {
-    uint8_t unknown_0x00[0x28];
-    engine::Allocator allocator;
-};
-static_assert(offsetof(ThreadHeap, allocator) == 0x28);
-
 // State constants.
 constexpr uint32_t block_state_load_request = 0;
 constexpr uint32_t block_state_loading = 1;
@@ -468,6 +463,6 @@ RT_ORIGINAL(0x02227a70, area_block_remove_object_menus, void(AreaBlock *));
 RT_ORIGINAL(0x02227bc0, area_block_menu_callback, void(void *, void *, int32_t));
 RT_ORIGINAL(0x023bb840, rotation_from_euler_xyz, Transform3x3 *(Transform3x3 *out, float rx, float ry, float rz));
 RT_ORIGINAL(0x023bbe90, rotation_from_euler_vec, Transform3x3 *(Transform3x3 *out, Vec4 euler));
-RT_ORIGINAL(0x02b62d00, wide_string_format, void(engine::WideString *out, const char16_t *format, ...));
+using engine::wide_string_format;
 
 }  // namespace ai::area_block

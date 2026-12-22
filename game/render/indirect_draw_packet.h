@@ -2,6 +2,7 @@
 // Indirect draw packets share register selection and a query-selected trailing packet.
 #pragma once
 #include "command_flags.h"
+#include "packet_observation.h"
 #include "present_command_controls.h"
 #include "record_step_user_pa_enabled.h"
 
@@ -38,9 +39,11 @@ static inline uint32_t indirect_register_index(uint32_t base, uint32_t selector)
     return byte_selector == 0 ? 0 : static_cast<uint16_t>(base + byte_selector - register_origin);
 }
 
-template <uint32_t DrawHeader, uint32_t Initiator>
-static inline void emit_indirect_draw(PacketBuffer *commands, uint32_t data_offset,
-                                      uint32_t bank, uint32_t first_selector, uint32_t second_selector)
+// With Observed, returns where the packet went, for the renderer (not available when no room was
+// granted). Without it the writer reads nothing more than the original does.
+template <uint32_t DrawHeader, uint32_t Initiator, bool Observed>
+static inline PacketObservation emit_indirect_draw(PacketBuffer *commands, uint32_t data_offset,
+                                                   uint32_t bank, uint32_t first_selector, uint32_t second_selector)
 {
     constexpr uint32_t required_words = 7;
     constexpr uint32_t predicate_bit = 1;
@@ -49,7 +52,10 @@ static inline void emit_indirect_draw(PacketBuffer *commands, uint32_t data_offs
     constexpr uint32_t thread_trace_marker = 0x35;
     constexpr uint32_t nop_header = 0xc0001000;
     uintptr_t cursor;
-    if (!reserve_words(commands, required_words, cursor)) return;
+    if (!reserve_words(commands, required_words, cursor)) return {};
+    // Taken before the packet stores, which may overwrite the command buffer's own fields.
+    PacketObservation call{};
+    if constexpr (Observed) call = observe_packet(commands, cursor);
 
     const uint32_t header = DrawHeader | (packet_flags(commands) & predicate_bit);
     const uint32_t base = indirect_register_base(bank);
@@ -76,5 +82,6 @@ static inline void emit_indirect_draw(PacketBuffer *commands, uint32_t data_offs
         // This route instead publishes the captured pointer plus eight bytes.
         set_packet_cursor(commands, next + sizeof(RecordControlPair));
     }
+    return call;
 }
 }  // namespace render
