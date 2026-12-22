@@ -3354,10 +3354,16 @@ void *bb_mutant_returns_next_static(void)
 #define STATIC_INSTANCE_05AC5E6D 0x05ac5e6du
 #define STATIC_INSTANCE_0594392B 0x0594392bu
 #define STATIC_INSTANCE_05AD30E4 0x05ad30e4u
+#define STATIC_INSTANCE_05ACD1BE 0x05acd1beu
 
 void *bb_mutant_returns_byte_after_static_0x05ac5e6d(void)
 {
     return rt_guest(STATIC_INSTANCE_05AC5E6D + 1u);
+}
+
+void *bb_mutant_returns_byte_after_static_0x05acd1be(void)
+{
+    return rt_guest(STATIC_INSTANCE_05ACD1BE + 1u);
 }
 
 void *bb_mutant_returns_byte_after_static_0x0594392b(void)
@@ -3569,7 +3575,8 @@ uint64_t bb_mutant_registry_0x01387f90_inverted(uint8_t *object, uint64_t second
 
 /* -- the vector length error -- */
 
-enum { MUTANT_LENGTH_ERROR = 0x02fbf1b8, MUTANT_LIST_TOO_LONG_MESSAGE = 0x04d40378 };
+enum { MUTANT_LENGTH_ERROR = 0x02fbf1b8, MUTANT_LIST_TOO_LONG_MESSAGE = 0x04d40378,
+       MUTANT_VECTOR_TOO_LONG_MESSAGE = 0x04d40ada };
 
 typedef void mutant_length_error(const char *message);
 
@@ -3577,6 +3584,13 @@ typedef void mutant_length_error(const char *message);
 void bb_mutant_throws_list_too_long(void)
 {
     ((mutant_length_error *)rt_guest(MUTANT_LENGTH_ERROR))((const char *)rt_guest(MUTANT_LIST_TOO_LONG_MESSAGE));
+}
+
+/* The length error with throws_vector_too_long's copy of the message: wrong for
+   throws_vector_too_long_with_message_0x04cd1125, whose copies pass the other copy. */
+void bb_mutant_throws_first_vector_message(void)
+{
+    ((mutant_length_error *)rt_guest(MUTANT_LENGTH_ERROR))((const char *)rt_guest(MUTANT_VECTOR_TOO_LONG_MESSAGE));
 }
 
 /* runs_step_table_for_task and runs_step_table (game/engine/step_table.h): wrong runners. */
@@ -6856,3 +6870,105 @@ MUTANT_STEPPER(inclusive_end, MUTANT_STEPPER_INCLUSIVE_END)
 MUTANT_STEPPER(wraps_past_end, MUTANT_STEPPER_WRAPS_PAST_END)
 MUTANT_STEPPER(index_from_minimum, MUTANT_STEPPER_INDEX_FROM_MINIMUM)
 MUTANT_STEPPER(wraps_on_negative_step, MUTANT_STEPPER_WRAPS_ON_NEGATIVE_STEP)
+
+/* clears_0x28_then_tail_calls_0x027520e0, clears_0x20_then_tail_calls_0x02757b10 and
+   clears_0x20_then_tail_calls_0x02757c60 (clear_then_tail_call_families.cpp): clear a qword field,
+   then call a fixed function with the object. Each mutant gets the field, the width, the callee
+   or the order wrong. */
+enum mutant_clear_call_order { MUTANT_CLEAR_FIRST, MUTANT_CALL_FIRST };
+enum { MUTANT_FIELD_0X20 = 0x20, MUTANT_FIELD_0X28 = 0x28, MUTANT_QWORD = 8, MUTANT_DWORD = 4 };
+enum { MUTANT_CALLEE_0X027520E0 = 0x027520e0, MUTANT_CALLEE_0X02757B10 = 0x02757b10, MUTANT_CALLEE_0X02757C60 = 0x02757c60 };
+typedef void mutant_clear_callee(uint8_t *object);
+
+static void mutant_clear_then_call(uint8_t *object, unsigned field, unsigned width, uint32_t callee,
+                                   enum mutant_clear_call_order order)
+{
+    const uint64_t zero = 0;
+    if (order == MUTANT_CALL_FIRST)
+        ((mutant_clear_callee *)rt_guest(callee))(object);
+    __builtin_memcpy(object + field, &zero, width);
+    if (order == MUTANT_CLEAR_FIRST)
+        ((mutant_clear_callee *)rt_guest(callee))(object);
+}
+
+#define MUTANT_CLEAR_CALL(name, field, width, callee, order) \
+    void bb_mutant_##name(uint8_t *object) { mutant_clear_then_call(object, field, width, callee, order); }
+
+MUTANT_CLEAR_CALL(clear_0x28_after_calling_0x027520e0, MUTANT_FIELD_0X28, MUTANT_QWORD, MUTANT_CALLEE_0X027520E0, MUTANT_CALL_FIRST)
+MUTANT_CLEAR_CALL(clear_0x20_then_call_0x027520e0, MUTANT_FIELD_0X20, MUTANT_QWORD, MUTANT_CALLEE_0X027520E0, MUTANT_CLEAR_FIRST)
+MUTANT_CLEAR_CALL(clear_0x28_then_call_0x02757b10, MUTANT_FIELD_0X28, MUTANT_QWORD, MUTANT_CALLEE_0X02757B10, MUTANT_CLEAR_FIRST)
+MUTANT_CLEAR_CALL(clear_dword_0x28_then_call_0x027520e0, MUTANT_FIELD_0X28, MUTANT_DWORD, MUTANT_CALLEE_0X027520E0, MUTANT_CLEAR_FIRST)
+MUTANT_CLEAR_CALL(clear_0x20_after_calling_0x02757b10, MUTANT_FIELD_0X20, MUTANT_QWORD, MUTANT_CALLEE_0X02757B10, MUTANT_CALL_FIRST)
+MUTANT_CLEAR_CALL(clear_0x20_then_call_0x02757c60, MUTANT_FIELD_0X20, MUTANT_QWORD, MUTANT_CALLEE_0X02757C60, MUTANT_CLEAR_FIRST)
+MUTANT_CLEAR_CALL(clear_dword_0x20_then_call_0x02757b10, MUTANT_FIELD_0X20, MUTANT_DWORD, MUTANT_CALLEE_0X02757B10, MUTANT_CLEAR_FIRST)
+MUTANT_CLEAR_CALL(clear_0x20_after_calling_0x02757c60, MUTANT_FIELD_0X20, MUTANT_QWORD, MUTANT_CALLEE_0X02757C60, MUTANT_CALL_FIRST)
+MUTANT_CLEAR_CALL(clear_0x28_then_call_0x02757c60, MUTANT_FIELD_0X28, MUTANT_QWORD, MUTANT_CALLEE_0X02757C60, MUTANT_CLEAR_FIRST)
+MUTANT_CLEAR_CALL(clear_0x20_then_call_0x02757b10, MUTANT_FIELD_0X20, MUTANT_QWORD, MUTANT_CALLEE_0X02757B10, MUTANT_CLEAR_FIRST)
+MUTANT_CLEAR_CALL(clear_dword_0x20_then_call_0x02757c60, MUTANT_FIELD_0X20, MUTANT_DWORD, MUTANT_CALLEE_0X02757C60, MUTANT_CLEAR_FIRST)
+
+/* contains_key_in_list_at_0x30 (keyed_list_contains_family.cpp): the first node at +0x30, the next
+   at +0x10 (previous at +0x8), a 32-bit key at +0x18. */
+enum mutant_list_contains_error {
+    MUTANT_CONTAINS_SKIPS_HEAD, MUTANT_CONTAINS_SKIPS_TAIL, MUTANT_CONTAINS_WIDE_KEY, MUTANT_CONTAINS_FOLLOWS_PREVIOUS,
+    MUTANT_CONTAINS_HEAD_AT_0X38, MUTANT_CONTAINS_KEY_AT_0X1C, MUTANT_CONTAINS_LOW_16_BITS,
+};
+enum { MUTANT_CONTAINS_HEAD = 0x30, MUTANT_CONTAINS_WRONG_HEAD = 0x38, MUTANT_CONTAINS_NEXT = 0x10,
+       MUTANT_CONTAINS_PREVIOUS = 0x8, MUTANT_CONTAINS_KEY = 0x18, MUTANT_CONTAINS_WRONG_KEY = 0x1c,
+       MUTANT_CONTAINS_LOW_MASK = 0xffff };
+
+static uint8_t *mutant_contains_link(const uint8_t *node, unsigned offset)
+{
+    uint8_t *link;
+    __builtin_memcpy(&link, node + offset, sizeof link);
+    return link;
+}
+
+static uint8_t mutant_list_contains(const uint8_t *list, uint64_t key, enum mutant_list_contains_error error)
+{
+    const unsigned link = error == MUTANT_CONTAINS_FOLLOWS_PREVIOUS ? MUTANT_CONTAINS_PREVIOUS : MUTANT_CONTAINS_NEXT;
+    const unsigned key_at = error == MUTANT_CONTAINS_KEY_AT_0X1C ? MUTANT_CONTAINS_WRONG_KEY : MUTANT_CONTAINS_KEY;
+    uint8_t *node = mutant_contains_link(list, error == MUTANT_CONTAINS_HEAD_AT_0X38 ? MUTANT_CONTAINS_WRONG_HEAD : MUTANT_CONTAINS_HEAD);
+    if (error == MUTANT_CONTAINS_SKIPS_HEAD && node)
+        node = mutant_contains_link(node, link);
+    for (; node; node = mutant_contains_link(node, link)) {
+        if (error == MUTANT_CONTAINS_SKIPS_TAIL && !mutant_contains_link(node, link))
+            break;
+        uint64_t node_key = 0;
+        __builtin_memcpy(&node_key, node + key_at, error == MUTANT_CONTAINS_WIDE_KEY ? sizeof(uint64_t) : sizeof(uint32_t));
+        const uint64_t wanted = error == MUTANT_CONTAINS_WIDE_KEY ? key : (uint32_t)key;
+        if (error == MUTANT_CONTAINS_LOW_16_BITS ? (node_key & MUTANT_CONTAINS_LOW_MASK) == (wanted & MUTANT_CONTAINS_LOW_MASK)
+                                                 : node_key == wanted)
+            return 1;
+    }
+    return 0;
+}
+
+uint8_t bb_mutant_list_contains_skips_head(const uint8_t *l, uint64_t k) { return mutant_list_contains(l, k, MUTANT_CONTAINS_SKIPS_HEAD); }
+uint8_t bb_mutant_list_contains_skips_tail(const uint8_t *l, uint64_t k) { return mutant_list_contains(l, k, MUTANT_CONTAINS_SKIPS_TAIL); }
+uint8_t bb_mutant_list_contains_wide_key(const uint8_t *l, uint64_t k) { return mutant_list_contains(l, k, MUTANT_CONTAINS_WIDE_KEY); }
+uint8_t bb_mutant_list_contains_follows_previous(const uint8_t *l, uint64_t k) { return mutant_list_contains(l, k, MUTANT_CONTAINS_FOLLOWS_PREVIOUS); }
+uint8_t bb_mutant_list_contains_head_at_0x38(const uint8_t *l, uint64_t k) { return mutant_list_contains(l, k, MUTANT_CONTAINS_HEAD_AT_0X38); }
+uint8_t bb_mutant_list_contains_key_at_0x1c(const uint8_t *l, uint64_t k) { return mutant_list_contains(l, k, MUTANT_CONTAINS_KEY_AT_0X1C); }
+uint8_t bb_mutant_list_contains_low_16_bits(const uint8_t *l, uint64_t k) { return mutant_list_contains(l, k, MUTANT_CONTAINS_LOW_16_BITS); }
+
+/* passes_object_at_0x05962fd8_and_zero_to_0x01b74690: 0x01b74690 with the object the global
+   0x05962fd8 points at and 0. */
+enum { MUTANT_GLOBAL_PASS_SLOT = 0x05962fd8, MUTANT_GLOBAL_PASS_CALLEE = 0x01b74690 };
+typedef uint64_t mutant_global_pass_callee(void *object, int32_t argument);
+
+static void *mutant_global_pass_object(void)
+{
+    void *object;
+    __builtin_memcpy(&object, rt_guest(MUTANT_GLOBAL_PASS_SLOT), sizeof object);
+    return object;
+}
+
+static uint64_t mutant_global_pass(void *object, int32_t argument)
+{
+    return ((mutant_global_pass_callee *)rt_guest(MUTANT_GLOBAL_PASS_CALLEE))(object, argument);
+}
+
+uint64_t bb_mutant_global_pass_first_argument(void *first) { return mutant_global_pass(first, 0); }
+uint64_t bb_mutant_global_pass_second_argument(void *first, int32_t second) { (void)first; return mutant_global_pass(mutant_global_pass_object(), second); }
+uint64_t bb_mutant_global_pass_one(void) { return mutant_global_pass(mutant_global_pass_object(), 1); }
+uint64_t bb_mutant_global_pass_slot_address(void) { return mutant_global_pass(rt_guest(MUTANT_GLOBAL_PASS_SLOT), 0); }
