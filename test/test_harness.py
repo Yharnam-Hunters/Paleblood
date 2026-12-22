@@ -176,6 +176,10 @@ def boot_image(stacked_imports=False):
     code[0xc88:0xc98] = bytes.fromhex('0f31 8907 895704 0f31 894708 89570c c3')
     code[0xc98:0xc9e] = bytes.fromhex('0f01f9 8907 c3')
     code[0xe10:0xe16] = bytes.fromhex('ff25') + struct.pack('<i', 0x1020 - 0xe16)
+    # A call that does not return (a throw): mov byte [rdi], 0x5a; sub rsp, 8 (the call's
+    # alignment); call 0xef0; ud2.
+    code[0xcb0:0xcbe] = (bytes.fromhex('c6075a 4883ec08 e8') + struct.pack('<i', 0xef0 - 0xcbc)
+                         + bytes.fromhex('0f0b'))
     # Three calls reach the same callback at distinct entry RSPs, then another variant
     # alternates between adjacent wrapper slots to catch overlapping native save areas.
     for start, targets, limit in (
@@ -1105,6 +1109,36 @@ class Harness(unittest.TestCase):
             results.append({'schema': 1, 'address': case['address'], 'cases': [result]})
         self.assertEqual(verify.compare(results[0], results[1])['failed'], 0)
         self.assertEqual(verify.compare(results[0], results[2])['failed'], 1)
+
+    def test_noreturn_stub_ends_the_case_with_its_writes_and_calls(self):
+        case = {'schema': 1, 'address': '0x00400cb0', 'id': 'throws', 'returns': 'i64',
+                'args': {'rdi': 'buf:out'}, 'buffers': {'out': {'size': 8}}, 'imports': [],
+                'stubs': [{'address': '0x00400ef0', 'argc': 1, 'argi': [0], 'noreturn': True}]}
+        Path(self.case).write_text(json.dumps(case))
+        result = self.side_case(self.case, address=case['address'])
+        self.assertEqual(result['stopped_at'], '0x00400ef0')
+        self.assertEqual((result['ret'], result['preserved']), ({}, {}))
+        self.assertEqual([w['bytes'] for w in result['writes']], ['5a'])
+        self.assertEqual(len(result['calls']), 1)
+        self.assertNotIn('fault', result)
+        returned = dict(result, ret={'rax': '0x0'}, preserved={})
+        del returned['stopped_at']
+        stopped = {'schema': 1, 'address': case['address'], 'cases': [result]}
+        self.assertEqual(verify.compare(stopped, stopped)['failed'], 0)
+        self.assertEqual(verify.compare(stopped, {**stopped, 'cases': [returned]})['failed'], 1)
+        for field, entry in (('stubs', dict(case['stubs'][0], noreturn='false')),
+                             ('imports', {'name': 'testImport', 'argc': 0, 'noreturn': True})):
+            with self.subTest(field=field):
+                Path(self.case).write_text(json.dumps(dict(case, **{field: [entry]})))
+                cmd = [sys.executable, os.path.join(TOOLS, 'harness.py'), '--elf', self.boot,
+                       '--case', self.case, '--address', case['address']]
+                rejected = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+                self.assertEqual(rejected.returncode, 3)
+                self.assertIn('noreturn', rejected.stderr)
+        # Without noreturn the stub comes back and the function runs into its ud2.
+        del case['stubs'][0]['noreturn']
+        Path(self.case).write_text(json.dumps(case))
+        self.assertIn('fault', self.side_case(self.case, address=case['address']))
 
     def test_byte_callback_inputs_ignore_padding_but_detect_low_byte_changes(self):
         results = []
