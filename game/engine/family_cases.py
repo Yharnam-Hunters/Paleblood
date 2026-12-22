@@ -80,8 +80,13 @@ the count, the values pointer or the used size read after them.
 
 constructs_list_on_default_allocator: the copies of the engine list's default constructor
 (constructs_list_on_default_allocator.cpp). Their cases are list_construct_family_cases.py's: the
-default allocator set or created, a valid or invalid heap, and a failed allocation inside a
+default allocator set or created, a valid or invalid heap, and a failed allocation inside or outside a
 transaction.
+
+binds_resource_layout_to_stage: the copies of the resource binder's stage binding, one per stage
+(binds_resource_layout_to_stage.cpp). Their cases are resource_layout_family_cases.py's: the same
+layout again, no layout, full, empty and sparse slot masks, marked slots below, at and past 64,
+and every stage.
 
 sorts_16_byte_elements_with_comparator: the copies of 0x0292d520's quicksort
 (sort_16_byte_elements_family.cpp). The cases replay the sort in Python to script every
@@ -3399,3 +3404,8 @@ MUTANTS.update(_keyed_table_pool.MUTANTS)
 _list_construct = _load('list_construct_family_cases')
 CASES.update(_list_construct.CASES)
 MUTANTS.update(_list_construct.MUTANTS)
+
+# The resource binder's stage binding (binds_resource_layout_to_stage.cpp).
+_resource_layout = _load('resource_layout_family_cases')
+CASES.update(_resource_layout.CASES)
+MUTANTS.update(_resource_layout.MUTANTS)

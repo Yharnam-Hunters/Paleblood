@@ -4684,3 +4684,148 @@ _Bool bb_mutant_pack_quads_x3_boolean_record_slot(void *unused_self, struct muta
     (void)unused_self;
     return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS_X3, MUTANT_PACK_BOOLEAN_RECORD_SLOT);
 }
+
+/* The resource binder's stage binding (game/engine/binds_resource_layout_to_stage.cpp). */
+enum { MUTANT_BIND_FIRST, MUTANT_BIND_SECOND, MUTANT_BIND_THIRD, MUTANT_BIND_GROUPS };
+enum { MUTANT_BIND_SLOTS = 64, MUTANT_BIND_LAST_SLOTS = 58, MUTANT_BIND_LAST_INDICES = 59,
+       MUTANT_BIND_STAGES = 6 };
+
+enum mutant_bind_fault { MUTANT_BIND_SKIPS_THIRD_GROUP, MUTANT_BIND_SECOND_FROM_FIRST_INDICES,
+                         MUTANT_BIND_MARKED_BIT_BELOW_63, MUTANT_BIND_NOT_DIRTY, MUTANT_BIND_KEEPS_LAYOUT_WHEN_CLEARED,
+                         MUTANT_BIND_CLEAR_KEEPS_DIRTY, MUTANT_BIND_REBINDS_SAME, MUTANT_BIND_SKIPS_SECOND_MARKED_BIT };
+
+struct mutant_resource_layout {
+    uint64_t slot_masks[MUTANT_BIND_GROUPS];
+    uint8_t first_indices[MUTANT_BIND_SLOTS];
+    uint8_t second_indices[MUTANT_BIND_SLOTS];
+    uint8_t third_indices[MUTANT_BIND_LAST_INDICES];
+    uint8_t first_marked_slot;
+    uint8_t second_marked_slot;
+    uint8_t unknown_0xd5[3];
+    const uint64_t *resources;
+};
+
+struct mutant_stage_bindings {
+    uint8_t unknown_0x00[0x18];
+    int64_t dirty_mask;
+    const struct mutant_resource_layout *layout;
+    uint8_t unknown_0x28[0x20];
+    uint64_t slot_masks[MUTANT_BIND_GROUPS];
+    uint64_t first_resources[MUTANT_BIND_SLOTS];
+    uint64_t second_resources[MUTANT_BIND_SLOTS];
+    uint64_t third_resources[MUTANT_BIND_LAST_SLOTS];
+    uint64_t first_marked_bit;
+    uint64_t second_marked_bit;
+};
+
+struct mutant_resource_binder {
+    uint8_t unknown_0x00[0x18];
+    struct mutant_stage_bindings stages[MUTANT_BIND_STAGES];
+};
+
+static void mutant_bind_group(uint64_t *out, uint64_t *mask_out, uint64_t mask, const uint8_t *indices,
+                              const uint64_t *resources)
+{
+    *mask_out = mask;
+    while (mask) {
+        const unsigned slot = (unsigned)__builtin_ctzll(mask);
+        out[slot] = resources[indices[slot]];
+        mask -= (uint64_t)1 << slot;
+    }
+}
+
+static uint64_t mutant_bind_slot_bit(uint8_t slot, unsigned limit)
+{
+    return slot < limit ? (uint64_t)1 << slot : 0;
+}
+
+static _Bool mutant_bind_layout(struct mutant_resource_binder *binder, uint32_t stage,
+                                const struct mutant_resource_layout *layout, enum mutant_bind_fault fault)
+{
+    struct mutant_stage_bindings *bindings = &binder->stages[stage];
+    if (bindings->layout == layout && fault != MUTANT_BIND_REBINDS_SAME)
+        return 0;
+    if (!layout) {
+        for (int group = 0; group < MUTANT_BIND_GROUPS; group++)
+            bindings->slot_masks[group] = 0;
+        if (fault != MUTANT_BIND_CLEAR_KEEPS_DIRTY)
+            bindings->dirty_mask = 0;
+        if (fault == MUTANT_BIND_KEEPS_LAYOUT_WHEN_CLEARED)
+            return 1;
+    } else {
+        mutant_bind_group(bindings->first_resources, &bindings->slot_masks[MUTANT_BIND_FIRST], layout->slot_masks[MUTANT_BIND_FIRST],
+                          layout->first_indices, layout->resources);
+        mutant_bind_group(bindings->second_resources, &bindings->slot_masks[MUTANT_BIND_SECOND], layout->slot_masks[MUTANT_BIND_SECOND],
+                          fault == MUTANT_BIND_SECOND_FROM_FIRST_INDICES ? layout->first_indices
+                                                                         : layout->second_indices,
+                          layout->resources);
+        if (fault != MUTANT_BIND_SKIPS_THIRD_GROUP)
+            mutant_bind_group(bindings->third_resources, &bindings->slot_masks[MUTANT_BIND_THIRD], layout->slot_masks[MUTANT_BIND_THIRD],
+                              layout->third_indices, layout->resources);
+        if (fault != MUTANT_BIND_NOT_DIRTY)
+            bindings->dirty_mask = -1;
+        bindings->first_marked_bit = mutant_bind_slot_bit(layout->first_marked_slot,
+                                                          fault == MUTANT_BIND_MARKED_BIT_BELOW_63 ? MUTANT_BIND_SLOTS - 1
+                                                                                                   : MUTANT_BIND_SLOTS);
+        if (fault != MUTANT_BIND_SKIPS_SECOND_MARKED_BIT)
+            bindings->second_marked_bit = mutant_bind_slot_bit(layout->second_marked_slot, MUTANT_BIND_SLOTS);
+    }
+    bindings->layout = layout;
+    return 1;
+}
+
+/* Leaves the third group's mask and resources as they were. */
+_Bool bb_mutant_bind_layout_skips_third_group(struct mutant_resource_binder *binder, uint32_t stage,
+                                              const struct mutant_resource_layout *layout)
+{
+    return mutant_bind_layout(binder, stage, layout, MUTANT_BIND_SKIPS_THIRD_GROUP);
+}
+
+/* Looks the second group's resources up through the first group's indices. */
+_Bool bb_mutant_bind_layout_second_from_first_indices(struct mutant_resource_binder *binder, uint32_t stage,
+                                                      const struct mutant_resource_layout *layout)
+{
+    return mutant_bind_layout(binder, stage, layout, MUTANT_BIND_SECOND_FROM_FIRST_INDICES);
+}
+
+/* Gives the first marked slot no bit from 63 up. */
+_Bool bb_mutant_bind_layout_marked_bit_below_63(struct mutant_resource_binder *binder, uint32_t stage,
+                                                const struct mutant_resource_layout *layout)
+{
+    return mutant_bind_layout(binder, stage, layout, MUTANT_BIND_MARKED_BIT_BELOW_63);
+}
+
+/* Binds without marking the slots dirty. */
+_Bool bb_mutant_bind_layout_not_dirty(struct mutant_resource_binder *binder, uint32_t stage,
+                                      const struct mutant_resource_layout *layout)
+{
+    return mutant_bind_layout(binder, stage, layout, MUTANT_BIND_NOT_DIRTY);
+}
+
+/* Clears the masks but keeps the old layout. */
+_Bool bb_mutant_bind_layout_keeps_layout_when_cleared(struct mutant_resource_binder *binder, uint32_t stage,
+                                                      const struct mutant_resource_layout *layout)
+{
+    return mutant_bind_layout(binder, stage, layout, MUTANT_BIND_KEEPS_LAYOUT_WHEN_CLEARED);
+}
+
+/* Clears the masks but leaves the dirty mask. */
+_Bool bb_mutant_bind_layout_clear_keeps_dirty(struct mutant_resource_binder *binder, uint32_t stage,
+                                              const struct mutant_resource_layout *layout)
+{
+    return mutant_bind_layout(binder, stage, layout, MUTANT_BIND_CLEAR_KEEPS_DIRTY);
+}
+
+/* Binds the layout again when the stage already has it. */
+_Bool bb_mutant_bind_layout_rebinds_same(struct mutant_resource_binder *binder, uint32_t stage,
+                                         const struct mutant_resource_layout *layout)
+{
+    return mutant_bind_layout(binder, stage, layout, MUTANT_BIND_REBINDS_SAME);
+}
+
+/* Leaves the second marked slot's bit as it was. */
+_Bool bb_mutant_bind_layout_skips_second_marked_bit(struct mutant_resource_binder *binder, uint32_t stage,
+                                                    const struct mutant_resource_layout *layout)
+{
+    return mutant_bind_layout(binder, stage, layout, MUTANT_BIND_SKIPS_SECOND_MARKED_BIT);
+}
