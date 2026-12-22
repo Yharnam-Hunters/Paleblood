@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The debug message the game's step machines send when the step after the current one would be
 // past their last step: a wide string built on the default container heap, formatted from a fixed
-// text with no arguments and passed on with its message id. (frame_timing/fixed_step_helpers.cpp
-// has the dungeon gate's copy of the same code.)
+// text with no arguments and passed on with its message id. The dungeon gate's step counter
+// (frame_timing/fixed_step_helpers.cpp) and the eight-step machines' (counts_step_of_8_step_machine.cpp)
+// send it through here.
 #pragma once
 
 #include <cstdint>
