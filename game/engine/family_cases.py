@@ -106,6 +106,14 @@ ids found at the start, inside and at the end of a run, in a folded bucket and w
 set; ids missing below, inside and above a run; ids 0, all bits and the seed; an empty inner
 table; equal outer ids (the first in order is taken).
 
+erases_node_from_chained_hash_table: the copies of one erase of a node from the same chained hash
+table (hash_table_erase_family.cpp). Its cases build tables as the lookup's do and erase each
+node and the end; the bucket iterators' unset leading words are listed as unset_stack_copies.
+
+finds_wide_string_key_in_tree: the copies of one find in a tree keyed by wide strings
+(wide_key_tree_find_family.cpp). Its cases are wide_key_tree_find_family_cases.py's: real trees,
+the walk simulated to script wmemcmp, and the out iterator's unset words listed when found.
+
 reallocates_array_of_8_byte_4_aligned_elements, reallocates_array_of_16_byte_elements,
 reallocates_array_of_16_byte_4_aligned_elements, reallocates_array_of_24_byte_handle_records and
 erases_range_of_24_byte_handle_records: the copies of an engine array's reallocation for four
@@ -2274,6 +2282,110 @@ MUTANTS.update({
     'sorts_16_byte_elements_with_comparator': ['bb_mutant_does_nothing', 'bb_mutant_sort_pivot_by_reference', 'bb_mutant_sort_pivot_at_first', 'bb_mutant_sort_recurses_right'],
     'finds_id_pair_in_nested_hash_maps': ['bb_mutant_does_nothing', 'bb_mutant_hash_pair_signed_ids', 'bb_mutant_hash_pair_first_only'],
 })
+
+
+# erases_node_from_chained_hash_table (hash_table_erase_family.cpp): a real table built as for the
+# lookup above (_hash_table), with its size (+0x10) and node allocator (+0x18, slot 0x70 a
+# stub). Each case erases one node (the end too) and the out iterator records the node after it.
+# The free may change the size or the erased node's next (stub writes), so a decrement before the
+# free or a next read after it shows. The bucket iterators the original rewrites get the leading
+# words of iterators it never set: those bytes are listed as unset_stack_copies (docs/VERIFY.md).
+ERASE_FREE_NODE = '0x005004e0'      # what the node allocator's slot 0x70 points at
+ERASE_FREE_SLOT, ERASE_SIZE, ERASE_ALLOCATOR = 0x70, 0x10, 0x18
+ERASE_MASK, ERASE_COUNT = 7, 6
+ERASE_ITERATOR_WORDS = 0x10
+ERASE_SIZE_AFTER_FREE = 0x5151
+
+
+def _erase_order(entries: list) -> list:
+    runs = {}
+    for key in entries:
+        runs.setdefault(_bucket(key, ERASE_MASK, ERASE_COUNT), []).append(key)
+    return [key for b in sorted(runs) for key in sorted(runs[b])]
+
+
+def _erase_case(address: str, cid: str, entries: list, position: int, end_id: int | None = None,
+                free_sets_size: bool = False, free_dirties_next: bool = False) -> dict:
+    """Erase the node at `position` in list order (1-based; 0 is the end) of a table of `entries`."""
+    buffers = {'map': {'size': TABLE, 'bytes': 'c5' * TABLE}, 'out': {'size': 0x18, 'bytes': 'e7' * 0x18},
+               'node_allocator': {'size': 8}, 'node_allocator_vt': {'size': ERASE_FREE_SLOT + 8, 'bytes': '3c' * (ERASE_FREE_SLOT + 8)}}
+    memory = []
+    _hash_table('map', 'map+0x0', [(k, None) for k in entries], ERASE_MASK, ERASE_COUNT, buffers, memory)
+    memory += [{'addr': f'buf:map+{ERASE_SIZE:#x}', 'bytes': _qword(len(entries) + 0x100)},
+               {'addr': f'buf:map+{ERASE_ALLOCATOR:#x}', 'pointer': 'node_allocator'},
+               {'addr': 'buf:node_allocator+0x0', 'pointer': 'node_allocator_vt'},
+               {'addr': f'buf:node_allocator_vt+{ERASE_FREE_SLOT:#x}', 'guest': ERASE_FREE_NODE}]
+    order = _erase_order(entries)
+    node = f'map_nodes+{NODE * position:#x}'
+    if position == 0:
+        key = end_id if end_id is not None else 0x93939393
+        if end_id is not None:
+            memory.append({'addr': f'buf:map_nodes+{NODE_ID:#x}', 'bytes': struct.pack('<I', end_id).hex()})
+    else:
+        key = order[position - 1]
+    _, quotient, remainder = _id_hash(key)
+    index = _bucket(key, ERASE_MASK, ERASE_COUNT)
+    run = [i for i, k in enumerate(order, 1) if _bucket(k, ERASE_MASK, ERASE_COUNT) == index]
+    first, last = (run[0], run[-1]) if run else (0, 0)
+    unset = []
+    if last == position:
+        if first == position:
+            unset.append({'addr': f'buf:map_buckets+{BUCKET * index:#x}', 'size': ERASE_ITERATOR_WORDS})
+        unset.append({'addr': f'buf:map_buckets+{BUCKET * index + BUCKET_LAST:#x}', 'size': ERASE_ITERATOR_WORDS})
+    elif first == position:
+        unset.append({'addr': f'buf:map_buckets+{BUCKET * index:#x}', 'size': ERASE_ITERATOR_WORDS})
+    stubs = []
+    if position != 0:
+        free = {'address': ERASE_FREE_NODE, 'argc': 2}
+        writes = []
+        if free_sets_size:
+            writes.append({'addr': f'buf:map+{ERASE_SIZE:#x}', 'bytes': _qword(ERASE_SIZE_AFTER_FREE)})
+        if free_dirties_next:
+            writes.append({'arg': 1, 'offset': NODE_NEXT, 'pointer': 'out'})
+        if writes:
+            free['writes'] = writes
+        stubs.append(free)
+    # A spare the code never calls: a wrong erase's extra free ends cleanly.
+    stubs.append({'address': ERASE_FREE_NODE, 'argc': 2})
+    case = {'schema': 1, 'address': address, 'id': cid, 'returns': 'i64',
+            'args': {'rdi': 'buf:out', 'rsi': 'buf:map', 'rdx': f'buf:{node}'}, 'buffers': buffers, 'memory': memory,
+            'imports': [{'name': 'ldiv', 'argc': 2, 'ret': hex(quotient), 'rdx': hex(remainder)}], 'stubs': stubs}
+    if unset:
+        case['unset_stack_copies'] = unset
+    return case
+
+
+def hash_erase_cases(address: str, value: int | None) -> list[dict]:
+    # Three ids in bucket 0, one in bucket 1, two in bucket 4, one folded into bucket 2 or 3, one
+    # whose hash wraps; bucket 5 stays empty unless the wrapped one lands there.
+    entries = (_ids_in_bucket(0, ERASE_MASK, ERASE_COUNT, 3) + _ids_in_bucket(1, ERASE_MASK, ERASE_COUNT, 1, 0x100) +
+               _ids_in_bucket(4, ERASE_MASK, ERASE_COUNT, 2, 0x1000) +
+               [next(k for k in range(0x2000, 0x10000) if _id_hash(k)[0] & ERASE_MASK >= ERASE_COUNT),
+                _negative_hash(0x10000)])
+    order = _erase_order(entries)
+    out = [_erase_case(address, f'erase_{i}', entries, i) for i in range(1, len(order) + 1)]
+    out += [_erase_case(address, f'erase_{i}_free_sets_size', entries, i, free_sets_size=True) for i in (1, 2, len(order))]
+    out += [_erase_case(address, f'erase_{i}_free_dirties_next', entries, i, free_dirties_next=True) for i in (1, 3, len(order))]
+    used = {_bucket(k, ERASE_MASK, ERASE_COUNT) for k in entries}
+    empty_key = next(k for k in range(1, 0x10000) if _bucket(k, ERASE_MASK, ERASE_COUNT) not in used)
+    out += [_erase_case(address, 'erase_end_empty_bucket', entries, 0, end_id=empty_key),
+            _erase_case(address, 'erase_end_full_bucket', entries, 0, end_id=entries[0]),
+            _erase_case(address, 'erase_only_node', entries[:1], 1),
+            _erase_case(address, 'erase_end_of_empty_table', [], 0, end_id=empty_key)]
+    return out
+
+
+# The wide string keyed tree find (wide_key_tree_find_family.cpp).
+_tree_find = _load('wide_key_tree_find_family_cases')
+CASES.update(_tree_find.CASES)
+MUTANTS.update(_tree_find.MUTANTS)
+
+CASES['erases_node_from_chained_hash_table'] = hash_erase_cases
+MUTANTS['erases_node_from_chained_hash_table'] = ['bb_mutant_does_nothing'] + [
+    f'bb_mutant_hash_erase_{fault}' for fault in (
+        'keeps_buckets', 'empties_first_only', 'last_to_next', 'first_to_previous', 'unlinks_end', 'keeps_size',
+        'decrements_before_free', 'returns_node', 'reads_next_after_free', 'without_fold', 'without_seed',
+        'checks_first_before_last')]
 
 
 # Families from #1171.
