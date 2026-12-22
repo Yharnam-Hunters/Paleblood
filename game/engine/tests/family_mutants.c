@@ -3788,14 +3788,14 @@ void bb_mutant_release_destroys_through_slot_0(void *object)
 enum { MUTANT_NODE_IS_NIL = 0x19, MUTANT_NODE_RIGHT = 0x10, MUTANT_NODE_SPACE = 0x30, MUTANT_NODE_CALLABLE = 0x50,
        MUTANT_TREE_ALLOCATOR = 0x18, MUTANT_CALLABLE_DELETE_SLOT = 0x20, MUTANT_ALLOCATOR_FREE_SLOT = 0x70 };
 enum mutant_tree_fault { MUTANT_TREE_SKIPS_CALLABLES, MUTANT_TREE_ALWAYS_DEALLOCATES, MUTANT_TREE_KEEPS_POINTER,
-                         MUTANT_TREE_LEFT_AFTER_FREE, MUTANT_TREE_LEFT_FIRST };
+                         MUTANT_TREE_LEFT_AFTER_FREE, MUTANT_TREE_LEFT_FIRST, MUTANT_TREE_CLEARS_FIRST,
+                         MUTANT_TREE_ALLOCATOR_EARLY };
 
 typedef void mutant_delete_fn(void *callable, _Bool deallocate);
 typedef void mutant_free_fn(void *allocator, void *block);
 
-static void mutant_tree_free_node(uint8_t *tree, uint8_t *node)
+static void mutant_tree_free_node(void *allocator, uint8_t *node)
 {
-    void *allocator = *(void **)(tree + MUTANT_TREE_ALLOCATOR);
     (*(mutant_free_fn **)(*(uint8_t **)allocator + MUTANT_ALLOCATOR_FREE_SLOT))(allocator, node);
 }
 
@@ -3805,8 +3805,11 @@ static void mutant_tree_reset(uint8_t *node, enum mutant_tree_fault fault)
     if (!*slot || fault == MUTANT_TREE_SKIPS_CALLABLES)
         return;
     _Bool outside = fault == MUTANT_TREE_ALWAYS_DEALLOCATES || *slot != node + MUTANT_NODE_SPACE;
-    (*(mutant_delete_fn **)(*(uint8_t **)*slot + MUTANT_CALLABLE_DELETE_SLOT))(*slot, outside);
-    if (fault != MUTANT_TREE_KEEPS_POINTER)
+    uint8_t *callable = *slot;
+    if (fault == MUTANT_TREE_CLEARS_FIRST)
+        *slot = 0;
+    (*(mutant_delete_fn **)(*(uint8_t **)callable + MUTANT_CALLABLE_DELETE_SLOT))(callable, outside);
+    if (fault != MUTANT_TREE_KEEPS_POINTER && fault != MUTANT_TREE_CLEARS_FIRST)
         *slot = 0;
 }
 
@@ -3820,8 +3823,10 @@ static void mutant_tree_erase(uint8_t *tree, uint8_t *node, enum mutant_tree_fau
         } else {
             mutant_tree_erase(tree, *(uint8_t **)(node + MUTANT_NODE_RIGHT), fault);
         }
+        void *early_allocator = *(void **)(tree + MUTANT_TREE_ALLOCATOR);
         mutant_tree_reset(node, fault);
-        mutant_tree_free_node(tree, node);
+        void *allocator = fault == MUTANT_TREE_ALLOCATOR_EARLY ? early_allocator : *(void **)(tree + MUTANT_TREE_ALLOCATOR);
+        mutant_tree_free_node(allocator, node);
         node = fault == MUTANT_TREE_LEFT_AFTER_FREE ? *(uint8_t **)node : left;
     }
 }
@@ -3854,4 +3859,16 @@ void bb_mutant_callable_tree_reads_left_after_free(uint8_t *tree, uint8_t *node)
 void bb_mutant_callable_tree_left_first(uint8_t *tree, uint8_t *node)
 {
     mutant_tree_erase(tree, node, MUTANT_TREE_LEFT_FIRST);
+}
+
+/* Clears the callable pointer before the delete instead of after it. */
+void bb_mutant_callable_tree_clears_first(uint8_t *tree, uint8_t *node)
+{
+    mutant_tree_erase(tree, node, MUTANT_TREE_CLEARS_FIRST);
+}
+
+/* Reads the tree's allocator before the delete instead of after it. */
+void bb_mutant_callable_tree_allocator_early(uint8_t *tree, uint8_t *node)
+{
+    mutant_tree_erase(tree, node, MUTANT_TREE_ALLOCATOR_EARLY);
 }

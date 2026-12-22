@@ -9,7 +9,8 @@ space at +0x30 (where the callable's table pointer then is), points 8 bytes into
 points at a callable of its own buffer. The callables share a table whose slot 0x20 is a stub
 comparing the callable and the deallocate flag; the tree's allocator's slot 0x70 is a stub
 comparing the allocator and the node, so the order of the deletes and frees shows. Some deletes
-and frees rewrite the node's left child, which the original read before them.
+and frees rewrite the node's left child, which the original read before them; some deletes
+rewrite the callable pointer (cleared after the delete) or the tree's allocator (read after it).
 """
 
 FAMILY = 'erases_subtree_resetting_callable_at_0x50'
@@ -45,19 +46,22 @@ def callable_address(node: str, kind: str) -> str:
 
 
 def tree_case(address: str, case_id: str, seed: int, start: str, layout: str,
-              rewrites_left: str | None = None) -> dict:
+              rewrites_left: str | None = None, delete_rewrites: str | None = None) -> dict:
     """REWRITES_LEFT: 'delete' or 'free': that stub, at the first node erased, points the node's
-    left child at n3."""
+    left child at n3. DELETE_REWRITES: 'callable' (each delete points its node's callable at n4)
+    or 'allocator' (each delete swaps the tree's allocator for a second one)."""
     kinds = LAYOUTS[layout]
     buffers = {'tree': {'size': 0x20, 'bytes': distinct(seed, 0x20)},
                'allocator': {'size': 0x10, 'bytes': distinct(seed + 1, 0x10)},
                'allocator_vtable': {'size': FREE_SLOT + 8},
-               'callable_vtable': {'size': DELETE_SLOT + 8}}
+               'callable_vtable': {'size': DELETE_SLOT + 8},
+               'allocator2': {'size': 0x10, 'bytes': distinct(seed + 20, 0x10)}}
     nil = bytearray.fromhex(distinct(seed + 2, NODE_SIZE))
     nil[IS_NIL] = 1
     buffers['nil'] = {'size': NODE_SIZE, 'bytes': nil.hex()}
     memory = [{'addr': 'buf:tree+0x18', 'pointer': 'allocator'},
               {'addr': 'buf:allocator+0', 'pointer': 'allocator_vtable'},
+              {'addr': 'buf:allocator2+0', 'pointer': 'allocator_vtable'},
               {'addr': f'buf:allocator_vtable+0x{FREE_SLOT:x}', 'guest': FREE},
               {'addr': f'buf:callable_vtable+0x{DELETE_SLOT:x}', 'guest': DELETE}]
     for n, (node, (left, right)) in enumerate(TREE.items()):
@@ -82,6 +86,10 @@ def tree_case(address: str, case_id: str, seed: int, start: str, layout: str,
             delete = {'address': DELETE, 'argc': 2, 'argi': [0], 'argu8': [1]}
             if rewrites_left == 'delete' and rewrite:
                 delete['writes'] = rewrite
+            if delete_rewrites == 'callable':
+                delete['writes'] = [{'addr': f'buf:{node}+0x{CALLABLE:x}', 'pointer': 'n4'}]
+            elif delete_rewrites == 'allocator':
+                delete['writes'] = [{'addr': 'buf:tree+0x18', 'pointer': 'allocator2'}]
             stubs.append(delete)
     for i, node in enumerate(order):
         free = {'address': FREE, 'argc': 2, 'argi': [0, 1]}
@@ -105,10 +113,13 @@ def tree_cases(address: str, value: int | None) -> list[dict]:
             tree_case(address, 'left_child_only', 6, 'n2', 'mixed'),
             tree_case(address, 'nil', 7, 'nil', 'mixed'),
             tree_case(address, 'delete_rewrites_left', 8, 'n2', 'all_own', rewrites_left='delete'),
-            tree_case(address, 'free_rewrites_left', 9, 'n2', 'mixed', rewrites_left='free')]
+            tree_case(address, 'free_rewrites_left', 9, 'n2', 'mixed', rewrites_left='free'),
+            tree_case(address, 'delete_rewrites_callable', 10, 'n0', 'mixed', delete_rewrites='callable'),
+            tree_case(address, 'delete_rewrites_allocator', 11, 'n0', 'all_own', delete_rewrites='allocator')]
 
 
 CASES = {FAMILY: tree_cases}
 MUTANTS = {FAMILY: ['bb_mutant_does_nothing', 'bb_mutant_callable_tree_skips_callables',
                     'bb_mutant_callable_tree_always_deallocates', 'bb_mutant_callable_tree_keeps_pointer',
-                    'bb_mutant_callable_tree_reads_left_after_free', 'bb_mutant_callable_tree_left_first']}
+                    'bb_mutant_callable_tree_reads_left_after_free', 'bb_mutant_callable_tree_left_first',
+                    'bb_mutant_callable_tree_clears_first', 'bb_mutant_callable_tree_allocator_early']}
