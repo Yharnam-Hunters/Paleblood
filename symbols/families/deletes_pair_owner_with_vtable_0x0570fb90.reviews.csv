@@ -1,0 +1,7 @@
+address,name,date,reviewer,verdict,notes
+0x02eee240,engine_deletes_pair_owner_with_vtable_0x0570fb90_02eee240,2026-12-22,independent AI review session,approved,disassembly checked; byte-exact; sized free of 0x18 bytes; 4 mutants killed
+0x02eee370,engine_deletes_pair_owner_with_vtable_0x0570fb90_02eee370,2026-12-22,independent AI review session,approved,disassembly checked; byte-exact; sized free of 0x18 bytes; 4 mutants killed
+0x02eee4a0,engine_deletes_pair_owner_with_vtable_0x0570fb90_02eee4a0,2026-12-22,independent AI review session,approved,disassembly checked; byte-exact; sized free of 0x18 bytes; 4 mutants killed
+0x02eee5d0,engine_deletes_pair_owner_with_vtable_0x0570fb90_02eee5d0,2026-12-22,independent AI review session,approved,disassembly checked; byte-exact; sized free of 0x18 bytes; 4 mutants killed
+0x02eee700,engine_deletes_pair_owner_with_vtable_0x0570fb90_02eee700,2026-12-22,independent AI review session,approved,disassembly checked; byte-exact; sized free of 0x18 bytes; 4 mutants killed
+0x02eee830,engine_deletes_pair_owner_with_vtable_0x0570fb90_02eee830,2026-12-22,independent AI review session,approved,disassembly checked; byte-exact; sized free of 0x18 bytes; 4 mutants killed
