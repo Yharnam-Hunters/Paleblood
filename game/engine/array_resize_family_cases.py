@@ -3,7 +3,8 @@
 """Edge cases for game/engine/array_resize_families.cpp's families, which family_cases.py runs on
 every member at its own address. Generated fixtures, not game data.
 
-reallocates_array_of_8_byte_4_aligned_elements and reallocates_array_of_16_byte_elements: an
+reallocates_array_of_8_byte_4_aligned_elements, reallocates_array_of_16_byte_elements and
+reallocates_array_of_16_byte_4_aligned_elements: an
 engine array (`array`: begin, end, capacity end, allocator) over distinct element bytes (`old`)
 and a fake allocator whose allocate and free slots are scripted stubs (with a spare call each);
 the new buffer (`fresh`) holds other bytes. The cases are those of array64_reserve_cases.py:

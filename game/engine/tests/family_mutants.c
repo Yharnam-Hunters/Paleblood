@@ -1051,6 +1051,20 @@ void bb_mutant_array64_4_aligned_reserve_keeps_old_buffer(struct mutant_resize_a
     mutant_resize_reserve(array, capacity, MUTANT_RESIZE_ELEMENT_8, MUTANT_RESIZE_ALIGN_4, 1);
 }
 
+/* Reallocates 16-byte elements asking for 8-byte alignment: wrong for
+   reallocates_array_of_16_byte_4_aligned_elements, which asks for 4. */
+void bb_mutant_array128_reserve_8_aligned(struct mutant_resize_array *array, uint64_t capacity)
+{
+    mutant_resize_reserve(array, capacity, MUTANT_RESIZE_ELEMENT_16, MUTANT_RESIZE_ALIGN_8, 0);
+}
+
+/* Reallocates 4-aligned 16-byte elements but keeps the old buffer: wrong for
+   reallocates_array_of_16_byte_4_aligned_elements, which frees it. */
+void bb_mutant_array128_4_aligned_reserve_keeps_old_buffer(struct mutant_resize_array *array, uint64_t capacity)
+{
+    mutant_resize_reserve(array, capacity, MUTANT_RESIZE_ELEMENT_16, MUTANT_RESIZE_ALIGN_4, 1);
+}
+
 /* Reallocates as if the elements were 8 bytes: wrong for reallocates_array_of_16_byte_elements
    (the size asked for, the copy and the pointers). */
 void bb_mutant_array128_reserve_as_8_byte_elements(struct mutant_resize_array *array, uint64_t capacity)
