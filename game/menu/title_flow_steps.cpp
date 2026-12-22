@@ -51,8 +51,8 @@ extern "C" void bb_menu_title_flow_step_wait_01de02a0(TitleFlowStep *step)
         flow::advance(step);
         return;
     }
-    // The original also checks the step pointer itself for null before this call. The step table
-    // is only called with a live step, so that check is not repeated.
+    // The original also checks the step pointer itself for null before this call, after it has
+    // already read the object through that pointer: the check can never fail, so it is not repeated.
     const char16_t *name = flow::attach_finish_request_name.address();
     if (!step->vtable->has_request(step, name))
         return;

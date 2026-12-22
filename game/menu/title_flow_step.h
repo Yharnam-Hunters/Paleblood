@@ -49,14 +49,12 @@ static_assert(offsetof(TitleFlowStepVtable, has_request) == 0x78);
 
 struct TitleFlowStep {
     const TitleFlowStepVtable *vtable;
-    uint8_t unknown_0x08[0x50];
-    int32_t unknown_0x58;
+    uint8_t unknown_0x08[0x54];
     int32_t state;   // counted on by advance; the finish step leaves it at -1
     uint8_t unknown_0x60[0x78];
     Owner owner;
 };
-static_assert(offsetof(TitleFlowStep, unknown_0x58) == 0x58 && offsetof(TitleFlowStep, state) == 0x5c);
-static_assert(offsetof(TitleFlowStep, owner) == 0xd8);
+static_assert(offsetof(TitleFlowStep, state) == 0x5c && offsetof(TitleFlowStep, owner) == 0xd8);
 constexpr int32_t state_finished = -1;
 
 // Counts the step on (+0x5c) and checks the next index against the table (it reports when the

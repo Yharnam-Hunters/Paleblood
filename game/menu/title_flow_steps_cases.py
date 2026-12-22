@@ -192,6 +192,11 @@ def wait_cases():
     out.append(wait_case('request_slot_clears_object_already_sent', sent=1, request_writes=('clear',)))
     out.append(wait_case('request_slot_switches_object', request_writes=('switch',)))
     out.append(wait_case('constructor_switches_send_slot', construct_switches=True))
+    # The send clears the sent byte: the 1 is stored after it.
+    c = wait_case('send_clears_sent')
+    next(s for s in c['stubs'] if s['address'] == SEND).setdefault('writes', []).append(
+        {'addr': f'buf:step+{SENT:#x}', 'bytes': '00'})
+    out.append(c)
     return out
 
 
