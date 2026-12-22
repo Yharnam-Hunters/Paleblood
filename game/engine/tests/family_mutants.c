@@ -6173,3 +6173,104 @@ MUTANT_HASH_ERASE(reads_next_after_free, MUTANT_HASH_ERASE_READS_NEXT_AFTER_FREE
 MUTANT_HASH_ERASE(without_fold, MUTANT_HASH_ERASE_WITHOUT_FOLD)
 MUTANT_HASH_ERASE(without_seed, MUTANT_HASH_ERASE_WITHOUT_SEED)
 MUTANT_HASH_ERASE(checks_first_before_last, MUTANT_HASH_ERASE_CHECKS_FIRST_BEFORE_LAST)
+
+/* finds_wide_string_key_in_tree (wide_key_tree_find_family.cpp): the tree's head at +0x8 (its
+   parent the root); a node's left (+0x0), right (+0x10), nil mark (+0x19) and key (+0x20); a wide
+   string's text (+0x8, on the heap from capacity 8), size (+0x18) and capacity (+0x20). Keys
+   compare through the C library's wmemcmp (0x02fbf268). Each mutant gets one rule wrong. */
+#define TREE_WMEMCMP 0x02fbf268u
+#define TREE_HEAD 0x8u
+#define TREE_NODE_RIGHT 0x10u
+#define TREE_NODE_PARENT 0x8u
+#define TREE_NODE_NIL 0x19u
+#define TREE_NODE_KEY 0x20u
+#define TREE_STRING_TEXT 0x8u
+#define TREE_STRING_SIZE 0x18u
+#define TREE_STRING_CAPACITY 0x20u
+#define TREE_INLINE_CAPACITY 8u
+#define TREE_WRONG_INLINE_CAPACITY 16u
+#define TREE_OUT_NODE 0x10u
+
+enum mutant_tree_find_fault {
+    MUTANT_TREE_FIND_LOWER_BOUND_ONLY,
+    MUTANT_TREE_FIND_FINAL_CHECK_REVERSED,
+    MUTANT_TREE_FIND_IGNORES_LENGTH,
+    MUTANT_TREE_FIND_HEAP_FROM_16,
+    MUTANT_TREE_FIND_KEEPS_LAST_BELOW,
+    MUTANT_TREE_FIND_RETURNS_ROOT_WHEN_MISSING,
+    MUTANT_TREE_FIND_COMPARES_WITHOUT_COMMON_LENGTH,
+    MUTANT_TREE_FIND_EMPTY_COMPARES_EQUAL,
+};
+
+typedef int32_t (*tree_wmemcmp)(const uint16_t *, const uint16_t *, uint64_t);
+
+#define TREE_FIELD(base, offset, type) (*(type *)((uint8_t *)(base) + (offset)))
+
+static const uint16_t *tree_text(const uint8_t *string, enum mutant_tree_find_fault fault)
+{
+    const uint64_t threshold = fault == MUTANT_TREE_FIND_HEAP_FROM_16 ? TREE_WRONG_INLINE_CAPACITY : TREE_INLINE_CAPACITY;
+    return TREE_FIELD(string, TREE_STRING_CAPACITY, uint64_t) >= threshold
+               ? TREE_FIELD(string, TREE_STRING_TEXT, const uint16_t *)
+               : (const uint16_t *)(string + TREE_STRING_TEXT);
+}
+
+static int tree_below(const uint8_t *a, const uint8_t *b, enum mutant_tree_find_fault fault)
+{
+    const uint64_t a_size = TREE_FIELD(a, TREE_STRING_SIZE, uint64_t);
+    const uint64_t b_size = TREE_FIELD(b, TREE_STRING_SIZE, uint64_t);
+    uint64_t common = a_size < b_size ? a_size : b_size;
+    if (fault == MUTANT_TREE_FIND_COMPARES_WITHOUT_COMMON_LENGTH && common)
+        common = b_size;
+    if (!common && fault == MUTANT_TREE_FIND_EMPTY_COMPARES_EQUAL)
+        return 0;
+    const int32_t order = common ? ((tree_wmemcmp)rt_guest(TREE_WMEMCMP))(tree_text(a, fault), tree_text(b, fault), common) : 0;
+    if (order != 0)
+        return order < 0;
+    return fault == MUTANT_TREE_FIND_IGNORES_LENGTH ? 0 : a_size < b_size;
+}
+
+static uint8_t **tree_find(uint8_t **out, uint8_t *tree, const uint8_t *key, enum mutant_tree_find_fault fault)
+{
+    uint8_t *const head = TREE_FIELD(tree, TREE_HEAD, uint8_t *);
+    uint8_t *const root = TREE_FIELD(head, TREE_NODE_PARENT, uint8_t *);
+    uint8_t *result = head;
+    for (uint8_t *node = root; !TREE_FIELD(node, TREE_NODE_NIL, uint8_t);) {
+        int below = tree_below(node + TREE_NODE_KEY, key, fault);
+        if (fault == MUTANT_TREE_FIND_KEEPS_LAST_BELOW) {
+            /* Keeps the last node below the key, and walks the other way. */
+            if (below)
+                result = node;
+            node = below ? TREE_FIELD(node, TREE_NODE_RIGHT, uint8_t *) : *(uint8_t **)node;
+            continue;
+        }
+        if (below) {
+            node = TREE_FIELD(node, TREE_NODE_RIGHT, uint8_t *);
+        } else {
+            result = node;
+            node = *(uint8_t **)node;
+        }
+    }
+    if (fault != MUTANT_TREE_FIND_LOWER_BOUND_ONLY && result != TREE_FIELD(tree, TREE_HEAD, uint8_t *)) {
+        const int missing = fault == MUTANT_TREE_FIND_FINAL_CHECK_REVERSED ? tree_below(result + TREE_NODE_KEY, key, fault)
+                                                                          : tree_below(key, result + TREE_NODE_KEY, fault);
+        if (missing)
+            result = fault == MUTANT_TREE_FIND_RETURNS_ROOT_WHEN_MISSING ? root : TREE_FIELD(tree, TREE_HEAD, uint8_t *);
+    }
+    out[TREE_OUT_NODE / sizeof *out] = result;
+    return out;
+}
+
+#define MUTANT_TREE_FIND(name, fault)                                                                 \
+    uint8_t **bb_mutant_tree_find_##name(uint8_t **out, uint8_t *tree, const uint8_t *key)             \
+    {                                                                                                 \
+        return tree_find(out, tree, key, fault);                                                      \
+    }
+
+MUTANT_TREE_FIND(lower_bound_only, MUTANT_TREE_FIND_LOWER_BOUND_ONLY)
+MUTANT_TREE_FIND(final_check_reversed, MUTANT_TREE_FIND_FINAL_CHECK_REVERSED)
+MUTANT_TREE_FIND(ignores_length, MUTANT_TREE_FIND_IGNORES_LENGTH)
+MUTANT_TREE_FIND(heap_from_16, MUTANT_TREE_FIND_HEAP_FROM_16)
+MUTANT_TREE_FIND(keeps_last_below, MUTANT_TREE_FIND_KEEPS_LAST_BELOW)
+MUTANT_TREE_FIND(returns_root_when_missing, MUTANT_TREE_FIND_RETURNS_ROOT_WHEN_MISSING)
+MUTANT_TREE_FIND(compares_without_common_length, MUTANT_TREE_FIND_COMPARES_WITHOUT_COMMON_LENGTH)
+MUTANT_TREE_FIND(empty_compares_equal, MUTANT_TREE_FIND_EMPTY_COMPARES_EQUAL)

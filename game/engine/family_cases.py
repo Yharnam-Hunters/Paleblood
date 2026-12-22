@@ -110,6 +110,10 @@ erases_node_from_chained_hash_table: the copies of one erase of a node from the 
 table (hash_table_erase_family.cpp). Its cases build tables as the lookup's do and erase each
 node and the end; the bucket iterators' unset leading words are listed as unset_stack_copies.
 
+finds_wide_string_key_in_tree: the copies of one find in a tree keyed by wide strings
+(wide_key_tree_find_family.cpp). Its cases are wide_key_tree_find_family_cases.py's: real trees,
+the walk simulated to script wmemcmp, and the out iterator's unset words listed when found.
+
 reallocates_array_of_8_byte_4_aligned_elements, reallocates_array_of_16_byte_elements,
 reallocates_array_of_16_byte_4_aligned_elements, reallocates_array_of_24_byte_handle_records and
 erases_range_of_24_byte_handle_records: the copies of an engine array's reallocation for four
@@ -2355,6 +2359,11 @@ def hash_erase_cases(address: str, value: int | None) -> list[dict]:
             _erase_case(address, 'erase_end_of_empty_table', [], 0, end_id=empty_key)]
     return out
 
+
+# The wide string keyed tree find (wide_key_tree_find_family.cpp).
+_tree_find = _load('wide_key_tree_find_family_cases')
+CASES.update(_tree_find.CASES)
+MUTANTS.update(_tree_find.MUTANTS)
 
 CASES['erases_node_from_chained_hash_table'] = hash_erase_cases
 MUTANTS['erases_node_from_chained_hash_table'] = ['bb_mutant_does_nothing'] + [
