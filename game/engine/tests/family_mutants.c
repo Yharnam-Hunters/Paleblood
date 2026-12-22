@@ -3,6 +3,7 @@
    (game/engine/family_cases.py MUTANTS), built into libbbfamily_mutants beside the generic ones
    (test/family_mutants.c), whose bbgame_init records the image these reach through rt_guest. */
 #include <stdint.h>
+#include <xmmintrin.h>
 
 #include "runtime/guest.h"
 
@@ -5299,4 +5300,120 @@ struct mutant_ref_object **bb_mutant_fixed_callable_not_connected(struct mutant_
 struct mutant_ref_object **bb_mutant_fixed_callable_destroys_callable_late(struct mutant_ref_object **out)
 {
     return mutant_fixed_callable(out, MUTANT_FIXED_CALLABLE_DESTROYS_CALLABLE_LATE);
+}
+
+/* The greatest and least vectors of a vector array (game/engine/vector_array_bound_families.cpp). */
+enum { MUTANT_BOUND_KIND_SLOT_QUERY = 0, MUTANT_BOUND_STORED_KIND = 6, MUTANT_BOUND_KIND_VARIANT = 1,
+       MUTANT_BOUND_PER_ENTRY = 3, MUTANT_BOUND_ALL_LANES = 0xf };
+
+enum mutant_bound_fault { MUTANT_BOUND_ANY_LANE, MUTANT_BOUND_OR_EQUAL, MUTANT_BOUND_IGNORES_STORED,
+                          MUTANT_BOUND_OTHER_STORED, MUTANT_BOUND_KIND_6_ONLY, MUTANT_BOUND_SKIPS_LAST };
+
+struct mutant_bound_object;
+struct mutant_bound_object_vtable {
+    uint8_t unknown_0x00[0x88];
+    int32_t (*kind)(struct mutant_bound_object *object, int32_t query);
+};
+struct mutant_bound_object {
+    const struct mutant_bound_object_vtable *vtable;
+    uint8_t unknown_0x08[0x8];
+    const __m128 *vectors;
+    int32_t count;
+};
+
+/* Whether `candidate` replaces `current`: below it (least) or above it (greatest) in all lanes. */
+static _Bool mutant_bound_replaces(__m128 current, __m128 candidate, _Bool greatest, enum mutant_bound_fault fault)
+{
+    const __m128 low = greatest ? current : candidate, high = greatest ? candidate : current;
+    const int mask = _mm_movemask_ps(fault == MUTANT_BOUND_OR_EQUAL ? _mm_cmple_ps(low, high) : _mm_cmplt_ps(low, high));
+    return fault == MUTANT_BOUND_ANY_LANE ? mask != 0 : mask == MUTANT_BOUND_ALL_LANES;
+}
+
+static __m128 mutant_bound(struct mutant_bound_object *object, _Bool greatest, enum mutant_bound_fault fault)
+{
+    const uint32_t kind = (uint32_t)object->vtable->kind(object, MUTANT_BOUND_KIND_SLOT_QUERY);
+    const _Bool stored = fault == MUTANT_BOUND_KIND_6_ONLY ? kind == MUTANT_BOUND_STORED_KIND
+                                                           : (kind & ~(uint32_t)MUTANT_BOUND_KIND_VARIANT) == MUTANT_BOUND_STORED_KIND;
+    if (stored && fault != MUTANT_BOUND_IGNORES_STORED) {
+        const _Bool upper = greatest != (fault == MUTANT_BOUND_OTHER_STORED);
+        return object->vectors[MUTANT_BOUND_PER_ENTRY * object->count + (upper ? 1 : 0)];
+    }
+    __m128 current = object->vectors[0];
+    const int32_t last = fault == MUTANT_BOUND_SKIPS_LAST ? object->count - 1 : object->count;
+    for (int32_t i = 1; i < last; ++i)
+        if (mutant_bound_replaces(current, object->vectors[i], greatest, fault))
+            current = object->vectors[i];
+    return current;
+}
+
+/* Takes a vector beyond the current one in any lane. */
+__m128 bb_mutant_greatest_vector_any_lane(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 1, MUTANT_BOUND_ANY_LANE);
+}
+
+/* Takes a vector beyond or equal in all lanes. */
+__m128 bb_mutant_greatest_vector_or_equal(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 1, MUTANT_BOUND_OR_EQUAL);
+}
+
+/* Scans even when the object stores its bounds. */
+__m128 bb_mutant_greatest_vector_ignores_stored(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 1, MUTANT_BOUND_IGNORES_STORED);
+}
+
+/* Returns the other stored bound. */
+__m128 bb_mutant_greatest_vector_other_stored(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 1, MUTANT_BOUND_OTHER_STORED);
+}
+
+/* Takes only kind 6 as storing its bounds. */
+__m128 bb_mutant_greatest_vector_kind_6_only(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 1, MUTANT_BOUND_KIND_6_ONLY);
+}
+
+/* Leaves the last vector out of the scan. */
+__m128 bb_mutant_greatest_vector_skips_last(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 1, MUTANT_BOUND_SKIPS_LAST);
+}
+
+/* Takes a vector beyond the current one in any lane. */
+__m128 bb_mutant_least_vector_any_lane(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 0, MUTANT_BOUND_ANY_LANE);
+}
+
+/* Takes a vector beyond or equal in all lanes. */
+__m128 bb_mutant_least_vector_or_equal(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 0, MUTANT_BOUND_OR_EQUAL);
+}
+
+/* Scans even when the object stores its bounds. */
+__m128 bb_mutant_least_vector_ignores_stored(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 0, MUTANT_BOUND_IGNORES_STORED);
+}
+
+/* Returns the other stored bound. */
+__m128 bb_mutant_least_vector_other_stored(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 0, MUTANT_BOUND_OTHER_STORED);
+}
+
+/* Takes only kind 6 as storing its bounds. */
+__m128 bb_mutant_least_vector_kind_6_only(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 0, MUTANT_BOUND_KIND_6_ONLY);
+}
+
+/* Leaves the last vector out of the scan. */
+__m128 bb_mutant_least_vector_skips_last(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 0, MUTANT_BOUND_SKIPS_LAST);
 }
