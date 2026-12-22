@@ -6,13 +6,6 @@
 
 #include "object_field.h"
 
-constexpr std::size_t offset_0x4 = 0x4u;
-static_assert(field_is_at_offset<offset_0x4, uint32_t>);
-extern "C" void bb_leaf_stores_all_bits_in_dword_field_0x4(ObjectWithFieldAt<offset_0x4, uint32_t> *object)
-{
-    object->field = UINT32_MAX;
-}
-
 constexpr std::size_t offset_0xc = 0xcu;
 static_assert(field_is_at_offset<offset_0xc, uint32_t>);
 extern "C" void bb_leaf_stores_all_bits_in_dword_field_0xc(ObjectWithFieldAt<offset_0xc, uint32_t> *object)
@@ -23,13 +16,6 @@ extern "C" void bb_leaf_stores_all_bits_in_dword_field_0xc(ObjectWithFieldAt<off
 constexpr std::size_t offset_0x10 = 0x10u;
 static_assert(field_is_at_offset<offset_0x10, uint32_t>);
 extern "C" void bb_leaf_stores_all_bits_in_dword_field_0x10(ObjectWithFieldAt<offset_0x10, uint32_t> *object)
-{
-    object->field = UINT32_MAX;
-}
-
-constexpr std::size_t offset_0x2c = 0x2cu;
-static_assert(field_is_at_offset<offset_0x2c, uint32_t>);
-extern "C" void bb_leaf_stores_all_bits_in_dword_field_0x2c(ObjectWithFieldAt<offset_0x2c, uint32_t> *object)
 {
     object->field = UINT32_MAX;
 }

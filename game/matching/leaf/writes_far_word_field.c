@@ -7,16 +7,6 @@
 
 #include <stdint.h>
 
-enum { offset_0xbe = 0xbe };
-struct object_with_word_at_0xbe {
-    uint8_t unknown_before_field[offset_0xbe];
-    uint16_t field;
-} __attribute__((packed));
-void leaf_writes_far_word_field_0xbe(struct object_with_word_at_0xbe *object, uint16_t value)
-{
-    object->field = value;
-}
-
 enum { offset_0x114 = 0x114 };
 struct object_with_word_at_0x114 {
     uint8_t unknown_before_field[offset_0x114];

@@ -6,16 +6,6 @@
 
 #include <stdint.h>
 
-enum { offset_0x1 = 0x1 };
-struct object_with_qword_at_0x1 {
-    uint8_t unknown_before_field[offset_0x1];
-    uint64_t field;
-} __attribute__((packed));
-void leaf_writes_qword_field_0x1(struct object_with_qword_at_0x1 *object, uint64_t value)
-{
-    object->field = value;
-}
-
 enum { offset_0x8 = 0x8 };
 struct object_with_qword_at_0x8 {
     uint8_t unknown_before_field[offset_0x8];

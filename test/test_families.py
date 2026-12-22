@@ -114,7 +114,8 @@ class FakeImage:
         return off if 0 <= off < len(self.data) else None
 
 
-def scanner(code: bytes, functions, named=(), relocated=(), in_source=(), patched=(), pointed=()):
+def scanner(code: bytes, functions, named=(), relocated=(), in_source=(), patched=(), pointed=(),
+            libraries=(), proprietary=()):
     s = object.__new__(family_scan.Scanner)
     s.image = FakeImage(code)
     s.functions = list(functions)
@@ -123,7 +124,8 @@ def scanner(code: bytes, functions, named=(), relocated=(), in_source=(), patche
     s.pointed = sorted(pointed)
     s.in_source = set(in_source)
     s.patched = list(patched)
-    s.libraries = []
+    s.libraries = sorted(libraries)
+    s.proprietary = set(proprietary)
     return s
 
 
@@ -155,6 +157,14 @@ class ScannerGates(unittest.TestCase):
         self.assertEqual(scanner(code, functions, patched=[(0x40100f, 0x401010)]).classify(0, self.SHAPE)[0],
                          'community patch line in its extent')
         self.assertEqual(scanner(code, functions).classify(2, self.SHAPE)[0], 'shape')
+
+    def test_proprietary_library_excludes(self):
+        code, functions = self.layout()
+        libraries = [(0x401000, 0x40100f, 'licensed'), (0x401010, 0x40102f, 'engine')]
+        gated = scanner(code, functions, libraries=libraries, proprietary={'licensed'})
+        self.assertEqual(gated.classify(0, self.SHAPE)[0], 'in a proprietary library (game/library_scope.csv)')
+        self.assertEqual(gated.classify(1, self.SHAPE)[0], 'member')
+        self.assertEqual(scanner(code, functions, libraries=libraries).classify(0, self.SHAPE)[0], 'member')
 
     def test_short_extent_excludes(self):
         code = b'\xc3' + b'\x90' * 7 + b'\xc3' + PADDING_15

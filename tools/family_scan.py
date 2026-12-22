@@ -162,6 +162,7 @@ class Scanner:
         self.in_source = source_addresses(root)
         self.patched = patched_ranges(patches) if patches else []
         self.libraries = self._libraries()
+        self.proprietary = fam.proprietary_libraries(root)
 
     def _libraries(self) -> list[tuple[int, int, str]]:
         path = os.path.join(self.root, 'symbols', 'source_files.csv')
@@ -218,6 +219,8 @@ class Scanner:
             return 'extent under 14 bytes'
         if overlaps(self.relocated, address, address + extent):
             return 'relocation in its extent'
+        if self.library(address) in self.proprietary:
+            return 'in a proprietary library (game/library_scope.csv)'
         if address in self.named:
             return 'already in symbols/functions.csv'
         if address in self.in_source:

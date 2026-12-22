@@ -1,7 +1,4 @@
 function,cases,option,total,passed,failed,quarantined,source,date
-leaf_returns_float_zero_004f2320,edge,,3,3,0,0,ed18318a0ae443fd,2026-12-20
-leaf_returns_float_zero_009c6250,edge,,3,3,0,0,ed18318a0ae443fd,2026-12-20
-leaf_returns_float_zero_009e4c40,edge,,3,3,0,0,ed18318a0ae443fd,2026-12-20
 leaf_returns_float_zero_01395ed0,edge,,3,3,0,0,ed18318a0ae443fd,2026-12-20
 leaf_returns_float_zero_01395ee0,edge,,3,3,0,0,ed18318a0ae443fd,2026-12-20
 leaf_returns_float_zero_01659310,edge,,3,3,0,0,ed18318a0ae443fd,2026-12-20
@@ -50,8 +47,6 @@ leaf_returns_float_zero_021da990,edge,,3,3,0,0,ed18318a0ae443fd,2026-12-20
 leaf_returns_float_zero_0271cb50,edge,,3,3,0,0,ed18318a0ae443fd,2026-12-20
 leaf_returns_float_zero_02783c60,edge,,3,3,0,0,ed18318a0ae443fd,2026-12-20
 leaf_returns_float_zero_02785500,edge,,3,3,0,0,ed18318a0ae443fd,2026-12-20
-leaf_returns_float_zero_027d7dc0,edge,,3,3,0,0,ed18318a0ae443fd,2026-12-20
-leaf_returns_float_zero_028f4c30,edge,,3,3,0,0,ed18318a0ae443fd,2026-12-20
 leaf_returns_float_zero_02a8ecb0,edge,,3,3,0,0,ed18318a0ae443fd,2026-12-20
 leaf_returns_float_zero_02a8ee10,edge,,3,3,0,0,ed18318a0ae443fd,2026-12-20
 leaf_returns_float_zero_02c0c460,edge,,3,3,0,0,ed18318a0ae443fd,2026-12-20

@@ -1,8 +1,4 @@
 address,size,extent,value,status
-0x004c5660,32,32,,verified
-0x00cec450,32,32,,verified
-0x0112c0d0,32,32,,verified
-0x01207140,32,32,,verified
 0x01467690,32,32,,verified
 0x014676c0,32,32,,verified
 0x0198a4c0,32,32,,verified

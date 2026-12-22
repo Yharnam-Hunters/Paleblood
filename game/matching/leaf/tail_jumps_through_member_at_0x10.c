@@ -19,34 +19,16 @@ struct owner {
     struct object *member;
 };
 
-enum { slot_0x10 = 0x10 };
-uint64_t leaf_tail_jumps_through_member_at_0x10_0x10(const struct owner *owner)
-{
-    return owner->member->virtual_table[slot_0x10 / sizeof(method)](owner->member);
-}
-
 enum { slot_0x18 = 0x18 };
 uint64_t leaf_tail_jumps_through_member_at_0x10_0x18(const struct owner *owner)
 {
     return owner->member->virtual_table[slot_0x18 / sizeof(method)](owner->member);
 }
 
-enum { slot_0x20 = 0x20 };
-uint64_t leaf_tail_jumps_through_member_at_0x10_0x20(const struct owner *owner)
-{
-    return owner->member->virtual_table[slot_0x20 / sizeof(method)](owner->member);
-}
-
 enum { slot_0x28 = 0x28 };
 uint64_t leaf_tail_jumps_through_member_at_0x10_0x28(const struct owner *owner)
 {
     return owner->member->virtual_table[slot_0x28 / sizeof(method)](owner->member);
-}
-
-enum { slot_0x30 = 0x30 };
-uint64_t leaf_tail_jumps_through_member_at_0x10_0x30(const struct owner *owner)
-{
-    return owner->member->virtual_table[slot_0x30 / sizeof(method)](owner->member);
 }
 
 enum { slot_0x38 = 0x38 };
@@ -59,12 +41,6 @@ enum { slot_0x40 = 0x40 };
 uint64_t leaf_tail_jumps_through_member_at_0x10_0x40(const struct owner *owner)
 {
     return owner->member->virtual_table[slot_0x40 / sizeof(method)](owner->member);
-}
-
-enum { slot_0x48 = 0x48 };
-uint64_t leaf_tail_jumps_through_member_at_0x10_0x48(const struct owner *owner)
-{
-    return owner->member->virtual_table[slot_0x48 / sizeof(method)](owner->member);
 }
 
 enum { slot_0x50 = 0x50 };
@@ -83,18 +59,6 @@ enum { slot_0x60 = 0x60 };
 uint64_t leaf_tail_jumps_through_member_at_0x10_0x60(const struct owner *owner)
 {
     return owner->member->virtual_table[slot_0x60 / sizeof(method)](owner->member);
-}
-
-enum { slot_0x68 = 0x68 };
-uint64_t leaf_tail_jumps_through_member_at_0x10_0x68(const struct owner *owner)
-{
-    return owner->member->virtual_table[slot_0x68 / sizeof(method)](owner->member);
-}
-
-enum { slot_0x70 = 0x70 };
-uint64_t leaf_tail_jumps_through_member_at_0x10_0x70(const struct owner *owner)
-{
-    return owner->member->virtual_table[slot_0x70 / sizeof(method)](owner->member);
 }
 
 enum { slot_0x78 = 0x78 };

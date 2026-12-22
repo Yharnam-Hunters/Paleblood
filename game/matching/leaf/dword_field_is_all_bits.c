@@ -7,16 +7,6 @@
 
 #include <stdint.h>
 
-enum { offset_0x18 = 0x18 };
-struct object_with_dword_at_0x18 {
-    uint8_t unknown_before_field[offset_0x18];
-    uint32_t field;
-} __attribute__((packed));
-_Bool leaf_dword_field_is_all_bits_0x18(const struct object_with_dword_at_0x18 *object)
-{
-    return object->field == UINT32_MAX;
-}
-
 enum { offset_0x50 = 0x50 };
 struct object_with_dword_at_0x50 {
     uint8_t unknown_before_field[offset_0x50];

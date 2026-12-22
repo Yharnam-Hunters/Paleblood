@@ -1,7 +1,6 @@
 # Game addresses that were declared by more than one RT_GLOBAL / RT_ORIGINAL when the check was added.
 # Cleanup: declare each once in a header next to its system and include it, then remove the line. This list may only
 # shrink. (the text after # is informational)
-0x005696e0  # game/engine/deleting_destructors.cpp:destructor_005696e0, game/engine/keyed_store_and_layout_block.cpp:destructor_005696e0, game/engine/member_destroying_destructors.cpp:destroy_base
 0x00829a90  # game/frame_timing/part_0x10_update.cpp:allocator_free_headed, game/loading/fios.h:allocator_free_headed
 0x0139cd80  # game/ai/area_block_step.h:debug_menu_add, game/ai/debug_display.cpp:debug_menu_add
 0x013a2a00  # game/ai/debug_display.cpp:debug_menu_find, game/menu/scaleform_glue.h:registry_find
@@ -39,7 +38,6 @@
 0x024f8460  # game/engine/fixed_allocator.h:tree_remove, game/engine/robust_heap.h:tree_remove
 0x025711d0  # game/render/present_record_builder.h:record_normalize_mode3, game/render/resource_descriptor_builder.h:normalize
 0x027286b0  # game/engine/block_init_and_owned_release_families.cpp:before_counted_release, game/engine/forwarding_method_families.cpp:pass_target
-0x027ee1e0  # game/engine/heap_buffer_owner_families.cpp:counted_object_released, game/engine/scaleform_member_release.cpp:release_counted
 0x02a1a1b0  # game/engine/variant_string_pool_families.cpp:engine_memcpy, game/loading/file_copy_resource.h:engine_memcpy, game/loading/memory_stream.h:engine_memcpy, game/menu/scaleform_glue.h:copy_memory, game/render/swap_chain_resource_info.h:copy_initial_span
 0x02a279a0  # game/engine/wide_string_assign.h:wide_string_assign_from, game/loading/disk_file_device.h:wide_string_assign_part
 0x02a27b60  # game/engine/wide_string_assign.cpp:throw_too_long, game/engine/wide_string_assign_repeated.cpp:throw_too_long
@@ -128,7 +126,7 @@
 0x057b3240  # game/engine/small_object_allocator_construct.cpp:locked_vtable, game/engine/small_object_allocator_destroy.cpp:locked_vtable
 0x057e40f8  # game/engine/thread_allocator_free.h:thread_allocator_offset, game/frame_timing/part_0x10_update.cpp:thread_allocator_offset, game/loading/fios.h:thread_allocator_offset, game/physics/instance_construct.cpp:thread_allocator_offset
 0x057e4568  # game/engine/temporary_heap.h:thread_heap_offset, game/loading/disk_file_device.h:thread_heap_offset
-0x057e7320  # game/engine/array_resize_families.cpp:array_heap, game/engine/block_at_0xa0_family.cpp:global_allocator, game/engine/deleting_destructors.cpp:object_allocator, game/engine/heap_buffer_owner_families.cpp:global_heap, game/engine/keyed_store_and_layout_block.cpp:object_allocator, game/engine/member_destroying_destructors.cpp:object_allocator, game/engine/scaleform_member_release.cpp:object_allocator
+0x057e7320  # game/engine/deleting_destructors.cpp:object_allocator, game/engine/global_heap_free_family.cpp:global_heap
 0x058018b0  # game/ai/area_block_step.h:shape_heap, game/engine/block_init_and_owned_release_families.cpp:storage_allocator, game/engine/instance_update.cpp:list_allocator, game/engine/small_relative_families.cpp:havok_heap, game/physics/instance_construct.cpp:shape_heap
 0x058b3570  # game/ai/area_block_step.h:debug_menu_manager_instance, game/ai/debug_display.cpp:debug_menu_manager_instance, game/engine/debug_menu_entry_family.cpp:debug_menu_manager_instance, game/menu/scaleform_glue.h:named_resource_registry
 0x0593b0a0  # game/ai/debug_display.cpp:world_ai_manager_instance, game/ai/goals.h:world_ai_manager_instance

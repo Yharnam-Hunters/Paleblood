@@ -1,7 +1,4 @@
 function,cases,option,total,passed,failed,quarantined,source,date
-leaf_returns_second_argument_00713ed0,edge,,2,2,0,0,9e16e64fe0f75e29,2026-11-10
-leaf_returns_second_argument_00844010,edge,,2,2,0,0,9e16e64fe0f75e29,2026-11-10
-leaf_returns_second_argument_009e8820,edge,,2,2,0,0,9e16e64fe0f75e29,2026-11-10
 leaf_returns_second_argument_017cf6f0,edge,,2,2,0,0,9e16e64fe0f75e29,2026-11-10
 leaf_returns_second_argument_01fdb480,edge,,2,2,0,0,9e16e64fe0f75e29,2026-11-10
 leaf_returns_second_argument_028c5440,edge,,2,2,0,0,9e16e64fe0f75e29,2026-11-10

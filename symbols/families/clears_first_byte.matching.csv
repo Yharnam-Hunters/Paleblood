@@ -1,5 +1,5 @@
 address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
-0x014a48a0,leaf_clears_first_byte_014a48a0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_first_byte.c,3080efed447d0a27,2026-12-16
-0x02b12d50,leaf_clears_first_byte_02b12d50,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_first_byte.c,3080efed447d0a27,2026-12-16
-0x02f9a7c0,leaf_clears_first_byte_02f9a7c0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_first_byte.c,3080efed447d0a27,2026-12-16
-0x02f9a7e0,leaf_clears_first_byte_02f9a7e0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_first_byte.c,3080efed447d0a27,2026-12-16
+0x014a48a0,leaf_clears_first_byte_014a48a0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_first_byte.c,3080efed447d0a27,2026-12-21
+0x02b12d50,leaf_clears_first_byte_02b12d50,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_first_byte.c,3080efed447d0a27,2026-12-21
+0x02f9a7c0,leaf_clears_first_byte_02f9a7c0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_first_byte.c,3080efed447d0a27,2026-12-21
+0x02f9a7e0,leaf_clears_first_byte_02f9a7e0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_first_byte.c,3080efed447d0a27,2026-12-21

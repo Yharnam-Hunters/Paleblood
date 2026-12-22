@@ -1,8 +1,4 @@
 function,cases,option,total,passed,failed,quarantined,source,date
-leaf_forwards_to_delegate_at_0x10_00f70e10,edge,,3,3,0,0,e195fda30234344d,2026-12-20
-leaf_forwards_to_delegate_at_0x10_00f70ec0,edge,,3,3,0,0,e195fda30234344d,2026-12-20
-leaf_forwards_to_delegate_at_0x10_00f70f70,edge,,3,3,0,0,e195fda30234344d,2026-12-20
-leaf_forwards_to_delegate_at_0x10_00f71020,edge,,3,3,0,0,e195fda30234344d,2026-12-20
 leaf_forwards_to_delegate_at_0x10_021dbd00,edge,,3,3,0,0,e195fda30234344d,2026-12-20
 leaf_forwards_to_delegate_at_0x10_02242a10,edge,,3,3,0,0,e195fda30234344d,2026-12-20
 leaf_forwards_to_delegate_at_0x10_02242ac0,edge,,3,3,0,0,e195fda30234344d,2026-12-20

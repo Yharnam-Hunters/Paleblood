@@ -7,13 +7,6 @@
 
 #include "object_field.h"
 
-constexpr std::size_t offset_0x18 = 0x18u;
-static_assert(field_is_at_offset<offset_0x18, uint32_t>);
-extern "C" bool bb_leaf_dword_field_is_all_bits_0x18(const ObjectWithFieldAt<offset_0x18, uint32_t> *object)
-{
-    return object->field == UINT32_MAX;
-}
-
 constexpr std::size_t offset_0x50 = 0x50u;
 static_assert(field_is_at_offset<offset_0x50, uint32_t>);
 extern "C" bool bb_leaf_dword_field_is_all_bits_0x50(const ObjectWithFieldAt<offset_0x50, uint32_t> *object)

@@ -76,13 +76,6 @@ extern "C" uint64_t bb_leaf_reads_byte_field_0x17(const ObjectWithFieldAt<offset
     return object->field;
 }
 
-constexpr std::size_t offset_0x19 = 0x19u;
-static_assert(field_is_at_offset<offset_0x19, uint8_t>);
-extern "C" uint64_t bb_leaf_reads_byte_field_0x19(const ObjectWithFieldAt<offset_0x19, uint8_t> *object)
-{
-    return object->field;
-}
-
 constexpr std::size_t offset_0x20 = 0x20u;
 static_assert(field_is_at_offset<offset_0x20, uint8_t>);
 extern "C" uint64_t bb_leaf_reads_byte_field_0x20(const ObjectWithFieldAt<offset_0x20, uint8_t> *object)
@@ -97,30 +90,9 @@ extern "C" uint64_t bb_leaf_reads_byte_field_0x28(const ObjectWithFieldAt<offset
     return object->field;
 }
 
-constexpr std::size_t offset_0x29 = 0x29u;
-static_assert(field_is_at_offset<offset_0x29, uint8_t>);
-extern "C" uint64_t bb_leaf_reads_byte_field_0x29(const ObjectWithFieldAt<offset_0x29, uint8_t> *object)
-{
-    return object->field;
-}
-
-constexpr std::size_t offset_0x31 = 0x31u;
-static_assert(field_is_at_offset<offset_0x31, uint8_t>);
-extern "C" uint64_t bb_leaf_reads_byte_field_0x31(const ObjectWithFieldAt<offset_0x31, uint8_t> *object)
-{
-    return object->field;
-}
-
 constexpr std::size_t offset_0x5c = 0x5cu;
 static_assert(field_is_at_offset<offset_0x5c, uint8_t>);
 extern "C" uint64_t bb_leaf_reads_byte_field_0x5c(const ObjectWithFieldAt<offset_0x5c, uint8_t> *object)
-{
-    return object->field;
-}
-
-constexpr std::size_t offset_0x78 = 0x78u;
-static_assert(field_is_at_offset<offset_0x78, uint8_t>);
-extern "C" uint64_t bb_leaf_reads_byte_field_0x78(const ObjectWithFieldAt<offset_0x78, uint8_t> *object)
 {
     return object->field;
 }

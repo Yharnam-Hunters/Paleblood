@@ -1,8 +1,4 @@
 address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
-0x00f70e10,leaf_forwards_to_delegate_at_0x10_00f70e10,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/forwards_to_delegate_at_0x10.cpp,5b9646d6141e01bd,2026-12-20
-0x00f70ec0,leaf_forwards_to_delegate_at_0x10_00f70ec0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/forwards_to_delegate_at_0x10.cpp,5b9646d6141e01bd,2026-12-20
-0x00f70f70,leaf_forwards_to_delegate_at_0x10_00f70f70,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/forwards_to_delegate_at_0x10.cpp,5b9646d6141e01bd,2026-12-20
-0x00f71020,leaf_forwards_to_delegate_at_0x10_00f71020,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/forwards_to_delegate_at_0x10.cpp,5b9646d6141e01bd,2026-12-20
 0x021dbd00,leaf_forwards_to_delegate_at_0x10_021dbd00,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/forwards_to_delegate_at_0x10.cpp,5b9646d6141e01bd,2026-12-20
 0x02242a10,leaf_forwards_to_delegate_at_0x10_02242a10,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/forwards_to_delegate_at_0x10.cpp,5b9646d6141e01bd,2026-12-20
 0x02242ac0,leaf_forwards_to_delegate_at_0x10_02242ac0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/forwards_to_delegate_at_0x10.cpp,5b9646d6141e01bd,2026-12-20

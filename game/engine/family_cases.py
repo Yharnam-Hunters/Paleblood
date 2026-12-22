@@ -32,22 +32,15 @@ parallel slot arrays (slot_blocks_family.cpp), keeping the slots or moving the l
 The cases run both ways over empty, negative and small counts, with and without empty slots, and
 with frees that rewrite an id, the count or the blocks array, which show the id is read before the
 free and the count and the array after it (each with a control mutant).
-destroys_heap_buffer_owner_directly, destroys_heap_buffer_owner_through_base_at_0x38,
-destroys_heap_buffer_owner_through_base_at_0x48 and frees_to_global_heap: the copies of a
-destructor body entered at the owner or through one of two bases, and of a free to the heap the
-global at 0x057e7320 points at (heap_buffer_owner_families.cpp). Their cases are
-heap_buffer_owner_family_cases.py's, at each member's own address.
+frees_to_global_heap: the copies of a free to the heap the global at 0x057e7320 points at
+(global_heap_free_family.cpp). Its cases are global_heap_free_family_cases.py's, at each
+member's own address.
 destroys_with_0x010f6190_then_deletes and the seven other destroys_with_..._then_deletes families
 (destroy_then_delete_families.cpp): the copies of eight deleting destructors, one destructor each.
 Their cases are destroy_then_delete_family_cases.py's, at each member's own address.
 forwards_to_registry_member_with_0x013878a0 and the seven other forwards_to_registry_member_with_
 families (named_registry.h): forwarders to a registry member 0x10 or 0x18 bytes in.
 Their cases are registry_member_thunk_family_cases.py's, at each member's own address.
-
-dispatches_on_slot_match_with_member_0x68/_0x70 and visits_base_pairs_and_entries_at_0x70/_0x78:
-four scaleform families, two pairs that differ only in one member offset; their cases are in
-game/engine/tests/scaleform_visit_dispatch_cases.py and their control mutants in
-game/engine/tests/scaleform_visit_dispatch_mutants.c.
 
 stores_vtable_0x0579c8a0_releases_members_then_destroys and
 stores_vtable_0x0579c8a0_releases_members_destroys_then_deletes: the copies of one class's
@@ -72,11 +65,10 @@ set; ids missing below, inside and above a run; ids 0, all bits and the seed; an
 table; equal outer ids (the first in order is taken).
 
 reallocates_array_of_8_byte_4_aligned_elements, reallocates_array_of_16_byte_elements,
-reallocates_array_of_24_byte_handle_records, erases_range_of_24_byte_handle_records and
-resizes_heap_array_of_8_byte_elements: the copies of an engine array's reallocation for three
-element types, of a range erase from an array of the third, and of a resize of an array whose buffer comes from the heap at 0x057e7320
-(array_resize_families.cpp). Their cases are array_resize_family_cases.py's, at each member's
-own address.
+reallocates_array_of_24_byte_handle_records and erases_range_of_24_byte_handle_records: the copies
+of an engine array's reallocation for three element types and of a range erase from an array of
+the third (array_resize_families.cpp). Their cases are array_resize_family_cases.py's, at each
+member's own address.
 
 The kind-sized storage families (game/engine/kind_sized_storage.cpp) run every kind and count rule
 (kinds 4 and 6 with and without the ignored low bit, other kinds, a second answer that differs from
@@ -104,10 +96,6 @@ sides of 1 (and their extremes), and signal sets that clear the holder's work or
 
 creates_0xe40_byte_object_with_0x020e9820 (object_create_family.cpp): the allocation succeeding
 (the constructor's result ignored) or failing.
-
-frees_block_at_0xa0_then_destroys_base_0x00569a90 (block_at_0xa0_family.cpp): no block, a block
-with and without data, and first frees that clear or swap the block field or repoint the
-allocator global (both read again for the second free).
 
 destroys_owner_of_two_objects and deletes_owner_of_two_objects (owner_of_two_family.cpp): no
 objects, either or both, first releases that clear or swap the second field, a second release
@@ -148,10 +136,9 @@ block_init_and_owned_release_family_cases.py's, at each member's own address.
 
 frees_8_byte_block_through_0x05ac8288, frees_sized_block_aligned_8_through_0x05ac8288,
 allocates_aligned_8_through_0x05ac8288, allocates_with_alignment_through_0x05ac8288,
-resets_with_0x02c375e0_and_returns_object, releases_value_at_0x8_with_0x005c14d0_then_clears_kind
-and equals_by_kind_and_16_bytes_at_0x10 (allocator_forward_and_equality_families.cpp): the copies
-of seven short functions. Their cases are allocator_forward_and_equality_family_cases.py's, at
-each member's own address.
+resets_with_0x02c375e0_and_returns_object and equals_by_kind_and_16_bytes_at_0x10
+(allocator_forward_and_equality_families.cpp): the copies of six short functions. Their cases
+are allocator_forward_and_equality_family_cases.py's, at each member's own address.
 """
 from __future__ import annotations
 
@@ -539,60 +526,12 @@ def virtual_delete_cases(address: str, value: int | None) -> list[dict]:
 
 
 
-RELEASE_COUNTED = '0x027ee1e0'
-
-DESTROY_BASE = '0x006f92f0'
       # a stand-in for the allocator's slot 0x68, stubbed
 
 
-def member_release_case(case_id: str, address: str, member: str | int, count: int | None, seed: int,
-                        freed: bool = False) -> dict:
-    """A holder whose +0xc0 is MEMBER: 0, a tagged value, or 'counted' (a buffer whose dword at
-    +0x20 is COUNT). The release function (when the masked count is not 0) and the base
-    destructor are stubs comparing their object and the bytes behind it (the vtable already
-    stored, the count already decremented)."""
-    holder = bytearray((seed * 13 + i) & 0xff for i in range(0xd0))
-    holder[0xc0:0xc8] = (0 if member == 'counted' else member).to_bytes(8, 'little')
-    case = {'schema': 1, 'address': address, 'id': case_id, 'returns': 'void',
-            'buffers': {'holder': {'size': 0xd0, 'bytes': holder.hex()}},
-            'memory': [], 'imports': [], 'stubs': [],
-            'args': {'rdi': 'buf:holder', 'rsi': '0x1111111111111111', 'rax': '0x5aa5c33c0ff0e11e'}}
-    if member == 'counted':
-        counted = bytearray((seed * 7 + i) & 0xff for i in range(0x28))
-        counted[0x20:0x24] = count.to_bytes(4, 'little')
-        case['buffers']['counted'] = {'size': 0x28, 'bytes': counted.hex()}
-        case['memory'].append({'addr': 'buf:holder+0xc0', 'pointer': 'counted'})
-        if count & 0x3fffff:
-            case['stubs'].append({'address': RELEASE_COUNTED, 'argc': 1, 'ret': seed,
-                                  'argmem': [{'arg': 0, 'size': 0x28}]})
-    case['stubs'].append({'address': DESTROY_BASE, 'argc': 1, 'ret': 0,
-                          'argmem': [{'arg': 0, 'offset': 0xc0, 'size': 8}]})
-    if freed:
-        # The deleting twin: then the allocator's slot 0x68, comparing the allocator and the holder.
-        case['returns'] = 'i64'
-        case['buffers'].update({'allocator': {'size': 0x20, 'bytes': bytes((seed * 3 + i) & 0xff for i in range(0x20)).hex()},
-                                'allocator_table': {'size': 0x80}})
-        case['memory'] += [{'addr': OBJECT_ALLOCATOR, 'pointer': 'allocator'},
-                           {'addr': 'buf:allocator+0x0', 'pointer': 'allocator_table'},
-                           {'addr': 'buf:allocator_table+0x68', 'guest': ALLOCATOR_FREE}]
-        case['stubs'].append({'address': ALLOCATOR_FREE, 'argc': 2, 'ret': seed << 40 | 0xf3ee})
-    return case
 
 
 
-def member_release_cases(address: str, value: int | None, freed: bool = False) -> list[dict]:
-    """No member; a tagged one; a counted one with the count 5, 0x400000 (masked 0: no release)
-    and 0xffc00001 (masked 1). FREED: the deleting twin's cases."""
-    return [member_release_case('none', address, 0, None, 3, freed),
-            member_release_case('tagged', address, 0x123457, None, 5, freed),
-            member_release_case('counted', address, 'counted', 5, 7, freed),
-            member_release_case('counted_masked_zero', address, 'counted', 0x400000, 11, freed),
-            member_release_case('counted_high_bits', address, 'counted', 0xffc00001, 13, freed)]
-
-
-
-def member_release_free_cases(address: str, value: int | None) -> list[dict]:
-    return member_release_cases(address, value, freed=True)
 
 
 
@@ -643,32 +582,8 @@ def static_identity_cases(family: str):
                 for start in (0, 1, 0xff, 0x100)]
     return cases
 
-RELEASE_FUNCTION = '0x00400240'
-   # a stand-in for slot 0x18 of the member's table, stubbed
-RELEASE_SLOT = 0x18
 
 
-
-def release_member_cases(address: str, value: int | None) -> list[dict]:
-    """No member at +8 (only the vtable is stored), and a member whose table's slot 0x18 is a stub
-    comparing the member; the object starts all ones and as a pattern."""
-    out = []
-    for seed, fill in ((3, 0xff), (5, None)):
-        body = bytes(fill if fill is not None else (seed * 11 + i) & 0xff for i in range(0x20))
-        for member in (False, True):
-            c = {'schema': 1, 'address': address, 'id': f'{"member" if member else "no_member"}_{seed}',
-                 'returns': 'void', 'buffers': {'object': {'size': 0x20, 'bytes': body.hex()}},
-                 'memory': [{'addr': 'buf:object+0x8', 'bytes': bytes(8).hex()}], 'imports': [], 'stubs': [],
-                 'args': {'rdi': 'buf:object', 'rsi': '0x2222222222222222', 'rax': '0x5aa5c33c0ff0e11e'}}
-            if member:
-                c['buffers']['member'] = {'size': 0x10, 'bytes': bytes((seed + i) & 0xff for i in range(0x10)).hex()}
-                c['buffers']['table'] = {'size': 0x20}
-                c['memory'] = [{'addr': 'buf:object+0x8', 'pointer': 'member'},
-                               {'addr': 'buf:member+0x0', 'pointer': 'table'},
-                               {'addr': f'buf:table+0x{RELEASE_SLOT:x}', 'guest': RELEASE_FUNCTION}]
-                c['stubs'] = [{'address': RELEASE_FUNCTION, 'argc': 1, 'ret': seed}]
-            out.append(c)
-    return out
 
 
 
@@ -1026,59 +941,12 @@ def element_array_cases(address: str, value: int | None) -> list[dict]:
 
 
 
-MEMBER_DESTRUCTOR = '0x005c9010'
-BASE_DESTRUCTOR = '0x005696e0'
-MEMBER_RELEASE = '0x0045a4c0'
-CLASS_HEAD = 0x70                  # the bytes before the member at +0x70: the tables and +0x68
 
-
-def member_destroying_object_buffer(seed: int, size: int = 0x100) -> dict:
-    return {'size': size, 'bytes': bytes((seed * 29 + i * 7) & 0xff for i in range(size)).hex()}
-
-
-def member_destroying_cases(member: int, adjust: int, frees: bool, releases: bool):
-    """An object (thunks get it at +ADJUST) whose member at +MEMBER goes to the member destructor,
-    then the object to the base destructor (stubs comparing their argument; for RELEASES the
-    destructor also sees the object's first 0x70 bytes still untouched, and the base destructor
-    sees the two tables stored); RELEASES: the member at +0x68 set (released with a stub comparing
-    it) or null. FREES: then slot 0x68 of the allocator the global points at, a stub comparing the
-    allocator and the object, whose result comes back."""
-    def cases(address: str, value: int | None) -> list[dict]:
-        out = []
-        for case_id, seed, released in (('released', 3, True), ('no_release', 5, False)):
-            if not releases:
-                case_id = f'object_{seed}'
-            case = {'schema': 1, 'address': address, 'id': case_id, 'returns': 'i64' if frees else 'void',
-                    'buffers': {'object': member_destroying_object_buffer(seed)}, 'memory': [], 'imports': [],
-                    'stubs': [{'address': MEMBER_DESTRUCTOR, 'argc': 1, 'ret': seed},
-                              {'address': BASE_DESTRUCTOR, 'argc': 1, 'ret': seed + 1}],
-                    'args': {'rdi': f'buf:object+0x{adjust:x}', 'rsi': hex(0x1111111111111111 * (seed & 0xf)),
-                             'rax': '0x5aa5c33c0ff0e11e'}}
-            if releases:
-                case['stubs'][0]['argmem'] = [{'arg': 0, 'offset': -member, 'size': CLASS_HEAD}]
-                case['stubs'][1]['argmem'] = [{'arg': 0, 'offset': 0, 'size': CLASS_HEAD}]
-                case['stubs'].append({'address': MEMBER_RELEASE, 'argc': 1, 'ret': seed + 2})
-                if released:
-                    case['buffers']['released'] = member_destroying_object_buffer(seed + 7, 0x20)
-                    case['memory'].append({'addr': 'buf:object+0x68', 'pointer': 'released'})
-                else:
-                    case['memory'].append({'addr': 'buf:object+0x68', 'bytes': '00' * 8})
-            if frees:
-                case['buffers'].update({'allocator': member_destroying_object_buffer(seed + 1, 0x20), 'allocator_table': {'size': 0x80}})
-                case['memory'] += [{'addr': OBJECT_ALLOCATOR, 'pointer': 'allocator'},
-                                   {'addr': 'buf:allocator+0x0', 'pointer': 'allocator_table'},
-                                   {'addr': 'buf:allocator_table+0x68', 'guest': ALLOCATOR_FREE}]
-                case['stubs'].append({'address': ALLOCATOR_FREE, 'argc': 2, 'ret': seed << 40 | 0xf3ee})
-            out.append(case)
-        return out
-    return cases
 
 
 
 
 SLOT_STAND_IN = '0x00400240'        # a stand-in for the virtual slot a case calls, stubbed
-ADJUSTED_DESTRUCTOR = '0x005696e0'
-ADJUSTED_ALLOCATOR = '0x057e7320'   # the global that points at the allocator (free: slot 0x68)
 COMPARE_BYTES = '0x02fbe638'
 COPY_BYTES = '0x02fbe578'
 FIND_ENTRY = '0x02e3b0f0'
@@ -1104,21 +972,6 @@ def make_case(address: str, case_id: str, returns: str, args: dict, buffers: dic
     return {'schema': 1, 'address': address, 'id': case_id, 'returns': returns, 'buffers': buffers,
             'memory': memory, 'imports': [], 'stubs': stubs, 'args': regs}
 
-
-def adjusting_free_cases(address: str, value: int | None) -> list[dict]:
-    """The pointer is 0x20 bytes into the object: the destructor (a stub comparing the object),
-    then the allocator's slot 0x68 (a stub comparing the allocator and the object), whose result
-    comes back; two seeds."""
-    out = []
-    for seed in (3, 5):
-        buffers = {'object': filled(seed, 0x60), 'allocator': filled(seed + 1, 0x20), 'allocator_table': {'size': 0x80}}
-        memory = [{'addr': ADJUSTED_ALLOCATOR, 'pointer': 'allocator'},
-                  {'addr': 'buf:allocator+0x0', 'pointer': 'allocator_table'},
-                  {'addr': 'buf:allocator_table+0x68', 'guest': SLOT_STAND_IN}]
-        stubs = [{'address': ADJUSTED_DESTRUCTOR, 'argc': 1, 'ret': seed},
-                 {'address': SLOT_STAND_IN, 'argc': 2, 'ret': seed << 40 | 0xf3ee}]
-        out.append(make_case(address, f'object_{seed}', 'i64', {'rdi': 'buf:object+0x20'}, buffers, memory, stubs))
-    return out
 
 
 def interface_query_cases(address: str, value: int | None) -> list[dict]:
@@ -1272,9 +1125,6 @@ CASES = {'initialize_static_wide_string': static_wide_string_cases,
          'destroys_with_0x01401dc0_then_deletes': destroy_then_delete_cases('0x01401dc0'),
          'destroys_with_0x01640e70_then_deletes': destroy_then_delete_cases('0x01640e70'),
          'destroys_with_0x0139c4f0_then_deletes': destroy_then_delete_cases('0x0139c4f0'),
-         'destroys_with_0x007164e0_then_frees': destroy_then_delete_cases('0x007164e0', freed=True),
-         'destroys_with_0x005696e0_then_frees': destroy_then_delete_cases('0x005696e0', freed=True),
-         'destroys_with_0x006fa840_then_frees': destroy_then_delete_cases('0x006fa840', freed=True),
          'destroys_with_0x0045a480_then_frees': destroy_then_delete_cases('0x0045a480', freed=True),
          'calls_empty_destructor_then_deletes': destroy_then_delete_cases(None),
          'deletes_object': single_call_cases(OPERATOR_DELETE, SHARED_DESTRUCTOR),
@@ -1305,12 +1155,8 @@ CASES = {'initialize_static_wide_string': static_wide_string_cases,
          'destroys_with_0x016ea820_then_deletes': destroy_then_delete_cases('0x016ea820'),
          'destroys_with_0x02afd720_then_deletes': destroy_then_delete_cases('0x02afd720'),
          'destroys_with_0x0274a7f0_then_deletes': destroy_then_delete_cases('0x0274a7f0'),
-         'destroys_with_0x006fbd50_then_frees': destroy_then_delete_cases('0x006fbd50', freed=True),
 
-         'releases_member_at_0xc0_then_destroys_base': member_release_cases,
-         'releases_member_at_0xc0_then_destroys_and_frees': member_release_free_cases,
          **{name: static_vtable_cases(name) for name in STATIC_VTABLE_SETTERS},
-         'stores_vtable_0x05541b90_then_releases_member_at_8': release_member_cases,
          'reallocates_array64': array64_reserve_cases,
          'fills_3_slots_with_05ac5cac': slot_table_cases,
          'fills_1_slot_with_05ac5e6b': slot_table_cases,
@@ -1346,26 +1192,9 @@ CASES = {'initialize_static_wide_string': static_wide_string_cases,
          'stores_vtable_releases_tagged_string_0x38_then_destroys': tagged_string_destructor_cases,
          'stores_vtable_calls_slot_0x18_clears_flag_then_destroys': flagged_destructor_cases(False),
          'stores_vtable_calls_slot_0x18_clears_flag_destroys_then_deletes': flagged_destructor_cases(True),
-         'clears_hk_array_of_4_byte_elements': hk_array_cases,
          'clears_hk_array_of_8_byte_elements': hk_array_cases,
-         'clears_hk_array_of_16_byte_elements': hk_array_cases,
-         'clears_hk_array_of_32_byte_elements': hk_array_cases,
-         'clears_hk_array_of_64_byte_elements': hk_array_cases,
          'releases_0x18_byte_elements_at_0x18_then_empties': element_array_cases,
-         'destroys_member_0x68_then_base': member_destroying_cases(0x68, 0x0, False, False),
-         'destroys_member_0x68_and_base_then_frees': member_destroying_cases(0x68, 0x0, True, False),
-         'adjusts_0x20_destroys_member_0x68_then_base': member_destroying_cases(0x68, 0x20, False, False),
-         'adjusts_0x20_destroys_member_0x68_and_base_then_frees': member_destroying_cases(0x68, 0x20, True, False),
-         'adjusts_0x68_destroys_member_0x68_then_base': member_destroying_cases(0x68, 0x68, False, False),
-         'adjusts_0x68_destroys_member_0x68_and_base_then_frees': member_destroying_cases(0x68, 0x68, True, False),
-         'destroys_member_0x70_releases_0x68_then_base': member_destroying_cases(0x70, 0x0, False, True),
-         'destroys_member_0x70_releases_0x68_and_base_then_frees': member_destroying_cases(0x70, 0x0, True, True),
-         'adjusts_0x20_destroys_member_0x70_releases_0x68_then_base': member_destroying_cases(0x70, 0x20, False, True),
-         'adjusts_0x20_destroys_member_0x70_releases_0x68_and_base_then_frees': member_destroying_cases(0x70, 0x20, True, True),
-         'adjusts_0x70_destroys_member_0x70_releases_0x68_then_base': member_destroying_cases(0x70, 0x70, False, True),
-         'adjusts_0x70_destroys_member_0x70_releases_0x68_and_base_then_frees': member_destroying_cases(0x70, 0x70, True, True),
 
-         'thunk_minus_0x20_destroys_with_0x005696e0_then_frees': adjusting_free_cases,
          'queries_interface_0x04b2f0f0_or_0x04b2f320': interface_query_cases,
          'copies_entry_found_by_key_at_0x30': entry_copy_cases,
          'stores_entry_by_key_at_0x30': entry_store_cases,
@@ -1694,18 +1523,14 @@ _VARIANT_STRING_POOL = _load('variant_string_pool_family_cases')
 CASES.update({
     'sets_property_0x3ea_or_0x3eb_from_variant': _VARIANT_STRING_POOL.variant_property_cases,
     'copies_wide_string_at_0x28_on_thread_heap': _VARIANT_STRING_POOL.wide_string_copy_cases,
-    'appends_blocks_to_pool_slot_5_or_16': _VARIANT_STRING_POOL.pool_append_cases,
-    'assigns_created_string_unless_exception': _VARIANT_STRING_POOL.string_thunk_cases})
+    'appends_blocks_to_pool_slot_5_or_16': _VARIANT_STRING_POOL.pool_append_cases})
 
 
 def _owner(name: str):
-    return getattr(_load('heap_buffer_owner_family_cases'), name)
+    return getattr(_load('global_heap_free_family_cases'), name)
 
 
 CASES.update({
-    'destroys_heap_buffer_owner_directly': _owner('directly_cases'),
-    'destroys_heap_buffer_owner_through_base_at_0x38': _owner('through_base_at_0x38_cases'),
-    'destroys_heap_buffer_owner_through_base_at_0x48': _owner('through_base_at_0x48_cases'),
     'frees_to_global_heap': _owner('free_cases')})
 
 
@@ -1753,9 +1578,6 @@ MUTANTS = {
     'destroys_with_0x01401dc0_then_deletes': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'destroys_with_0x01640e70_then_deletes': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'destroys_with_0x0139c4f0_then_deletes': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
-    'destroys_with_0x007164e0_then_frees': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
-    'destroys_with_0x005696e0_then_frees': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
-    'destroys_with_0x006fa840_then_frees': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'destroys_with_0x0045a480_then_frees': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'calls_empty_destructor_then_deletes': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     # Each calls the other's callee: the shared destructor instead of operator delete and back.
@@ -1795,12 +1617,6 @@ MUTANTS = {
     'destroys_with_0x016ea820_then_deletes': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'destroys_with_0x02afd720_then_deletes': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'destroys_with_0x0274a7f0_then_deletes': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
-    'destroys_with_0x006fbd50_then_frees': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
-
-    # No call and no write. (A mutant reaching the vtable or the base destructor would need the
-    # game image, which the mutant library does not see.)
-    'releases_member_at_0xc0_then_destroys_base': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
-    'releases_member_at_0xc0_then_destroys_and_frees': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
 
     # Nothing stored. (A mutant storing the wrong vtable would need the game image.)
     'sets_static_vtable_at_0x05ac59b0': ['bb_mutant_does_nothing'],
@@ -1809,8 +1625,6 @@ MUTANTS = {
     # Nothing written; or one float written whatever the guard says, and the guard left alone.
     'initializes_static_identity_3x4_at_0x05ac5540': ['bb_mutant_does_nothing', 'bb_mutant_identity_transform_unguarded'],
     'initializes_static_identity_rows_at_0x05ac5570': ['bb_mutant_does_nothing', 'bb_mutant_identity_rows_unguarded'],
-    # Nothing stored or called; or the member released but no vtable stored.
-    'stores_vtable_0x05541b90_then_releases_member_at_8': ['bb_mutant_does_nothing', 'bb_mutant_releases_member_at_8_only'],
 
     'reallocates_array64': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
 
@@ -1854,27 +1668,10 @@ MUTANTS = {
     'stores_vtable_calls_slot_0x18_clears_flag_then_destroys': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'stores_vtable_calls_slot_0x18_clears_flag_destroys_then_deletes': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     # No call; the neighbouring element sizes' frees; and a free of a buffer the array does not own.
-    'clears_hk_array_of_4_byte_elements': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_hk_array_clear_8', 'bb_mutant_hk_array_4_frees_unowned'],
     'clears_hk_array_of_8_byte_elements': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_hk_array_clear_4', 'bb_mutant_hk_array_clear_16', 'bb_mutant_hk_array_8_frees_unowned'],
-    'clears_hk_array_of_16_byte_elements': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_hk_array_clear_8', 'bb_mutant_hk_array_clear_32', 'bb_mutant_hk_array_16_frees_unowned'],
-    'clears_hk_array_of_32_byte_elements': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_hk_array_clear_16', 'bb_mutant_hk_array_clear_64', 'bb_mutant_hk_array_32_frees_unowned'],
-    'clears_hk_array_of_64_byte_elements': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_hk_array_clear_32', 'bb_mutant_hk_array_64_frees_unowned'],
     'releases_0x18_byte_elements_at_0x18_then_empties': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
 
-    'destroys_member_0x68_then_base': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
-    'destroys_member_0x68_and_base_then_frees': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
-    'adjusts_0x20_destroys_member_0x68_then_base': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
-    'adjusts_0x20_destroys_member_0x68_and_base_then_frees': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
-    'adjusts_0x68_destroys_member_0x68_then_base': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
-    'adjusts_0x68_destroys_member_0x68_and_base_then_frees': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
-    'destroys_member_0x70_releases_0x68_then_base': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
-    'destroys_member_0x70_releases_0x68_and_base_then_frees': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
-    'adjusts_0x20_destroys_member_0x70_releases_0x68_then_base': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
-    'adjusts_0x20_destroys_member_0x70_releases_0x68_and_base_then_frees': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
-    'adjusts_0x70_destroys_member_0x70_releases_0x68_then_base': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
-    'adjusts_0x70_destroys_member_0x70_releases_0x68_and_base_then_frees': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
 
-    'thunk_minus_0x20_destroys_with_0x005696e0_then_frees': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'queries_interface_0x04b2f0f0_or_0x04b2f320': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'copies_entry_found_by_key_at_0x30': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'stores_entry_by_key_at_0x30': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
@@ -1894,12 +1691,8 @@ MUTANTS = {
     'sets_property_0x3ea_or_0x3eb_from_variant': ['bb_mutant_does_nothing', 'bb_mutant_variant_property_rounds', 'bb_mutant_variant_property_skips_reference'],
     'copies_wide_string_at_0x28_on_thread_heap': ['bb_mutant_does_nothing', 'bb_mutant_returns_first_argument', 'bb_mutant_wide_string_copy_reads_text_late', 'bb_mutant_wide_string_copy_reads_owns_early'],
     'appends_blocks_to_pool_slot_5_or_16': ['bb_mutant_does_nothing', 'bb_mutant_returns_one', 'bb_mutant_pool_appends_keep_first_count', 'bb_mutant_pool_appends_used_from_snapshot', 'bb_mutant_pool_appends_second_read_early'],
-    'assigns_created_string_unless_exception': ['bb_mutant_does_nothing', 'bb_mutant_string_thunk_reads_exception_early', 'bb_mutant_string_thunk_drops_snapshot'],
     # Doing nothing makes none of the writes or calls; each other mutant says in
     # tests/family_mutants.c how it differs from the family it is listed for.
-    'destroys_heap_buffer_owner_directly': ['bb_mutant_does_nothing', 'bb_mutant_heap_buffer_owner_handle_snapshot_directly', 'bb_mutant_heap_buffer_owner_vtable_late_directly', 'bb_mutant_heap_buffer_owner_whole_state_directly', 'bb_mutant_heap_buffer_owner_no_release_directly'],
-    'destroys_heap_buffer_owner_through_base_at_0x38': ['bb_mutant_does_nothing', 'bb_mutant_heap_buffer_owner_handle_snapshot_base_0x38', 'bb_mutant_heap_buffer_owner_vtable_late_base_0x38', 'bb_mutant_heap_buffer_owner_whole_state_base_0x38', 'bb_mutant_heap_buffer_owner_no_release_base_0x38'],
-    'destroys_heap_buffer_owner_through_base_at_0x48': ['bb_mutant_does_nothing', 'bb_mutant_heap_buffer_owner_handle_snapshot_base_0x48', 'bb_mutant_heap_buffer_owner_vtable_late_base_0x48', 'bb_mutant_heap_buffer_owner_whole_state_base_0x48', 'bb_mutant_heap_buffer_owner_no_release_base_0x48'],
     'frees_to_global_heap': ['bb_mutant_does_nothing', 'bb_mutant_global_heap_frees_null'],
     # Doing nothing makes neither call; each other mutant says in tests/family_mutants.c how it
     # differs from the family it is listed for.
@@ -1916,38 +1709,6 @@ MUTANTS = {
 
 def cases(family: str, address: str, value: int | None) -> list[dict]:
     return CASES[family](address, value)
-
-
-# Families from #1168.
-def scaleform_cases(kind: str, offset: int):
-    """The cases of tests/scaleform_visit_dispatch_cases.py's KIND_cases for one member offset."""
-    def build(address: str, value: int | None) -> list[dict]:
-        return getattr(_load('tests/scaleform_visit_dispatch_cases'), f'{kind}_cases')(address, offset)
-    return build
-
-
-# Each scaleform control moves one read across the call or store that can change it
-# (game/engine/tests/scaleform_visit_dispatch_mutants.c).
-SLOT_FLAWS = ['first_slot_before_resolve', 'handle_not_reloaded', 'slots_after_resolve', 'slots_kept_for_second', 'kind_kept_for_second', 'second_slot_before_resolve']
-
-
-# count_every_entry is withdrawn: its kills came only from faulting cases
-VISIT_FLAWS = ['entries_before_calls', 'entries_read_once']
-
-
-CASES.update({
-    'dispatches_on_slot_match_with_member_0x68': scaleform_cases('dispatch', 0x68),
-    'dispatches_on_slot_match_with_member_0x70': scaleform_cases('dispatch', 0x70),
-    'visits_base_pairs_and_entries_at_0x70': scaleform_cases('visit', 0x70),
-    'visits_base_pairs_and_entries_at_0x78': scaleform_cases('visit', 0x78),
-})
-
-MUTANTS.update({
-    'dispatches_on_slot_match_with_member_0x68': ['bb_mutant_does_nothing'] + [f'bb_mutant_slot_dispatch_0x68_{flaw}' for flaw in SLOT_FLAWS],
-    'dispatches_on_slot_match_with_member_0x70': ['bb_mutant_does_nothing'] + [f'bb_mutant_slot_dispatch_0x70_{flaw}' for flaw in SLOT_FLAWS],
-    'visits_base_pairs_and_entries_at_0x70': ['bb_mutant_does_nothing'] + [f'bb_mutant_visit_0x70_{flaw}' for flaw in VISIT_FLAWS],
-    'visits_base_pairs_and_entries_at_0x78': ['bb_mutant_does_nothing'] + [f'bb_mutant_visit_0x78_{flaw}' for flaw in VISIT_FLAWS],
-})
 
 
 # Families from #1170.
@@ -2427,7 +2188,6 @@ CASES.update({
     'reallocates_array_of_16_byte_elements': _resize('reallocation_cases')(16),
     'reallocates_array_of_24_byte_handle_records': _resize('handle_record_cases'),
     'erases_range_of_24_byte_handle_records': _resize('erase_cases'),
-    'resizes_heap_array_of_8_byte_elements': _resize('heap_resize_cases'),
 })
 
 MUTANTS.update({
@@ -2437,7 +2197,6 @@ MUTANTS.update({
     'reallocates_array_of_16_byte_elements': ['bb_mutant_does_nothing', 'bb_mutant_array128_reserve_as_8_byte_elements', 'bb_mutant_array128_reserve_keeps_old_buffer'],
     'reallocates_array_of_24_byte_handle_records': ['bb_mutant_does_nothing', 'bb_mutant_handle_records_snapshot_ends', 'bb_mutant_handle_records_reload_copy_end', 'bb_mutant_handle_records_free_early', 'bb_mutant_handle_records_without_destroy'],
     'erases_range_of_24_byte_handle_records': ['bb_mutant_does_nothing', 'bb_mutant_erase_records_snapshot_end', 'bb_mutant_erase_records_whole_snapshot_begin', 'bb_mutant_erase_records_without_destroy'],
-    'resizes_heap_array_of_8_byte_elements': ['bb_mutant_does_nothing', 'bb_mutant_heap_array_grows_to_count', 'bb_mutant_heap_array_never_shrinks', 'bb_mutant_heap_array_rounds_to_8', 'bb_mutant_heap_array_allocates_for_array'],
 })
 
 
@@ -2821,68 +2580,12 @@ def create_cases(address: str, value: int | None) -> list[dict]:
             create_case(address, 'constructor_returns_minus_one', False, '0xffffffffffffffff')]
 
 
-# frees_block_at_0xa0_then_destroys_base_0x00569a90 (block_at_0xa0_family.cpp). The allocator
-# lives in writable image memory just past the global that points at it, so a free can repoint
-# the global through its allocator argument; the block's data is the owner itself when a free
-# must rewrite the owner's block field through its data argument.
-BLOCK_GLOBAL = 0x057e7320
 
 
-BLOCK_ALLOCATOR_pr1176 = 0x057e7340
 
 
-BLOCK_FREE = '0x005004a0'        # the allocator's free slot (+0x68)
 
 
-BLOCK_OTHER_FREE = '0x005004c0'  # the free slot of the allocator a free may install
-
-
-BLOCK_BASE = '0x00569a90'
-
-
-BLOCK_FIELD = 0xa0
-
-
-def block_case(address: str, case_id: str, block: bool, data: str | None, change: str | None = None) -> dict:
-    """DATA: what the block's first field points at ('buf' a buffer, 'owner' the owner, None
-    null). CHANGE: what the first free writes ('clear' or 'swap' the block field, 'allocator')."""
-    memory = [{'addr': hex(BLOCK_ALLOCATOR_pr1176), 'pointer': 'allocvt'}, {'addr': hex(BLOCK_GLOBAL), 'guest': hex(BLOCK_ALLOCATOR_pr1176)},
-              {'addr': 'buf:allocvt+0x68', 'guest': BLOCK_FREE}, {'addr': 'buf:otherallocvt+0x68', 'guest': BLOCK_OTHER_FREE},
-              {'addr': 'buf:other_allocator+0x0', 'pointer': 'otherallocvt'},
-              {'addr': 'buf:block2+0x0', 'pointer': 'data'}]
-    stubs = []
-    if block:
-        memory.append({'addr': f'buf:owner+{BLOCK_FIELD:#x}', 'pointer': 'block'})
-        if data == 'buf':
-            memory.append({'addr': 'buf:block+0x0', 'pointer': 'data'})
-        elif data == 'owner':
-            memory.append({'addr': 'buf:block+0x0', 'pointer': 'owner'})
-        else:
-            memory.append({'addr': 'buf:block+0x0', 'bytes': _word(0, 8)})
-        first = {'address': BLOCK_FREE, 'argc': 2, 'ret': '0x0'}
-        if change == 'clear':
-            first['writes'] = [{'arg': 1, 'offset': BLOCK_FIELD, 'bytes': _word(0, 8)}]
-        elif change == 'swap':
-            first['writes'] = [{'arg': 1, 'offset': BLOCK_FIELD, 'pointer': 'block2'}]
-        elif change == 'allocator':
-            first['writes'] = [{'arg': 0, 'offset': BLOCK_GLOBAL - BLOCK_ALLOCATOR_pr1176, 'pointer': 'other_allocator'}]
-        stubs += [first, {'address': BLOCK_OTHER_FREE if change == 'allocator' else BLOCK_FREE, 'argc': 2, 'ret': '0x0'}]
-    else:
-        memory.append({'addr': f'buf:owner+{BLOCK_FIELD:#x}', 'bytes': _word(0, 8)})
-    stubs.append({'address': BLOCK_BASE, 'argc': 1})
-    return {'schema': 1, 'address': address, 'id': case_id, 'returns': 'void', 'args': {'rdi': 'buf:owner'},
-            'buffers': {'owner': _fill(41, 0xb0), 'block': _fill(43, 0x10), 'block2': _fill(45, 0x10),
-                        'data': _fill(47, 0x20), 'allocvt': _fill(49, 0x70), 'otherallocvt': _fill(51, 0x70),
-                        'other_allocator': _fill(53, 0x10)},
-            'memory': memory, 'imports': [], 'stubs': stubs}
-
-
-def block_cases(address: str, value: int | None) -> list[dict]:
-    return [block_case(address, 'no_block', False, None), block_case(address, 'block_with_data', True, 'buf'),
-            block_case(address, 'block_without_data', True, None),
-            block_case(address, 'free_clears_block', True, 'owner', 'clear'),
-            block_case(address, 'free_swaps_block', True, 'owner', 'swap'),
-            block_case(address, 'free_swaps_allocator', True, 'buf', 'allocator')]
 
 
 # destroys_owner_of_two_objects and deletes_owner_of_two_objects (owner_of_two_family.cpp). One
@@ -2974,7 +2677,6 @@ CASES.update({
     'frees_kind_sized_dword_storage_through_0x05ac8288': dword_free_cases,
     'deletes_work_holder': work_holder_cases,
     'creates_0xe40_byte_object_with_0x020e9820': create_cases,
-    'frees_block_at_0xa0_then_destroys_base_0x00569a90': block_cases,
     'destroys_owner_of_two_objects': owner_cases(False),
     'deletes_owner_of_two_objects': owner_cases(True),
 })
@@ -2985,7 +2687,6 @@ MUTANTS.update({
     'frees_kind_sized_dword_storage_through_0x05ac8288': ['bb_mutant_does_nothing', 'bb_mutant_dword_storage_free_reads_allocator_late', 'bb_mutant_dword_storage_free_reads_count_early', 'bb_mutant_dword_storage_free_asks_once', 'bb_mutant_dword_storage_free_without_entries'],
     'deletes_work_holder': ['bb_mutant_does_nothing', 'bb_mutant_work_holder_delete_work_once', 'bb_mutant_work_holder_delete_signal_on_one', 'bb_mutant_work_holder_delete_kept'],
     'creates_0xe40_byte_object_with_0x020e9820': ['bb_mutant_does_nothing', 'bb_mutant_create_object_aligned_8', 'bb_mutant_create_object_returns_constructor_result'],
-    'frees_block_at_0xa0_then_destroys_base_0x00569a90': ['bb_mutant_does_nothing', 'bb_mutant_block_at_0xa0_once', 'bb_mutant_block_at_0xa0_skips_data'],
     'destroys_owner_of_two_objects': ['bb_mutant_does_nothing', 'bb_mutant_owner_of_two_second_early', 'bb_mutant_owner_of_two_first_cleared_late', 'bb_mutant_owner_of_two_no_final_clear'],
     'deletes_owner_of_two_objects': ['bb_mutant_does_nothing', 'bb_mutant_owner_of_two_delete_second_early', 'bb_mutant_owner_of_two_delete_first_cleared_late', 'bb_mutant_owner_of_two_delete_allocator_early'],
 })
@@ -3393,7 +3094,6 @@ CASES.update({
     'allocates_aligned_8_through_0x05ac8288': _forward('allocate_8_cases'),
     'allocates_with_alignment_through_0x05ac8288': _forward('allocate_cases'),
     'resets_with_0x02c375e0_and_returns_object': _forward('reset_cases'),
-    'releases_value_at_0x8_with_0x005c14d0_then_clears_kind': _forward('release_cases'),
     'equals_by_kind_and_16_bytes_at_0x10': _forward('equal_cases'),
 })
 
@@ -3405,7 +3105,6 @@ MUTANTS.update({
     'allocates_aligned_8_through_0x05ac8288': ['bb_mutant_does_nothing', 'bb_mutant_allocate_8_aligned_16', 'bb_mutant_allocate_8_result_dropped', 'bb_mutant_allocate_8_global_address'],
     'allocates_with_alignment_through_0x05ac8288': ['bb_mutant_does_nothing', 'bb_mutant_allocate_fixed_alignment_8', 'bb_mutant_allocate_swapped', 'bb_mutant_allocate_result_dropped'],
     'resets_with_0x02c375e0_and_returns_object': ['bb_mutant_does_nothing', 'bb_mutant_reset_returns_callee_result', 'bb_mutant_reset_skipped'],
-    'releases_value_at_0x8_with_0x005c14d0_then_clears_kind': ['bb_mutant_does_nothing', 'bb_mutant_release_value_read_again', 'bb_mutant_release_clears_first', 'bb_mutant_release_keeps_kind'],
     'equals_by_kind_and_16_bytes_at_0x10': ['bb_mutant_does_nothing', 'bb_mutant_equal_whole_kind', 'bb_mutant_equal_keys_read_first', 'bb_mutant_equal_whole_answer', 'bb_mutant_equal_short_key'],
 })
 
@@ -3469,55 +3168,6 @@ def owning_heap_cases(address: str, value: int | None) -> list[dict]:
     return out
 
 
-# The derived holder cases keep both members inside the holder's buffer so a release stub can
-# compare the holder (its table and both member pointers) when it is called.
-HOLDER_WITH_MEMBERS = 0x40
-HOLDER_MEMBER_AT = {'derived': 0x20, 'base': 0x30}
-HOLDER_COMPARED = 0x18
-
-
-def counted_holder_cases(derived: bool, deletes: bool):
-    """The members at +0x8 and (DERIVED) +0x10 set or null; each set one is released through its
-    own table's slot 0x18 (a stub comparing it), the derived member first; DELETES: operator
-    delete (a stub comparing the holder and its table and members then) comes last. In the
-    DERIVED cases the members live inside the holder's buffer (+0x20 and +0x30), so each release
-    stub also compares the holder's table and members at the moment of its call: the derived
-    member must be released under the derived table, the base member under the base table."""
-    combos = ((True, True), (True, False), (False, True), (False, False)) if derived else ((True, None), (False, None))
-
-    def cases(address: str, value: int | None) -> list[dict]:
-        out = []
-        for n, (base, member) in enumerate(combos):
-            seed = 3 + 2 * n
-            case_id = f"base_{'set' if base else 'null'}" + ('' if member is None else f"_derived_{'set' if member else 'null'}")
-            buffers = {'holder': thunk_filled(seed, HOLDER_WITH_MEMBERS if derived else 0x20)}
-            case = thunk_case(address, case_id, 'void', {'rdi': 'buf:holder'}, buffers)
-            for name, offset, present, stand_in in (('derived', 0x10, member, THUNK_RELEASE_DERIVED),
-                                                    ('base', 0x8, base, THUNK_RELEASE_BASE)):
-                if present is None:
-                    continue
-                if not present:
-                    case['memory'].append({'addr': f'buf:holder+0x{offset:x}', 'bytes': '00' * 8})
-                    continue
-                buffers[f'{name}_table'] = {'size': 0x20}
-                stub = {'address': stand_in, 'argc': 1, 'argi': [0], 'ret': seed << 8 | offset}
-                if derived:
-                    inside = HOLDER_MEMBER_AT[name]
-                    target, table_slot = f'holder+0x{inside:x}', f'buf:holder+0x{inside:x}'
-                    stub['argmem'] = [{'arg': 0, 'offset': -inside, 'size': HOLDER_COMPARED}]
-                else:
-                    buffers[name] = thunk_filled(seed + offset, 0x10)
-                    target, table_slot = name, f'buf:{name}+0x0'
-                case['memory'] += [{'addr': f'buf:holder+0x{offset:x}', 'pointer': target},
-                                   {'addr': table_slot, 'pointer': f'{name}_table'},
-                                   {'addr': f'buf:{name}_table+0x18', 'guest': stand_in}]
-                case['stubs'].append(stub)
-            if deletes:
-                case['stubs'].append({'address': THUNK_OPERATOR_DELETE, 'argc': 1, 'argi': [0],
-                                      'argmem': [{'arg': 0, 'size': 0x18}], 'ret': 0})
-            out.append(case)
-        return out
-    return cases
 
 
 def string_owner_cases_pr1160(address: str, value: int | None) -> list[dict]:
@@ -3581,9 +3231,6 @@ def sized_free_cases_pr1160(address: str, value: int | None) -> list[dict]:
 CASES.update({
     'initialize_static_wide_string': static_wide_string_cases,
     'destroys_second_argument_then_frees_it_to_owning_heap': owning_heap_cases,
-    'stores_vtable_0x05541c80_releases_members_0x10_and_0x8': counted_holder_cases(True, False),
-    'stores_vtable_0x05541c80_releases_members_then_deletes': counted_holder_cases(True, True),
-    'stores_vtable_0x05541b90_releases_member_at_8_then_deletes': counted_holder_cases(False, True),
     'frees_string_at_0x10_through_allocator_at_0x30_then_deletes': string_owner_cases_pr1160,
     'stores_minus_2_at_0x10_through_setter_then_returns_zero': setter_cases,
     'calls_0x022dc040_then_sets_byte_0x60': flag_cases,
@@ -3596,32 +3243,12 @@ MUTANTS.update({
     # and overwrites a set guard's other bytes.
     'initialize_static_wide_string': ['bb_mutant_does_nothing', 'bb_mutant_static_wide_string_guard_only'],
     'destroys_second_argument_then_frees_it_to_owning_heap': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
-    'stores_vtable_0x05541c80_releases_members_0x10_and_0x8': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
-    'stores_vtable_0x05541c80_releases_members_then_deletes': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
-    'stores_vtable_0x05541b90_releases_member_at_8_then_deletes': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'frees_string_at_0x10_through_allocator_at_0x30_then_deletes': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'stores_minus_2_at_0x10_through_setter_then_returns_zero': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'calls_0x022dc040_then_sets_byte_0x60': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'frees_0x10_bytes_through_0x05ac8288': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
 })
 
-
-# allocates_page_into_table_from_0x02795780 (arena_page_table.h), from #1158.
-CASES['allocates_page_into_table_from_0x02795780'] = _load('arena_page_table_cases').cases
-# No call (and no write), and the neighbouring value's replacement (verify adds it).
-MUTANTS['allocates_page_into_table_from_0x02795780'] = ['bb_mutant_does_nothing', 'bb_mutant_returns_zero']
-
-
-# calls_0x005c9770_on_member_unless_self (member_listener_dispatch.h), carried from #1158.
-CASES['calls_0x005c9770_on_member_unless_self'] = _load('member_listener_cases').cases
-# No call; a dispatch for the object itself; the argument tested instead of the sender (each
-# at every member offset, so the member's own offset is among them); and the neighbouring offset's
-# replacement (verify adds it).
-MUTANTS['calls_0x005c9770_on_member_unless_self'] = [
-    'bb_mutant_does_nothing', 'bb_mutant_returns_zero',
-    'bb_mutant_listener_dispatches_self_0x68', 'bb_mutant_listener_dispatches_self_0x70',
-    'bb_mutant_listener_dispatches_self_0x78', 'bb_mutant_listener_tests_argument_0x68',
-    'bb_mutant_listener_tests_argument_0x70', 'bb_mutant_listener_tests_argument_0x78']
 
 
 # returns_address_of_static_0x05ac5dfc (static_instance_getters.cpp): no memory or argument

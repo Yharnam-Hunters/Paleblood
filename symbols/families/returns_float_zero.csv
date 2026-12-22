@@ -1,7 +1,4 @@
 address,size,extent,value,status
-0x004f2320,5,16,,verified
-0x009c6250,5,16,,verified
-0x009e4c40,5,16,,verified
 0x01395ed0,5,16,,verified
 0x01395ee0,5,16,,verified
 0x01659310,5,16,,verified
@@ -50,8 +47,6 @@ address,size,extent,value,status
 0x0271cb50,5,16,,verified
 0x02783c60,5,16,,verified
 0x02785500,5,16,,verified
-0x027d7dc0,5,16,,verified
-0x028f4c30,5,16,,verified
 0x02a8ecb0,5,16,,verified
 0x02a8ee10,5,16,,verified
 0x02c0c460,5,16,,verified

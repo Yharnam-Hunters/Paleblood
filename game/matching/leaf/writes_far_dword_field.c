@@ -17,42 +17,12 @@ void leaf_writes_far_dword_field_0x80(struct object_with_dword_at_0x80 *object, 
     object->field = value;
 }
 
-enum { offset_0x8c = 0x8c };
-struct object_with_dword_at_0x8c {
-    uint8_t unknown_before_field[offset_0x8c];
-    uint32_t field;
-} __attribute__((packed));
-void leaf_writes_far_dword_field_0x8c(struct object_with_dword_at_0x8c *object, uint32_t value)
-{
-    object->field = value;
-}
-
 enum { offset_0x90 = 0x90 };
 struct object_with_dword_at_0x90 {
     uint8_t unknown_before_field[offset_0x90];
     uint32_t field;
 } __attribute__((packed));
 void leaf_writes_far_dword_field_0x90(struct object_with_dword_at_0x90 *object, uint32_t value)
-{
-    object->field = value;
-}
-
-enum { offset_0x94 = 0x94 };
-struct object_with_dword_at_0x94 {
-    uint8_t unknown_before_field[offset_0x94];
-    uint32_t field;
-} __attribute__((packed));
-void leaf_writes_far_dword_field_0x94(struct object_with_dword_at_0x94 *object, uint32_t value)
-{
-    object->field = value;
-}
-
-enum { offset_0xa0 = 0xa0 };
-struct object_with_dword_at_0xa0 {
-    uint8_t unknown_before_field[offset_0xa0];
-    uint32_t field;
-} __attribute__((packed));
-void leaf_writes_far_dword_field_0xa0(struct object_with_dword_at_0xa0 *object, uint32_t value)
 {
     object->field = value;
 }
@@ -483,16 +453,6 @@ struct object_with_dword_at_0xbf0 {
     uint32_t field;
 } __attribute__((packed));
 void leaf_writes_far_dword_field_0xbf0(struct object_with_dword_at_0xbf0 *object, uint32_t value)
-{
-    object->field = value;
-}
-
-enum { offset_0x7de4 = 0x7de4 };
-struct object_with_dword_at_0x7de4 {
-    uint8_t unknown_before_field[offset_0x7de4];
-    uint32_t field;
-} __attribute__((packed));
-void leaf_writes_far_dword_field_0x7de4(struct object_with_dword_at_0x7de4 *object, uint32_t value)
 {
     object->field = value;
 }

@@ -1,7 +1,4 @@
 address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
-0x0084afe0,leaf_writes_first_qword_0084afe0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/writes_first_qword.c,b3df3a39c88431b8,2026-12-20
-0x009e7c30,leaf_writes_first_qword_009e7c30,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/writes_first_qword.c,b3df3a39c88431b8,2026-12-20
-0x00d7ce30,leaf_writes_first_qword_00d7ce30,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/writes_first_qword.c,b3df3a39c88431b8,2026-12-20
 0x010d5300,leaf_writes_first_qword_010d5300,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/writes_first_qword.c,b3df3a39c88431b8,2026-12-20
 0x011041b0,leaf_writes_first_qword_011041b0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/writes_first_qword.c,b3df3a39c88431b8,2026-12-20
 0x01622e50,leaf_writes_first_qword_01622e50,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/writes_first_qword.c,b3df3a39c88431b8,2026-12-20

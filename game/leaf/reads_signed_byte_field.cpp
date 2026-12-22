@@ -19,31 +19,3 @@ extern "C" uint64_t bb_leaf_reads_signed_byte_field_0x24(const ObjectWithFieldAt
 {
     return static_cast<uint32_t>(static_cast<int32_t>(object->field));
 }
-
-constexpr std::size_t offset_0x28 = 0x28u;
-static_assert(field_is_at_offset<offset_0x28, int8_t>);
-extern "C" uint64_t bb_leaf_reads_signed_byte_field_0x28(const ObjectWithFieldAt<offset_0x28, int8_t> *object)
-{
-    return static_cast<uint32_t>(static_cast<int32_t>(object->field));
-}
-
-constexpr std::size_t offset_0x2a = 0x2au;
-static_assert(field_is_at_offset<offset_0x2a, int8_t>);
-extern "C" uint64_t bb_leaf_reads_signed_byte_field_0x2a(const ObjectWithFieldAt<offset_0x2a, int8_t> *object)
-{
-    return static_cast<uint32_t>(static_cast<int32_t>(object->field));
-}
-
-constexpr std::size_t offset_0x2b = 0x2bu;
-static_assert(field_is_at_offset<offset_0x2b, int8_t>);
-extern "C" uint64_t bb_leaf_reads_signed_byte_field_0x2b(const ObjectWithFieldAt<offset_0x2b, int8_t> *object)
-{
-    return static_cast<uint32_t>(static_cast<int32_t>(object->field));
-}
-
-constexpr std::size_t offset_0x2d = 0x2du;
-static_assert(field_is_at_offset<offset_0x2d, int8_t>);
-extern "C" uint64_t bb_leaf_reads_signed_byte_field_0x2d(const ObjectWithFieldAt<offset_0x2d, int8_t> *object)
-{
-    return static_cast<uint32_t>(static_cast<int32_t>(object->field));
-}

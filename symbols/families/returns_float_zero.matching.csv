@@ -1,7 +1,4 @@
 address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
-0x004f2320,leaf_returns_float_zero_004f2320,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/returns_float_zero.c,3b3404ec2ee0afc2,2026-12-20
-0x009c6250,leaf_returns_float_zero_009c6250,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/returns_float_zero.c,3b3404ec2ee0afc2,2026-12-20
-0x009e4c40,leaf_returns_float_zero_009e4c40,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/returns_float_zero.c,3b3404ec2ee0afc2,2026-12-20
 0x01395ed0,leaf_returns_float_zero_01395ed0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/returns_float_zero.c,3b3404ec2ee0afc2,2026-12-20
 0x01395ee0,leaf_returns_float_zero_01395ee0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/returns_float_zero.c,3b3404ec2ee0afc2,2026-12-20
 0x01659310,leaf_returns_float_zero_01659310,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/returns_float_zero.c,3b3404ec2ee0afc2,2026-12-20
@@ -50,8 +47,6 @@ address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_che
 0x0271cb50,leaf_returns_float_zero_0271cb50,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/returns_float_zero.c,3b3404ec2ee0afc2,2026-12-20
 0x02783c60,leaf_returns_float_zero_02783c60,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/returns_float_zero.c,3b3404ec2ee0afc2,2026-12-20
 0x02785500,leaf_returns_float_zero_02785500,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/returns_float_zero.c,3b3404ec2ee0afc2,2026-12-20
-0x027d7dc0,leaf_returns_float_zero_027d7dc0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/returns_float_zero.c,3b3404ec2ee0afc2,2026-12-20
-0x028f4c30,leaf_returns_float_zero_028f4c30,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/returns_float_zero.c,3b3404ec2ee0afc2,2026-12-20
 0x02a8ecb0,leaf_returns_float_zero_02a8ecb0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/returns_float_zero.c,3b3404ec2ee0afc2,2026-12-20
 0x02a8ee10,leaf_returns_float_zero_02a8ee10,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/returns_float_zero.c,3b3404ec2ee0afc2,2026-12-20
 0x02c0c460,leaf_returns_float_zero_02c0c460,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/returns_float_zero.c,3b3404ec2ee0afc2,2026-12-20

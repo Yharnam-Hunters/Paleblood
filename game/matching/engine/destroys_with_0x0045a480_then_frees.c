@@ -16,13 +16,13 @@ struct allocator {
 
 enum { free_slot = 0x68 };
 
-extern struct allocator *global_allocator;
+extern struct allocator *global_heap;
 
 void destructor_0045a480(void *object);
 
 uint64_t engine_destroys_with_0x0045a480_then_frees(void *object)
 {
     destructor_0045a480(object);
-    struct allocator *allocator = global_allocator;
+    struct allocator *allocator = global_heap;
     return allocator->virtual_table[free_slot / sizeof(free_function)](allocator, object);
 }

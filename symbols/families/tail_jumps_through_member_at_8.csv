@@ -1,7 +1,4 @@
 address,size,extent,value,status
-0x00465490,10,16,0x28,verified
-0x004654a0,10,16,0x30,verified
-0x004654b0,10,16,0x38,verified
 0x014a9ee0,10,16,0x40,verified
 0x01eee410,10,16,0x50,verified
 0x01eee510,10,16,0x48,verified
