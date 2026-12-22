@@ -5065,7 +5065,8 @@ enum { MUTANT_STEP8_STEPS = 8, MUTANT_STEP8_WRONG_STEPS = 9, MUTANT_STEP8_MESSAG
        MUTANT_STEP8_INLINE_CAPACITY = 8 };
 
 enum mutant_step8_fault { MUTANT_STEP8_LIMIT_9, MUTANT_STEP8_SIGNED_STEP, MUTANT_STEP8_COUNTS_WHEN_QUIET,
-                          MUTANT_STEP8_SKIPS_HEAP_CHECK, MUTANT_STEP8_KEEPS_TEXT, MUTANT_STEP8_FREES_WITH_DEFAULT_HEAP };
+                          MUTANT_STEP8_SKIPS_HEAP_CHECK, MUTANT_STEP8_KEEPS_TEXT, MUTANT_STEP8_FREES_WITH_DEFAULT_HEAP,
+                          MUTANT_STEP8_NO_FAULT };
 
 struct mutant_step8_heap;
 struct mutant_step8_heap_vtable {
@@ -6182,4 +6183,123 @@ uint8_t bb_mutant_attachment_release_clears_only_with_storage(struct mutant_atta
 uint8_t bb_mutant_attachment_release_skips_kind_recheck(struct mutant_attached_storage *object)
 {
     return (uint8_t)mutant_attachment_release_storage(object, MUTANT_ATTACHMENT_SKIPS_KIND_RECHECK);
+}
+
+/* counts_step_of_10_step_machine and sets_counter_of_step_of_6_step_machine
+   (counts_step_of_8_step_machine.cpp), on the step-8 mutants' report. */
+#define MUTANT_STEP_SIGNED 1        /* compares the step after the current one as signed */
+#define MUTANT_STEP_COUNTS_QUIET 2  /* counts only when it does not report */
+#define MUTANT_STEP_NO_HEAP_CHECK 4 /* builds the message without checking the heap */
+#define MUTANT_STEP_SET_LATE 8      /* stores the value after the report */
+#define MUTANT_STEP_SET_16_BITS 16  /* stores only the value's low 16 bits */
+#define MUTANT_STEP_COUNTS 32       /* counts instead of storing the value */
+#define MUTANT_STEP10_STEPS 10u
+#define MUTANT_STEP10_WRONG_STEPS 11u
+#define MUTANT_STEP6_STEPS 6u
+#define MUTANT_STEP6_MORE_STEPS 7u
+#define MUTANT_STEP6_FEWER_STEPS 5u
+
+struct mutant_step6_machine {
+    uint8_t unknown_0x00[0x50];
+    uint32_t step;
+    uint32_t counter;
+};
+
+static _Bool mutant_step_quiet(uint32_t step, uint32_t steps, int faults)
+{
+    return (faults & MUTANT_STEP_SIGNED) ? (int32_t)step + 1 < (int32_t)steps : step + 1 < steps;
+}
+
+static void mutant_step_report(int faults)
+{
+    mutant_step8_report((faults & MUTANT_STEP_NO_HEAP_CHECK) ? MUTANT_STEP8_SKIPS_HEAP_CHECK : MUTANT_STEP8_NO_FAULT);
+}
+
+static void mutant_step10_count(struct mutant_step_machine *machine, uint32_t steps, int faults)
+{
+    const _Bool quiet = mutant_step_quiet(machine->step, steps, faults);
+    if (!(faults & MUTANT_STEP_COUNTS_QUIET) || quiet)
+        ++machine->steps_counted;
+    if (!quiet)
+        mutant_step_report(faults);
+}
+
+static void mutant_step6_set(struct mutant_step6_machine *machine, uint32_t value, uint32_t steps, int faults)
+{
+    if (faults & MUTANT_STEP_SET_16_BITS)
+        machine->counter = (machine->counter & ~(uint32_t)UINT16_MAX) | (value & UINT16_MAX);
+    else if (faults & MUTANT_STEP_COUNTS)
+        ++machine->counter;
+    else if (!(faults & MUTANT_STEP_SET_LATE))
+        machine->counter = value;
+    if (!mutant_step_quiet(machine->step, steps, faults))
+        mutant_step_report(faults);
+    if (faults & MUTANT_STEP_SET_LATE)
+        machine->counter = value;
+}
+
+/* Takes eleven steps as the limit. */
+void bb_mutant_step10_limit_11(struct mutant_step_machine *machine)
+{
+    mutant_step10_count(machine, MUTANT_STEP10_WRONG_STEPS, 0);
+}
+
+/* Compares the step after the current one as signed. */
+void bb_mutant_step10_signed_step(struct mutant_step_machine *machine)
+{
+    mutant_step10_count(machine, MUTANT_STEP10_STEPS, MUTANT_STEP_SIGNED);
+}
+
+/* Counts the step only when it does not report. */
+void bb_mutant_step10_counts_when_quiet(struct mutant_step_machine *machine)
+{
+    mutant_step10_count(machine, MUTANT_STEP10_STEPS, MUTANT_STEP_COUNTS_QUIET);
+}
+
+/* Builds the message without checking the heap. */
+void bb_mutant_step10_skips_heap_check(struct mutant_step_machine *machine)
+{
+    mutant_step10_count(machine, MUTANT_STEP10_STEPS, MUTANT_STEP_NO_HEAP_CHECK);
+}
+
+/* Takes seven steps as the limit. */
+void bb_mutant_step6_limit_7(struct mutant_step6_machine *machine, uint32_t value)
+{
+    mutant_step6_set(machine, value, MUTANT_STEP6_MORE_STEPS, 0);
+}
+
+/* Takes five steps as the limit. */
+void bb_mutant_step6_limit_5(struct mutant_step6_machine *machine, uint32_t value)
+{
+    mutant_step6_set(machine, value, MUTANT_STEP6_FEWER_STEPS, 0);
+}
+
+/* Compares the step after the current one as signed. */
+void bb_mutant_step6_signed_step(struct mutant_step6_machine *machine, uint32_t value)
+{
+    mutant_step6_set(machine, value, MUTANT_STEP6_STEPS, MUTANT_STEP_SIGNED);
+}
+
+/* Counts instead of storing the value. */
+void bb_mutant_step6_counts(struct mutant_step6_machine *machine, uint32_t value)
+{
+    mutant_step6_set(machine, value, MUTANT_STEP6_STEPS, MUTANT_STEP_COUNTS);
+}
+
+/* Stores the value after the report. */
+void bb_mutant_step6_sets_after_report(struct mutant_step6_machine *machine, uint32_t value)
+{
+    mutant_step6_set(machine, value, MUTANT_STEP6_STEPS, MUTANT_STEP_SET_LATE);
+}
+
+/* Stores only the value's low 16 bits. */
+void bb_mutant_step6_sets_16_bits(struct mutant_step6_machine *machine, uint32_t value)
+{
+    mutant_step6_set(machine, value, MUTANT_STEP6_STEPS, MUTANT_STEP_SET_16_BITS);
+}
+
+/* Builds the message without checking the heap. */
+void bb_mutant_step6_skips_heap_check(struct mutant_step6_machine *machine, uint32_t value)
+{
+    mutant_step6_set(machine, value, MUTANT_STEP6_STEPS, MUTANT_STEP_NO_HEAP_CHECK);
 }

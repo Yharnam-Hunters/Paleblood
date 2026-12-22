@@ -113,9 +113,11 @@ element types and of a range erase from an array of the last (array_resize_famil
 16-byte 4-aligned one in reallocates_array_of_16_byte_4_aligned_elements.cpp). Their cases are
 array_resize_family_cases.py's, at each member's own address.
 
-counts_step_of_8_step_machine: the copies of an eight-step machine's step counter
-(counts_step_of_8_step_machine.cpp). Their cases are step_machine_family_cases.py's: the dungeon
-gate's step counter cases at each member's own address, around the limit of 8.
+counts_step_of_8_step_machine, counts_step_of_10_step_machine and
+sets_counter_of_step_of_6_step_machine: the copies of an eight- and a ten-step machine's step
+counter and a six-step machine's counter setter (counts_step_of_8_step_machine.cpp). Their cases
+are step_machine_family_cases.py's: the dungeon gate's step counter cases at each member's own
+address, around each limit, and for the setter values unlike the counter.
 
 makes_ref_object_from_fixed_callable: the copies of a factory of a reference-counted object made
 from a fixed callable (makes_ref_object_from_fixed_callable.cpp). Their cases are
