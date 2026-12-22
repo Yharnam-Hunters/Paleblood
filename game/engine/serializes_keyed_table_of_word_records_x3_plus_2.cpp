@@ -5,8 +5,8 @@
 
 using namespace engine::keyed_tables;
 
-constexpr int values_per_key = 3;
-constexpr int extra_values = 2;
+constexpr uint32_t values_per_key = 3;
+constexpr uint32_t extra_values = 2;
 
 extern "C" bool bb_engine_serializes_keyed_table_of_word_records_x3_plus_2([[maybe_unused]] void *self, OffsetWriter *writer, KeyedTable<WordRecord> *table)
 {

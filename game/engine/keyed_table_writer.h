@@ -107,14 +107,15 @@ template <class Record> void swap_value(OffsetWriter *writer, Record *record)
 
 // Always true.
 template <class Value>
-bool write_keyed_table(OffsetWriter *writer, KeyedTable<Value> *table, int values_per_key, int extra_values)
+bool write_keyed_table(OffsetWriter *writer, KeyedTable<Value> *table, uint32_t values_per_key, uint32_t extra_values)
 {
     uint32_t *keys = table->keys;
     if (keys)
         relocate(writer, &table->keys);
     for (int i = 0; i < table->key_count; ++i)
         swap_word(writer, &keys[i]);
-    const int value_count = table->key_count * values_per_key + extra_values;
+    // Wrapping 32-bit arithmetic, as in the game (a negative count gives no values).
+    const int value_count = static_cast<int>(static_cast<uint32_t>(table->key_count) * values_per_key + extra_values);
     Value *values = table->values;
     if (values)
         relocate(writer, &table->values);

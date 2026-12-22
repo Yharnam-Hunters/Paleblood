@@ -3897,7 +3897,8 @@ struct mutant_keyed_layout {
 };
 
 enum mutant_keyed_fault { MUTANT_KEYED_NONE, MUTANT_KEYED_COUNT_ONCE, MUTANT_KEYED_VALUE_COUNT_LATE,
-                          MUTANT_KEYED_FLAG_ONCE, MUTANT_KEYED_NO_POINTER_SWAP, MUTANT_KEYED_RELOCATES_TARGET };
+                          MUTANT_KEYED_FLAG_ONCE, MUTANT_KEYED_NO_POINTER_SWAP, MUTANT_KEYED_RELOCATES_TARGET,
+                          MUTANT_KEYED_VALUES_EARLY };
 
 enum { MUTANT_KEYED_WORD_BYTES = 4 };
 
@@ -3936,6 +3937,7 @@ static _Bool mutant_keyed_write(struct mutant_offset_writer *writer, struct muta
                                 struct mutant_keyed_layout layout, enum mutant_keyed_fault fault)
 {
     const _Bool swap_at_start = writer->swap_bytes != 0;
+    uint8_t *const early_values = table->values;
     uint8_t *keys = table->keys;
     if (keys)
         mutant_keyed_relocate(writer, &table->keys, fault, swap_at_start);
@@ -3944,15 +3946,15 @@ static _Bool mutant_keyed_write(struct mutant_offset_writer *writer, struct muta
         if (mutant_keyed_swapping(writer, fault, swap_at_start))
             mutant_keyed_reverse_word(keys + i * MUTANT_KEYED_WORD_BYTES);
     }
-    int value_count = table->key_count * layout.values_per_key + layout.extra_values;
-    uint8_t *values = table->values;
+    int value_count = (int)((uint32_t)table->key_count * (uint32_t)layout.values_per_key + (uint32_t)layout.extra_values);
+    uint8_t *values = fault == MUTANT_KEYED_VALUES_EARLY ? early_values : table->values;
     if (values)
         mutant_keyed_relocate(writer, &table->values, fault, swap_at_start);
     if (fault == MUTANT_KEYED_VALUE_COUNT_LATE) {
         /* Read through memory: the relocation, a uint64_t store, may have written the count. */
         int32_t late_count;
         __builtin_memcpy(&late_count, &table->key_count, sizeof late_count);
-        value_count = late_count * layout.values_per_key + layout.extra_values;
+        value_count = (int)((uint32_t)late_count * (uint32_t)layout.values_per_key + (uint32_t)layout.extra_values);
     }
     for (int i = 0; i < value_count; ++i) {
         if (!mutant_keyed_swapping(writer, fault, swap_at_start))
@@ -4231,4 +4233,52 @@ _Bool bb_mutant_keyed_records_x3_plus_2_no_extra(void *unused_self, struct mutan
 {
     (void)unused_self;
     return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS_X3, MUTANT_KEYED_NONE);
+}
+
+/* Reads the values pointer before the keys loop instead of after it. */
+_Bool bb_mutant_keyed_words_values_early(void *unused_self, struct mutant_offset_writer *writer,
+                                         struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_WORDS, MUTANT_KEYED_VALUES_EARLY);
+}
+
+/* Reads the values pointer before the keys loop instead of after it. */
+_Bool bb_mutant_keyed_records_values_early(void *unused_self, struct mutant_offset_writer *writer,
+                                           struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS, MUTANT_KEYED_VALUES_EARLY);
+}
+
+/* Reads the values pointer before the keys loop instead of after it. */
+_Bool bb_mutant_keyed_records_x3_values_early(void *unused_self, struct mutant_offset_writer *writer,
+                                              struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS_X3, MUTANT_KEYED_VALUES_EARLY);
+}
+
+/* Reads the values pointer before the keys loop instead of after it. */
+_Bool bb_mutant_keyed_records_x3_plus_2_values_early(void *unused_self, struct mutant_offset_writer *writer,
+                                                     struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS_X3_PLUS_2, MUTANT_KEYED_VALUES_EARLY);
+}
+
+/* Reads the values pointer before the keys loop instead of after it. */
+_Bool bb_mutant_keyed_quads_values_early(void *unused_self, struct mutant_offset_writer *writer,
+                                         struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_QUADS, MUTANT_KEYED_VALUES_EARLY);
+}
+
+/* Reads the values pointer before the keys loop instead of after it. */
+_Bool bb_mutant_keyed_octets_values_early(void *unused_self, struct mutant_offset_writer *writer,
+                                          struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_OCTETS, MUTANT_KEYED_VALUES_EARLY);
 }
