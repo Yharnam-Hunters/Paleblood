@@ -991,6 +991,85 @@ def resolve_slot_cases(slot: int):
 
 
 
+def resolve_argument_slot_cases(slot: int, form: str):
+    """The resolver families that pass the caller's arguments on (FORM 'pointer': a pointer in
+    rdx; 'dword': a dword in edx; 'dword_and_pointer': a dword in edx and a pointer in rcx). As
+    resolve_slot_cases, with the called slot's stub also comparing the arguments (a dword by its
+    low 32 bits, the upper ones in the register being garbage); a body that drops or swaps one
+    gives the stub other arguments, and one that calls another slot returns another value."""
+    assert slot in SMALL_RESOLVED_SLOTS and form in ('pointer', 'dword', 'dword_and_pointer')
+    def cases(address: str, value: int | None) -> list[dict]:
+        out = []
+        for case_id, kind, index, seed in (('kind_2', 2, 0xfffd, 3), ('kind_8001', 0x8001, 0x7fff, 5),
+                                           ('index_8000', 0x7, 0x8000, 7)):
+            reference = bytearray.fromhex(seeded(0x10, seed)['bytes'])
+            reference[8:12] = kind.to_bytes(2, 'little') + index.to_bytes(2, 'little')
+            args = {'rdi': 'buf:reference', 'rsi': 'buf:context'}
+            buffers = {'reference': {'size': 0x10, 'bytes': reference.hex()},
+                       'context': seeded(0x60, seed + 1), 'resolved': seeded(0x20, seed + 2),
+                       'resolved_table': {'size': 0x70}, 'argument': seeded(0x10, seed + 3)}
+            called = {'argc': 3, 'argi': [0, 1]}
+            if form == 'pointer':
+                args['rdx'] = 'buf:argument'
+                called['argi'] = [0, 1, 2]
+            else:
+                args['rdx'] = hex(0xa5a5a5a500000000 | 0x1234567 * seed)
+                called['argu32'] = [2]
+            if form == 'dword_and_pointer':
+                args['rcx'] = 'buf:argument'
+                called.update(argc=4, argi=[0, 1, 3])
+            case = small_case(address, case_id, 'i64', args, buffers)
+            case['memory'].append({'addr': 'buf:resolved+0x0', 'pointer': 'resolved_table'})
+            case['stubs'].append({'address': SMALL_RESOLVE, 'argc': 3, 'argi': [0, 1, 2], 'ret': 'buf:resolved'})
+            for offset, stand_in in SMALL_RESOLVED_SLOTS.items():
+                case['memory'].append({'addr': f'buf:resolved_table+0x{offset:x}', 'guest': stand_in})
+                stub = dict(called) if offset == slot else {'argc': 2, 'argi': [0, 1]}
+                stub.update(address=stand_in, ret=seed << 36 | offset << 8 | 0x07)
+                case['stubs'].append(stub)
+            out.append(case)
+        return out
+    return cases
+
+
+
+PAIRED_SLOT_STAND_INS = ('0x00500500', '0x00500600')
+
+
+def paired_slot_0x70_cases(address: str, value: int | None) -> list[dict]:
+    """Two targets (+0x110, +0x118) and two values (+0x100, +0x108); slot +0x70 of each target is a
+    stub comparing the target and the value. 'shared_slot' gives both targets one table, so the
+    stub's queue checks the order of the calls; 'own_slots' gives each its own stand-in and
+    result, so a body returning the first call's result returns another value; in the last case
+    the first call replaces the second value and target."""
+    out = []
+    for case_id, shared, seed in (('shared_slot', True, 3), ('own_slots', False, 5)):
+        buffers = {'object': seeded(0x120, seed), 'first_target': seeded(0x10, seed + 1),
+                   'second_target': seeded(0x10, seed + 2), 'first_value': seeded(0x10, seed + 3),
+                   'second_value': seeded(0x10, seed + 4), 'first_table': {'size': 0x78},
+                   'second_table': {'size': 0x78}}
+        case = small_case(address, case_id, 'i64', {'rdi': 'buf:object'}, buffers)
+        stand_ins = (PAIRED_SLOT_STAND_INS[0],) * 2 if shared else PAIRED_SLOT_STAND_INS
+        for which, offset, stand_in, result in (('first', 0x100, stand_ins[0], 0x1111 * seed),
+                                                ('second', 0x108, stand_ins[1], 0x2222 * seed)):
+            table = 'first_table' if shared else f'{which}_table'
+            case['memory'] += [{'addr': f'buf:object+0x{offset:x}', 'pointer': f'{which}_value'},
+                               {'addr': f'buf:object+0x{offset + 0x10:x}', 'pointer': f'{which}_target'},
+                               {'addr': f'buf:{which}_target+0x0', 'pointer': table},
+                               {'addr': f'buf:{table}+0x70', 'guest': stand_in}]
+            case['stubs'].append({'address': stand_in, 'argc': 2, 'argi': [0, 1], 'ret': result})
+        out.append(case)
+    # The first call stores another second value and target: the function reads both after it.
+    moved = copy.deepcopy(out[1])
+    moved['id'] = 'second_pair_changed_by_first_call'
+    moved['buffers'].update({'late_target': seeded(0x10, 9), 'late_value': seeded(0x10, 10)})
+    moved['memory'].append({'addr': 'buf:late_target+0x0', 'pointer': 'second_table'})
+    moved['stubs'][0]['writes'] = [{'addr': 'buf:object+0x108', 'pointer': 'late_value'},
+                                   {'addr': 'buf:object+0x118', 'pointer': 'late_target'}]
+    out.append(moved)
+    return out
+
+
+
 def tagged_string_destructor_cases(address: str, value: int | None) -> list[dict]:
     """The tagged string release and the base destructor are stubs comparing their argument."""
     out = []
@@ -1359,6 +1438,11 @@ CASES = {'initialize_static_wide_string': static_wide_string_cases,
          'resolves_kind_and_index_then_calls_slot_0x58': resolve_slot_cases(0x58),
          'resolves_kind_and_index_then_calls_slot_0x60': resolve_slot_cases(0x60),
          'resolves_kind_and_index_then_calls_slot_0x68': resolve_slot_cases(0x68),
+         'resolves_kind_and_index_then_calls_slot_0x60_with_pointer': resolve_argument_slot_cases(0x60, 'pointer'),
+         'resolves_kind_and_index_then_calls_slot_0x60_with_dword': resolve_argument_slot_cases(0x60, 'dword'),
+         'passes_0x100_and_0x108_to_slot_0x70_of_0x110_and_0x118': paired_slot_0x70_cases,
+         'resolves_kind_and_index_then_calls_slot_0x68_with_dword_and_pointer':
+             resolve_argument_slot_cases(0x68, 'dword_and_pointer'),
          'stores_vtable_releases_tagged_string_0x38_then_destroys': tagged_string_destructor_cases,
          'stores_vtable_calls_slot_0x18_clears_flag_then_destroys': flagged_destructor_cases(False),
          'stores_vtable_calls_slot_0x18_clears_flag_destroys_then_deletes': flagged_destructor_cases(True),
@@ -1841,6 +1925,10 @@ MUTANTS = {
     'resolves_kind_and_index_then_calls_slot_0x58': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_resolves_then_calls_slot_0x38', 'bb_mutant_resolves_then_calls_slot_0x60', 'bb_mutant_resolves_then_calls_slot_0x68'],
     'resolves_kind_and_index_then_calls_slot_0x60': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_resolves_then_calls_slot_0x38', 'bb_mutant_resolves_then_calls_slot_0x58', 'bb_mutant_resolves_then_calls_slot_0x68'],
     'resolves_kind_and_index_then_calls_slot_0x68': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_resolves_then_calls_slot_0x38', 'bb_mutant_resolves_then_calls_slot_0x58', 'bb_mutant_resolves_then_calls_slot_0x60'],
+    'passes_0x100_and_0x108_to_slot_0x70_of_0x110_and_0x118': ['bb_mutant_does_nothing', 'bb_mutant_passes_values_crossed_to_slot_0x70', 'bb_mutant_calls_second_target_first_slot_0x70', 'bb_mutant_returns_first_slot_0x70_result', 'bb_mutant_calls_only_second_target_slot_0x70', 'bb_mutant_reads_second_pair_before_first_slot_0x70'],
+    'resolves_kind_and_index_then_calls_slot_0x60_with_pointer': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_resolves_then_calls_slot_0x58', 'bb_mutant_resolves_then_calls_slot_0x68', 'bb_mutant_resolves_then_passes_reference_to_slot_0x60'],
+    'resolves_kind_and_index_then_calls_slot_0x60_with_dword': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_resolves_then_calls_slot_0x58', 'bb_mutant_resolves_then_calls_slot_0x68', 'bb_mutant_resolves_then_passes_index_to_slot_0x60'],
+    'resolves_kind_and_index_then_calls_slot_0x68_with_dword_and_pointer': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_resolves_then_calls_slot_0x60', 'bb_mutant_resolves_then_passes_reference_to_slot_0x68', 'bb_mutant_resolves_then_passes_kind_to_slot_0x68'],
     'stores_vtable_releases_tagged_string_0x38_then_destroys': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'stores_vtable_calls_slot_0x18_clears_flag_then_destroys': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'stores_vtable_calls_slot_0x18_clears_flag_destroys_then_deletes': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],

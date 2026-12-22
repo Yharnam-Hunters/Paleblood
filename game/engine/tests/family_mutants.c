@@ -3212,6 +3212,60 @@ uint64_t bb_mutant_resolves_then_calls_slot_0x68(const struct mutant_kind_and_in
     return mutant_resolve_then_call_slot(reference, context, MUTANT_RESOLVED_SLOT_0x68);
 }
 
+/* The resolver families that pass the caller's arguments on (resolves_kind_and_index_then_calls_slot_*_with_*):
+   these pass the reference instead of the pointer argument, or one of the reference's fields instead
+   of the dword argument. */
+typedef uint64_t (*mutant_pointer_slot_fn)(void *resolved, void *context, const void *argument);
+typedef uint64_t (*mutant_dword_slot_fn)(void *resolved, void *context, uint32_t argument);
+typedef uint64_t (*mutant_dword_and_pointer_slot_fn)(void *resolved, void *context, uint32_t argument,
+                                                     const void *pointer);
+
+static const uint8_t *mutant_resolve_table(const struct mutant_kind_and_index *reference, void *context,
+                                           void **resolved)
+{
+    *resolved = ((mutant_resolve_fn)rt_guest(MUTANT_RESOLVE))(context, reference->kind, reference->index);
+    return *(const uint8_t *const *)*resolved;
+}
+
+uint64_t bb_mutant_resolves_then_passes_reference_to_slot_0x60(const struct mutant_kind_and_index *reference,
+                                                               void *context, void *argument)
+{
+    void *resolved;
+    const uint8_t *table = mutant_resolve_table(reference, context, &resolved);
+    (void)argument;
+    return (*(const mutant_pointer_slot_fn *)(table + MUTANT_RESOLVED_SLOT_0x60))(resolved, context, reference);
+}
+
+uint64_t bb_mutant_resolves_then_passes_index_to_slot_0x60(const struct mutant_kind_and_index *reference,
+                                                           void *context, uint32_t argument)
+{
+    void *resolved;
+    const uint8_t *table = mutant_resolve_table(reference, context, &resolved);
+    (void)argument;
+    return (*(const mutant_dword_slot_fn *)(table + MUTANT_RESOLVED_SLOT_0x60))(resolved, context,
+                                                                                (uint32_t)reference->index);
+}
+
+uint64_t bb_mutant_resolves_then_passes_reference_to_slot_0x68(const struct mutant_kind_and_index *reference,
+                                                               void *context, uint32_t argument, void *pointer)
+{
+    void *resolved;
+    const uint8_t *table = mutant_resolve_table(reference, context, &resolved);
+    (void)pointer;
+    return (*(const mutant_dword_and_pointer_slot_fn *)(table + MUTANT_RESOLVED_SLOT_0x68))(resolved, context,
+                                                                                            argument, reference);
+}
+
+uint64_t bb_mutant_resolves_then_passes_kind_to_slot_0x68(const struct mutant_kind_and_index *reference,
+                                                          void *context, uint32_t argument, void *pointer)
+{
+    void *resolved;
+    const uint8_t *table = mutant_resolve_table(reference, context, &resolved);
+    (void)argument;
+    return (*(const mutant_dword_and_pointer_slot_fn *)(table + MUTANT_RESOLVED_SLOT_0x68))(resolved, context,
+                                                                                            reference->kind, pointer);
+}
+
 /* The hkArray clear (clears_hk_array_of_8_byte_elements): size 0, an owned buffer freed through
    buf_free (slot 0x28) of the Havok heap at 0x058018b0 with capacity times the element size, then
    no buffer and capacity 0x80000000. These free with another element size, or free a buffer the
@@ -6874,6 +6928,59 @@ MUTANT_STEPPER(inclusive_end, MUTANT_STEPPER_INCLUSIVE_END)
 MUTANT_STEPPER(wraps_past_end, MUTANT_STEPPER_WRAPS_PAST_END)
 MUTANT_STEPPER(index_from_minimum, MUTANT_STEPPER_INDEX_FROM_MINIMUM)
 MUTANT_STEPPER(wraps_on_negative_step, MUTANT_STEPPER_WRAPS_ON_NEGATIVE_STEP)
+
+/* The paired slot family (passes_0x100_and_0x108_to_slot_0x70_of_0x110_and_0x118): each value
+   (+0x100, +0x108) to slot +0x70 of its target (+0x110, +0x118), the first first, the second
+   call's result returned. These cross the values, swap the order, return the first result,
+   skip the first call, or read the second pair before the first call. */
+#define MUTANT_TAKE_SLOT 0x70u
+struct mutant_values_and_targets {
+    uint8_t unknown_0x000[0x100];
+    void *first_value;
+    void *second_value;
+    void *first_target;
+    void *second_target;
+};
+typedef uint64_t (*mutant_take_fn)(void *target, void *value);
+
+static uint64_t mutant_take(void *target, void *value)
+{
+    const uint8_t *table = *(const uint8_t *const *)target;
+    return (*(const mutant_take_fn *)(table + MUTANT_TAKE_SLOT))(target, value);
+}
+
+uint64_t bb_mutant_passes_values_crossed_to_slot_0x70(struct mutant_values_and_targets *object)
+{
+    mutant_take(object->first_target, object->second_value);
+    return mutant_take(object->second_target, object->first_value);
+}
+
+uint64_t bb_mutant_calls_second_target_first_slot_0x70(struct mutant_values_and_targets *object)
+{
+    uint64_t result = mutant_take(object->second_target, object->second_value);
+    mutant_take(object->first_target, object->first_value);
+    return result;
+}
+
+uint64_t bb_mutant_returns_first_slot_0x70_result(struct mutant_values_and_targets *object)
+{
+    uint64_t result = mutant_take(object->first_target, object->first_value);
+    mutant_take(object->second_target, object->second_value);
+    return result;
+}
+
+uint64_t bb_mutant_calls_only_second_target_slot_0x70(struct mutant_values_and_targets *object)
+{
+    return mutant_take(object->second_target, object->second_value);
+}
+
+uint64_t bb_mutant_reads_second_pair_before_first_slot_0x70(struct mutant_values_and_targets *object)
+{
+    void *second_target = object->second_target;
+    void *second_value = object->second_value;
+    mutant_take(object->first_target, object->first_value);
+    return mutant_take(second_target, second_value);
+}
 
 /* returns_largest_of_float_values_at_0x10 and returns_smallest_of_float_values_at_0x10
    (float_values_extremes_family.cpp): count floats at +0x10 (count at +0x18) and a kind from

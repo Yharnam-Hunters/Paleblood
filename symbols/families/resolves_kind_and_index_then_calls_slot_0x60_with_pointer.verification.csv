@@ -1,0 +1,13 @@
+function,cases,option,total,passed,failed,quarantined,source,date
+engine_resolves_kind_and_index_then_calls_slot_0x60_with_pointer_02efad00,edge,,3,3,0,0,48e222f9beb0ab9c,2026-12-22
+engine_resolves_kind_and_index_then_calls_slot_0x60_with_pointer_02efb0f0,edge,,3,3,0,0,48e222f9beb0ab9c,2026-12-22
+engine_resolves_kind_and_index_then_calls_slot_0x60_with_pointer_02efb2b0,edge,,3,3,0,0,48e222f9beb0ab9c,2026-12-22
+engine_resolves_kind_and_index_then_calls_slot_0x60_with_pointer_02efb480,edge,,3,3,0,0,48e222f9beb0ab9c,2026-12-22
+engine_resolves_kind_and_index_then_calls_slot_0x60_with_pointer_02efb690,edge,,3,3,0,0,48e222f9beb0ab9c,2026-12-22
+engine_resolves_kind_and_index_then_calls_slot_0x60_with_pointer_02efb890,edge,,3,3,0,0,48e222f9beb0ab9c,2026-12-22
+engine_resolves_kind_and_index_then_calls_slot_0x60_with_pointer_02efba50,edge,,3,3,0,0,48e222f9beb0ab9c,2026-12-22
+engine_resolves_kind_and_index_then_calls_slot_0x60_with_pointer_02efd670,edge,,3,3,0,0,48e222f9beb0ab9c,2026-12-22
+engine_resolves_kind_and_index_then_calls_slot_0x60_with_pointer_02efe000,edge,,3,3,0,0,48e222f9beb0ab9c,2026-12-22
+engine_resolves_kind_and_index_then_calls_slot_0x60_with_pointer_02efe980,edge,,3,3,0,0,48e222f9beb0ab9c,2026-12-22
+engine_resolves_kind_and_index_then_calls_slot_0x60_with_pointer_02eff230,edge,,3,3,0,0,48e222f9beb0ab9c,2026-12-22
+engine_resolves_kind_and_index_then_calls_slot_0x60_with_pointer_02effad0,edge,,3,3,0,0,48e222f9beb0ab9c,2026-12-22
