@@ -125,10 +125,17 @@ steps_clamped_value_by_input_flags: the copies of a value stepper (value_stepper
 cases are value_stepper_family_cases.py's: memory only, every flag rule, the range's ends, wrapping,
 the scales, the index range and a value pointer aimed at the stepper's own fields.
 
-copies_0x90_byte_record_at_0x38_under_lock_at_0x20: the copies of a record setter that copies under
-the object's lock (locked_record_copy_family.cpp). Their cases are
-locked_record_copy_family_cases.py's: lock and unlock stubs that record the record they see and may
-change the source or swap the lock's vtable.
+copies_0x90_byte_record_at_0x38_under_lock_at_0x20 and fills_row_of_6x6_floats_at_0x38_under_lock_at_0x20:
+the copies of two setters that change a 6x6 float table under the object's lock
+(locked_record_copy_family.cpp). Their cases are locked_record_copy_family_cases.py's: lock and
+unlock stubs that record the table they see and may change the source or swap the lock's vtable;
+for the row fill, every row, rows whose index wraps in 32 bits, and special floats.
+
+reallocates_array_of_counted_references (counted_reference_array_family.cpp): the copies of an
+engine array's reallocation over references to counted objects. Their cases are
+counted_reference_array_family_cases.py's: scripted allocators, heap lookup and destroy stubs,
+counts that do and do not reach zero, and a destroy that moves the array's end or begin or swaps
+its allocator.
 
 counts_step_of_8_step_machine, counts_step_of_10_step_machine and
 sets_counter_of_step_of_6_step_machine: the copies of an eight- and a ten-step machine's step
@@ -3701,10 +3708,15 @@ _value_stepper = _load('value_stepper_family_cases')
 CASES.update(_value_stepper.CASES)
 MUTANTS.update(_value_stepper.MUTANTS)
 
-# The record copy under a lock (locked_record_copy_family.cpp).
+# The record copy and the row fill under a lock (locked_record_copy_family.cpp).
 _locked_copy = _load('locked_record_copy_family_cases')
 CASES.update(_locked_copy.CASES)
 MUTANTS.update(_locked_copy.MUTANTS)
+
+# The reallocation of an array of counted references (counted_reference_array_family.cpp).
+_counted_references = _load('counted_reference_array_family_cases')
+CASES.update(_counted_references.CASES)
+MUTANTS.update(_counted_references.MUTANTS)
 
 # The eight-step machines' step counter (counts_step_of_8_step_machine.cpp).
 _step_machine = _load('step_machine_family_cases')

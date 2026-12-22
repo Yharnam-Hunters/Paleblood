@@ -1170,6 +1170,198 @@ void bb_mutant_handle_records_without_destroy(struct mutant_resize_array *array,
     mutant_handle_records(array, capacity, 0, 0, 0, 0);
 }
 
+/* reallocates_array_of_counted_references (counted_reference_array_family.cpp): 8-byte references
+   to objects with a plain count at +8; the drop to zero deletes through the heap that owns the
+   object (0x0247b720), the object's first slot and the heap's free. Each mutant gets the copy, the
+   drop, the order of the deletion or a read of the array wrong; none reports a failed
+   allocation. reallocates_array_of_ref_object_references's mutants (atomic) are the same over
+   DLReferenceCountObjects: the release at a count of 1 destroys through the first slot, one at 0
+   or below is reported (fatal error 0x024b55b0, line 0x3e, message 0x04d40331). */
+#define MUTANT_HEAP_OWNING 0x0247b720u
+#define MUTANT_COUNTED_REFERENCE 8u
+#define MUTANT_COUNTED_REFERENCE_ALIGN 8u
+#define MUTANT_REF_OBJECT_FATAL_ERROR 0x024b55b0u
+#define MUTANT_REF_OBJECT_UNREF_MESSAGE 0x04d40331u
+#define MUTANT_REF_OBJECT_UNREF_LINE 0x3e
+typedef void mutant_ref_object_fatal_fn(void *context, int32_t line, const char *message);
+
+struct mutant_counted_object {
+    void (**vtable)(struct mutant_counted_object *);
+    int32_t references;
+};
+typedef void *mutant_heap_owning_fn(const void *object);
+
+enum mutant_counted_fault {
+    MUTANT_COUNTED_COPY_WITHOUT_REFERENCE,
+    MUTANT_COUNTED_KEPT,
+    MUTANT_COUNTED_NOT_CLEARED,
+    MUTANT_COUNTED_DESTROY_BEFORE_LOOKUP,
+    MUTANT_COUNTED_DELETE_AT_OR_BELOW_ZERO,
+    MUTANT_COUNTED_REREAD_END,
+    MUTANT_COUNTED_FREE_EARLY,
+    MUTANT_COUNTED_NEVER_REPORTS,
+};
+
+static void mutant_ref_object_release(struct mutant_counted_object *object, enum mutant_counted_fault fault)
+{
+    const int32_t before = __atomic_fetch_sub(&object->references, 1, __ATOMIC_SEQ_CST);
+    if (fault == MUTANT_COUNTED_DELETE_AT_OR_BELOW_ZERO ? before <= 1 : before == 1)
+        object->vtable[0](object);
+    else if (before <= 0 && fault != MUTANT_COUNTED_NEVER_REPORTS)
+        ((mutant_ref_object_fatal_fn *)rt_guest(MUTANT_REF_OBJECT_FATAL_ERROR))(
+            0, MUTANT_REF_OBJECT_UNREF_LINE, (const char *)rt_guest(MUTANT_REF_OBJECT_UNREF_MESSAGE));
+}
+
+static void mutant_counted_drop(struct mutant_counted_object **reference, enum mutant_counted_fault fault, int atomic)
+{
+    struct mutant_counted_object *object = *reference;
+    if (!object)
+        return;
+    if (atomic) {
+        mutant_ref_object_release(object, fault);
+        if (fault != MUTANT_COUNTED_NOT_CLEARED)
+            *reference = 0;
+        return;
+    }
+    const int32_t left = --object->references;
+    if (fault == MUTANT_COUNTED_DELETE_AT_OR_BELOW_ZERO ? left <= 0 : left == 0) {
+        mutant_heap_owning_fn *heap_owning = (mutant_heap_owning_fn *)rt_guest(MUTANT_HEAP_OWNING);
+        void *heap;
+        if (fault == MUTANT_COUNTED_DESTROY_BEFORE_LOOKUP) {
+            object->vtable[0](object);
+            heap = heap_owning(object);
+        } else {
+            heap = heap_owning(object);
+            object->vtable[0](object);
+        }
+        (*(const struct mutant_resize_allocator_vtable **)heap)->free(heap, object);
+    }
+    if (fault != MUTANT_COUNTED_NOT_CLEARED)
+        *reference = 0;
+}
+
+static void mutant_counted_references(struct mutant_resize_array *array, uint64_t capacity, enum mutant_counted_fault fault,
+                                      int atomic)
+{
+    const struct mutant_resize_allocator_vtable *vtable =
+        *(const struct mutant_resize_allocator_vtable **)array->allocator;
+    uint8_t *buffer = vtable->allocate(array->allocator, capacity * MUTANT_COUNTED_REFERENCE, MUTANT_COUNTED_REFERENCE_ALIGN);
+    uint8_t *const begin = array->begin;
+    uint8_t *const end = array->end;
+    void *const allocator = array->allocator;
+    uint8_t *to = buffer;
+    for (uint8_t *from = begin; from != end; from += MUTANT_COUNTED_REFERENCE, to += MUTANT_COUNTED_REFERENCE) {
+        if (!to)
+            continue;
+        struct mutant_counted_object *object = *(struct mutant_counted_object **)from;
+        *(struct mutant_counted_object **)to = object;
+        if (object && fault != MUTANT_COUNTED_COPY_WITHOUT_REFERENCE) {
+            if (atomic)
+                __atomic_fetch_add(&object->references, 1, __ATOMIC_SEQ_CST);
+            else
+                ++object->references;
+        }
+    }
+    if (begin) {
+        if (fault != MUTANT_COUNTED_KEPT)
+            for (uint8_t *reference = begin; reference != (fault == MUTANT_COUNTED_REREAD_END ? array->end : end);
+                 reference += MUTANT_COUNTED_REFERENCE)
+                mutant_counted_drop((struct mutant_counted_object **)reference, fault, atomic);
+        if (fault == MUTANT_COUNTED_FREE_EARLY)
+            (*(const struct mutant_resize_allocator_vtable **)allocator)->free(allocator, begin);
+        else
+            (*(const struct mutant_resize_allocator_vtable **)array->allocator)->free(array->allocator, array->begin);
+    }
+    uint64_t count = (uint64_t)(end - begin) / MUTANT_COUNTED_REFERENCE;
+    array->capacity_end = buffer + capacity * MUTANT_COUNTED_REFERENCE;
+    array->end = buffer + count * MUTANT_COUNTED_REFERENCE;
+    array->begin = buffer;
+}
+
+/* Copies the references without taking one. */
+void bb_mutant_counted_references_copy_without_reference(struct mutant_resize_array *array, uint64_t capacity)
+{
+    mutant_counted_references(array, capacity, MUTANT_COUNTED_COPY_WITHOUT_REFERENCE, 0);
+}
+
+/* Frees the old buffer without dropping its references. */
+void bb_mutant_counted_references_kept(struct mutant_resize_array *array, uint64_t capacity)
+{
+    mutant_counted_references(array, capacity, MUTANT_COUNTED_KEPT, 0);
+}
+
+/* Drops the old references without clearing them. */
+void bb_mutant_counted_references_not_cleared(struct mutant_resize_array *array, uint64_t capacity)
+{
+    mutant_counted_references(array, capacity, MUTANT_COUNTED_NOT_CLEARED, 0);
+}
+
+/* Destroys the object before looking up the heap that owns it. */
+void bb_mutant_counted_references_destroy_before_lookup(struct mutant_resize_array *array, uint64_t capacity)
+{
+    mutant_counted_references(array, capacity, MUTANT_COUNTED_DESTROY_BEFORE_LOOKUP, 0);
+}
+
+/* Deletes when the count drops to zero or below. */
+void bb_mutant_counted_references_delete_at_or_below_zero(struct mutant_resize_array *array, uint64_t capacity)
+{
+    mutant_counted_references(array, capacity, MUTANT_COUNTED_DELETE_AT_OR_BELOW_ZERO, 0);
+}
+
+/* Reads the end again before every drop. */
+void bb_mutant_counted_references_reread_end(struct mutant_resize_array *array, uint64_t capacity)
+{
+    mutant_counted_references(array, capacity, MUTANT_COUNTED_REREAD_END, 0);
+}
+
+/* Frees with the begin and allocator read before the drops. */
+void bb_mutant_counted_references_free_early(struct mutant_resize_array *array, uint64_t capacity)
+{
+    mutant_counted_references(array, capacity, MUTANT_COUNTED_FREE_EARLY, 0);
+}
+
+/* Copies the DLReferenceCountObject references without retaining them. */
+void bb_mutant_ref_object_references_copy_without_retain(struct mutant_resize_array *array, uint64_t capacity)
+{
+    mutant_counted_references(array, capacity, MUTANT_COUNTED_COPY_WITHOUT_REFERENCE, 1);
+}
+
+/* Frees the old buffer without releasing its references. */
+void bb_mutant_ref_object_references_kept(struct mutant_resize_array *array, uint64_t capacity)
+{
+    mutant_counted_references(array, capacity, MUTANT_COUNTED_KEPT, 1);
+}
+
+/* Releases the old references without clearing them. */
+void bb_mutant_ref_object_references_not_cleared(struct mutant_resize_array *array, uint64_t capacity)
+{
+    mutant_counted_references(array, capacity, MUTANT_COUNTED_NOT_CLEARED, 1);
+}
+
+/* Destroys at a count of 1 or below, reporting nothing. */
+void bb_mutant_ref_object_references_destroy_at_or_below_one(struct mutant_resize_array *array, uint64_t capacity)
+{
+    mutant_counted_references(array, capacity, MUTANT_COUNTED_DELETE_AT_OR_BELOW_ZERO, 1);
+}
+
+/* Never reports a release at a count of 0 or below. */
+void bb_mutant_ref_object_references_never_reports(struct mutant_resize_array *array, uint64_t capacity)
+{
+    mutant_counted_references(array, capacity, MUTANT_COUNTED_NEVER_REPORTS, 1);
+}
+
+/* Reads the end again before every release. */
+void bb_mutant_ref_object_references_reread_end(struct mutant_resize_array *array, uint64_t capacity)
+{
+    mutant_counted_references(array, capacity, MUTANT_COUNTED_REREAD_END, 1);
+}
+
+/* Frees with the begin and allocator read before the releases. */
+void bb_mutant_ref_object_references_free_early(struct mutant_resize_array *array, uint64_t capacity)
+{
+    mutant_counted_references(array, capacity, MUTANT_COUNTED_FREE_EARLY, 1);
+}
+
 #define MUTANT_HANDLE_ASSIGN 0x02fa7bc0u
 typedef void mutant_handle_assign_fn(void *to, const void *from);
 /* The iterator erases_range_of_24_byte_handle_records takes by value and returns: the record
@@ -6716,6 +6908,102 @@ void bb_mutant_locked_copy_lock_argument_zero(struct mutant_locked_record *objec
 void bb_mutant_locked_copy_reads_source_early(struct mutant_locked_record *object, const uint8_t *source)
 {
     mutant_locked_copy(object, source, MUTANT_LOCKED_COPY_READS_SOURCE_EARLY);
+}
+
+/* fills_row_of_6x6_floats_at_0x38_under_lock_at_0x20 (locked_record_copy_family.cpp): the same
+   lock, and the record as a table of 6 rows of 6 floats. Each mutant gets the order, the vtable,
+   the lock argument or the cells wrong. (An index computed in 64 bits faults on the
+   rows whose index wraps in 32 bits, so the cases show it without a mutant.) */
+#define LOCKED_FILL_COLUMNS 6
+#define LOCKED_FILL_SHORT_COLUMNS 5
+
+enum mutant_locked_fill_fault {
+    MUTANT_LOCKED_FILL_BEFORE_LOCK,
+    MUTANT_LOCKED_FILL_AFTER_UNLOCK,
+    MUTANT_LOCKED_FILL_NEVER_UNLOCKS,
+    MUTANT_LOCKED_FILL_UNLOCKS_FIRST_VTABLE,
+    MUTANT_LOCKED_FILL_LOCK_ARGUMENT_ZERO,
+    MUTANT_LOCKED_FILL_FIVE_COLUMNS,
+    MUTANT_LOCKED_FILL_COLUMN_MAJOR,
+};
+
+struct mutant_locked_table {
+    uint8_t unknown_0x00[0x20];
+    struct mutant_lock lock;
+    uint8_t unknown_0x28[0x10];
+    float values[LOCKED_COPY_RECORD_SIZE / sizeof(float)];
+};
+
+static void mutant_locked_fill_row(struct mutant_locked_table *object, uint32_t row, float value,
+                                   enum mutant_locked_fill_fault fault)
+{
+    const int columns = fault == MUTANT_LOCKED_FILL_FIVE_COLUMNS ? LOCKED_FILL_SHORT_COLUMNS : LOCKED_FILL_COLUMNS;
+    for (int column = 0; column < columns; column++) {
+        if (fault == MUTANT_LOCKED_FILL_COLUMN_MAJOR)
+            object->values[(uint32_t)column * LOCKED_FILL_COLUMNS + row] = value;
+        else
+            object->values[row * LOCKED_FILL_COLUMNS + (uint32_t)column] = value;
+    }
+}
+
+static void mutant_locked_fill(struct mutant_locked_table *object, uint32_t row, float value,
+                               enum mutant_locked_fill_fault fault)
+{
+    void **const first_vtable = object->lock.vtable;
+    if (fault == MUTANT_LOCKED_FILL_BEFORE_LOCK)
+        mutant_locked_fill_row(object, row, value, fault);
+    const int32_t argument = fault == MUTANT_LOCKED_FILL_LOCK_ARGUMENT_ZERO ? 0 : LOCKED_COPY_LOCK_ARGUMENT;
+    ((mutant_lock_call)object->lock.vtable[LOCKED_COPY_LOCK_SLOT])(&object->lock, argument);
+    if (fault != MUTANT_LOCKED_FILL_BEFORE_LOCK && fault != MUTANT_LOCKED_FILL_AFTER_UNLOCK)
+        mutant_locked_fill_row(object, row, value, fault);
+    if (fault == MUTANT_LOCKED_FILL_NEVER_UNLOCKS)
+        return;
+    void **const vtable = fault == MUTANT_LOCKED_FILL_UNLOCKS_FIRST_VTABLE ? first_vtable : object->lock.vtable;
+    ((mutant_unlock_call)vtable[LOCKED_COPY_UNLOCK_SLOT])(&object->lock);
+    if (fault == MUTANT_LOCKED_FILL_AFTER_UNLOCK)
+        mutant_locked_fill_row(object, row, value, fault);
+}
+
+/* Fills the row before taking the lock. */
+void bb_mutant_locked_fill_before_lock(struct mutant_locked_table *object, uint32_t row, float value)
+{
+    mutant_locked_fill(object, row, value, MUTANT_LOCKED_FILL_BEFORE_LOCK);
+}
+
+/* Fills the row after the unlock. */
+void bb_mutant_locked_fill_after_unlock(struct mutant_locked_table *object, uint32_t row, float value)
+{
+    mutant_locked_fill(object, row, value, MUTANT_LOCKED_FILL_AFTER_UNLOCK);
+}
+
+/* Never unlocks. */
+void bb_mutant_locked_fill_never_unlocks(struct mutant_locked_table *object, uint32_t row, float value)
+{
+    mutant_locked_fill(object, row, value, MUTANT_LOCKED_FILL_NEVER_UNLOCKS);
+}
+
+/* Unlocks through the vtable read before the lock. */
+void bb_mutant_locked_fill_unlocks_first_vtable(struct mutant_locked_table *object, uint32_t row, float value)
+{
+    mutant_locked_fill(object, row, value, MUTANT_LOCKED_FILL_UNLOCKS_FIRST_VTABLE);
+}
+
+/* Locks with 0 instead of -1. */
+void bb_mutant_locked_fill_lock_argument_zero(struct mutant_locked_table *object, uint32_t row, float value)
+{
+    mutant_locked_fill(object, row, value, MUTANT_LOCKED_FILL_LOCK_ARGUMENT_ZERO);
+}
+
+/* Leaves the row's last column out. */
+void bb_mutant_locked_fill_five_columns(struct mutant_locked_table *object, uint32_t row, float value)
+{
+    mutant_locked_fill(object, row, value, MUTANT_LOCKED_FILL_FIVE_COLUMNS);
+}
+
+/* Fills a column instead of a row. */
+void bb_mutant_locked_fill_column_major(struct mutant_locked_table *object, uint32_t row, float value)
+{
+    mutant_locked_fill(object, row, value, MUTANT_LOCKED_FILL_COLUMN_MAJOR);
 }
 
 /* steps_clamped_value_by_input_flags (value_stepper_family.cpp): flags at +0x3c of the input; the
