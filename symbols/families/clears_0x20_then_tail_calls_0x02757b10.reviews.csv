@@ -1,0 +1,13 @@
+address,name,date,reviewer,verdict,notes
+0x0264c230,engine_clears_0x20_then_tail_calls_0x02757b10_0264c230,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02d0a540,engine_clears_0x20_then_tail_calls_0x02757b10_02d0a540,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02d0b1e0,engine_clears_0x20_then_tail_calls_0x02757b10_02d0b1e0,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02d0bb50,engine_clears_0x20_then_tail_calls_0x02757b10_02d0bb50,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02d0c980,engine_clears_0x20_then_tail_calls_0x02757b10_02d0c980,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02d0cc50,engine_clears_0x20_then_tail_calls_0x02757b10_02d0cc50,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02d0da20,engine_clears_0x20_then_tail_calls_0x02757b10_02d0da20,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02d0f280,engine_clears_0x20_then_tail_calls_0x02757b10_02d0f280,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02d10e60,engine_clears_0x20_then_tail_calls_0x02757b10_02d10e60,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02d12a90,engine_clears_0x20_then_tail_calls_0x02757b10_02d12a90,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02d14690,engine_clears_0x20_then_tail_calls_0x02757b10_02d14690,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02d3a8a0,engine_clears_0x20_then_tail_calls_0x02757b10_02d3a8a0,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
