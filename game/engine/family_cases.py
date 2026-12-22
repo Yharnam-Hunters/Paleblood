@@ -40,6 +40,9 @@ heap_buffer_owner_family_cases.py's, at each member's own address.
 destroys_with_0x010f6190_then_deletes and the seven other destroys_with_..._then_deletes families
 (destroy_then_delete_families.cpp): the copies of eight deleting destructors, one destructor each.
 Their cases are destroy_then_delete_family_cases.py's, at each member's own address.
+forwards_to_registry_member_with_0x013878a0 and the seven other forwards_to_registry_member_with_
+families (named_registry.h): forwarders to a registry member 0x10 or 0x18 bytes in.
+Their cases are registry_member_thunk_family_cases.py's, at each member's own address.
 
 dispatches_on_slot_match_with_member_0x68/_0x70 and visits_base_pairs_and_entries_at_0x70/_0x78:
 four scaleform families, two pairs that differ only in one member offset; their cases are in
@@ -3678,3 +3681,12 @@ CASES['stores_vtable_0x057b93b0_and_clears_bit_30_at_8'] = vtable_store_cases
 MUTANTS['stores_vtable_0x057b93b0_and_clears_bit_30_at_8'] = [
     'bb_mutant_does_nothing', 'bb_mutant_stores_released_vtable_keeps_flags',
     'bb_mutant_clears_released_flag_only']
+
+
+# The forwards_to_registry_member_with_0x<T> families (named_registry.h).
+_registry_thunks = _load('registry_member_thunk_family_cases')
+for _target in _registry_thunks.TARGETS:
+    _family = f'forwards_to_registry_member_with_{_target}'
+    CASES[_family] = _registry_thunks.thunk_cases(_target)
+    MUTANTS[_family] = ['bb_mutant_does_nothing'] + [f'bb_mutant_registry_{_target}_{kind}'
+                                                     for kind in ('unadjusted', 'member_at_8', 'inverted')]
