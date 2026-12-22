@@ -3065,6 +3065,49 @@ MATCHING_TEMPLATES['copies_0x90_byte_record_at_0x38_under_lock_at_0x20'] = {
                '    object->lock.vtable->unlock(&object->lock);\n}}\n'),
 }
 
+MATCHING_TEMPLATES['steps_clamped_value_by_input_flags'] = {
+    'header': ('// Value stepper: from an input\'s flags (+0x3c), restore the value its pointer (+0x50) points at to\n'
+               '// the default, or step it up or down by the step (times 100 and 10 when the fast flags say so),\n'
+               '// clamping it to the range or, when wrapping is on and the flag allows it, wrapping from one end\n'
+               '// to the other. Then, when the index (+0x80) is in the range, store the indexed entry\'s label\n'
+               '// where the pointer at +0x70 points. Not byte-exact yet: the members multiply hundreds by the step\n'
+               '// first, this compiles to hundreds times tens first.\n'),
+    'shared': (STDINT + '\nenum { flag_bits = 12, word_bits = 32 };\n\nstruct input_flags {\n    uint8_t unknown_0x00[0x3c];\n    uint32_t unknown_bit_0 : 1;\n    uint32_t unknown_bit_1 : 1;\n'
+               '    uint32_t increase : 1;\n    uint32_t decrease : 1;\n    uint32_t unknown_bit_4 : 1;\n    uint32_t unknown_bit_5 : 1;\n'
+               '    uint32_t wrap_up : 1;\n    uint32_t wrap_down : 1;\n    uint32_t restore_default : 1;\n'
+               '    uint32_t tens : 1;\n    uint32_t hundreds : 1;\n    uint32_t fast : 1;\n'
+               '    uint32_t unknown_bits_12 : word_bits - flag_bits;\n};\n\n'
+               'struct label_entry {\n    uint64_t unknown_0x00;\n    int32_t label;\n    uint32_t unknown_0x0c;\n};\n\n'
+               'struct value_stepper {\n    uint8_t unknown_0x00[0x50];\n    int32_t *value;\n    int32_t minimum;\n'
+               '    int32_t maximum;\n    int32_t step;\n    int32_t default_value;\n    uint8_t wraps;\n'
+               '    uint8_t unknown_0x69[7];\n    int32_t *label;\n    const struct label_entry *entries;\n    int32_t index;\n};\n\n'
+               'enum { tens = 10, hundreds = 100 };\n'),
+    'single': ('void {symbol}(struct value_stepper *stepper, const struct input_flags *input)\n{{\n'
+               '    int32_t *value = stepper->value;\n'
+               '    if (input->restore_default) {{\n        *value = stepper->default_value;\n'
+               '    }} else if (input->increase != input->decrease) {{\n'
+               '        int32_t minimum = stepper->minimum;\n        int32_t maximum = stepper->maximum;\n'
+               '        int32_t step = stepper->step;\n        _Bool wraps = stepper->wraps;\n'
+               '        if (input->fast) {{\n            int32_t tens_factor = input->tens ? tens : 1;\n'
+               '            step = (input->hundreds ? hundreds : 1) * step;\n            step *= tens_factor;\n        }}\n'
+               '        if (input->increase) {{\n'
+               '            _Bool may_wrap = wraps ? input->wrap_up : 0;\n'
+               '            int32_t current = *value;\n            int32_t next = current + step;\n'
+               '            if (next > maximum || step < 0)\n'
+               '                next = ((current == maximum) & may_wrap) ? minimum : maximum;\n'
+               '            *value = next;\n'
+               '        }} else {{\n'
+               '            _Bool may_wrap = wraps ? input->wrap_down : 0;\n'
+               '            int32_t current = *value;\n            int32_t next = current - step;\n'
+               '            if (next < minimum || step < 0)\n'
+               '                next = ((current == minimum) & may_wrap) ? maximum : minimum;\n'
+               '            *value = next;\n'
+               '        }}\n    }}\n'
+               '    int64_t index = stepper->index;\n'
+               '    if (index >= 0 && index <= stepper->maximum)\n'
+               '        *stepper->label = stepper->entries[index].label;\n}}\n'),
+}
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])

@@ -113,6 +113,10 @@ element types and of a range erase from an array of the last (array_resize_famil
 16-byte 4-aligned one in reallocates_array_of_16_byte_4_aligned_elements.cpp). Their cases are
 array_resize_family_cases.py's, at each member's own address.
 
+steps_clamped_value_by_input_flags: the copies of a value stepper (value_stepper_family.cpp). Their
+cases are value_stepper_family_cases.py's: memory only, every flag rule, the range's ends, wrapping,
+the scales, the index range and a value pointer aimed at the stepper's own fields.
+
 copies_0x90_byte_record_at_0x38_under_lock_at_0x20: the copies of a record setter that copies under
 the object's lock (locked_record_copy_family.cpp). Their cases are
 locked_record_copy_family_cases.py's: lock and unlock stubs that record the record they see and may
@@ -2578,7 +2582,8 @@ def dword_free_cases(address: str, value: int | None) -> list[dict]:
 # releases_kind_sized_dword_storage_and_attachment (kind_sized_dword_free_family.cpp): the same
 # object with an attachment pointer at +0x28. The attachment's stop (slot 0x20) and destroy (slot
 # 0x10) are stubbed; the stop may drop the attachment itself, swap in another or change the buffer
-# pointer (stub writes), the kind calls record the attachment pointer they see, and with the
+# pointer or the allocator pointer, and the destroy may leave a pointer in the attachment's slot
+# (stub writes), the kind calls record the attachment pointer they see, and with the
 # allocator pointer aimed at the object the free records the buffer and element pointers it sees,
 # so the order shows.
 ATTACHMENT_OFFSET = 0x28
@@ -2590,7 +2595,8 @@ ELEMENTS_OFFSET = 0x10
 def attachment_release_case(address: str, case_id: str, kinds: list[int], count: int, changes: dict | None,
                             attachment: bool = True, stop_drops: bool = False, storage: bool = True,
                             stop_swaps: bool = False, stop_storage: str | None = None,
-                            free_sees_object: bool = False) -> dict:
+                            free_sees_object: bool = False, stop_changes_allocator: bool = False,
+                            destroy_writes_attachment: bool = False) -> dict:
     case = dword_free_case(address, case_id, kinds, count, changes)
     case['returns'] = 'i8'
     case['buffers']['attachment'] = _fill(19, 0x10)
@@ -2630,11 +2636,17 @@ def attachment_release_case(address: str, case_id: str, kinds: list[int], count:
             writes.append({'addr': hex(DWORD_FREE_OBJECT + 8), 'bytes': _word(0) + _word(0)})
         elif stop_storage == 'other':
             writes.append({'addr': hex(DWORD_FREE_OBJECT + 8), 'pointer': 'other_storage'})
+        if stop_changes_allocator:
+            writes.append({'addr': hex(DWORD_FREE_ALLOCATOR), 'pointer': 'other_allocator'})
         if writes:
             stop['writes'] = writes
         calls.append(stop)
         if not stop_drops:
-            calls.append({'address': ATTACHMENT_DESTROY, 'argc': 1, 'ret': '0x0'})
+            destroy = {'address': ATTACHMENT_DESTROY, 'argc': 1, 'ret': '0x0'}
+            if destroy_writes_attachment:
+                # The destroy leaves a pointer in the slot: it must be cleared after the destroy.
+                destroy['writes'] = [{'addr': hex(DWORD_FREE_OBJECT + ATTACHMENT_OFFSET), 'pointer': 'other_attachment'}]
+            calls.append(destroy)
     # Spares the game never calls: a wrong release's extra call ends cleanly.
     spares = [{'address': ATTACHMENT_STOP, 'argc': 1, 'ret': '0x0'}, {'address': ATTACHMENT_DESTROY, 'argc': 1, 'ret': '0x0'},
               {'address': DWORD_FREE_KIND, 'argc': 2, 'ret': '0x0'}, {'address': DWORD_FREE_KIND, 'argc': 2, 'ret': '0x0'},
@@ -2657,6 +2669,10 @@ ATTACHMENT_RELEASE_CASES = [
     ('free_sees_object', [4], 7, None, {'free_sees_object': True}),
     ('free_sees_object_kind6', [0, 6], 7, None, {'free_sees_object': True}),
     ('free_sees_object_stop_drops', [6, 6], 7, None, {'free_sees_object': True, 'stop_drops': True}),
+    ('stop_changes_allocator', [4], 7, None, {'stop_changes_allocator': True}),
+    ('stop_changes_allocator_kind6', [0, 6], 7, None, {'stop_changes_allocator': True}),
+    ('destroy_writes_attachment', [4], 7, None, {'destroy_writes_attachment': True}),
+    ('destroy_writes_attachment_no_storage', [4], 7, None, {'destroy_writes_attachment': True, 'storage': False}),
 ]
 
 
@@ -2881,7 +2897,8 @@ MUTANTS.update({
         f'bb_mutant_attachment_release_{fault}' for fault in (
             'destroys_without_recheck', 'stops_only', 'keeps_attachment', 'frees_first', 'frees_null_storage',
             'keeps_elements', 'keeps_storage', 'clears_only_with_storage', 'skips_kind_recheck',
-            'destroys_stale', 'caches_storage', 'clears_before_free')],
+            'destroys_stale', 'caches_storage', 'clears_before_free', 'reads_allocator_early',
+            'clears_before_destroy')],
     'frees_kind_sized_dword_storage_through_0x05ac8288': ['bb_mutant_does_nothing', 'bb_mutant_dword_storage_free_reads_allocator_late', 'bb_mutant_dword_storage_free_reads_count_early', 'bb_mutant_dword_storage_free_asks_once', 'bb_mutant_dword_storage_free_without_entries', 'bb_mutant_dword_storage_free_reads_storage_early'],
     'deletes_work_holder': ['bb_mutant_does_nothing', 'bb_mutant_work_holder_delete_work_once', 'bb_mutant_work_holder_delete_signal_on_one', 'bb_mutant_work_holder_delete_kept'],
     'creates_0xe40_byte_object_with_0x020e9820': ['bb_mutant_does_nothing', 'bb_mutant_create_object_aligned_8', 'bb_mutant_create_object_returns_constructor_result'],
@@ -3554,6 +3571,11 @@ MUTANTS.update(_list_construct.MUTANTS)
 _resource_layout = _load('resource_layout_family_cases')
 CASES.update(_resource_layout.CASES)
 MUTANTS.update(_resource_layout.MUTANTS)
+
+# The value stepper (value_stepper_family.cpp).
+_value_stepper = _load('value_stepper_family_cases')
+CASES.update(_value_stepper.CASES)
+MUTANTS.update(_value_stepper.MUTANTS)
 
 # The record copy under a lock (locked_record_copy_family.cpp).
 _locked_copy = _load('locked_record_copy_family_cases')

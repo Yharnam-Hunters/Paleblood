@@ -1783,11 +1783,13 @@ static uint32_t dword_storage_ask(struct dword_storage *object, void **vtable)
     return (uint32_t)((dword_storage_kind)vtable[DWORD_FREE_KIND_SLOT])(object, 0) & ~1u;
 }
 
-/* Frees the buffer *storage_at points at (the object's own field, or a copy). */
-static void dword_storage_free_from(struct dword_storage *object, void *const *storage_at, int wrong)
+/* Frees the buffer *storage_at points at (the object's own field, or a copy), to the allocator
+   read now, or to *early_allocator when it is given. */
+static void dword_storage_free_from(struct dword_storage *object, void *const *storage_at, void *const *early_allocator,
+                                    int wrong)
 {
     volatile int32_t *field = &object->count;
-    void *allocator = dword_storage_allocator();
+    void *allocator = early_allocator ? *early_allocator : dword_storage_allocator();
     void *const early_storage = *storage_at;
     int32_t early = *field;
     void **vtable = object->vtable;
@@ -1815,7 +1817,7 @@ static void dword_storage_free_from(struct dword_storage *object, void *const *s
 
 static void dword_storage_free_with(struct dword_storage *object, int wrong)
 {
-    dword_storage_free_from(object, (void *const *)&object->storage, wrong);
+    dword_storage_free_from(object, (void *const *)&object->storage, 0, wrong);
 }
 
 void bb_mutant_dword_storage_free_reads_storage_early(struct dword_storage *object)
@@ -6099,6 +6101,8 @@ enum mutant_attachment_fault {
     MUTANT_ATTACHMENT_DESTROYS_STALE,
     MUTANT_ATTACHMENT_CACHES_STORAGE,
     MUTANT_ATTACHMENT_CLEARS_BEFORE_FREE,
+    MUTANT_ATTACHMENT_READS_ALLOCATOR_EARLY,
+    MUTANT_ATTACHMENT_CLEARS_BEFORE_DESTROY,
 };
 
 struct mutant_attachment {
@@ -6128,8 +6132,11 @@ static void mutant_attachment_release(struct mutant_attached_storage *object, en
     /* The stale one checks again but destroys the attachment read before the stop. */
     if (fault == MUTANT_ATTACHMENT_DESTROYS_STALE)
         attachment = first;
+    /* The early clearing one drops the pointer before the destroy. */
+    if (fault == MUTANT_ATTACHMENT_CLEARS_BEFORE_DESTROY)
+        object->attachment = 0;
     ((mutant_attachment_call)attachment->vtable[ATTACHMENT_DESTROY_SLOT])(attachment);
-    if (fault != MUTANT_ATTACHMENT_KEEPS_ATTACHMENT)
+    if (fault != MUTANT_ATTACHMENT_KEEPS_ATTACHMENT && fault != MUTANT_ATTACHMENT_CLEARS_BEFORE_DESTROY)
         object->attachment = 0;
 }
 
@@ -6137,6 +6144,8 @@ static int mutant_attachment_release_storage(struct mutant_attached_storage *obj
 {
     /* The caching one tests the buffer pointer before the stop and frees the one read before the kind calls. */
     void *const cached_storage = object->storage.storage;
+    /* The early allocator one reads the allocator pointer before the attachment is released. */
+    void *const early_allocator = dword_storage_allocator();
     if (fault != MUTANT_ATTACHMENT_FREES_FIRST)
         mutant_attachment_release(object, fault);
     void *storage = fault == MUTANT_ATTACHMENT_CACHES_STORAGE ? cached_storage : object->storage.storage;
@@ -6151,10 +6160,12 @@ static int mutant_attachment_release_storage(struct mutant_attached_storage *obj
         object->storage.unknown_0x10 = 0;
         object->storage.storage = 0;
         if (has_storage)
-            dword_storage_free_from(&object->storage, (void *const *)&storage, 0);
+            dword_storage_free_from(&object->storage, (void *const *)&storage, 0, 0);
         return 1;
     }
-    if (has_storage || fault == MUTANT_ATTACHMENT_FREES_NULL_STORAGE)
+    if (has_storage && fault == MUTANT_ATTACHMENT_READS_ALLOCATOR_EARLY)
+        dword_storage_free_from(&object->storage, (void *const *)&object->storage.storage, &early_allocator, 0);
+    else if (has_storage || fault == MUTANT_ATTACHMENT_FREES_NULL_STORAGE)
         dword_storage_free_with(&object->storage, wrong);
     if (fault == MUTANT_ATTACHMENT_FREES_FIRST)
         mutant_attachment_release(object, fault);
@@ -6239,6 +6250,18 @@ uint8_t bb_mutant_attachment_release_clears_before_free(struct mutant_attached_s
     return (uint8_t)mutant_attachment_release_storage(object, MUTANT_ATTACHMENT_CLEARS_BEFORE_FREE);
 }
 
+/* Reads the allocator pointer before releasing the attachment. */
+uint8_t bb_mutant_attachment_release_reads_allocator_early(struct mutant_attached_storage *object)
+{
+    return (uint8_t)mutant_attachment_release_storage(object, MUTANT_ATTACHMENT_READS_ALLOCATOR_EARLY);
+}
+
+/* Clears the attachment pointer before the destroy. */
+uint8_t bb_mutant_attachment_release_clears_before_destroy(struct mutant_attached_storage *object)
+{
+    return (uint8_t)mutant_attachment_release_storage(object, MUTANT_ATTACHMENT_CLEARS_BEFORE_DESTROY);
+}
+
 /* counts_step_of_10_step_machine and sets_counter_of_step_of_6_step_machine
    (counts_step_of_8_step_machine.cpp), on the step-8 mutants' report. */
 #define MUTANT_STEP_SIGNED 1        /* compares the step after the current one as signed */
@@ -6247,6 +6270,7 @@ uint8_t bb_mutant_attachment_release_clears_before_free(struct mutant_attached_s
 #define MUTANT_STEP_SET_LATE 8      /* stores the value after the report */
 #define MUTANT_STEP_SET_16_BITS 16  /* stores only the value's low 16 bits */
 #define MUTANT_STEP_COUNTS 32       /* counts instead of storing the value */
+#define MUTANT_STEP_COUNTS_LATE 64  /* counts after the report */
 #define MUTANT_STEP10_STEPS 10u
 #define MUTANT_STEP10_WRONG_STEPS 11u
 #define MUTANT_STEP6_STEPS 6u
@@ -6272,10 +6296,25 @@ static void mutant_step_report(int faults)
 static void mutant_step10_count(struct mutant_step_machine *machine, uint32_t steps, int faults)
 {
     const _Bool quiet = mutant_step_quiet(machine->step, steps, faults);
-    if (!(faults & MUTANT_STEP_COUNTS_QUIET) || quiet)
+    const _Bool counts = !(faults & MUTANT_STEP_COUNTS_QUIET) || quiet;
+    if (counts && !(faults & MUTANT_STEP_COUNTS_LATE))
         ++machine->steps_counted;
     if (!quiet)
         mutant_step_report(faults);
+    if (counts && (faults & MUTANT_STEP_COUNTS_LATE))
+        ++machine->steps_counted;
+}
+
+/* Counts after the report. */
+void bb_mutant_step8_counts_after_report(struct mutant_step_machine *machine)
+{
+    mutant_step10_count(machine, MUTANT_STEP8_STEPS, MUTANT_STEP_COUNTS_LATE);
+}
+
+/* Counts after the report. */
+void bb_mutant_step10_counts_after_report(struct mutant_step_machine *machine)
+{
+    mutant_step10_count(machine, MUTANT_STEP10_STEPS, MUTANT_STEP_COUNTS_LATE);
 }
 
 static void mutant_step6_set(struct mutant_step6_machine *machine, uint32_t value, uint32_t steps, int faults)
@@ -6455,3 +6494,142 @@ void bb_mutant_locked_copy_reads_source_early(struct mutant_locked_record *objec
 {
     mutant_locked_copy(object, source, MUTANT_LOCKED_COPY_READS_SOURCE_EARLY);
 }
+
+/* steps_clamped_value_by_input_flags (value_stepper_family.cpp): flags at +0x3c of the input; the
+   value pointer, range, step, default and wrap byte at +0x50..+0x68, the label pointer, table and
+   index at +0x70..+0x80. Each mutant gets one rule wrong. */
+#define STEPPER_INCREASE 0x4u
+#define STEPPER_DECREASE 0x8u
+#define STEPPER_WRAP_UP 0x40u
+#define STEPPER_WRAP_DOWN 0x80u
+#define STEPPER_DEFAULT 0x100u
+#define STEPPER_TENS 0x200u
+#define STEPPER_HUNDREDS 0x400u
+#define STEPPER_FAST 0x800u
+#define STEPPER_TEN 10u
+#define STEPPER_HUNDRED 100u
+
+enum mutant_stepper_fault {
+    MUTANT_STEPPER_IGNORES_DEFAULT,
+    MUTANT_STEPPER_BOTH_DIRECTIONS_INCREASE,
+    MUTANT_STEPPER_IGNORES_WRAP,
+    MUTANT_STEPPER_WRAPS_WITHOUT_FLAG,
+    MUTANT_STEPPER_WRAPS_WITHOUT_WRAPPING,
+    MUTANT_STEPPER_UNSCALED,
+    MUTANT_STEPPER_SCALES_SLOW,
+    MUTANT_STEPPER_SWAPS_SCALES,
+    MUTANT_STEPPER_UNSIGNED_COMPARE,
+    MUTANT_STEPPER_IGNORES_NEGATIVE_STEP,
+    MUTANT_STEPPER_WRAPS_BESIDE_END,
+    MUTANT_STEPPER_CACHES_MAXIMUM,
+    MUTANT_STEPPER_UNSIGNED_INDEX,
+    MUTANT_STEPPER_LABEL_OFFSET_0,
+    MUTANT_STEPPER_DEFAULT_FROM_MINIMUM,
+};
+
+struct mutant_stepper_input {
+    uint8_t unknown_0x00[0x3c];
+    uint32_t flags;
+};
+
+struct mutant_stepper_entry {
+    int32_t unknown_0x00;
+    uint32_t unknown_0x04;
+    int32_t label;
+    uint32_t unknown_0x0c;
+};
+
+struct mutant_stepper {
+    uint8_t unknown_0x00[0x50];
+    int32_t *value;
+    int32_t minimum;
+    int32_t maximum;
+    int32_t step;
+    int32_t default_value;
+    uint8_t wraps;
+    uint8_t unknown_0x69[7];
+    int32_t *label;
+    const struct mutant_stepper_entry *entries;
+    int32_t index;
+};
+
+static int32_t mutant_stepper_scaled(int32_t step, uint32_t flags, enum mutant_stepper_fault fault)
+{
+    const _Bool swap = fault == MUTANT_STEPPER_SWAPS_SCALES;
+    const uint32_t hundreds = (flags & STEPPER_HUNDREDS) ? (swap ? STEPPER_TEN : STEPPER_HUNDRED) : 1u;
+    const uint32_t tens = (flags & STEPPER_TENS) ? (swap ? STEPPER_HUNDRED : STEPPER_TEN) : 1u;
+    return (int32_t)(hundreds * (uint32_t)step * tens);
+}
+
+static _Bool mutant_stepper_past(int32_t next, int32_t end, _Bool up, enum mutant_stepper_fault fault)
+{
+    if (fault == MUTANT_STEPPER_UNSIGNED_COMPARE)
+        return up ? (uint32_t)next > (uint32_t)end : (uint32_t)next < (uint32_t)end;
+    return up ? next > end : next < end;
+}
+
+static void mutant_stepper_step(struct mutant_stepper *stepper, const struct mutant_stepper_input *input,
+                                enum mutant_stepper_fault fault)
+{
+    const int32_t cached_maximum = stepper->maximum;
+    int32_t *value = stepper->value;
+    const uint32_t flags = input->flags;
+    const _Bool up = (flags & STEPPER_INCREASE) != 0;
+    const _Bool down = (flags & STEPPER_DECREASE) != 0;
+    if ((flags & STEPPER_DEFAULT) && fault != MUTANT_STEPPER_IGNORES_DEFAULT) {
+        *value = fault == MUTANT_STEPPER_DEFAULT_FROM_MINIMUM ? stepper->minimum : stepper->default_value;
+    } else if (fault == MUTANT_STEPPER_BOTH_DIRECTIONS_INCREASE ? (up || down) : up != down) {
+        const int32_t minimum = stepper->minimum;
+        const int32_t maximum = stepper->maximum;
+        int32_t step = stepper->step;
+        const _Bool fast = (flags & STEPPER_FAST) != 0 || fault == MUTANT_STEPPER_SCALES_SLOW;
+        if (fast && fault != MUTANT_STEPPER_UNSCALED)
+            step = mutant_stepper_scaled(step, flags, fault);
+        const int32_t current = *value;
+        const int32_t end = up ? maximum : minimum;
+        const int32_t other_end = up ? minimum : maximum;
+        _Bool may_wrap = stepper->wraps && (flags & (up ? STEPPER_WRAP_UP : STEPPER_WRAP_DOWN));
+        if (fault == MUTANT_STEPPER_IGNORES_WRAP)
+            may_wrap = 0;
+        else if (fault == MUTANT_STEPPER_WRAPS_WITHOUT_FLAG)
+            may_wrap = stepper->wraps != 0;
+        else if (fault == MUTANT_STEPPER_WRAPS_WITHOUT_WRAPPING)
+            may_wrap = (flags & (up ? STEPPER_WRAP_UP : STEPPER_WRAP_DOWN)) != 0;
+        int32_t next = (int32_t)(up ? (uint32_t)current + (uint32_t)step : (uint32_t)current - (uint32_t)step);
+        const _Bool negative = step < 0 && fault != MUTANT_STEPPER_IGNORES_NEGATIVE_STEP;
+        if (mutant_stepper_past(next, end, up, fault) || negative) {
+            const _Bool at_end = fault == MUTANT_STEPPER_WRAPS_BESIDE_END || current == end;
+            next = may_wrap && at_end ? other_end : end;
+        }
+        *value = next;
+    }
+    const int32_t index = stepper->index;
+    const int32_t maximum = fault == MUTANT_STEPPER_CACHES_MAXIMUM ? cached_maximum : stepper->maximum;
+    const _Bool in_range = fault == MUTANT_STEPPER_UNSIGNED_INDEX ? (uint32_t)index <= (uint32_t)maximum
+                                                                   : index >= 0 && index <= maximum;
+    if (in_range)
+        *stepper->label = fault == MUTANT_STEPPER_LABEL_OFFSET_0 ? stepper->entries[index].unknown_0x00
+                                                                 : stepper->entries[index].label;
+}
+
+#define MUTANT_STEPPER(name, fault)                                                                           \
+    void bb_mutant_value_stepper_##name(struct mutant_stepper *stepper, const struct mutant_stepper_input *input) \
+    {                                                                                                         \
+        mutant_stepper_step(stepper, input, fault);                                                           \
+    }
+
+MUTANT_STEPPER(ignores_default, MUTANT_STEPPER_IGNORES_DEFAULT)
+MUTANT_STEPPER(both_directions_increase, MUTANT_STEPPER_BOTH_DIRECTIONS_INCREASE)
+MUTANT_STEPPER(ignores_wrap, MUTANT_STEPPER_IGNORES_WRAP)
+MUTANT_STEPPER(wraps_without_flag, MUTANT_STEPPER_WRAPS_WITHOUT_FLAG)
+MUTANT_STEPPER(wraps_without_wrapping, MUTANT_STEPPER_WRAPS_WITHOUT_WRAPPING)
+MUTANT_STEPPER(unscaled, MUTANT_STEPPER_UNSCALED)
+MUTANT_STEPPER(scales_slow, MUTANT_STEPPER_SCALES_SLOW)
+MUTANT_STEPPER(swaps_scales, MUTANT_STEPPER_SWAPS_SCALES)
+MUTANT_STEPPER(unsigned_compare, MUTANT_STEPPER_UNSIGNED_COMPARE)
+MUTANT_STEPPER(ignores_negative_step, MUTANT_STEPPER_IGNORES_NEGATIVE_STEP)
+MUTANT_STEPPER(wraps_beside_end, MUTANT_STEPPER_WRAPS_BESIDE_END)
+MUTANT_STEPPER(caches_maximum, MUTANT_STEPPER_CACHES_MAXIMUM)
+MUTANT_STEPPER(unsigned_index, MUTANT_STEPPER_UNSIGNED_INDEX)
+MUTANT_STEPPER(label_offset_0, MUTANT_STEPPER_LABEL_OFFSET_0)
+MUTANT_STEPPER(default_from_minimum, MUTANT_STEPPER_DEFAULT_FROM_MINIMUM)
