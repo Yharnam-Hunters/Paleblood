@@ -45,7 +45,7 @@ struct Attachment {
 struct DwordStorage {
     const DwordStorageVtable *vtable;
     void *storage;
-    void *elements;
+    void *elements;   // inferred from its place after the buffer: this code only clears it
     int32_t count;
     uint8_t unknown_0x1c[0xc];
     Attachment *attachment;   // only in the objects that release it
@@ -79,16 +79,16 @@ void free_storage(DwordStorage *object)
 {
     void *allocator = storage_allocator.get();
     uint32_t count;
-    uint32_t elements;
+    uint32_t element_count;
     if (kind_of(object) == kind_three_per_entry) {
         count = static_cast<uint32_t>(object->count);
-        elements = count * elements_per_entry;
+        element_count = count * elements_per_entry;
     } else {
         const uint32_t kind = kind_of(object);
         count = static_cast<uint32_t>(object->count);
-        elements = kind == kind_three_per_entry_and_two ? count * elements_per_entry + extra_elements : count;
+        element_count = kind == kind_three_per_entry_and_two ? count * elements_per_entry + extra_elements : count;
     }
-    const uint64_t dwords = static_cast<uint64_t>(widened(elements) + widened(count));
+    const uint64_t dwords = static_cast<uint64_t>(widened(element_count) + widened(count));
     sized_free(allocator, object->storage, dwords * dword_size, dword_alignment);
 }
 

@@ -1771,6 +1771,7 @@ struct dword_storage {
 #define DWORD_FREE_ASKS_ONCE 4  /* uses the first answer for the kind 6 test too */
 #define DWORD_FREE_CACHES_VTABLE 8  /* calls the second time through the first vtable */
 #define DWORD_FREE_NO_ENTRIES 16  /* leaves the entries out of the size */
+#define DWORD_FREE_STORAGE_EARLY 32  /* reads the buffer pointer before the kind calls */
 
 static void *dword_storage_allocator(void)
 {
@@ -1782,10 +1783,12 @@ static uint32_t dword_storage_ask(struct dword_storage *object, void **vtable)
     return (uint32_t)((dword_storage_kind)vtable[DWORD_FREE_KIND_SLOT])(object, 0) & ~1u;
 }
 
-static void dword_storage_free_with(struct dword_storage *object, int wrong)
+/* Frees the buffer *storage_at points at (the object's own field, or a copy). */
+static void dword_storage_free_from(struct dword_storage *object, void *const *storage_at, int wrong)
 {
     volatile int32_t *field = &object->count;
     void *allocator = dword_storage_allocator();
+    void *const early_storage = *storage_at;
     int32_t early = *field;
     void **vtable = object->vtable;
     int32_t count;
@@ -1805,8 +1808,19 @@ static void dword_storage_free_with(struct dword_storage *object, int wrong)
     if (wrong & DWORD_FREE_ALLOCATOR_LATE)
         allocator = dword_storage_allocator();
     int64_t dwords = (int64_t)elements + ((wrong & DWORD_FREE_NO_ENTRIES) ? 0 : (int64_t)count);
-    ((dword_storage_sized_free)rt_guest(DWORD_FREE_SIZED_FREE))(allocator, object->storage,
+    void *const storage = (wrong & DWORD_FREE_STORAGE_EARLY) ? early_storage : *storage_at;
+    ((dword_storage_sized_free)rt_guest(DWORD_FREE_SIZED_FREE))(allocator, storage,
                                                                (uint64_t)dwords * DWORD_FREE_SIZE, DWORD_FREE_SIZE);
+}
+
+static void dword_storage_free_with(struct dword_storage *object, int wrong)
+{
+    dword_storage_free_from(object, (void *const *)&object->storage, wrong);
+}
+
+void bb_mutant_dword_storage_free_reads_storage_early(struct dword_storage *object)
+{
+    dword_storage_free_with(object, DWORD_FREE_STORAGE_EARLY);
 }
 
 void bb_mutant_dword_storage_free_reads_allocator_late(struct dword_storage *object)
@@ -6082,6 +6096,9 @@ enum mutant_attachment_fault {
     MUTANT_ATTACHMENT_KEEPS_STORAGE,
     MUTANT_ATTACHMENT_CLEARS_ONLY_WITH_STORAGE,
     MUTANT_ATTACHMENT_SKIPS_KIND_RECHECK,
+    MUTANT_ATTACHMENT_DESTROYS_STALE,
+    MUTANT_ATTACHMENT_CACHES_STORAGE,
+    MUTANT_ATTACHMENT_CLEARS_BEFORE_FREE,
 };
 
 struct mutant_attachment {
@@ -6108,6 +6125,9 @@ static void mutant_attachment_release(struct mutant_attached_storage *object, en
     struct mutant_attachment *attachment = fault == MUTANT_ATTACHMENT_DESTROYS_WITHOUT_RECHECK ? first : object->attachment;
     if (!attachment)
         return;
+    /* The stale one checks again but destroys the attachment read before the stop. */
+    if (fault == MUTANT_ATTACHMENT_DESTROYS_STALE)
+        attachment = first;
     ((mutant_attachment_call)attachment->vtable[ATTACHMENT_DESTROY_SLOT])(attachment);
     if (fault != MUTANT_ATTACHMENT_KEEPS_ATTACHMENT)
         object->attachment = 0;
@@ -6115,11 +6135,27 @@ static void mutant_attachment_release(struct mutant_attached_storage *object, en
 
 static int mutant_attachment_release_storage(struct mutant_attached_storage *object, enum mutant_attachment_fault fault)
 {
+    /* The caching one tests the buffer pointer before the stop and frees the one read before the kind calls. */
+    void *const cached_storage = object->storage.storage;
     if (fault != MUTANT_ATTACHMENT_FREES_FIRST)
         mutant_attachment_release(object, fault);
-    const int has_storage = object->storage.storage != 0;
+    void *storage = fault == MUTANT_ATTACHMENT_CACHES_STORAGE ? cached_storage : object->storage.storage;
+    const int has_storage = storage != 0;
+    int wrong = 0;
+    if (fault == MUTANT_ATTACHMENT_SKIPS_KIND_RECHECK)
+        wrong = DWORD_FREE_ASKS_ONCE;
+    else if (fault == MUTANT_ATTACHMENT_CACHES_STORAGE)
+        wrong = DWORD_FREE_STORAGE_EARLY;
+    /* The early clearing one clears both pointers first and frees its copy of the buffer pointer. */
+    if (fault == MUTANT_ATTACHMENT_CLEARS_BEFORE_FREE) {
+        object->storage.unknown_0x10 = 0;
+        object->storage.storage = 0;
+        if (has_storage)
+            dword_storage_free_from(&object->storage, (void *const *)&storage, 0);
+        return 1;
+    }
     if (has_storage || fault == MUTANT_ATTACHMENT_FREES_NULL_STORAGE)
-        dword_storage_free_with(&object->storage, fault == MUTANT_ATTACHMENT_SKIPS_KIND_RECHECK ? DWORD_FREE_ASKS_ONCE : 0);
+        dword_storage_free_with(&object->storage, wrong);
     if (fault == MUTANT_ATTACHMENT_FREES_FIRST)
         mutant_attachment_release(object, fault);
     if (fault == MUTANT_ATTACHMENT_CLEARS_ONLY_WITH_STORAGE && !has_storage)
@@ -6183,6 +6219,24 @@ uint8_t bb_mutant_attachment_release_clears_only_with_storage(struct mutant_atta
 uint8_t bb_mutant_attachment_release_skips_kind_recheck(struct mutant_attached_storage *object)
 {
     return (uint8_t)mutant_attachment_release_storage(object, MUTANT_ATTACHMENT_SKIPS_KIND_RECHECK);
+}
+
+/* Checks the attachment again after the stop but destroys the one read before it. */
+uint8_t bb_mutant_attachment_release_destroys_stale(struct mutant_attached_storage *object)
+{
+    return (uint8_t)mutant_attachment_release_storage(object, MUTANT_ATTACHMENT_DESTROYS_STALE);
+}
+
+/* Reads the buffer pointer before the stop and the kind calls. */
+uint8_t bb_mutant_attachment_release_caches_storage(struct mutant_attached_storage *object)
+{
+    return (uint8_t)mutant_attachment_release_storage(object, MUTANT_ATTACHMENT_CACHES_STORAGE);
+}
+
+/* Clears the buffer and element pointers before the free. */
+uint8_t bb_mutant_attachment_release_clears_before_free(struct mutant_attached_storage *object)
+{
+    return (uint8_t)mutant_attachment_release_storage(object, MUTANT_ATTACHMENT_CLEARS_BEFORE_FREE);
 }
 
 /* counts_step_of_10_step_machine and sets_counter_of_step_of_6_step_machine

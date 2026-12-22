@@ -2511,12 +2511,12 @@ DWORD_FREE_COUNT = 0x18
 def dword_free_case(address: str, case_id: str, kinds: list[int], count: int, changes: dict | None) -> dict:
     """An object of COUNT entries whose kind calls answer KINDS in turn (the second only when the
     first is not kind 4); CHANGES: what the first kind call writes ('count', 'vtable',
-    'allocator')."""
+    'allocator', 'storage': another buffer)."""
     changes = changes or {}
     case = {'schema': 1, 'address': address, 'id': case_id, 'returns': 'void',
             'buffers': {'vtable': _fill(7, DWORD_FREE_SLOT + 8), 'other_vtable': _fill(9, DWORD_FREE_SLOT + 8),
                         'allocator': _fill(11, 0x20), 'other_allocator': _fill(13, 0x20),
-                        'storage': _fill(15, 0x10)},
+                        'storage': _fill(15, 0x10), 'other_storage': _fill(25, 0x10)},
             'memory': [{'addr': hex(DWORD_FREE_OBJECT), 'bytes': _fill(17, 0x20)['bytes']},
                        {'addr': hex(DWORD_FREE_OBJECT), 'pointer': 'vtable'},
                        {'addr': hex(DWORD_FREE_OBJECT + 8), 'pointer': 'storage'},
@@ -2533,6 +2533,8 @@ def dword_free_case(address: str, case_id: str, kinds: list[int], count: int, ch
         writes.append({'arg': 0, 'offset': 0, 'pointer': 'other_vtable'})
     if changes.get('allocator'):
         writes.append({'arg': 0, 'offset': DWORD_FREE_ALLOCATOR - DWORD_FREE_OBJECT, 'pointer': 'other_allocator'})
+    if changes.get('storage'):
+        writes.append({'arg': 0, 'offset': 8, 'pointer': 'other_storage'})
     asked = kinds[:1] if (kinds[0] & 0xfffffffe) == 4 or len(kinds) == 1 else kinds[:2]
     for n, kind in enumerate(asked):
         stub = {'address': DWORD_FREE_OTHER_KIND if n and changes.get('vtable') else DWORD_FREE_KIND, 'argc': 2,
@@ -2546,7 +2548,7 @@ def dword_free_case(address: str, case_id: str, kinds: list[int], count: int, ch
 
 
 # (id, kinds, count, changes): every kind and count rule, and kind calls that change the count,
-# the vtable or the allocator pointer.
+# the vtable, the allocator pointer or the buffer pointer.
 DWORD_FREE_CASES = [
     ('kind4', [4], 7, None), ('kind5', [5], 7, None), ('kind6', [6, 6], 7, None),
     ('kind7', [7, 7], 7, None), ('kind0', [0, 0], 7, None), ('kind2', [2, 3], 7, None),
@@ -2560,6 +2562,7 @@ DWORD_FREE_CASES = [
     ('kind0_count_changes', [0, 0], 9, {'count': 3}),
     ('vtable_changes', [0, 6], 7, {'vtable': True}), ('vtable_changes_kind4', [6, 4], 7, {'vtable': True}),
     ('allocator_changes', [4], 7, {'allocator': True}), ('allocator_changes_kind6', [0, 6], 7, {'allocator': True}),
+    ('storage_changes', [4], 7, {'storage': True}), ('storage_changes_kind6', [0, 6], 7, {'storage': True}),
 ]
 
 
@@ -2569,8 +2572,10 @@ def dword_free_cases(address: str, value: int | None) -> list[dict]:
 
 # releases_kind_sized_dword_storage_and_attachment (kind_sized_dword_free_family.cpp): the same
 # object with an attachment pointer at +0x28. The attachment's stop (slot 0x20) and destroy (slot
-# 0x10) are stubbed; the stop may drop the attachment itself (a stub write), and the free and the
-# first kind call record the attachment pointer they see, so the order shows.
+# 0x10) are stubbed; the stop may drop the attachment itself, swap in another or change the buffer
+# pointer (stub writes), the kind calls record the attachment pointer they see, and with the
+# allocator pointer aimed at the object the free records the buffer and element pointers it sees,
+# so the order shows.
 ATTACHMENT_OFFSET = 0x28
 ATTACHMENT_STOP, ATTACHMENT_DESTROY = '0x00500440', '0x00500460'
 ATTACHMENT_STOP_SLOT, ATTACHMENT_DESTROY_SLOT = 0x20, 0x10
@@ -2578,20 +2583,30 @@ ELEMENTS_OFFSET = 0x10
 
 
 def attachment_release_case(address: str, case_id: str, kinds: list[int], count: int, changes: dict | None,
-                            attachment: bool = True, stop_drops: bool = False, storage: bool = True) -> dict:
+                            attachment: bool = True, stop_drops: bool = False, storage: bool = True,
+                            stop_swaps: bool = False, stop_storage: str | None = None,
+                            free_sees_object: bool = False) -> dict:
     case = dword_free_case(address, case_id, kinds, count, changes)
     case['returns'] = 'i8'
     case['buffers']['attachment'] = _fill(19, 0x10)
+    case['buffers']['other_attachment'] = _fill(27, 0x10)
     case['buffers']['attachment_vtable'] = _fill(21, ATTACHMENT_STOP_SLOT + 8)
     case['memory'] += [{'addr': hex(DWORD_FREE_OBJECT + ATTACHMENT_OFFSET - 8), 'bytes': _fill(23, 8)['bytes']},
                        {'addr': 'buf:attachment+0x0', 'pointer': 'attachment_vtable'},
+                       {'addr': 'buf:other_attachment+0x0', 'pointer': 'attachment_vtable'},
                        {'addr': f'buf:attachment_vtable+0x{ATTACHMENT_STOP_SLOT:x}', 'guest': ATTACHMENT_STOP},
                        {'addr': f'buf:attachment_vtable+0x{ATTACHMENT_DESTROY_SLOT:x}', 'guest': ATTACHMENT_DESTROY},
                        {'addr': hex(DWORD_FREE_OBJECT + ELEMENTS_OFFSET), 'pointer': 'storage'},
                        {'addr': hex(DWORD_FREE_OBJECT + ATTACHMENT_OFFSET), 'pointer': 'attachment'} if attachment
                        else {'addr': hex(DWORD_FREE_OBJECT + ATTACHMENT_OFFSET), 'bytes': _word(0) + _word(0)}]
+    if free_sees_object:
+        case['memory'].append({'addr': hex(DWORD_FREE_ALLOCATOR), 'guest': hex(DWORD_FREE_OBJECT)})
+        for stub in case['stubs']:
+            if stub['address'] == DWORD_FREE:
+                stub['argmem'] = [{'arg': 0, 'offset': 8, 'size': 0x10}]
     if not storage:
         case['memory'].append({'addr': hex(DWORD_FREE_OBJECT + 8), 'bytes': _word(0) + _word(0)})
+    if not storage or stop_storage == 'null':
         case['stubs'] = []
     else:
         # The kind calls see the object: its attachment is already released.
@@ -2601,8 +2616,17 @@ def attachment_release_case(address: str, case_id: str, kinds: list[int], count:
     calls = []
     if attachment:
         stop = {'address': ATTACHMENT_STOP, 'argc': 1, 'ret': '0x0'}
+        writes = []
         if stop_drops:
-            stop['writes'] = [{'addr': hex(DWORD_FREE_OBJECT + ATTACHMENT_OFFSET), 'bytes': _word(0) + _word(0)}]
+            writes.append({'addr': hex(DWORD_FREE_OBJECT + ATTACHMENT_OFFSET), 'bytes': _word(0) + _word(0)})
+        if stop_swaps:
+            writes.append({'addr': hex(DWORD_FREE_OBJECT + ATTACHMENT_OFFSET), 'pointer': 'other_attachment'})
+        if stop_storage == 'null':
+            writes.append({'addr': hex(DWORD_FREE_OBJECT + 8), 'bytes': _word(0) + _word(0)})
+        elif stop_storage == 'other':
+            writes.append({'addr': hex(DWORD_FREE_OBJECT + 8), 'pointer': 'other_storage'})
+        if writes:
+            stop['writes'] = writes
         calls.append(stop)
         if not stop_drops:
             calls.append({'address': ATTACHMENT_DESTROY, 'argc': 1, 'ret': '0x0'})
@@ -2620,6 +2644,14 @@ ATTACHMENT_RELEASE_CASES = [
     ('no_storage', [4], 7, None, {'storage': False}),
     ('no_storage_no_attachment', [4], 7, None, {'storage': False, 'attachment': False}),
     ('no_storage_stop_drops', [4], 7, None, {'storage': False, 'stop_drops': True}),
+    ('stop_swaps_attachment', [4], 7, None, {'stop_swaps': True}),
+    ('stop_swaps_attachment_no_storage', [4], 7, None, {'stop_swaps': True, 'storage': False}),
+    ('stop_changes_storage', [4], 7, None, {'stop_storage': 'other'}),
+    ('stop_changes_storage_kind6', [0, 6], 7, None, {'stop_storage': 'other'}),
+    ('stop_drops_storage', [4], 7, None, {'stop_storage': 'null'}),
+    ('free_sees_object', [4], 7, None, {'free_sees_object': True}),
+    ('free_sees_object_kind6', [0, 6], 7, None, {'free_sees_object': True}),
+    ('free_sees_object_stop_drops', [6, 6], 7, None, {'free_sees_object': True, 'stop_drops': True}),
 ]
 
 
@@ -2843,8 +2875,9 @@ MUTANTS.update({
     'releases_kind_sized_dword_storage_and_attachment': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'] + [
         f'bb_mutant_attachment_release_{fault}' for fault in (
             'destroys_without_recheck', 'stops_only', 'keeps_attachment', 'frees_first', 'frees_null_storage',
-            'keeps_elements', 'keeps_storage', 'clears_only_with_storage', 'skips_kind_recheck')],
-    'frees_kind_sized_dword_storage_through_0x05ac8288': ['bb_mutant_does_nothing', 'bb_mutant_dword_storage_free_reads_allocator_late', 'bb_mutant_dword_storage_free_reads_count_early', 'bb_mutant_dword_storage_free_asks_once', 'bb_mutant_dword_storage_free_without_entries'],
+            'keeps_elements', 'keeps_storage', 'clears_only_with_storage', 'skips_kind_recheck',
+            'destroys_stale', 'caches_storage', 'clears_before_free')],
+    'frees_kind_sized_dword_storage_through_0x05ac8288': ['bb_mutant_does_nothing', 'bb_mutant_dword_storage_free_reads_allocator_late', 'bb_mutant_dword_storage_free_reads_count_early', 'bb_mutant_dword_storage_free_asks_once', 'bb_mutant_dword_storage_free_without_entries', 'bb_mutant_dword_storage_free_reads_storage_early'],
     'deletes_work_holder': ['bb_mutant_does_nothing', 'bb_mutant_work_holder_delete_work_once', 'bb_mutant_work_holder_delete_signal_on_one', 'bb_mutant_work_holder_delete_kept'],
     'creates_0xe40_byte_object_with_0x020e9820': ['bb_mutant_does_nothing', 'bb_mutant_create_object_aligned_8', 'bb_mutant_create_object_returns_constructor_result'],
     'destroys_owner_of_two_objects': ['bb_mutant_does_nothing', 'bb_mutant_owner_of_two_second_early', 'bb_mutant_owner_of_two_first_cleared_late', 'bb_mutant_owner_of_two_no_final_clear'],
