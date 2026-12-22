@@ -1690,6 +1690,25 @@ frames fall on the route (the input script's `walk N: arrived ... frame F` lines
 before reading it as a cost.
 `tools/ab_bench.py compare --out DIR` reports again from the logs a run left.
 
+### GPU timing
+
+Frame rate says how fast a build is, not where the GPU's time goes. `PB_GPU_TIMING=1` makes the
+Vulkan executor write a timestamp (`vkCmdWriteTimestamp`, bottom of the pipe) when each batch
+begins and after each piece of work it records into it, into a query pool of its own for each
+batch slot. The span between two timestamps counts to the work that ends it: draws, dispatches,
+fills and clears, copies, staging (texels into images: uploads and detiling), write-backs (targets
+and images back into guest memory), the flip's presentation copy, and other (a batch's end, and
+work past its 4096 timestamps). Draws count to their vertex and pixel shaders' addresses and
+dispatches to their shader's, the names the executor's other reports use. A batch's timestamps are
+read once its ticket has been signalled, with no wait, so timing never stalls a frame; the
+counter's `timestampValidBits` bound its wraparound and `timestampPeriod` turns ticks into time.
+Every `PB_GPU_TIMING_EVERY` frames (default 300) stderr gets `executor: gpu timing:` lines: the
+frames covered and the GPU milliseconds per frame, in all and by kind, then the ten shader sets
+with the most, with their draws or dispatches per frame. A queue without timestamps gets one line
+saying timing is unavailable, and the run goes on untimed. Unset, the executor makes no query
+pool and records nothing more. One-time commands outside the batches (a new target's first clear,
+the synchronous `rt_executor_read_target` copy) are not timed.
+
 ### Re-measured over frames 1250-3000 (November 2026)
 
 Two earlier speed changes were measured again with the frame range, because their first numbers
