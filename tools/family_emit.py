@@ -3036,6 +3036,35 @@ MATCHING_TEMPLATES['binds_resource_layout_to_stage'] = {
     'single': '_Bool {symbol}(struct resource_binder *binder, uint32_t stage, const struct resource_layout *layout)\n{{\n    struct stage_bindings *bindings = &binder->stages[stage];\n    if (bindings->layout == layout)\n        return 0;\n    if (!layout) {{\n        for (int group = 0; group < slot_group_count; group++)\n            bindings->slot_masks[group] = 0;\n        bindings->dirty_mask = 0;\n    }} else {{\n        const uint64_t *resources = layout->resources;\n        copy_slots(bindings->first_resources, &bindings->slot_masks[first_group], layout->slot_masks[first_group], layout->first_indices, resources);\n        copy_slots(bindings->second_resources, &bindings->slot_masks[second_group], layout->slot_masks[second_group], layout->second_indices, resources);\n        copy_slots(bindings->third_resources, &bindings->slot_masks[third_group], layout->slot_masks[third_group], layout->third_indices, resources);\n        bindings->dirty_mask = -1;\n        if (layout->first_marked_slot & ~(slots_per_group - 1))\n            bindings->first_marked_bit = 0;\n        else\n            bindings->first_marked_bit = (uint64_t)1 << layout->first_marked_slot;\n        if (layout->second_marked_slot < slots_per_group)\n            bindings->second_marked_bit = (uint64_t)1 << layout->second_marked_slot;\n        else\n            bindings->second_marked_bit = 0;\n    }}\n    bindings->layout = layout;\n    return 1;\n}}\n',
 }
 
+MATCHING_TEMPLATES['copies_0x90_byte_record_at_0x38_under_lock_at_0x20'] = {
+    'header': ('// Record copy under a lock: call the object at +0x20 through slot 0x18 with -1, copy the 0x90-byte\n'
+               '// record the argument points at to +0x38, then tail call the same object\'s slot 0x28. The slots\n'
+               '// are named lock and unlock from this use only.\n'),
+    'shared': (STDINT + '\nstruct lock;\ntypedef void (*lock_function)(struct lock *lock, int32_t argument);\n'
+               'typedef void (*unlock_function)(struct lock *lock);\n\n'
+               'struct lock_vtable {\n    void *unknown_0x00[3];\n    lock_function lock;\n    void *unknown_0x20;\n'
+               '    unlock_function unlock;\n};\n\n'
+               'struct lock {\n    const struct lock_vtable *vtable;\n};\n\n'
+               '// Copied as 16-byte moves in groups of four, four and one: two 64-byte members (likely 4x4\n'
+               '// matrices) and a vector.\n'
+               '#define VECTOR4_BYTES 16\n#define FLOAT_ALIGNMENT 4\n'
+               'typedef float vector4 __attribute__((vector_size(VECTOR4_BYTES), aligned(FLOAT_ALIGNMENT)));\n\n'
+               'struct matrix4 {\n    vector4 row0;\n    vector4 row1;\n    vector4 row2;\n    vector4 row3;\n};\n\n'
+               'struct record_0x90 {\n    struct matrix4 first;\n    struct matrix4 second;\n    vector4 third;\n};\n\n'
+               '// Rows are read before any is written, as a matrix assignment through registers does.\n'
+               'static void copy_matrix(struct matrix4 *to, const struct matrix4 *from)\n{\n'
+               '    const vector4 row0 = from->row0;\n    const vector4 row1 = from->row1;\n'
+               '    const vector4 row2 = from->row2;\n    const vector4 row3 = from->row3;\n'
+               '    to->row0 = row0;\n    to->row1 = row1;\n    to->row2 = row2;\n    to->row3 = row3;\n}\n\n'
+               'struct locked_record {\n    uint8_t unknown_0x00[0x20];\n    struct lock lock;\n    uint8_t unknown_0x28[0x10];\n'
+               '    struct record_0x90 record;\n};\n\n'
+               'enum { lock_argument = -1 };\n'),
+    'single': ('void {symbol}(struct locked_record *object, const struct record_0x90 *source)\n{{\n'
+               '    object->lock.vtable->lock(&object->lock, lock_argument);\n    copy_matrix(&object->record.first, &source->first);\n'
+               '    copy_matrix(&object->record.second, &source->second);\n    object->record.third = source->third;\n'
+               '    object->lock.vtable->unlock(&object->lock);\n}}\n'),
+}
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])

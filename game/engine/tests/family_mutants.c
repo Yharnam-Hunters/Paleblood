@@ -6357,3 +6357,101 @@ void bb_mutant_step6_skips_heap_check(struct mutant_step6_machine *machine, uint
 {
     mutant_step6_set(machine, value, MUTANT_STEP6_STEPS, MUTANT_STEP_NO_HEAP_CHECK);
 }
+
+/* copies_0x90_byte_record_at_0x38_under_lock_at_0x20 (locked_record_copy_family.cpp): the lock at
+   +0x20 (slot 0x18 locks with -1, slot 0x28 unlocks), the 0x90-byte record at +0x38. */
+#define LOCKED_COPY_LOCK_SLOT 3    /* slot 0x18 */
+#define LOCKED_COPY_UNLOCK_SLOT 5  /* slot 0x28 */
+#define LOCKED_COPY_RECORD_SIZE 0x90
+#define LOCKED_COPY_SHORT_SIZE 0x80
+#define LOCKED_COPY_LOCK_ARGUMENT (-1)
+
+enum mutant_locked_copy_fault {
+    MUTANT_LOCKED_COPY_BEFORE_LOCK,
+    MUTANT_LOCKED_COPY_AFTER_UNLOCK,
+    MUTANT_LOCKED_COPY_NEVER_UNLOCKS,
+    MUTANT_LOCKED_COPY_UNLOCKS_FIRST_VTABLE,
+    MUTANT_LOCKED_COPY_SHORT,
+    MUTANT_LOCKED_COPY_LOCK_ARGUMENT_ZERO,
+    MUTANT_LOCKED_COPY_READS_SOURCE_EARLY,
+};
+
+struct mutant_lock {
+    void **vtable;
+};
+
+typedef void (*mutant_lock_call)(struct mutant_lock *, int32_t);
+typedef void (*mutant_unlock_call)(struct mutant_lock *);
+
+struct mutant_locked_record {
+    uint8_t unknown_0x00[0x20];
+    struct mutant_lock lock;
+    uint8_t unknown_0x28[0x10];
+    uint8_t record[LOCKED_COPY_RECORD_SIZE];
+};
+
+static void mutant_locked_copy(struct mutant_locked_record *object, const uint8_t *source,
+                               enum mutant_locked_copy_fault fault)
+{
+    uint8_t early[LOCKED_COPY_RECORD_SIZE];
+    void **const first_vtable = object->lock.vtable;
+    __builtin_memcpy(early, source, sizeof early);
+    if (fault == MUTANT_LOCKED_COPY_BEFORE_LOCK)
+        __builtin_memcpy(object->record, source, sizeof object->record);
+    const int32_t argument = fault == MUTANT_LOCKED_COPY_LOCK_ARGUMENT_ZERO ? 0 : LOCKED_COPY_LOCK_ARGUMENT;
+    ((mutant_lock_call)object->lock.vtable[LOCKED_COPY_LOCK_SLOT])(&object->lock, argument);
+    if (fault == MUTANT_LOCKED_COPY_SHORT)
+        __builtin_memcpy(object->record, source, LOCKED_COPY_SHORT_SIZE);
+    else if (fault == MUTANT_LOCKED_COPY_READS_SOURCE_EARLY)
+        __builtin_memcpy(object->record, early, sizeof object->record);
+    else if (fault != MUTANT_LOCKED_COPY_BEFORE_LOCK && fault != MUTANT_LOCKED_COPY_AFTER_UNLOCK)
+        __builtin_memcpy(object->record, source, sizeof object->record);
+    if (fault == MUTANT_LOCKED_COPY_NEVER_UNLOCKS)
+        return;
+    void **const vtable = fault == MUTANT_LOCKED_COPY_UNLOCKS_FIRST_VTABLE ? first_vtable : object->lock.vtable;
+    ((mutant_unlock_call)vtable[LOCKED_COPY_UNLOCK_SLOT])(&object->lock);
+    if (fault == MUTANT_LOCKED_COPY_AFTER_UNLOCK)
+        __builtin_memcpy(object->record, source, sizeof object->record);
+}
+
+/* Copies before taking the lock. */
+void bb_mutant_locked_copy_before_lock(struct mutant_locked_record *object, const uint8_t *source)
+{
+    mutant_locked_copy(object, source, MUTANT_LOCKED_COPY_BEFORE_LOCK);
+}
+
+/* Copies after the unlock. */
+void bb_mutant_locked_copy_after_unlock(struct mutant_locked_record *object, const uint8_t *source)
+{
+    mutant_locked_copy(object, source, MUTANT_LOCKED_COPY_AFTER_UNLOCK);
+}
+
+/* Never unlocks. */
+void bb_mutant_locked_copy_never_unlocks(struct mutant_locked_record *object, const uint8_t *source)
+{
+    mutant_locked_copy(object, source, MUTANT_LOCKED_COPY_NEVER_UNLOCKS);
+}
+
+/* Unlocks through the vtable read before the lock. */
+void bb_mutant_locked_copy_unlocks_first_vtable(struct mutant_locked_record *object, const uint8_t *source)
+{
+    mutant_locked_copy(object, source, MUTANT_LOCKED_COPY_UNLOCKS_FIRST_VTABLE);
+}
+
+/* Leaves the record's last 16 bytes out. */
+void bb_mutant_locked_copy_short(struct mutant_locked_record *object, const uint8_t *source)
+{
+    mutant_locked_copy(object, source, MUTANT_LOCKED_COPY_SHORT);
+}
+
+/* Locks with 0 instead of -1. */
+void bb_mutant_locked_copy_lock_argument_zero(struct mutant_locked_record *object, const uint8_t *source)
+{
+    mutant_locked_copy(object, source, MUTANT_LOCKED_COPY_LOCK_ARGUMENT_ZERO);
+}
+
+/* Copies the source as it was before the lock. */
+void bb_mutant_locked_copy_reads_source_early(struct mutant_locked_record *object, const uint8_t *source)
+{
+    mutant_locked_copy(object, source, MUTANT_LOCKED_COPY_READS_SOURCE_EARLY);
+}

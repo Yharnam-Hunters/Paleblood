@@ -113,6 +113,11 @@ element types and of a range erase from an array of the last (array_resize_famil
 16-byte 4-aligned one in reallocates_array_of_16_byte_4_aligned_elements.cpp). Their cases are
 array_resize_family_cases.py's, at each member's own address.
 
+copies_0x90_byte_record_at_0x38_under_lock_at_0x20: the copies of a record setter that copies under
+the object's lock (locked_record_copy_family.cpp). Their cases are
+locked_record_copy_family_cases.py's: lock and unlock stubs that record the record they see and may
+change the source or swap the lock's vtable.
+
 counts_step_of_8_step_machine, counts_step_of_10_step_machine and
 sets_counter_of_step_of_6_step_machine: the copies of an eight- and a ten-step machine's step
 counter and a six-step machine's counter setter (counts_step_of_8_step_machine.cpp). Their cases
@@ -3549,6 +3554,11 @@ MUTANTS.update(_list_construct.MUTANTS)
 _resource_layout = _load('resource_layout_family_cases')
 CASES.update(_resource_layout.CASES)
 MUTANTS.update(_resource_layout.MUTANTS)
+
+# The record copy under a lock (locked_record_copy_family.cpp).
+_locked_copy = _load('locked_record_copy_family_cases')
+CASES.update(_locked_copy.CASES)
+MUTANTS.update(_locked_copy.MUTANTS)
 
 # The eight-step machines' step counter (counts_step_of_8_step_machine.cpp).
 _step_machine = _load('step_machine_family_cases')
