@@ -1,0 +1,9 @@
+address,name,date,reviewer,verdict,notes
+0x01ef64c0,engine_makes_ref_object_from_fixed_callable_01ef64c0,2026-12-22,independent AI review session,approved,re-check: disassembly checked; 88 cases pass; 9 mutants killed
+0x01f6e660,engine_makes_ref_object_from_fixed_callable_01f6e660,2026-12-22,independent AI review session,approved,re-check: disassembly checked; 88 cases pass; 9 mutants killed
+0x01fd9dd0,engine_makes_ref_object_from_fixed_callable_01fd9dd0,2026-12-22,independent AI review session,approved,re-check: disassembly checked; 88 cases pass; 9 mutants killed
+0x01fd9f90,engine_makes_ref_object_from_fixed_callable_01fd9f90,2026-12-22,independent AI review session,approved,re-check: disassembly checked; 88 cases pass; 9 mutants killed
+0x01fda150,engine_makes_ref_object_from_fixed_callable_01fda150,2026-12-22,independent AI review session,approved,re-check: disassembly checked; 88 cases pass; 9 mutants killed
+0x01fe2880,engine_makes_ref_object_from_fixed_callable_01fe2880,2026-12-22,independent AI review session,approved,re-check: disassembly checked; 88 cases pass; 9 mutants killed
+0x0203eb80,engine_makes_ref_object_from_fixed_callable_0203eb80,2026-12-22,independent AI review session,approved,re-check: disassembly checked; 88 cases pass; 9 mutants killed
+0x02045a30,engine_makes_ref_object_from_fixed_callable_02045a30,2026-12-22,independent AI review session,approved,re-check: disassembly checked; 88 cases pass; 9 mutants killed
