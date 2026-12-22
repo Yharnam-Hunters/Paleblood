@@ -24,6 +24,7 @@
 
 #include "runtime/gcn.h"
 #include "runtime/gcn_spirv.h"
+#include "runtime/gpu_timing.h"
 #include "runtime/launch_progress.h"
 #include "runtime/linear_copy.h"
 #include "runtime/rect_list.h"
@@ -587,9 +588,21 @@ typedef struct {
     struct {
         uint64_t first, second;
     } listed[WORK_LISTED];           /* each draw and dispatch in order (the first WORK_LISTED), for the checkpoints */
+    /* with GPU timing (timing_open): its timestamps, query 0 written as it begins and query i after the
+       work marked[i] names (timing_mark); timing_marks of them written */
+    VkQueryPool timestamps;
+    struct timing_mark *marked;
+    unsigned timing_marks;
 } batch_slot;
 
 enum { QUEUED_COMMANDS = 64 };
+
+/* The work a GPU timestamp ends (timing_mark): its gpu_work_kind and, for a draw or a dispatch, its
+   shaders as note_work names them. */
+struct timing_mark {
+    unsigned kind;
+    uint64_t first, second;
+};
 
 struct rt_executor {
     VkInstance instance;
@@ -758,6 +771,16 @@ struct rt_executor {
        when the renderer asks (rt_executor_wait_ticket, rt_executor_finish). Each submission signals
        the timeline semaphore with its ticket, counting up from 1 (submitted: the last). */
     batch_slot slots[BATCH_SLOTS];
+    /* GPU timing (PB_GPU_TIMING=1, timing_open): on while the batches have query pools; the queue's
+       timestamp bits and the device's nanoseconds per tick; the totals since the last report, over
+       frames flips of the every between reports; results: room for one batch's query results */
+    struct {
+        int on;
+        unsigned valid_bits, frames, every;
+        float period;
+        gpu_timing_totals totals;
+        uint64_t *results;
+    } timing;
     /* copies of targets for flips (rt_executor_snapshot_target): host-visible, each with the target's
        size and order, held from the copy until the reader releases it */
     struct {
@@ -1525,6 +1548,8 @@ static int pipeline_probe = RT_PIPELINE_PROBE_DEVICE;
 
 void rt_executor_set_pipeline_probe(int probe) { pipeline_probe = probe; }
 
+static void timing_open(rt_executor *x, uint32_t valid_bits, float period);
+
 static int open_device(rt_executor *x, char *error, size_t error_size)
 {
     const VkApplicationInfo app = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .apiVersion = VK_API_VERSION_1_2};
@@ -1707,6 +1732,7 @@ static int open_device(rt_executor *x, char *error, size_t error_size)
                                                      .semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE, .initialValue = 0};
     const VkSemaphoreCreateInfo timeline = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, .pNext = &timeline_type};
     if (vkCreateSemaphore(x->device, &timeline, NULL, &x->timeline) != VK_SUCCESS) return failed(error, error_size, "no timeline semaphore");
+    timing_open(x, families[x->family].timestampValidBits, properties.limits.timestampPeriod);
     if (pipeline_cache_open(x, error, error_size)) return -1;
     open_translations(x);
     return 0;
@@ -2268,6 +2294,113 @@ static int unfinished(rt_executor *x, int lost, char *error, size_t error_size)
                   count, (double)(x->wait_limit ? x->wait_limit : BATCH_WAIT_LIMIT) / 1e9, count ? ":" : "", work, checkpoints, stop);
 }
 
+/* ---- GPU timing ---- */
+
+/* GPU timing (docs/RENDERER.md, "GPU timing"; runtime/gpu_timing.h): with PB_GPU_TIMING=1 each batch
+   writes a timestamp as it begins and one after each piece of work, at the bottom of the pipe, so the
+   span between two of them is what the GPU took to finish the work between (with whatever barrier or
+   render pass end came before it). They are read back once the batch is seen to have run
+   (slot_retire), never waited for. A batch writes TIMING_MARKS at most: the last is kept for its end,
+   where work past the others counts as GPU_WORK_OTHER. */
+enum { TIMING_MARKS = 4096, TIMING_EVERY = 300 };
+
+static void timing_close(rt_executor *x)
+{
+    for (unsigned k = 0; k < BATCH_SLOTS; k++) {
+        if (x->slots[k].timestamps) vkDestroyQueryPool(x->device, x->slots[k].timestamps, NULL);
+        free(x->slots[k].marked);
+        x->slots[k].timestamps = VK_NULL_HANDLE, x->slots[k].marked = NULL, x->slots[k].timing_marks = 0;
+    }
+    free(x->timing.results);
+    x->timing.results = NULL;
+    gpu_timing_free(&x->timing.totals);
+    x->timing.on = 0;
+}
+
+/* Turns GPU timing on when PB_GPU_TIMING is 1 and the queue writes timestamps (valid_bits, the queue
+   family's timestampValidBits, 0 when it writes none; period: the device's timestampPeriod). Without
+   them it says so once and the executor runs untimed. */
+static void timing_open(rt_executor *x, uint32_t valid_bits, float period)
+{
+    const char *on = getenv("PB_GPU_TIMING");
+    if (!on || strcmp(on, "1")) return;
+    if (!valid_bits || !(period > 0)) {
+        fprintf(stderr, "executor: gpu timing: unavailable: the queue writes no timestamps\n");
+        return;
+    }
+    const VkQueryPoolCreateInfo pool = {.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, .queryType = VK_QUERY_TYPE_TIMESTAMP,
+                                        .queryCount = TIMING_MARKS};
+    x->timing.results = calloc(2 * TIMING_MARKS, sizeof *x->timing.results); /* a value and its availability each */
+    int made = x->timing.results != NULL;
+    for (unsigned k = 0; k < BATCH_SLOTS && made; k++) {
+        VkQueryPool timestamps = VK_NULL_HANDLE;
+        made = vkCreateQueryPool(x->device, &pool, NULL, &timestamps) == VK_SUCCESS;
+        if (made) x->slots[k].timestamps = timestamps;
+        made = made && (x->slots[k].marked = calloc(TIMING_MARKS, sizeof *x->slots[k].marked)) != NULL;
+    }
+    if (!made) {
+        timing_close(x);
+        fprintf(stderr, "executor: gpu timing: unavailable: no memory for the timestamps\n");
+        return;
+    }
+    const char *every = getenv("PB_GPU_TIMING_EVERY");
+    const unsigned long frames = every ? strtoul(every, NULL, 0) : 0;
+    x->timing.every = frames && frames <= UINT32_MAX ? (unsigned)frames : TIMING_EVERY;
+    x->timing.valid_bits = valid_bits, x->timing.period = period, x->timing.on = 1;
+    fprintf(stderr, "executor: gpu timing: on, a report every %u frames (%u-bit timestamps, %.3f ns a tick)\n", x->timing.every, valid_bits,
+            (double)period);
+}
+
+/* Starts a batch's timestamps: its queries reset and the first written (open_batch). */
+static void timing_begin(batch_slot *b)
+{
+    if (!b->timestamps) return;
+    vkCmdResetQueryPool(b->commands, b->timestamps, 0, TIMING_MARKS);
+    vkCmdWriteTimestamp(b->commands, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, b->timestamps, 0);
+    b->timing_marks = 1;
+}
+
+static void timing_write(batch_slot *b, unsigned kind, uint64_t first, uint64_t second)
+{
+    vkCmdWriteTimestamp(b->commands, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, b->timestamps, b->timing_marks);
+    b->marked[b->timing_marks++] = (struct timing_mark){kind, first, second};
+}
+
+/* Marks the end of a piece of work recorded into the open batch: a gpu_work_kind and, for a draw or a
+   dispatch, its shaders (note_work's first and second). */
+static void timing_mark(rt_executor *x, unsigned kind, uint64_t first, uint64_t second)
+{
+    batch_slot *b = &x->slots[x->current];
+    if (x->batch_open && b->timestamps && b->timing_marks && b->timing_marks < TIMING_MARKS - 1) timing_write(b, kind, first, second);
+}
+
+/* Adds a batch's spans to the totals once its ticket has been signalled: the results are there by
+   then, so the read does not wait (a result still not available is left out). */
+static void timing_collect(rt_executor *x, batch_slot *b)
+{
+    const unsigned marks = b->timing_marks;
+    b->timing_marks = 0;
+    if (!b->timestamps || marks < 2) return;
+    const size_t stride = 2 * sizeof *x->timing.results;
+    const VkResult got = vkGetQueryPoolResults(x->device, b->timestamps, 0, marks, marks * stride, x->timing.results, stride,
+                                               VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT);
+    if (got != VK_SUCCESS && got != VK_NOT_READY) return;
+    const uint64_t *q = x->timing.results; /* query i: its value q[2 i], its availability q[2 i + 1] */
+    for (unsigned i = 1; i < marks; i++)
+        if (q[2 * i - 1] && q[2 * i + 1])
+            gpu_timing_add(&x->timing.totals, b->marked[i].kind, b->marked[i].first, b->marked[i].second,
+                           gpu_timing_ticks(q[2 * i - 2], q[2 * i], x->timing.valid_bits));
+}
+
+/* Counts a flip; every `every` flips, reports the totals since the last report and starts them again. */
+static void timing_frame(rt_executor *x)
+{
+    if (!x->timing.on || ++x->timing.frames < x->timing.every) return;
+    gpu_timing_report(stderr, &x->timing.totals, x->timing.frames, x->timing.period);
+    gpu_timing_clear(&x->timing.totals);
+    x->timing.frames = 0;
+}
+
 /* Waits for a submitted batch to have run, then frees what it held (its descriptor sets, its upload
    buffer) for reuse and checks the run-time stop words, which any of its shaders may have written.
    0, or -1 with the reason. A batch the GPU does not finish is named, and stays in flight. */
@@ -2277,6 +2410,7 @@ static int slot_retire(rt_executor *x, batch_slot *b, char *error, size_t error_
     const int waited = wait_ticket(x, b->ticket);
     if (waited) return unfinished(x, waited < 0, error, error_size);
     b->in_flight = 0;
+    timing_collect(x, b);
     vkResetDescriptorPool(x->device, b->descriptors, 0);
     b->memory_pending = b->upload_pending = 0, b->written_count = 0, b->read_count = 0, b->reads_anywhere = 0;
     return check_stop_words(x, error, error_size);
@@ -2304,6 +2438,7 @@ static batch_slot *open_batch(rt_executor *x, char *error, size_t error_size)
         failed(error, error_size, "no command buffer");
         return NULL;
     }
+    timing_begin(b);
     b->first_call = x->call_serial;
     x->batch_open = 1, b->indirect_count = 0, b->work_count = b->work_kinds = 0, b->snapshot_used = SNAPSHOT_BLOCK_ALIGN;
     return b;
@@ -2327,6 +2462,7 @@ static int batch_submit(rt_executor *x, char *error, size_t error_size)
     x->batch_open = 0;
     batch_slot *b = &x->slots[x->current];
     commands_outside_pass(x, b);
+    if (b->timestamps && b->timing_marks) timing_write(b, GPU_WORK_OTHER, 0, 0); /* timing_mark keeps this one free */
     const VkMemoryBarrier to_host = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT,
                                      .dstAccessMask = VK_ACCESS_HOST_READ_BIT};
     vkCmdPipelineBarrier(b->commands, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &to_host, 0, NULL, 0, NULL);
@@ -2876,6 +3012,7 @@ static int record_tile_copy(rt_executor *x, const tile_plan *p, uint64_t address
     const VkMemoryBarrier after = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT,
                                    .dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT};
     vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &after, 0, NULL, 0, NULL);
+    timing_mark(x, to_tiled ? GPU_WORK_WRITE_BACK : GPU_WORK_STAGING, 0, 0);
     return 0;
 }
 
@@ -3175,6 +3312,7 @@ static int record_target_copy(rt_executor *x, target_entry *t, int to_rows, char
     const VkMemoryBarrier rows = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT,
                                   .dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT};
     vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &rows, 0, NULL, 0, NULL);
+    timing_mark(x, to_rows ? GPU_WORK_WRITE_BACK : GPU_WORK_STAGING, 0, 0);
     return 0;
 }
 
@@ -3294,6 +3432,7 @@ static int take_written_image(rt_executor *x, target_entry *t, char *error, size
     image_barrier(commands, t->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT,
                   VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
                   VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+    timing_mark(x, GPU_WORK_COPY, 0, 0);
     e->gpu_written = 0;
     target_drawn(x, t);
     t->loaded_change = x->change_count;
@@ -3331,6 +3470,7 @@ static int take_written_alias(rt_executor *x, image_entry *e, char *error, size_
     const VkMemoryBarrier copied = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
                                     .dstAccessMask = VK_ACCESS_SHADER_READ_BIT};
     vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &copied, 0, NULL, 0, NULL);
+    timing_mark(x, GPU_WORK_COPY, 0, 0);
     return 1;
 }
 
@@ -3348,6 +3488,7 @@ static int fill_guest_memory(rt_executor *x, uint64_t address, uint64_t bytes, u
     const VkMemoryBarrier after = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
                                    .dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT};
     vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &after, 0, NULL, 0, NULL);
+    timing_mark(x, GPU_WORK_FILL, 0, 0);
     batch_writes(x, address, bytes, 0);
     return 0;
 }
@@ -3386,6 +3527,7 @@ static int clear_target_rows(rt_executor *x, target_entry *t, uint32_t word, cha
     const VkMemoryBarrier filled = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
                                     .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT};
     vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &filled, 0, NULL, 0, NULL);
+    timing_mark(x, GPU_WORK_FILL, 0, 0); /* its copy into the image counts as staging (record_target_copy) */
     if (record_target_copy(x, t, 0, error, error_size)) return -1;
     target_drawn(x, t);
     t->loaded_change = x->change_count;
@@ -3741,6 +3883,7 @@ static int resolve_depth_fast_clear(rt_executor *x, const draw_state *s, depth_e
     barrier.dstAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
     barrier.newLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
     vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT, 0, 0, NULL, 0, NULL, 1, &barrier);
+    timing_mark(x, GPU_WORK_FILL, 0, 0);
     if (stored) {
         /* after the dispatch that cleared it, on the GPU: every tile expanded (ZMASK 0xf). What the
            dispatch left in the other bits is not known here; nothing in the executor reads them. */
@@ -3812,6 +3955,7 @@ static int transfer_stencil(rt_executor *x, depth_entry *z, int to_memory, char 
     barrier.srcAccessMask = transfer_access, barrier.dstAccessMask = attachment_access;
     barrier.oldLayout = transfer, barrier.newLayout = attachment;
     vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, NULL, 0, NULL, 1, &barrier);
+    timing_mark(x, to_memory ? GPU_WORK_WRITE_BACK : GPU_WORK_STAGING, 0, 0);
     if (to_memory) {
         if (record_tile_copy(x, plan, z->stencil_address, 1, error, error_size)) return -1;
         batch_writes(x, z->stencil_address, z->stencil_span, 0);
@@ -6147,6 +6291,7 @@ static int draw(rt_executor *x, const draw_state *s, const depth_plan *plan, uin
     } else {
         vkCmdDraw(commands, index_count, instances, 0, 0);
     }
+    timing_mark(x, GPU_WORK_DRAW, s->vertex.code, s->pixel.code);
     /* copies (both sets) made before it that it may store to are copied again (copy_for) */
     if (stores) x->copies_stale = ++x->change_count, x->unlisted_stores_unfinished = 1;
     else if (tess || gs) stage_stores_noted(x, s, tess, gs);
@@ -6885,6 +7030,7 @@ static int image_from_target(rt_executor *x, image_entry *e, const rt_image_desc
     const VkMemoryBarrier after = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
                                    .dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT};
     vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &after, 0, NULL, 0, NULL);
+    timing_mark(x, GPU_WORK_COPY, 0, 0);
     /* once the target is written back, its memory holds what the image now does (write_back_targets_in
        keeps the image loaded then) */
     e->copied_from = t, e->copied_serial = t->drawn_serial, e->loaded_change = x->change_count, e->loaded_span = span;
@@ -6953,6 +7099,7 @@ static int image_from_depth(rt_executor *x, image_entry *e, const rt_image_descr
     const VkMemoryBarrier after = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT,
                                    .dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT};
     vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &after, 0, NULL, 0, NULL);
+    timing_mark(x, GPU_WORK_COPY, 0, 0);
     /* once the depth is written back, its memory holds what the image now does: it loads again then */
     e->copied_from = z, e->copied_serial = z->drawn_serial, e->loaded_change = x->change_count, e->loaded_span = span;
     e->tiling_index = d->tiling_index, e->pitch = d->pitch;
@@ -7006,6 +7153,7 @@ static int load_texels(rt_executor *x, image_entry *e, const rt_image_descriptor
         const VkMemoryBarrier after = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
                                        .dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT};
         vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &after, 0, NULL, 0, NULL);
+        timing_mark(x, GPU_WORK_STAGING, 0, 0);
         e->loaded_change = x->change_count, e->loaded_span = span;
         return 0;
     }
@@ -7032,6 +7180,7 @@ static int load_texels(rt_executor *x, image_entry *e, const rt_image_descriptor
     const VkMemoryBarrier after = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
                                    .dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT};
     vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &after, 0, NULL, 0, NULL);
+    timing_mark(x, GPU_WORK_STAGING, 0, 0);
     b->upload_pending = 1;
     memory_take(&e->agreed, guest, span);
     return 0;
@@ -7066,6 +7215,7 @@ static int load_levels_on_gpu(rt_executor *x, image_entry *e, const rt_image_des
     const VkMemoryBarrier after = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
                                    .dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT};
     vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &after, 0, NULL, 0, NULL);
+    timing_mark(x, GPU_WORK_STAGING, 0, 0);
     memory_take(&e->agreed, NULL, 0); /* what the CPU path compares with is no longer what the image holds */
     e->loaded_change = x->change_count, e->loaded_span = span;
     return 0;
@@ -7134,6 +7284,7 @@ static int load_levels(rt_executor *x, image_entry *e, const rt_image_descriptor
     const VkMemoryBarrier after = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
                                    .dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT};
     vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &after, 0, NULL, 0, NULL);
+    timing_mark(x, GPU_WORK_STAGING, 0, 0);
     b->upload_pending = 1;
     memory_take(&e->agreed, guest, span);
     return 0;
@@ -8236,6 +8387,7 @@ static int target_copy(rt_executor *x, const rt_compute_shader *c, const uint32_
                                    .dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT};
     vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1,
                          &after, 0, NULL, 0, NULL);
+    timing_mark(x, GPU_WORK_COPY, 0, 0);
     return 1;
 }
 
@@ -8269,6 +8421,7 @@ static int fill_target_from_group(rt_executor *x, target_entry *t, uint64_t grou
         filled += more.size;
     }
     vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &copied, 0, NULL, 0, NULL);
+    timing_mark(x, GPU_WORK_FILL, 0, 0);
     if (record_target_copy(x, t, 0, error, error_size)) return -1;
     target_drawn(x, t);
     t->loaded_change = x->change_count;
@@ -8524,6 +8677,7 @@ static int dispatch(rt_executor *x, const draw_state *s, const uint32_t groups[3
     if (filled) vkCmdDispatch(commands, 1, 1, 1); /* its first workgroup: the rest is the same bytes (fill_target_from_group) */
     else if (groups) vkCmdDispatch(commands, groups[0], groups[1], groups[2]);
     else vkCmdDispatchIndirect(commands, x->buffer, arguments - x->guest_base);
+    timing_mark(x, GPU_WORK_DISPATCH, c->code, 0);
     if (filled) {
         const scan_entry *scan = scan_for(x, c->code, 0, 3);
         const uint64_t group_bytes = (uint64_t)scan->fill_shape.group_elements * filled->element_bytes;
@@ -8739,6 +8893,7 @@ int rt_executor_copy(rt_executor *x, uint64_t to, int to_gds, uint64_t from, int
     const VkMemoryBarrier after = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
                                    .dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT};
     vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &after, 0, NULL, 0, NULL);
+    timing_mark(x, GPU_WORK_COPY, 0, 0);
     if (!to_gds) {
         batch_writes(x, to, bytes, 0);
         changed_outside(x, to, bytes); /* as a CPU write the write watch reports */
@@ -9027,6 +9182,7 @@ int rt_executor_read_target(rt_executor *x, uint64_t address, uint32_t *bgra, ui
     }
     /* R8G8B8A8 images hold red first; the display wants blue first */
     copy_bgra(t->staging.mapped, t->width, t->format == VK_FORMAT_R8G8B8A8_UNORM || t->format == VK_FORMAT_R8G8B8A8_SRGB, bgra, width, height);
+    timing_frame(x);
     return 0;
 }
 
@@ -9056,11 +9212,13 @@ int rt_executor_snapshot_target(rt_executor *x, uint64_t address, rt_executor_sn
     image_barrier(commands, t->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_ACCESS_TRANSFER_READ_BIT,
                   VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
                   VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+    timing_mark(x, GPU_WORK_PRESENT, 0, 0);
     /* batch_submit ends the batch with every write made visible to the host */
     x->snapshots[slot].width = t->width, x->snapshots[slot].height = t->height;
     x->snapshots[slot].red_first = t->format == VK_FORMAT_R8G8B8A8_UNORM || t->format == VK_FORMAT_R8G8B8A8_SRGB;
     atomic_store(&x->snapshots[slot].held, 1);
     snapshot->ticket = x->submitted + 1, snapshot->slot = slot; /* the open batch's ticket */
+    timing_frame(x);
     return 0;
 }
 
@@ -9108,6 +9266,7 @@ void rt_executor_close(rt_executor *x)
     if (x->device) {
         vkDeviceWaitIdle(x->device);
         free_queued_commands(x, 1);
+        timing_close(x);
         for (size_t i = 0; i < x->pipeline_count; i++) {
             pipeline_settle(x, &x->pipelines[i], 1);
             vkDestroyPipeline(x->device, x->pipelines[i].pipeline, NULL);
