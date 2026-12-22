@@ -1364,7 +1364,9 @@ FILL_SLOTS_FAMILIES = (
         ('fills_5_slots_with_05ac5cac', 'block_address_six', 5),
         ('fills_1_slot_with_05acd45c', 'block_address_a', 1),
         ('fills_2_slots_with_05acd45c', 'block_address_a', 2),
-        ('fills_1_slot_with_05acd1bc', 'block_address_b', 1))
+        ('fills_1_slot_with_05acd1bc', 'block_address_b', 1),
+        ('fills_1_slot_with_05acd14c', 'slot_bytes_05acd14c', 1),
+        ('fills_2_slots_with_05acd29b', 'slot_bytes_05acd29b', 2))
 MATCHING_TEMPLATES.update((family, fill_slots_template(name, filled)) for family, name, filled in FILL_SLOTS_FAMILIES)
 
 
@@ -1392,7 +1394,8 @@ MATCHING_TEMPLATES.update((family, fill_distinct_slots_template(first, second)) 
     ('fills_2_slots_05ac74a9_05ac5cac', 'slot_bytes_05ac74a9', 'block_address_six'),
     ('fills_2_slots_05ac74a7_05ac5cac', 'slot_bytes_05ac74a7', 'block_address_six'),
     ('fills_2_slots_05ac74a5_05ac74a3', 'slot_bytes_05ac74a5', 'block_address_one'),
-    ('fills_2_slots_05ac74a4_05ac74a3', 'slot_bytes_05ac74a4', 'block_address_one')))
+    ('fills_2_slots_05ac74a4_05ac74a3', 'slot_bytes_05ac74a4', 'block_address_one'),
+    ('fills_2_slots_05acd45c_05ac5e6b', 'block_address_a', 'slot_bytes_05ac5e6b')))
 
 
 def release_member_template(offset: int) -> dict:
@@ -2086,6 +2089,23 @@ MATCHING_TEMPLATES['stores_entry_by_key_at_0x30'] = {
                '    found.node->data = data;\n    found.node->size = size;\n'
                '    if (compare_bytes(key, default_entry_key, key_size) == 0)\n        store->default_data = data;\n'
                '    return 0;\n}}\n'),
+}
+
+# The same keyed store into a tree at +0x28, without a default entry.
+MATCHING_TEMPLATES['stores_entry_by_key_at_0x28'] = {
+    'header': ('// Keyed store: find the key\'s node in the tree at +0x28, inserting an empty entry when it is\n'
+               '// absent, and store the data and its size there.\n'),
+    'flags': 'ps4-o2-sspall',
+    'shared': MATCHING_TEMPLATES['stores_entry_by_key_at_0x30']['shared'].replace(
+        'struct keyed_store {\n    uint8_t unknown_0x0[0x18];\n    const void *default_data;\n'
+        '    uint8_t unknown_0x20[0x10];\n    struct tree tree;\n};\n',
+        'struct keyed_store {\n    uint8_t unknown_0x0[0x28];\n    struct tree tree;\n};\n').replace(
+        'extern int compare_bytes(const void *left, const void *right, uint64_t count);\n'
+        'extern const uint8_t default_entry_key[];\n', ''),
+    'single': ('uint32_t {symbol}(struct keyed_store *store, const void *key, uint32_t size, const void *data)\n{{\n'
+               '    struct iterator found;\n    find_entry(&found, &store->tree, key);\n'
+               '    if (found.node == store->tree.end)\n        insert_empty_entry(&found, &store->tree, key);\n'
+               '    found.node->data = data;\n    found.node->size = size;\n    return 0;\n}}\n'),
 }
 
 MATCHING_TEMPLATES['calls_0x022dc040_then_sets_byte_0x60'] = {

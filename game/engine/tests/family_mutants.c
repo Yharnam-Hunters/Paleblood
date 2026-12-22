@@ -1291,6 +1291,10 @@ struct kind_storage {
     void *storage;
     void *elements;
     int32_t count;
+    uint32_t unknown_0x1c;
+    int32_t attachment_state;
+    uint32_t unknown_0x24;
+    void *attachment;
 };
 
 /* What the mutant gets wrong. */
@@ -6135,3 +6139,105 @@ float bb_mutant_smallest_kind_argument_one(struct mutant_float_values *o) { retu
 float bb_mutant_smallest_scan_from_zero_count(struct mutant_float_values *o) { return mutant_float_extreme(o, 0, MUTANT_FLOAT_EXTREME_ZERO_COUNT); }
 float bb_mutant_smallest_stored_stride_2(struct mutant_float_values *o) { return mutant_float_extreme(o, 0, MUTANT_FLOAT_EXTREME_STRIDE_2); }
 float bb_mutant_smallest_misses_last(struct mutant_float_values *o) { return mutant_float_extreme(o, 0, MUTANT_FLOAT_EXTREME_MISSES_LAST); }
+
+/* resets_attachment_and_allocates_kind_sized_dword_storage (kind_sized_storage.cpp): clears the
+   attachment's state (+0x20) and pointer (+0x28), stores the count, then allocates. */
+uint8_t bb_mutant_kind_storage_reset_keeps_state(struct kind_storage *object, int32_t count)
+{
+    object->attachment = 0;
+    object->count = count;
+    return kind_storage_allocate_with(object, KIND_RIGHT);
+}
+
+uint8_t bb_mutant_kind_storage_reset_keeps_attachment(struct kind_storage *object, int32_t count)
+{
+    object->attachment_state = 0;
+    object->count = count;
+    return kind_storage_allocate_with(object, KIND_RIGHT);
+}
+
+uint8_t bb_mutant_kind_storage_reset_after_allocate(struct kind_storage *object, int32_t count)
+{
+    object->count = count;
+    const uint8_t allocated = kind_storage_allocate_with(object, KIND_RIGHT);
+    object->attachment_state = 0;
+    object->attachment = 0;
+    return allocated;
+}
+
+uint8_t bb_mutant_kind_storage_reset_keeps_count(struct kind_storage *object, int32_t count)
+{
+    (void)count;
+    object->attachment_state = 0;
+    object->attachment = 0;
+    return kind_storage_allocate_with(object, KIND_RIGHT);
+}
+
+/* stores_entry_by_key_at_0x28 (keyed_store_and_layout_block.cpp): find the 16-byte key in the tree
+   at +0x28 (end node at +0x30) through 0x02e3b0f0, insert an entry with no data through 0x02e3b210
+   when absent, then store the data (+0x20) and the size (+0x28) in the node; returns 0. */
+#define PLAIN_STORE_FIND 0x02e3b0f0u
+#define PLAIN_STORE_INSERT 0x02e3b210u
+#define PLAIN_STORE_TREE 0x28
+#define PLAIN_STORE_WRONG_TREE 0x30
+#define PLAIN_STORE_END_FROM_TREE 0x8
+#define PLAIN_STORE_KEY_SIZE 16
+
+struct plain_store_node {
+    uint8_t unknown_0x00[0x20];
+    const void *data;
+    uint32_t size;
+};
+struct plain_store_iterator {
+    uint8_t unknown_0x00[0x10];
+    struct plain_store_node *node;
+    uint8_t inserted;
+};
+struct plain_store_entry {
+    uint8_t key[PLAIN_STORE_KEY_SIZE];
+    const void *data;
+    uint32_t size;
+};
+typedef void (*plain_store_find)(struct plain_store_iterator *, void *, const void *);
+typedef void (*plain_store_insert)(struct plain_store_iterator *, void *, const struct plain_store_entry *);
+
+enum plain_store_error {
+    PLAIN_STORE_RIGHT, PLAIN_STORE_TREE_AT_0X30, PLAIN_STORE_END_AT_0X38, PLAIN_STORE_ALWAYS_INSERTS,
+    PLAIN_STORE_NEVER_INSERTS, PLAIN_STORE_ENTRY_WITH_DATA, PLAIN_STORE_WIDE_SIZE, PLAIN_STORE_RETURNS_ONE,
+};
+
+static uint32_t mutant_plain_store(uint8_t *store, const uint8_t *key, uint64_t size, const void *data,
+                                   enum plain_store_error error)
+{
+    uint8_t *tree = store + (error == PLAIN_STORE_TREE_AT_0X30 ? PLAIN_STORE_WRONG_TREE : PLAIN_STORE_TREE);
+    const unsigned end_offset = (error == PLAIN_STORE_END_AT_0X38 ? PLAIN_STORE_WRONG_TREE : PLAIN_STORE_TREE) + PLAIN_STORE_END_FROM_TREE;
+    struct plain_store_node *end;
+    __builtin_memcpy(&end, store + end_offset, sizeof end);
+    struct plain_store_iterator found;
+    ((plain_store_find)rt_guest(PLAIN_STORE_FIND))(&found, tree, key);
+    if (error == PLAIN_STORE_ALWAYS_INSERTS || (found.node == end && error != PLAIN_STORE_NEVER_INSERTS)) {
+        struct plain_store_entry entry = {{0}, 0, 0};
+        __builtin_memcpy(entry.key, key, PLAIN_STORE_KEY_SIZE);
+        if (error == PLAIN_STORE_ENTRY_WITH_DATA) {
+            entry.data = data;
+            entry.size = (uint32_t)size;
+        }
+        struct plain_store_iterator inserted;
+        ((plain_store_insert)rt_guest(PLAIN_STORE_INSERT))(&inserted, tree, &entry);
+        found.node = inserted.node;
+    }
+    found.node->data = data;
+    if (error == PLAIN_STORE_WIDE_SIZE)
+        __builtin_memcpy(&found.node->size, &size, sizeof size);
+    else
+        found.node->size = (uint32_t)size;
+    return error == PLAIN_STORE_RETURNS_ONE;
+}
+
+uint32_t bb_mutant_plain_store_tree_at_0x30(uint8_t *s, const uint8_t *k, uint64_t n, const void *d) { return mutant_plain_store(s, k, n, d, PLAIN_STORE_TREE_AT_0X30); }
+uint32_t bb_mutant_plain_store_end_at_0x38(uint8_t *s, const uint8_t *k, uint64_t n, const void *d) { return mutant_plain_store(s, k, n, d, PLAIN_STORE_END_AT_0X38); }
+uint32_t bb_mutant_plain_store_always_inserts(uint8_t *s, const uint8_t *k, uint64_t n, const void *d) { return mutant_plain_store(s, k, n, d, PLAIN_STORE_ALWAYS_INSERTS); }
+uint32_t bb_mutant_plain_store_never_inserts(uint8_t *s, const uint8_t *k, uint64_t n, const void *d) { return mutant_plain_store(s, k, n, d, PLAIN_STORE_NEVER_INSERTS); }
+uint32_t bb_mutant_plain_store_entry_with_data(uint8_t *s, const uint8_t *k, uint64_t n, const void *d) { return mutant_plain_store(s, k, n, d, PLAIN_STORE_ENTRY_WITH_DATA); }
+uint32_t bb_mutant_plain_store_wide_size(uint8_t *s, const uint8_t *k, uint64_t n, const void *d) { return mutant_plain_store(s, k, n, d, PLAIN_STORE_WIDE_SIZE); }
+uint32_t bb_mutant_plain_store_returns_one(uint8_t *s, const uint8_t *k, uint64_t n, const void *d) { return mutant_plain_store(s, k, n, d, PLAIN_STORE_RETURNS_ONE); }

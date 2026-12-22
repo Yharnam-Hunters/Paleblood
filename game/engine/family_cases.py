@@ -140,7 +140,8 @@ heap strings at the capacity boundary, empty and long arrays.
 The kind-sized storage families (game/engine/kind_sized_storage.cpp) run every kind and count rule
 (kinds 4 and 6 with and without the ignored low bit, other kinds, a second answer that differs from
 the first, empty, negative and wrapping counts), kind calls that change the count, the vtable or
-the allocator pointer (the order controls) and failing allocations.
+the allocator pointer (the order controls) and failing allocations. The reset variant's kind calls
+also record the attachment state and pointer, so clears made after the kind is asked show.
 
 removes_debug_menu_entry_keyed_by_object, formats_one_of_three_texts_for_slot_0x80 and
 releases_counted_member_at_0x30_then_base: their cases are in
@@ -1134,6 +1135,34 @@ def entry_store_cases(address: str, value: int | None) -> list[dict]:
     return out
 
 
+def plain_entry_store_cases(address: str, value: int | None) -> list[dict]:
+    """stores_entry_by_key_at_0x28: the tree at +0x28 (end node at +0x30); +0x38 holds a decoy
+    node, so a store that reads the end at +0x38 or passes the tree at +0x30 shows. The key found
+    or absent (then inserted: a stub recording the new entry's key, null data and zero size, and
+    writing the inserted node); the size's high bits are not stored; the end node and the decoy
+    stay unchanged."""
+    out = []
+    for case_id, found, seed in (('found', 'node', 3), ('absent', 'end_node', 5), ('found_decoy', 'decoy', 7),
+                                 ('absent_high_bits', 'end_node', 9), ('found_high_bits', 'node', 11)):
+        buffers = {'store': filled(seed, 0x48), 'key': filled(seed + 1, 0x10), 'end_node': filled(seed + 2, 0x30),
+                   'node': filled(seed + 3, 0x30), 'decoy': filled(seed + 4, 0x30), 'inserted': filled(seed + 5, 0x30)}
+        memory = [{'addr': 'buf:store+0x30', 'pointer': 'end_node'}, {'addr': 'buf:store+0x38', 'pointer': 'decoy'}]
+        stubs = [find_stub(found, seed)]
+        if found == 'end_node':
+            stubs.append({'address': INSERT_ENTRY, 'argc': 3, 'argi': [1], 'ret': seed + 1,
+                          'argmem': [{'arg': 2, 'offset': 0, 'size': 0x1c}],
+                          'writes': [{'arg': 0, 'offset': 0x10, 'pointer': 'inserted'}]})
+        # spares: a wrong extra call ends cleanly
+        stubs += [{'address': INSERT_ENTRY, 'argc': 3, 'argi': [1], 'ret': 0,
+                   'writes': [{'arg': 0, 'offset': 0x10, 'pointer': 'inserted'}]},
+                  {'address': FIND_ENTRY, 'argc': 3, 'argi': [1, 2], 'ret': 0}]
+        high = 0xabcdef01 if 'high_bits' in case_id else 0
+        args = {'rdi': 'buf:store', 'rsi': 'buf:key', 'rdx': f'0x{high << 32 | (seed << 8 | 0x10):x}',
+                'rcx': f'0x{0x12345678 << 16 | seed << 4:x}'}
+        out.append(make_case(address, case_id, 'i32', args, buffers, memory, stubs))
+    return out
+
+
 # (case id, layout kind results, count): the kind (& ~1) 4 gives three elements per count; 6 on
 # the second query three plus two; any other one. The kind is eax: high bits do not count; 3n
 # wraps in 32 bits; a negative count is sign-extended.
@@ -1256,6 +1285,9 @@ CASES = {'initialize_static_wide_string': static_wide_string_cases,
          'fills_1_slot_with_05ac5dfd': slot_table_cases,
          'fills_1_slot_with_05ac5f5b': slot_table_cases,
          'fills_2_slots_05ac74a5_05ac74a3': slot_table_cases,
+         'fills_2_slots_05acd45c_05ac5e6b': slot_table_cases,
+         'fills_1_slot_with_05acd14c': slot_table_cases,
+         'fills_2_slots_with_05acd29b': slot_table_cases,
          'fills_2_slots_05ac74a7_05ac5cac': slot_table_cases,
          'fills_2_slots_05ac74a4_05ac74a3': slot_table_cases,
          'fills_2_slots_05ac74a9_05ac5cac': slot_table_cases,
@@ -1284,6 +1316,7 @@ CASES = {'initialize_static_wide_string': static_wide_string_cases,
          'queries_interface_0x04b2f0f0_or_0x04b2f320': interface_query_cases,
          'copies_entry_found_by_key_at_0x30': entry_copy_cases,
          'stores_entry_by_key_at_0x30': entry_store_cases,
+         'stores_entry_by_key_at_0x28': plain_entry_store_cases,
          'frees_layout_block_align_16': layout_free_cases,
          'frees_layout_block_align_4': layout_free_cases,
          'allocates_layout_block_for_stored_count': layout_allocate_cases(False),
@@ -1728,6 +1761,9 @@ MUTANTS = {
     'fills_1_slot_with_05ac5dfd': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'fills_1_slot_with_05ac5f5b': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'fills_2_slots_05ac74a5_05ac74a3': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
+    'fills_2_slots_05acd45c_05ac5e6b': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
+    'fills_1_slot_with_05acd14c': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
+    'fills_2_slots_with_05acd29b': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'fills_2_slots_05ac74a7_05ac5cac': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'fills_2_slots_05ac74a4_05ac74a3': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'fills_2_slots_05ac74a9_05ac5cac': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
@@ -1763,6 +1799,7 @@ MUTANTS = {
     'queries_interface_0x04b2f0f0_or_0x04b2f320': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'copies_entry_found_by_key_at_0x30': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'stores_entry_by_key_at_0x30': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
+    'stores_entry_by_key_at_0x28': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_plain_store_tree_at_0x30', 'bb_mutant_plain_store_end_at_0x38', 'bb_mutant_plain_store_always_inserts', 'bb_mutant_plain_store_never_inserts', 'bb_mutant_plain_store_entry_with_data', 'bb_mutant_plain_store_wide_size', 'bb_mutant_plain_store_returns_one'],
     'frees_layout_block_align_16': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'frees_layout_block_align_4': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'allocates_layout_block_for_stored_count': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
@@ -2410,16 +2447,35 @@ def kind_allocate_cases(set_count: bool):
     return cases
 
 
+KIND_ATTACHMENT_STATE = 0x20
+KIND_RESET_SIZE = 0x30
+
+
+def kind_reset_allocate_cases(address: str, value: int | None) -> list[dict]:
+    """The set-count allocation's cases on an object that also holds an attachment state and
+    pointer (+0x20, +0x28): every kind call records them, so a clear made after the kind is asked
+    shows, and the object is compared afterwards."""
+    out = kind_allocate_cases(True)(address, value)
+    for case in out:
+        case['memory'][0] = {'addr': hex(KIND_OBJECT), 'bytes': kind_holder(17, KIND_RESET_SIZE)['bytes']}
+        for stub in case['stubs']:
+            if stub['address'] in (KIND_CALL, KIND_OTHER_CALL):
+                stub['argmem'] = [{'arg': 0, 'offset': KIND_COUNT, 'size': KIND_RESET_SIZE - KIND_COUNT}]
+    return out
+
+
 CASES.update({
     'frees_kind_sized_vec4_storage_through_0x05ac8288': kind_free_cases,
     'allocates_kind_sized_dword_storage_through_0x05ac8288': kind_allocate_cases(False),
     'sets_count_and_allocates_kind_sized_dword_storage_through_0x05ac8288': kind_allocate_cases(True),
+    'resets_attachment_and_allocates_kind_sized_dword_storage': kind_reset_allocate_cases,
 })
 
 MUTANTS.update({
     'frees_kind_sized_vec4_storage_through_0x05ac8288': ['bb_mutant_does_nothing', 'bb_mutant_kind_storage_free_reads_allocator_late', 'bb_mutant_kind_storage_free_reads_count_early', 'bb_mutant_kind_storage_free_asks_once', 'bb_mutant_kind_storage_free_unrounded'],
     'allocates_kind_sized_dword_storage_through_0x05ac8288': ['bb_mutant_does_nothing', 'bb_mutant_kind_storage_allocate_reads_allocator_late', 'bb_mutant_kind_storage_allocate_reads_count_early', 'bb_mutant_kind_storage_allocate_asks_once', 'bb_mutant_kind_storage_allocate_no_entry_offset', 'bb_mutant_kind_storage_allocate_true_on_failure'],
     'sets_count_and_allocates_kind_sized_dword_storage_through_0x05ac8288': ['bb_mutant_does_nothing', 'bb_mutant_kind_storage_set_count_skipped', 'bb_mutant_kind_storage_set_count_after_kind', 'bb_mutant_kind_storage_allocate_true_on_failure'],
+    'resets_attachment_and_allocates_kind_sized_dword_storage': ['bb_mutant_does_nothing', 'bb_mutant_kind_storage_reset_keeps_state', 'bb_mutant_kind_storage_reset_keeps_attachment', 'bb_mutant_kind_storage_reset_after_allocate', 'bb_mutant_kind_storage_reset_keeps_count', 'bb_mutant_kind_storage_allocate_true_on_failure'],
 })
 
 

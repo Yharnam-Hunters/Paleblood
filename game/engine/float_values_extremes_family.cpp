@@ -1,66 +1,53 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // returns_largest_of_float_values_at_0x10 and returns_smallest_of_float_values_at_0x10
-// (symbols/families.csv): the copies of two getters on objects that hold count floats at +0x10
-// (count at +0x18). Each asks the object's kind (vtable slot 0x88, argument 0). Kinds 6 and 7 keep
-// their extremes after the values, at index count * 3 (the smallest) and count * 3 + 1 (the
-// largest); any other kind scans the values. A tie or a NaN keeps the value found earlier, as
-// the original's vmaxss/vminss do. The layout is named from this use only.
-#include <cstddef>
+// (symbols/families.csv): the copies of two getters on the engine's kind-sized storage object
+// (kind_sized_storage.h) whose elements are floats. Each asks the object's kind once: kind 6 (low
+// bit ignored) keeps its smallest and largest element after the entries' three each, at index
+// count * 3 and count * 3 + 1; any other kind scans the first count elements. A tie or a NaN keeps
+// the value found earlier, as the original's vmaxss/vminss do.
 #include <cstdint>
+
+#include "kind_sized_storage.h"
 
 namespace {
 
-struct FloatValues;
+using namespace engine::kind_sized_storage;
 
-struct FloatValuesVtable {
-    void *unknown_slots[17];
-    int32_t (*kind)(FloatValues *, int32_t);
-};
-static_assert(offsetof(FloatValuesVtable, kind) == 0x88);
-
-struct FloatValues {
-    const FloatValuesVtable *vtable;
-    void *unknown_0x08;
-    const float *values;
-    int32_t count;
-};
-static_assert(offsetof(FloatValues, values) == 0x10 && offsetof(FloatValues, count) == 0x18);
-
-constexpr int32_t kind_argument = 0;
-constexpr int32_t kind_pair_mask = ~1;  // kinds 6 and 7 share the stored extremes
-constexpr int32_t kind_with_stored_extremes = 6;
-constexpr int32_t values_per_entry = 3;
-constexpr int32_t stored_minimum = 0;
-constexpr int32_t stored_maximum = 1;
-
-bool has_stored_extremes(FloatValues *object)
+const float *elements_of(const Storage *object)
 {
-    return (object->vtable->kind(object, kind_argument) & kind_pair_mask) == kind_with_stored_extremes;
+    return static_cast<const float *>(object->elements);
 }
 
-float stored_extreme(const FloatValues *object, int32_t which)
+bool has_stored_extremes(Storage *object)
 {
-    return object->values[object->count * values_per_entry + which];
+    return kind_of(object) == kind_three_per_entry_and_two;
+}
+
+float stored_extreme(const Storage *object, int32_t which)
+{
+    return elements_of(object)[object->count * static_cast<int32_t>(elements_per_entry) + which];
 }
 
 }  // namespace
 
-extern "C" float bb_engine_returns_largest_of_float_values_at_0x10(FloatValues *object)
+extern "C" float bb_engine_returns_largest_of_float_values_at_0x10(Storage *object)
 {
     if (has_stored_extremes(object))
-        return stored_extreme(object, stored_maximum);
-    float largest = object->values[0];
+        return stored_extreme(object, extra_largest);
+    const float *elements = elements_of(object);
+    float largest = elements[0];
     for (int32_t i = 1; i < object->count; i++)
-        largest = object->values[i] > largest ? object->values[i] : largest;
+        largest = elements[i] > largest ? elements[i] : largest;
     return largest;
 }
 
-extern "C" float bb_engine_returns_smallest_of_float_values_at_0x10(FloatValues *object)
+extern "C" float bb_engine_returns_smallest_of_float_values_at_0x10(Storage *object)
 {
     if (has_stored_extremes(object))
-        return stored_extreme(object, stored_minimum);
-    float smallest = object->values[0];
+        return stored_extreme(object, extra_smallest);
+    const float *elements = elements_of(object);
+    float smallest = elements[0];
     for (int32_t i = 1; i < object->count; i++)
-        smallest = object->values[i] < smallest ? object->values[i] : smallest;
+        smallest = elements[i] < smallest ? elements[i] : smallest;
     return smallest;
 }
