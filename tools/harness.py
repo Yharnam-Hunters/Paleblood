@@ -313,6 +313,8 @@ class Run:
                     required_arguments(entry)
                 except ArgumentError as error:
                     raise BadInput(f'{field}[{index}]: {error}') from error
+                if 'noreturn' in entry and (field != 'stubs' or not isinstance(entry['noreturn'], bool)):
+                    raise BadInput(f'{field}[{index}]: noreturn is a true or false on a stub')
         self.scripts: dict[str, list] = {}
         for entry in case.get('imports', []):
             self.scripts.setdefault(nid(entry['name']), []).append(entry)

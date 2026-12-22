@@ -1126,6 +1126,15 @@ class Harness(unittest.TestCase):
         stopped = {'schema': 1, 'address': case['address'], 'cases': [result]}
         self.assertEqual(verify.compare(stopped, stopped)['failed'], 0)
         self.assertEqual(verify.compare(stopped, {**stopped, 'cases': [returned]})['failed'], 1)
+        for field, entry in (('stubs', dict(case['stubs'][0], noreturn='false')),
+                             ('imports', {'name': 'testImport', 'argc': 0, 'noreturn': True})):
+            with self.subTest(field=field):
+                Path(self.case).write_text(json.dumps(dict(case, **{field: [entry]})))
+                cmd = [sys.executable, os.path.join(TOOLS, 'harness.py'), '--elf', self.boot,
+                       '--case', self.case, '--address', case['address']]
+                rejected = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+                self.assertEqual(rejected.returncode, 3)
+                self.assertIn('noreturn', rejected.stderr)
         # Without noreturn the stub comes back and the function runs into its ud2.
         del case['stubs'][0]['noreturn']
         Path(self.case).write_text(json.dumps(case))
