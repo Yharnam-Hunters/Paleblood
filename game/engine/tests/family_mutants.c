@@ -1065,6 +1065,14 @@ void bb_mutant_array128_4_aligned_reserve_keeps_old_buffer(struct mutant_resize_
     mutant_resize_reserve(array, capacity, MUTANT_RESIZE_ELEMENT_16, MUTANT_RESIZE_ALIGN_4, 1);
 }
 
+/* Reallocates 4-aligned 16-byte elements copying byte by byte: wrong for
+   reallocates_array_of_16_byte_4_aligned_elements, which reads a whole element before writing it
+   (seen when the new buffer overlaps the old one by half an element). */
+void bb_mutant_array128_4_aligned_reserve_bytewise(struct mutant_resize_array *array, uint64_t capacity)
+{
+    mutant_resize_reserve(array, capacity, MUTANT_RESIZE_ELEMENT_16, MUTANT_RESIZE_ALIGN_4, 0);
+}
+
 /* Reallocates as if the elements were 8 bytes: wrong for reallocates_array_of_16_byte_elements
    (the size asked for, the copy and the pointers). */
 void bb_mutant_array128_reserve_as_8_byte_elements(struct mutant_resize_array *array, uint64_t capacity)

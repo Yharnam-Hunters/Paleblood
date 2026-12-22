@@ -109,8 +109,9 @@ table; equal outer ids (the first in order is taken).
 reallocates_array_of_8_byte_4_aligned_elements, reallocates_array_of_16_byte_elements,
 reallocates_array_of_16_byte_4_aligned_elements, reallocates_array_of_24_byte_handle_records and
 erases_range_of_24_byte_handle_records: the copies of an engine array's reallocation for four
-element types and of a range erase from an array of the last (array_resize_families.cpp). Their cases are array_resize_family_cases.py's, at each
-member's own address.
+element types and of a range erase from an array of the last (array_resize_families.cpp, the
+16-byte 4-aligned one in reallocates_array_of_16_byte_4_aligned_elements.cpp). Their cases are
+array_resize_family_cases.py's, at each member's own address.
 
 The kind-sized storage families (game/engine/kind_sized_storage.cpp) run every kind and count rule
 (kinds 4 and 6 with and without the ignored low bit, other kinds, a second answer that differs from
@@ -2244,7 +2245,7 @@ def _resize(name: str):
 CASES.update({
     'reallocates_array_of_8_byte_4_aligned_elements': _resize('reallocation_cases')(8),
     'reallocates_array_of_16_byte_elements': _resize('reallocation_cases')(16),
-    'reallocates_array_of_16_byte_4_aligned_elements': _resize('reallocation_cases')(16),
+    'reallocates_array_of_16_byte_4_aligned_elements': _resize('reallocation_cases')(16, half_overlap=True),
     'reallocates_array_of_24_byte_handle_records': _resize('handle_record_cases'),
     'erases_range_of_24_byte_handle_records': _resize('erase_cases'),
 })
@@ -2255,7 +2256,8 @@ MUTANTS.update({
     'reallocates_array_of_8_byte_4_aligned_elements': ['bb_mutant_does_nothing', 'bb_mutant_array64_reserve_8_aligned', 'bb_mutant_array64_4_aligned_reserve_keeps_old_buffer'],
     'reallocates_array_of_16_byte_elements': ['bb_mutant_does_nothing', 'bb_mutant_array128_reserve_as_8_byte_elements', 'bb_mutant_array128_reserve_keeps_old_buffer'],
     'reallocates_array_of_16_byte_4_aligned_elements': ['bb_mutant_does_nothing', 'bb_mutant_array128_reserve_as_8_byte_elements',
-                                                        'bb_mutant_array128_reserve_8_aligned', 'bb_mutant_array128_4_aligned_reserve_keeps_old_buffer'],
+                                                        'bb_mutant_array128_reserve_8_aligned', 'bb_mutant_array128_4_aligned_reserve_keeps_old_buffer',
+                                                        'bb_mutant_array128_4_aligned_reserve_bytewise'],
     'reallocates_array_of_24_byte_handle_records': ['bb_mutant_does_nothing', 'bb_mutant_handle_records_snapshot_ends', 'bb_mutant_handle_records_reload_copy_end', 'bb_mutant_handle_records_free_early', 'bb_mutant_handle_records_without_destroy'],
     'erases_range_of_24_byte_handle_records': ['bb_mutant_does_nothing', 'bb_mutant_erase_records_snapshot_end', 'bb_mutant_erase_records_whole_snapshot_begin', 'bb_mutant_erase_records_without_destroy'],
 })
