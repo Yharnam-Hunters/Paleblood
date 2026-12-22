@@ -4282,3 +4282,215 @@ _Bool bb_mutant_keyed_octets_values_early(void *unused_self, struct mutant_offse
     (void)unused_self;
     return mutant_keyed_write(writer, table, MUTANT_KEYED_OCTETS, MUTANT_KEYED_VALUES_EARLY);
 }
+
+
+/* Keyed table packers (game/engine/keyed_table_pool.h). */
+enum { MUTANT_PACK_SLOTS = 22, MUTANT_PACK_KEY_SLOT = 5, MUTANT_PACK_SECOND_KEY_SLOT = 16,
+       MUTANT_PACK_RECORD_SLOT = 11, MUTANT_PACK_RECORD_SLOT_STEP = 9, MUTANT_PACK_KEY_BYTES = 4 };
+
+struct mutant_pack_pool {
+    void *map;
+    uint8_t *bases[MUTANT_PACK_SLOTS];
+    uint32_t used[MUTANT_PACK_SLOTS];
+};
+
+struct mutant_pack_layout {
+    uint32_t value_bytes_per_key;
+    _Bool record_slots;
+};
+
+enum mutant_pack_fault { MUTANT_PACK_COUNT_ONCE, MUTANT_PACK_USED_SNAPSHOT, MUTANT_PACK_VALUES_EARLY,
+                         MUTANT_PACK_WRONG_VALUE_SLOT, MUTANT_PACK_WIDE_BYTES, MUTANT_PACK_KEYED_BY_COPY };
+
+typedef void (*mutant_pack_memcpy_fn)(void *, const void *, int64_t);
+typedef uint8_t **(*mutant_pack_map_entry_fn)(void *, const void *const *);
+
+static void mutant_pack_append(struct mutant_pack_pool *pool, uint32_t slot, const void *block, int64_t bytes,
+                               enum mutant_pack_fault fault)
+{
+    const uint32_t before = pool->used[slot];
+    uint8_t *destination = pool->bases[slot] + before;
+    ((mutant_pack_memcpy_fn)rt_guest(VSP_ENGINE_MEMCPY))(destination, block, bytes);
+    pool->used[slot] = fault == MUTANT_PACK_USED_SNAPSHOT ? before + (uint32_t)bytes : pool->used[slot] + (uint32_t)bytes;
+    const void *key = fault == MUTANT_PACK_KEYED_BY_COPY ? (const void *)destination : block;
+    *((mutant_pack_map_entry_fn)rt_guest(VSP_POOL_MAP_ENTRY))(pool->map, &key) = destination;
+}
+
+static int64_t mutant_pack_bytes(uint32_t count, uint32_t per_key, enum mutant_pack_fault fault)
+{
+    return fault == MUTANT_PACK_WIDE_BYTES ? (int64_t)count * per_key : (int64_t)(uint32_t)(count * per_key);
+}
+
+static _Bool mutant_pack(struct mutant_pack_pool *pool, const struct mutant_keyed_table *table, uint64_t selector,
+                         struct mutant_pack_layout layout, enum mutant_pack_fault fault)
+{
+    const uint8_t group = (uint8_t)selector;
+    const uint32_t key_slot = group ? MUTANT_PACK_SECOND_KEY_SLOT : MUTANT_PACK_KEY_SLOT;
+    const uint32_t record_slot = MUTANT_PACK_RECORD_SLOT + MUTANT_PACK_RECORD_SLOT_STEP * group;
+    _Bool records = layout.record_slots;
+    if (fault == MUTANT_PACK_WRONG_VALUE_SLOT)
+        records = !records;
+    const uint8_t *const early_values = table->values;
+    const uint8_t *keys = table->keys;
+    uint32_t count = (uint32_t)table->key_count;
+    if (keys) {
+        mutant_pack_append(pool, key_slot, keys, mutant_pack_bytes(count, MUTANT_PACK_KEY_BYTES, fault), fault);
+        if (fault != MUTANT_PACK_COUNT_ONCE)
+            count = (uint32_t)table->key_count;
+    }
+    const uint8_t *values = fault == MUTANT_PACK_VALUES_EARLY ? early_values : table->values;
+    if (values)
+        mutant_pack_append(pool, records ? record_slot : key_slot, values,
+                           mutant_pack_bytes(count, layout.value_bytes_per_key, fault), fault);
+    return 1;
+}
+
+static const struct mutant_pack_layout MUTANT_PACK_QUADS = { 16, 1 };
+
+/* Keeps the first count for the values instead of reading it again. */
+_Bool bb_mutant_pack_quads_count_once(void *unused_self, struct mutant_pack_pool *pool,
+                                      const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS, MUTANT_PACK_COUNT_ONCE);
+}
+
+/* Moves the used size on from the value read before the copy. */
+_Bool bb_mutant_pack_quads_used_snapshot(void *unused_self, struct mutant_pack_pool *pool,
+                                         const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS, MUTANT_PACK_USED_SNAPSHOT);
+}
+
+/* Reads the values pointer before the keys are recorded. */
+_Bool bb_mutant_pack_quads_values_early(void *unused_self, struct mutant_pack_pool *pool,
+                                        const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS, MUTANT_PACK_VALUES_EARLY);
+}
+
+/* Copies the values to the other kind of slot. */
+_Bool bb_mutant_pack_quads_wrong_value_slot(void *unused_self, struct mutant_pack_pool *pool,
+                                            const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS, MUTANT_PACK_WRONG_VALUE_SLOT);
+}
+
+/* Counts the bytes in 64 bits, so they do not wrap. */
+_Bool bb_mutant_pack_quads_wide_bytes(void *unused_self, struct mutant_pack_pool *pool,
+                                      const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS, MUTANT_PACK_WIDE_BYTES);
+}
+
+/* Keys the map by the copy instead of the block. */
+_Bool bb_mutant_pack_quads_keyed_by_copy(void *unused_self, struct mutant_pack_pool *pool,
+                                         const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS, MUTANT_PACK_KEYED_BY_COPY);
+}
+
+static const struct mutant_pack_layout MUTANT_PACK_RECORDS_X3 = { 12, 0 };
+
+/* Keeps the first count for the values instead of reading it again. */
+_Bool bb_mutant_pack_records_x3_count_once(void *unused_self, struct mutant_pack_pool *pool,
+                                           const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_RECORDS_X3, MUTANT_PACK_COUNT_ONCE);
+}
+
+/* Moves the used size on from the value read before the copy. */
+_Bool bb_mutant_pack_records_x3_used_snapshot(void *unused_self, struct mutant_pack_pool *pool,
+                                              const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_RECORDS_X3, MUTANT_PACK_USED_SNAPSHOT);
+}
+
+/* Reads the values pointer before the keys are recorded. */
+_Bool bb_mutant_pack_records_x3_values_early(void *unused_self, struct mutant_pack_pool *pool,
+                                             const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_RECORDS_X3, MUTANT_PACK_VALUES_EARLY);
+}
+
+/* Copies the values to the other kind of slot. */
+_Bool bb_mutant_pack_records_x3_wrong_value_slot(void *unused_self, struct mutant_pack_pool *pool,
+                                                 const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_RECORDS_X3, MUTANT_PACK_WRONG_VALUE_SLOT);
+}
+
+/* Counts the bytes in 64 bits, so they do not wrap. */
+_Bool bb_mutant_pack_records_x3_wide_bytes(void *unused_self, struct mutant_pack_pool *pool,
+                                           const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_RECORDS_X3, MUTANT_PACK_WIDE_BYTES);
+}
+
+/* Keys the map by the copy instead of the block. */
+_Bool bb_mutant_pack_records_x3_keyed_by_copy(void *unused_self, struct mutant_pack_pool *pool,
+                                              const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_RECORDS_X3, MUTANT_PACK_KEYED_BY_COPY);
+}
+
+static const struct mutant_pack_layout MUTANT_PACK_QUADS_X3 = { 48, 1 };
+
+/* Keeps the first count for the values instead of reading it again. */
+_Bool bb_mutant_pack_quads_x3_count_once(void *unused_self, struct mutant_pack_pool *pool,
+                                         const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS_X3, MUTANT_PACK_COUNT_ONCE);
+}
+
+/* Moves the used size on from the value read before the copy. */
+_Bool bb_mutant_pack_quads_x3_used_snapshot(void *unused_self, struct mutant_pack_pool *pool,
+                                            const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS_X3, MUTANT_PACK_USED_SNAPSHOT);
+}
+
+/* Reads the values pointer before the keys are recorded. */
+_Bool bb_mutant_pack_quads_x3_values_early(void *unused_self, struct mutant_pack_pool *pool,
+                                           const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS_X3, MUTANT_PACK_VALUES_EARLY);
+}
+
+/* Copies the values to the other kind of slot. */
+_Bool bb_mutant_pack_quads_x3_wrong_value_slot(void *unused_self, struct mutant_pack_pool *pool,
+                                               const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS_X3, MUTANT_PACK_WRONG_VALUE_SLOT);
+}
+
+/* Counts the bytes in 64 bits, so they do not wrap. */
+_Bool bb_mutant_pack_quads_x3_wide_bytes(void *unused_self, struct mutant_pack_pool *pool,
+                                         const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS_X3, MUTANT_PACK_WIDE_BYTES);
+}
+
+/* Keys the map by the copy instead of the block. */
+_Bool bb_mutant_pack_quads_x3_keyed_by_copy(void *unused_self, struct mutant_pack_pool *pool,
+                                            const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS_X3, MUTANT_PACK_KEYED_BY_COPY);
+}

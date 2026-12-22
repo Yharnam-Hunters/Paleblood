@@ -73,6 +73,11 @@ serializes_keyed_table_of_*: the copies of the keyed table writers, one family p
 pointers, zero and negative counts, a moved base, and keys, values or relocations that overlap the
 count or the writer's byte-order flag.
 
+packs_keyed_table_*: the copies of the keyed table packers, one family per value layout
+(keyed_table_pool.h). Their cases are keyed_table_pool_family_cases.py's: both slot groups, keys
+or values missing, byte counts and used sizes that wrap, and copies and map lookups that change
+the count, the values pointer or the used size read after them.
+
 sorts_16_byte_elements_with_comparator: the copies of 0x0292d520's quicksort
 (sort_16_byte_elements_family.cpp). The cases replay the sort in Python to script every
 comparator call: one to seven elements in order, reversed, mixed, with equal and negative keys,
@@ -3379,3 +3384,8 @@ MUTANTS.update(_callable_tree.MUTANTS)
 _keyed_table = _load('keyed_table_family_cases')
 CASES.update(_keyed_table.CASES)
 MUTANTS.update(_keyed_table.MUTANTS)
+
+# Keyed table packers (keyed_table_pool.h).
+_keyed_table_pool = _load('keyed_table_pool_family_cases')
+CASES.update(_keyed_table_pool.CASES)
+MUTANTS.update(_keyed_table_pool.MUTANTS)
