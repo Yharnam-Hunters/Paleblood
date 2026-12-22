@@ -120,6 +120,22 @@ class Progress(Fixture):
         self.assertEqual(r.returncode, 1)
         self.assertIn('no progress block', r.stderr)
 
+    def test_scopes_count_the_engine_on_its_own(self):
+        # the verified function is in a proprietary library, the camera one in an open-source one,
+        # the third is in no library (the engine's)
+        write_csv(f'{self.d}/symbols/source_files.csv',
+                  ['address', 'last', 'functions', 'bytes', 'library', 'file', 'evidence', 'confidence'],
+                  [['0x00401000', '0x00401000', '1', '100', 'vendorlib', '', 'direct', 'high'],
+                   ['0x00402000', '0x00402000', '1', '50', 'zlib', '', 'direct', 'high']])
+        write_csv(f'{self.d}/game/library_scope.csv', ['library', 'scope', 'notes'],
+                  [['vendorlib', 'proprietary', ''], ['zlib', 'open-source', '']])
+        d = json.loads(run('progress.py', '--root', self.d).stdout)['scopes']
+        self.assertEqual((d['proprietary']['functions'], d['proprietary']['verified']), (1, 1))
+        self.assertEqual((d['open-source']['functions'], d['open-source']['verified']), (1, 0))
+        self.assertEqual((d['engine']['functions'], d['engine']['verified'], d['engine']['bytes']), (1, 0, 10))
+        line = run('progress.py', '--root', self.d, '--status-line').stdout
+        self.assertIn('0 of 1 engine and game functions are verified', line)
+
     def test_empty_export(self):
         write_csv(f'{self.d}/symbols/ghidra_functions.csv', ['address', 'size'], [])
         d = json.loads(run('progress.py', '--root', self.d).stdout)

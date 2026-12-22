@@ -116,6 +116,28 @@ files or captures.
    own branch is fine.
 7. A maintainer merges.
 
+### What is in scope: the game's own code, not licensed middleware
+
+The goal is the game's own code: FromSoftware's engine and game systems, all of it. The
+executable also contains code from other companies' licensed libraries, and that code stays
+original machine code: Paleblood does not replace it, and pull requests or claims for it are
+closed. Publishing a GPL rewrite of a licensed SDK is a legal risk for the project and for you,
+and those libraries are replaced, if ever, at their API boundary, not function by function.
+
+- **Out of scope (proprietary middleware):** Havok (physics, animation, Havok Script), Scaleform
+  (menus and HUD), FMOD (audio), YEBIS (post-processing), and Sony's SDK libraries (libc,
+  libc++, the GNM/GNMX helpers and other `sce` code compiled into the game).
+- **In scope:** the game's own classes that use those libraries, such as the boot steps that
+  start Scaleform or the code that plays a sound through FMOD. Their callers and wrappers are
+  engine code.
+- **Open-source libraries** (zlib, libpng, Ogg/Vorbis, libjpeg and the like) are matched as
+  whole blocks from their credited upstream source, not rewritten function by function.
+
+`symbols/source_files.csv` tags each address range with its library
+([docs/FUNCTION_CATALOG.md](docs/FUNCTION_CATALOG.md)); check the tag before you claim a
+function. Some ranges are tagged by extent, with medium confidence: if you think a function
+inside one is the game's own code, say so in the claim with the evidence.
+
 Systems that lack documentation get a **Document a system** issue first: its page in
 [`docs/systems/`](docs/systems/) is the map for everyone else.
 
