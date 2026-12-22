@@ -75,14 +75,13 @@
 0x02fbe538  # game/engine/static_guard.h:static_guard_acquire, game/loading/transfer_task_callees.cpp:static_guard_acquire
 0x02fbe558  # game/engine/static_guard.h:static_guard_release, game/loading/transfer_task_callees.cpp:static_guard_release
 0x02fbe578  # game/engine/hk_array.cpp:copy_bytes, game/engine/keyed_store_and_layout_block.cpp:copy_bytes, game/engine/scaleform_heap_reallocate_moving.cpp:copy_bytes, game/engine/string_assign_text.cpp:c_memcpy, game/render/byte_copy_calls.h:copy_bytes
-0x02fbe588  # game/engine/condition_signal.cpp:operator_delete, game/engine/deleting_destructors.cpp:operator_delete, game/engine/destroy_then_delete_families.cpp:operator_delete, game/engine/fast_small_object_allocator.h:operator_delete, game/engine/forwarding_method_families.cpp:operator_delete, game/engine/member_release_destructors.cpp:operator_delete, game/engine/release_and_free_thunks.cpp:operator_delete, game/engine/small_object_allocator_destroy.cpp:operator_delete, game/engine/small_relative_families.cpp:operator_delete, game/engine/vtable_0x0579c8a0_destructor_family.cpp:operator_delete, game/engine/wide_string_owner_family.cpp:operator_delete, game/engine/work_holder_delete_family.cpp:operator_delete, game/kernel/light_mutex.cpp:operator_delete, game/kernel/read_write_lock.cpp:operator_delete, game/loading/file_copy_resource.h:operator_delete, game/render/yebis_interface_delete.cpp:operator_delete
+0x02fbe588  # game/engine/condition_signal.cpp:operator_delete, game/engine/deleting_destructors.cpp:operator_delete, game/engine/destroy_then_delete_families.cpp:operator_delete, game/engine/fast_small_object_allocator.h:operator_delete, game/engine/forwarding_method_families.cpp:operator_delete, game/engine/member_release_destructors.cpp:operator_delete, game/engine/release_and_free_thunks.cpp:operator_delete, game/engine/small_object_allocator_destroy.cpp:operator_delete, game/engine/small_relative_families.cpp:operator_delete, game/engine/vtable_0x0579c8a0_destructor_family.cpp:operator_delete, game/engine/wide_string_owner_family.cpp:operator_delete, game/engine/work_holder_delete_family.cpp:operator_delete, game/kernel/light_mutex.cpp:operator_delete, game/kernel/read_write_lock.cpp:operator_delete, game/loading/file_copy_resource.h:operator_delete
 0x02fbe608  # game/engine/format_string.cpp:c_strlen, game/engine/text_encoding.h:c_strlen, game/engine/thread_construct.cpp:string_length
 0x02fbe638  # game/engine/allocator_forward_and_equality_families.cpp:c_memcmp, game/engine/keyed_store_and_layout_block.cpp:compare_bytes, game/engine/small_relative_families.cpp:compare_memory
 0x02fbe648  # game/ai/hearing.cpp:tangent, game/camera/update/target.h:tangent_float, game/camera/update/wing_escape.h:tangent_float
 0x02fbe658  # game/engine/byte_array_assign.cpp:c_memmove, game/engine/string_assign_text.cpp:c_memmove, game/loading/resource_queue.h:c_memmove
 0x02fbe688  # game/engine/locked_regular_heap.cpp:c_memset, game/engine/regular_heap_initialize.cpp:c_memset, game/loading/file_load_queue.cpp:c_memset, game/param/special_lookups.cpp:c_memset, game/physics/instance_construct.cpp:c_memset, game/render/present_context_shader_reset.h:c_memset, game/render/swap_chain_setup.h:fill_storage
 0x02fbe728  # game/frame_timing/time_of_day.h:c_gettimeofday, game/render/swap_chain_present.cpp:c_gettimeofday
-0x02fbf178  # game/render/yebis_interface_release.h:c_assert, game/render/yebis_sample_parameters.cpp:c_assert
 0x02fbf1b8  # game/engine/list_push_back.h:throw_length_error, game/render/update_list_and_level_copy.cpp:throw_length_error
 0x02fbf208  # game/engine/string_assign_text.cpp:c_wmemcpy, game/engine/wide_string_assign.cpp:c_wmemcpy
 0x02fbf218  # game/engine/string_assign_text.cpp:c_wmemmove, game/engine/wide_string_assign.cpp:c_wmemmove
@@ -96,9 +95,6 @@
 0x02fd5280  # game/camera/update/subject_transform.h:transform_scale, game/physics/instance_construct_helpers.cpp:unit_scale
 0x04b37dc0  # game/ai/debug_display.cpp:incompatible_heap_message, game/character/frame_update.cpp:message_invalid_heap, game/engine/static_wide_string.h:invalid_heap_message, game/frame_timing/fixed_step_helpers.cpp:message_incompatible_heap, game/frame_timing/fixed_step_states.cpp:message_incompatible_heap, game/frame_timing/handle_pass_on.cpp:message_incompatible_heap, game/physics/instance_construct.cpp:message_invalid_heap
 0x04b388a8  # game/character/gaitem_handle.cpp:empty_message, game/engine/empty_message.h:empty_message, game/engine/instance_update.cpp:empty_message
-0x04bfeb4b  # game/render/yebis_interface_delete.cpp:destroy_count_message, game/render/yebis_interface_destruct.cpp:destroy_count_message
-0x04bfebab  # game/render/yebis_interface_delete.cpp:destroy_function_name, game/render/yebis_interface_destruct.cpp:destroy_function_name
-0x04bfebba  # game/render/yebis_interface_delete.cpp:destroy_instance_message, game/render/yebis_interface_destruct.cpp:destroy_instance_message
 0x04d35616  # game/character/gaitem_handle.cpp:gaitem_manager_name, game/character/gaitem_handle.h:gaitem_manager_name
 0x04d35687  # game/ai/debug_display.cpp:world_ai_manager_name, game/ai/goals.h:world_ai_manager_name
 0x04d35bbd  # game/ai/area_block_step.h:world_nvm_manager_name, game/ai/debug_display.cpp:world_nvm_manager_name
@@ -129,8 +125,6 @@
 0x04d40378  # game/engine/list_push_back.cpp:list_too_long_message, game/render/update_list_and_level_copy.cpp:message_list_too_long
 0x04da3552  # game/ai/area_block_step.h:area_menu_key_name, game/ai/debug_display.cpp:area_menu_key_name
 0x04dd85f0  # game/ai/area_block_step.h:empty_wide_text, game/engine/debug_menu_entry_family.cpp:entry_key_name, game/frame_timing/fixed_step_states.cpp:default_name, game/loading/resource_manager_release.cpp:empty_text
-0x056b35e0  # game/render/yebis_interface_delete.cpp:interface_vtable, game/render/yebis_interface_destruct.cpp:interface_vtable, game/render/yebis_interface_initialize.cpp:interface_vtable
-0x056b3618  # game/render/yebis_context_instantiate.cpp:current_allocator, game/render/yebis_interface_release.h:current_allocator
 0x056b5dc0  # game/engine/fast_small_object_allocator_construct.cpp:placeholder_lock_vtable, game/engine/small_object_allocator_construct.cpp:placeholder_lock_vtable
 0x056c45d0  # game/engine/forwarding_method_families.cpp:free_block, game/engine/slot_blocks_family.cpp:free_block
 0x0575b670  # game/engine/small_object_allocator_construct.cpp:plain_vtable, game/engine/small_object_allocator_destroy.cpp:plain_vtable
