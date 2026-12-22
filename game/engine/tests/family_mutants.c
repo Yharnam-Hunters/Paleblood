@@ -5709,8 +5709,11 @@ static void mutant_shared_text_clear(struct mutant_shared_text_owner *owner, enu
         if (fault != MUTANT_SHARED_TEXT_KEEPS_SECOND_WORD && fault != MUTANT_SHARED_TEXT_CLEARS_SECOND_WORD_LATE)
             entry->unknown_0x08 = 0;
         struct mutant_shared_text *text = entry->text;
-        if (!text)
+        if (!text) {
+            if (fault == MUTANT_SHARED_TEXT_CLEARS_SECOND_WORD_LATE)
+                entry->unknown_0x08 = 0;
             continue;
+        }
         if (fault == MUTANT_SHARED_TEXT_CLEARS_POINTER_FIRST)
             entry->text = 0;
         int last = mutant_shared_text_drop(text, fault);
