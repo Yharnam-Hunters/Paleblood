@@ -1,0 +1,17 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x02d0ffc0,engine_clears_0x28_then_tail_calls_0x027520e0_02d0ffc0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_0x28_then_tail_calls_0x027520e0.c,b642193af836af21,2026-12-22
+0x02d11b90,engine_clears_0x28_then_tail_calls_0x027520e0_02d11b90,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_0x28_then_tail_calls_0x027520e0.c,b642193af836af21,2026-12-22
+0x02d137d0,engine_clears_0x28_then_tail_calls_0x027520e0_02d137d0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_0x28_then_tail_calls_0x027520e0.c,b642193af836af21,2026-12-22
+0x02d153c0,engine_clears_0x28_then_tail_calls_0x027520e0_02d153c0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_0x28_then_tail_calls_0x027520e0.c,b642193af836af21,2026-12-22
+0x02d2e3d0,engine_clears_0x28_then_tail_calls_0x027520e0_02d2e3d0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_0x28_then_tail_calls_0x027520e0.c,b642193af836af21,2026-12-22
+0x02d30680,engine_clears_0x28_then_tail_calls_0x027520e0_02d30680,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_0x28_then_tail_calls_0x027520e0.c,b642193af836af21,2026-12-22
+0x02d314e0,engine_clears_0x28_then_tail_calls_0x027520e0_02d314e0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_0x28_then_tail_calls_0x027520e0.c,b642193af836af21,2026-12-22
+0x02d32900,engine_clears_0x28_then_tail_calls_0x027520e0_02d32900,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_0x28_then_tail_calls_0x027520e0.c,b642193af836af21,2026-12-22
+0x02d33540,engine_clears_0x28_then_tail_calls_0x027520e0_02d33540,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_0x28_then_tail_calls_0x027520e0.c,b642193af836af21,2026-12-22
+0x02d343a0,engine_clears_0x28_then_tail_calls_0x027520e0_02d343a0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_0x28_then_tail_calls_0x027520e0.c,b642193af836af21,2026-12-22
+0x02d386c0,engine_clears_0x28_then_tail_calls_0x027520e0_02d386c0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_0x28_then_tail_calls_0x027520e0.c,b642193af836af21,2026-12-22
+0x02d43680,engine_clears_0x28_then_tail_calls_0x027520e0_02d43680,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_0x28_then_tail_calls_0x027520e0.c,b642193af836af21,2026-12-22
+0x02d46050,engine_clears_0x28_then_tail_calls_0x027520e0_02d46050,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_0x28_then_tail_calls_0x027520e0.c,b642193af836af21,2026-12-22
+0x02d46c90,engine_clears_0x28_then_tail_calls_0x027520e0_02d46c90,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_0x28_then_tail_calls_0x027520e0.c,b642193af836af21,2026-12-22
+0x02d47af0,engine_clears_0x28_then_tail_calls_0x027520e0_02d47af0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_0x28_then_tail_calls_0x027520e0.c,b642193af836af21,2026-12-22
+0x02d4bd80,engine_clears_0x28_then_tail_calls_0x027520e0_02d4bd80,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_0x28_then_tail_calls_0x027520e0.c,b642193af836af21,2026-12-22
