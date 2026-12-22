@@ -75,13 +75,6 @@ extern "C" void bb_leaf_writes_dword_field_0x28(ObjectWithFieldAt<offset_0x28, u
     object->field = value;
 }
 
-constexpr std::size_t offset_0x2c = 0x2cu;
-static_assert(field_is_at_offset<offset_0x2c, uint32_t>);
-extern "C" void bb_leaf_writes_dword_field_0x2c(ObjectWithFieldAt<offset_0x2c, uint32_t> *object, uint32_t value)
-{
-    object->field = value;
-}
-
 constexpr std::size_t offset_0x30 = 0x30u;
 static_assert(field_is_at_offset<offset_0x30, uint32_t>);
 extern "C" void bb_leaf_writes_dword_field_0x30(ObjectWithFieldAt<offset_0x30, uint32_t> *object, uint32_t value)
@@ -134,13 +127,6 @@ extern "C" void bb_leaf_writes_dword_field_0x50(ObjectWithFieldAt<offset_0x50, u
 constexpr std::size_t offset_0x60 = 0x60u;
 static_assert(field_is_at_offset<offset_0x60, uint32_t>);
 extern "C" void bb_leaf_writes_dword_field_0x60(ObjectWithFieldAt<offset_0x60, uint32_t> *object, uint32_t value)
-{
-    object->field = value;
-}
-
-constexpr std::size_t offset_0x64 = 0x64u;
-static_assert(field_is_at_offset<offset_0x64, uint32_t>);
-extern "C" void bb_leaf_writes_dword_field_0x64(ObjectWithFieldAt<offset_0x64, uint32_t> *object, uint32_t value)
 {
     object->field = value;
 }

@@ -107,6 +107,9 @@ def compare_case(orig: dict, repl: dict) -> list[str]:
             diffs.append(f'{side}: {e}')
     if any('fault' in d for d in (orig, repl)):
         return diffs
+    if orig.get('stopped_at') != repl.get('stopped_at'):
+        diffs.append(f"stopped_at (a call that does not return): original {orig.get('stopped_at')} "
+                     f"replacement {repl.get('stopped_at')}")
     for group, regs in (('ret', RETURN_REGS), ('preserved', CALLEE_SAVED)):
         for r in regs:
             a = orig.get(group, {}).get(r)

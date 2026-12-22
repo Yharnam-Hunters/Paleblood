@@ -25,7 +25,7 @@ you bring your own copy.
 menus and character creation, and loads the first area, Iosefka's Clinic. With a scripted
 controller the hunter walks into the clinic's first beast, dies, and wakes in the Hunter's Dream.
 
-[![functions verified](https://yharnam-hunters.github.io/Paleblood/badge-verified.svg)](STATUS.md)
+[![engine functions verified](https://yharnam-hunters.github.io/Paleblood/badge-verified.svg)](STATUS.md)
 [![functions replaced](https://yharnam-hunters.github.io/Paleblood/badge-replaced.svg)](STATUS.md)
 [![code replaced](https://yharnam-hunters.github.io/Paleblood/badge-code.svg)](STATUS.md)
 [![replaced in 7 days](https://yharnam-hunters.github.io/Paleblood/badge-week.svg)](STATUS.md)

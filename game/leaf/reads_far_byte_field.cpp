@@ -33,3 +33,10 @@ extern "C" uint64_t bb_leaf_reads_far_byte_field_0x124(const ObjectWithFieldAt<o
 {
     return object->field;
 }
+
+constexpr std::size_t offset_0x8f0 = 0x8f0u;
+static_assert(field_is_at_offset<offset_0x8f0, uint8_t>);
+extern "C" uint64_t bb_leaf_reads_far_byte_field_0x8f0(const ObjectWithFieldAt<offset_0x8f0, uint8_t> *object)
+{
+    return object->field;
+}

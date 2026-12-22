@@ -114,7 +114,8 @@ class FakeImage:
         return off if 0 <= off < len(self.data) else None
 
 
-def scanner(code: bytes, functions, named=(), relocated=(), in_source=(), patched=(), pointed=()):
+def scanner(code: bytes, functions, named=(), relocated=(), in_source=(), patched=(), pointed=(),
+            libraries=(), proprietary=()):
     s = object.__new__(family_scan.Scanner)
     s.image = FakeImage(code)
     s.functions = list(functions)
@@ -123,7 +124,8 @@ def scanner(code: bytes, functions, named=(), relocated=(), in_source=(), patche
     s.pointed = sorted(pointed)
     s.in_source = set(in_source)
     s.patched = list(patched)
-    s.libraries = []
+    s.libraries = sorted(libraries)
+    s.proprietary = set(proprietary)
     return s
 
 
@@ -156,6 +158,14 @@ class ScannerGates(unittest.TestCase):
                          'community patch line in its extent')
         self.assertEqual(scanner(code, functions).classify(2, self.SHAPE)[0], 'shape')
 
+    def test_proprietary_library_excludes(self):
+        code, functions = self.layout()
+        libraries = [(0x401000, 0x40100f, 'licensed'), (0x401010, 0x40102f, 'engine')]
+        gated = scanner(code, functions, libraries=libraries, proprietary={'licensed'})
+        self.assertEqual(gated.classify(0, self.SHAPE)[0], 'in a proprietary library (game/library_scope.csv)')
+        self.assertEqual(gated.classify(1, self.SHAPE)[0], 'member')
+        self.assertEqual(scanner(code, functions, libraries=libraries).classify(0, self.SHAPE)[0], 'member')
+
     def test_short_extent_excludes(self):
         code = b'\xc3' + b'\x90' * 7 + b'\xc3' + PADDING_15
         reason, _ = scanner(code, [(0x401000, 1), (0x401008, 1), (0x401018, 1)]).classify(0, self.SHAPE)
@@ -184,6 +194,58 @@ class ScannerGates(unittest.TestCase):
         self.assertEqual(scanner(code, functions, relocated={0x400ff9}).classify(0, self.SHAPE)[0],
                          'relocation in its extent')
         self.assertEqual(scanner(code, functions, relocated={0x400ff8}).classify(0, self.SHAPE)[0], 'member')
+
+
+class Census(unittest.TestCase):
+    """relative-census groups unclaimed functions by relative shape; growth finds a family's new
+    members. Three copies of `call TARGET; ret` at 0x401000, 0x401010 and 0x401020."""
+    TARGET = 0x500000
+
+    def copies(self):
+        code = b''
+        for i in range(3):
+            at = 0x401000 + 0x10 * i
+            code += b'\xe8' + struct.pack('<i', self.TARGET - (at + 5)) + b'\xc3' + b'\x90' * 10
+        code += b'\xcc' * 16
+        return code, [(0x401000 + 0x10 * i, 6) for i in range(4)]
+
+    def root(self, family_rows=(), members=None):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        write_csv(os.path.join(root, fam.FAMILIES_TABLE), fam.FAMILY_HEADER,
+                  [[r[k] for k in fam.FAMILY_HEADER] for r in family_rows])
+        for name, rows in (members or {}).items():
+            write_csv(fam.members_path(root, name), fam.MEMBER_HEADER, [[r[k] for k in fam.MEMBER_HEADER] for r in rows])
+        return root
+
+    def test_relative_shape_of_writes_calls_out_as_fields(self):
+        code, _ = self.copies()
+        shape = family_scan.relative_shape_of(family_scan.disassembler(), code[0x10:0x16], 0x401010)
+        self.assertEqual(shape, 'e8 {rel:0x00500000} c3')
+
+    def test_census_groups_copies_and_skips_family_members(self):
+        code, functions = self.copies()
+        s = scanner(code, functions)
+        s.root = self.root()
+        rows = family_scan.relative_census(s, 64, 2, 0)
+        self.assertEqual([(r['members'], r['size'], r['shape']) for r in rows], [(3, 6, 'e8 {rel:0x00500000} c3')])
+        member = {'address': '0x00401000', 'size': '6', 'extent': '16', 'value': '', 'status': 'verified'}
+        family = {'family': 'calls_target', 'system': 'leaf', 'shape': 'e8 {rel:0x00500000} c3', 'returns': 'void',
+                  'members': '1', 'bytes': '6', 'notes': 'x'}
+        s.root = self.root([family], {'calls_target': [member]})
+        self.assertEqual(family_scan.relative_census(s, 64, 2, 0)[0]['addresses'], [0x401010, 0x401020])
+        self.assertEqual(family_scan.relative_census(s, 64, 3, 0), [])
+
+    def test_growth_lists_members_the_table_lacks(self):
+        code, functions = self.copies()
+        s = scanner(code, functions, named={0x401020})
+        member = {'address': '0x00401000', 'size': '6', 'extent': '16', 'value': '', 'status': 'verified'}
+        family = {'family': 'calls_target', 'system': 'leaf', 'shape': 'e8 {rel:0x00500000} c3', 'returns': 'void',
+                  'members': '1', 'bytes': '6', 'notes': 'x'}
+        s.root = self.root([family], {'calls_target': [member]})
+        groups = family_scan.growth(s)
+        self.assertEqual([(g['family'], g['listed'], [r['address'] for r in g['new']]) for g in groups],
+                         [('calls_target', 1, ['0x00401010'])])
 
 
 class Tables(unittest.TestCase):
@@ -507,6 +569,23 @@ class Matching(unittest.TestCase):
                   [['0x00403000', 'leaf_returns_zero_00403000', '2026-11-12', 'x', 'approved', '']])
         self.assertTrue(any('0x00403000 is not a member' in e for e in self.errors()))
 
+    def test_a_member_has_one_review_row(self):
+        path = os.path.join(self.d, 'symbols', 'families', 'returns_zero.reviews.csv')
+        write_csv(path, validate_functions.REVIEW_HEADER,
+                  [[a, fam.member_name(self.family, a), '2026-11-12', 'independent AI review session', 'approved',
+                    'family review'] for a in self.MEMBERS + self.MEMBERS[:1]])
+        self.assertTrue(any(f'a second row for {self.MEMBERS[0]}' in e for e in self.errors()))
+
+    def test_write_reviews_replaces_a_members_row(self):
+        self.reviews('changes requested', 'approved')
+        fam.write_reviews(self.d, 'returns_zero', [
+            {'address': self.MEMBERS[0], 'name': fam.member_name(self.family, self.MEMBERS[0]), 'date': '2026-11-13',
+             'reviewer': 'independent AI review session', 'verdict': 'approved', 'notes': 're-review'}])
+        rows = fam.read_table(fam.reviews_path(self.d, 'returns_zero'), fam.REVIEW_HEADER)
+        self.assertEqual([(r['address'], r['verdict'], r['notes']) for r in rows],
+                         [(self.MEMBERS[0], 'approved', 're-review'), (self.MEMBERS[1], 'approved', 'family review')])
+        self.assertEqual(self.errors(), [])
+
     def promoted(self) -> list[str]:
         old = promote.ROOT
         promote.ROOT = self.d
@@ -554,6 +633,59 @@ class Matching(unittest.TestCase):
         self.assertEqual(match.byte_exact_members(self.d, self.family), {'leaf_returns_zero_00401000'})
 
 
+@unittest.skipUnless(shutil.which('as') and shutil.which('objdump'), 'needs binutils')
+class MatchingFixedTargets(unittest.TestCase):
+    """A family whose shape reaches a fixed place ({rel:ADDRESS}) is matched with its relocations
+    resolved for each member's own address (docs/MATCHING.md, "Families")."""
+
+    TARGET, OTHER = 0x00402000, 0x00403000
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.d)
+        write_csv(os.path.join(self.d, 'symbols', 'functions.csv'), ['address', 'size', 'name', 'system', 'status', 'notes'],
+                  [[f'0x{self.TARGET:08x}', '16', 'x_target', 'x', 'original', ''],
+                   [f'0x{self.OTHER:08x}', '16', 'x_other', 'x', 'original', '']])
+        write_csv(os.path.join(self.d, 'symbols', 'families.csv'), fam.FAMILY_HEADER,
+                  [['tail_jumps_to_target', 'leaf', f'e9 {{rel:0x{self.TARGET:08x}}}', 'void', '2', '10', 'jmp target']])
+        write_csv(fam.members_path(self.d, 'tail_jumps_to_target'), fam.MEMBER_HEADER,
+                  [['0x00401000', '5', '16', '', 'edge-verified'], ['0x00401010', '5', '16', '', 'edge-verified']])
+        source = os.path.join(self.d, 'game', 'matching', 'leaf', 'tail_jumps_to_target.c')
+        os.makedirs(os.path.dirname(source))
+        with open(source, 'w') as f:
+            f.write('// assembled by the test\n')
+        code = bytearray(0x20)
+        for start in (0x00401000, 0x00401010):
+            off = start - 0x00401000
+            code[off] = 0xe9
+            struct.pack_into('<i', code, off + 1, self.TARGET - (start + 5))
+        self.elf = os.path.join(self.d, 'eboot.elf')
+        executable_elf(self.elf, 0x00401000, bytes(code))
+
+    def matched(self, callee: str) -> list[str]:
+        assembly = os.path.join(self.d, f'{callee}.s')
+        with open(assembly, 'w') as f:
+            f.write('.intel_syntax noprefix\n.text\n.globl leaf_tail_jumps_to_target\n'
+                    '.type leaf_tail_jumps_to_target,@function\nleaf_tail_jumps_to_target:\n'
+                    f'  jmp {callee}\n.size leaf_tail_jumps_to_target, .-leaf_tail_jumps_to_target\n')
+
+        def assemble(compiler, flags, source, out):
+            subprocess.run(['as', '--64', assembly, '-o', out], check=True)
+        old = match.compile_source
+        match.compile_source = assemble
+        try:
+            summary = match.match_family(self.d, 'tail_jumps_to_target', self.elf)
+        finally:
+            match.compile_source = old
+        return [r['byte_exact'] for r in summary['results']]
+
+    def test_each_member_reaches_the_named_target(self):
+        self.assertEqual(self.matched('x_target'), ['yes', 'yes'])
+
+    def test_a_wrong_target_is_not_byte_exact(self):
+        self.assertEqual(self.matched('x_other'), ['no', 'no'])
+
+
 class MatchingValues(unittest.TestCase):
     def test_a_changed_value_makes_the_row_stale(self):
         d = tempfile.mkdtemp()
@@ -580,6 +712,62 @@ class MatchingValues(unittest.TestCase):
         self.assertEqual(match.byte_exact_members(d, family), {'leaf_returns_constant_00401010'})
         errs = match.check_family(d, family, fam.members(d, 'returns_constant'))
         self.assertTrue(any("member's value changed" in e for e in errs))
+
+
+class MatchingFlagsAndSuffix(unittest.TestCase):
+    """A template may name the flag set its family compiles with (a family whose originals check
+    the stack canary) and a C++ suffix (a family whose originals use a pointer to member)."""
+
+    def test_the_template_names_a_compiler_generated_function(self):
+        # A static object's dynamic initialization is compiled under the compiler's own names.
+        self.assertEqual(family_emit.matching_function('initialize_static_wide_string', 'engine_x'),
+                         '__cxx_global_var_init')
+        self.assertEqual(family_emit.matching_function('returns_all_bits', 'leaf_x'), 'leaf_x')
+        names = family_emit.matching_symbol_names('initialize_static_wide_string')
+        self.assertEqual(names['__dso_handle'], 'destructor_dso')
+        self.assertEqual(family_emit.matching_symbol_names('returns_all_bits'), {})
+
+    def test_the_template_chooses_flags_and_suffix(self):
+        self.assertEqual(family_emit.matching_flags('posts_event_to_delegate_at_0x50', 'ps4-o2'), 'ps4-o2-sspall')
+        self.assertEqual(family_emit.matching_flags('returns_all_bits', 'ps4-o2'), 'ps4-o2')
+        family = {'family': 'posts_event_to_delegate_at_0x50', 'system': 'engine'}
+        self.assertEqual(family_emit.matching_source(family), 'game/matching/engine/posts_event_to_delegate_at_0x50.cpp')
+        self.assertTrue(family_emit.matching_path('/r', family).endswith('posts_event_to_delegate_at_0x50.cpp'))
+        self.assertEqual(family_emit.matching_source({'family': 'returns_all_bits', 'system': 'leaf'}),
+                         'game/matching/leaf/returns_all_bits.c')
+
+    def test_match_family_compiles_with_the_templates_flags(self):
+        seen = []
+
+        def compile_stub(compiler, flags, source, out):
+            seen.append(flags)
+            raise match.BadInput('stop after the flags are chosen')
+        old = match.compile_source
+        match.compile_source = compile_stub
+        try:
+            with self.assertRaises(match.BadInput):
+                match.match_family(ROOT, 'removes_debug_menu_entry_keyed_by_object', '/nonexistent.elf')
+        finally:
+            match.compile_source = old
+        self.assertEqual(seen, ['ps4-o2-sspall'])
+
+    def test_a_row_with_other_flags_than_the_templates_fails_the_check(self):
+        family = next(f for f in fam.families(ROOT) if f['family'] == 'removes_debug_menu_entry_keyed_by_object')
+        members = fam.members(ROOT, family['family'])
+        self.assertEqual(match.check_family(ROOT, family, members), [])
+        with tempfile.TemporaryDirectory() as d:
+            for rel in (fam.FAMILIES_TABLE, os.path.relpath(fam.members_path(ROOT, family['family']), ROOT),
+                        os.path.relpath(match.family_table(ROOT, family['family']), ROOT),
+                        family_emit.matching_source(family)):
+                os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True)
+                shutil.copy(os.path.join(ROOT, rel), os.path.join(d, rel))
+            table = match.family_table(d, family['family'])
+            with open(table) as f:
+                text = f.read()
+            with open(table, 'w') as f:
+                f.write(text.replace(',ps4-o2-sspall,', ',ps4-o2,'))
+            errs = match.check_family(d, family, members)
+        self.assertTrue(any("flags must be ps4-o2-sspall, the family's template's" in e for e in errs))
 
 
 class MatchingSources(unittest.TestCase):
@@ -623,6 +811,26 @@ class MatchingSources(unittest.TestCase):
             self.counter_root(root, name='unsupported_counter')
             with self.assertRaisesRegex(SystemExit, 'no matching template'):
                 family_emit.render_matching(root, 'unsupported_counter')
+
+
+class FarFieldCaseRoom(unittest.TestCase):
+    """The far-field cases size their object for the offset the neighbouring-value mutant uses
+    (tools/family_verify.py sibling_symbol), so that mutant leaves a wrong value instead of a fault."""
+
+    def test_room_covers_the_sibling_offset(self):
+        cases = fam.case_module(ROOT, 'leaf')
+        for far in cases.FAR_FIELD_FAMILIES:
+            family = next(f for f in fam.families(ROOT) if f['family'] == far)
+            members = fam.members(ROOT, far)
+            values = sorted({m['value'] for m in members if m['value']}, key=lambda v: int(v, 16))
+            for value in values:
+                sibling = family_verify.sibling_symbol(family, values, value)
+                if sibling is None:
+                    continue
+                sibling_offset = int(next(v for v in values if fam.replacement(family, v) == sibling), 16)
+                size = cases.CASES[far]('0x00400000', int(value, 16))[0]['buffers']['object']['size']
+                with self.subTest(family=far, value=value):
+                    self.assertGreaterEqual(size, cases.SHIFTED_START + sibling_offset + 8)
 
 
 if __name__ == '__main__':

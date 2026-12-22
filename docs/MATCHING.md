@@ -77,10 +77,10 @@ Then pass `--objdiff objdiff/target/release/objdiff-cli`, or set `BB_OBJDIFF`.
 ## Running
 
 ```
-tools/match.py run engine_string_length --source game/matching/engine/string.c
-tools/match.py run engine_string_length --diff        # side by side, while tuning
-tools/match.py run engine_string_length --record      # write the row
-tools/match.py all                                    # re-run every recorded row
+tools/match.py run frame_timing_task_run_all_01388c60 --source game/matching/frame_timing/wrappers.c
+tools/match.py run frame_timing_task_run_all_01388c60 --diff     # side by side, while tuning
+tools/match.py run frame_timing_task_run_all_01388c60 --record   # write the row
+tools/match.py all                                               # re-run every recorded row
 ```
 
 `run` compiles the source, cuts the function out of your dump (its address and size come from
@@ -141,8 +141,8 @@ Exit codes: 0 byte-exact, 1 not byte-exact, 3 bad input.
   `tools/check_readable.py` checks them like any other game source.
 - **Language:** C (gnu99), or C++11 in a `.cpp` file. Clang 3.4 knows nothing newer. C++
   functions are declared `extern "C"` so their names are not mangled.
-- **Names:** the C function has the `symbols/functions.csv` name (`engine_string_length`, not
-  `bb_engine_string_length`). Calls to other game functions and uses of game globals are plain
+- **Names:** the C function has the `symbols/functions.csv` name (`frame_timing_task_run_all_01388c60`,
+  not `bb_frame_timing_task_run_all_01388c60`). Calls to other game functions and uses of game globals are plain
   `extern` declarations with the repository's name for them (`symbols/functions.csv`, a family
   member's name such as `leaf_reads_byte_field_013e9eb0`, or the replacement's `RT_ORIGINAL` /
   `RT_GLOBAL`), and system calls use the library's own name
@@ -204,11 +204,27 @@ tools/match.py family reads_qword_field --record       # or: tools/match.py fami
   (`MATCHING_TEMPLATES`) and the values in its member table. It holds one C function per value,
   named like the replacement without `bb_` (`leaf_reads_qword_field_0x8`, or `leaf_returns_nothing`
   for a family without a parameter). `tools/validate_functions.py` refuses a matching source that
-  differs from the generator's output.
+  differs from the generator's output. A template may name the flag set its family compiles with
+  (`'flags': 'ps4-o2-sspall'`, for a family whose originals check the stack canary, as for a named
+  function) and a C++ source (`'suffix': '.cpp'`, for a family whose originals use a C++
+  construct such as a pointer to member function; its functions are `extern "C"`). The record's
+  `flags` must be the template's. For code the compiler generates under its own names, such as
+  the guarded dynamic initialization of a class template's static member (no frame pointer, named
+  `__cxx_global_var_init`), the template names the compiled function (`'function'`) and maps each
+  symbol the compiler names (the member's mangled object and guard, the destructor it registers,
+  `__dso_handle`) to the repository name of the game's object (`'symbol_names'`). Each reference is
+  still checked against the address that name has. A thread-local variable in `-fPIC` code is
+  reached through `__tls_get_addr` (general dynamic); linking the executable rewrote each such
+  16-byte sequence to the initial exec form (`mov rax,fs:0; add rax,[rip+slot]`). `tools/match.py`
+  makes the same rewrite in our code and checks that the original reads the GOT slot the
+  repository names for the variable (the slot holding its offset from the thread pointer).
 - **The comparison** compiles that source once and compares the function of each value with
-  **every member** that has that value, each against its own bytes in your dump. A member has no
-  relocations (the scanner excludes them), so a compiled function that keeps any relocation is not
-  byte-exact; one with none has nothing left to resolve, and its row has `targets_checked=yes`.
+  **every member** that has that value, each against its own bytes in your dump. A family whose
+  shape calls, jumps to or addresses a fixed place (`{rel:ADDRESS}`, [FAMILIES.md](FAMILIES.md))
+  leaves relocations in the compiled function: each is resolved for the member's own address
+  exactly as for a named function ("Where the references go" above), so the matching source names
+  its callees as the family's replacement declares them (`RT_ORIGINAL`), and a call to the wrong
+  place is not byte-exact. A byte-exact row has `targets_checked=yes`.
 - **The record** is `symbols/families/<family>.matching.csv`: one row per member, with
   `symbols/matching.csv`'s columns (`name` is the member's name, `objdiff_percent` empty, and
   `source_sha256` the source's hash bound to the member's value, so a row also goes stale when

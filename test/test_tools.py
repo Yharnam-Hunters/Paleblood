@@ -120,6 +120,22 @@ class Progress(Fixture):
         self.assertEqual(r.returncode, 1)
         self.assertIn('no progress block', r.stderr)
 
+    def test_scopes_count_the_engine_on_its_own(self):
+        # the verified function is in a proprietary library, the camera one in an open-source one,
+        # the third is in no library (the engine's)
+        write_csv(f'{self.d}/symbols/source_files.csv',
+                  ['address', 'last', 'functions', 'bytes', 'library', 'file', 'evidence', 'confidence'],
+                  [['0x00401000', '0x00401000', '1', '100', 'vendorlib', '', 'direct', 'high'],
+                   ['0x00402000', '0x00402000', '1', '50', 'zlib', '', 'direct', 'high']])
+        write_csv(f'{self.d}/game/library_scope.csv', ['library', 'scope', 'notes'],
+                  [['vendorlib', 'proprietary', ''], ['zlib', 'open-source', '']])
+        d = json.loads(run('progress.py', '--root', self.d).stdout)['scopes']
+        self.assertEqual((d['proprietary']['functions'], d['proprietary']['verified']), (1, 1))
+        self.assertEqual((d['open-source']['functions'], d['open-source']['verified']), (1, 0))
+        self.assertEqual((d['engine']['functions'], d['engine']['verified'], d['engine']['bytes']), (1, 0, 10))
+        line = run('progress.py', '--root', self.d, '--status-line').stdout
+        self.assertIn('0 of 1 engine and game functions are verified', line)
+
     def test_empty_export(self):
         write_csv(f'{self.d}/symbols/ghidra_functions.csv', ['address', 'size'], [])
         d = json.loads(run('progress.py', '--root', self.d).stdout)
@@ -426,6 +442,26 @@ class SessionReport(unittest.TestCase):
         self.assertTrue(self.sr.check_body('no report here'))
         report['verify'][0]['failed'] = 1
         self.assertTrue(any('failing' in e for e in self.sr.check_body(self.sr.render(report))))
+
+    def test_compact_report_still_passes_the_family_checks(self):
+        family = {'family': 'f', 'shape': 'c3' * 40, 'members': 2, 'bytes': 2, 'replaced': 1,
+                  'edge-verified': 0, 'verified': 2}
+        run = {'function': 'family:f', 'family': 'f', 'members': 2, 'cases': 4, 'passed': 4, 'failed': 0,
+               'mutants': [{'mutant': 'bb_mutant_does_nothing', 'members': 2, 'killed': 2},
+                           {'mutant': 'bb_mutant_returns_zero', 'members': 2, 'killed': 2}]}
+        report = {'schema': 1, 'base': 'origin/main', 'branch': 'x', 'commits': 1,
+                  'functions': {'named': [], 'replaced': [], 'verified': []}, 'verify': [run],
+                  'families': [family], 'captures': [], 'findings': [], 'questions': []}
+        full, short = self.sr.render(report), self.sr.render(self.sr.compact(report))
+        self.assertLess(len(short), len(full))
+        self.assertNotIn('c3c3', short)
+        self.assertNotIn('bb_mutant_does_nothing', short)
+        self.assertIn('2 mutant runs over 1 families failed on 4 of 4 sampled members', short)
+        self.assertEqual(self.sr.check_body(short, required_families=[{'family': 'f'}]), [])
+        self.assertEqual(report['families'][0]['shape'], 'c3' * 40)     # the input is left alone
+        run['mutants'][1]['killed'] = 1
+        self.assertTrue(self.sr.check_body(self.sr.render(self.sr.compact(report)),
+                                           required_families=[{'family': 'f'}]))
 
     def test_quarantined_cases_need_their_record(self):
         verification = ('function,cases,option,total,passed,failed,quarantined,source,date\n'

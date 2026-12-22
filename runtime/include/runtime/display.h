@@ -54,6 +54,14 @@ void rt_display_capture_wait(void);
    frame presented on the window's own thread (runtime/display_window.h). */
 void rt_display_set_status(const char *status);
 
+/* Where a frame of frame_w x frame_h goes in a window of window_w x window_h pixels: the largest
+   rectangle of the frame's shape that fits, centred, so a window of another shape shows bars
+   instead of a stretched picture. A zero size gives an empty rectangle. */
+typedef struct {
+    uint32_t x, y, width, height;
+} rt_display_rect;
+rt_display_rect rt_display_fit(uint32_t frame_w, uint32_t frame_h, uint32_t window_w, uint32_t window_h);
+
 #ifdef __cplusplus
 }
 #endif

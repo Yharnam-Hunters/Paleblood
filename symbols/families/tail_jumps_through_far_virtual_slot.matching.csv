@@ -1,0 +1,17 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x010c5360,leaf_tail_jumps_through_far_virtual_slot_010c5360,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_jumps_through_far_virtual_slot.c,ad7f52b4367c540d,2026-12-21
+0x010c5a90,leaf_tail_jumps_through_far_virtual_slot_010c5a90,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_jumps_through_far_virtual_slot.c,ad7f52b4367c540d,2026-12-21
+0x010c5aa0,leaf_tail_jumps_through_far_virtual_slot_010c5aa0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_jumps_through_far_virtual_slot.c,ad7f52b4367c540d,2026-12-21
+0x010c5ab0,leaf_tail_jumps_through_far_virtual_slot_010c5ab0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_jumps_through_far_virtual_slot.c,ad7f52b4367c540d,2026-12-21
+0x013827c0,leaf_tail_jumps_through_far_virtual_slot_013827c0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_jumps_through_far_virtual_slot.c,8bac339429549500,2026-12-21
+0x01382890,leaf_tail_jumps_through_far_virtual_slot_01382890,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_jumps_through_far_virtual_slot.c,f5372a4a8941180e,2026-12-21
+0x016a27e0,leaf_tail_jumps_through_far_virtual_slot_016a27e0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_jumps_through_far_virtual_slot.c,b3d63308e30d115e,2026-12-21
+0x01ce7df0,leaf_tail_jumps_through_far_virtual_slot_01ce7df0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_jumps_through_far_virtual_slot.c,f1ea23c1bdb90d96,2026-12-21
+0x01cf9cd0,leaf_tail_jumps_through_far_virtual_slot_01cf9cd0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_jumps_through_far_virtual_slot.c,0a98d4c8bc151847,2026-12-21
+0x01cfabd0,leaf_tail_jumps_through_far_virtual_slot_01cfabd0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_jumps_through_far_virtual_slot.c,a449feb275ca2173,2026-12-21
+0x01cfabe0,leaf_tail_jumps_through_far_virtual_slot_01cfabe0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_jumps_through_far_virtual_slot.c,a449feb275ca2173,2026-12-21
+0x01d07840,leaf_tail_jumps_through_far_virtual_slot_01d07840,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_jumps_through_far_virtual_slot.c,f666471e10cff1d9,2026-12-21
+0x0211b540,leaf_tail_jumps_through_far_virtual_slot_0211b540,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_jumps_through_far_virtual_slot.c,8bac339429549500,2026-12-21
+0x02124e70,leaf_tail_jumps_through_far_virtual_slot_02124e70,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_jumps_through_far_virtual_slot.c,c99c90e6dd445cdf,2026-12-21
+0x02a8d120,leaf_tail_jumps_through_far_virtual_slot_02a8d120,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_jumps_through_far_virtual_slot.c,1961eeca457c87aa,2026-12-21
+0x02a8db50,leaf_tail_jumps_through_far_virtual_slot_02a8db50,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_jumps_through_far_virtual_slot.c,1961eeca457c87aa,2026-12-21

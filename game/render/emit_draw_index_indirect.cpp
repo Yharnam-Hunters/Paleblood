@@ -7,6 +7,6 @@ extern "C" void bb_render_emit_draw_index_indirect(render::PacketBuffer *command
 {
     constexpr uint32_t draw_header = 0xc0032500;
     constexpr uint32_t dma_index_source = 0;
-    render::emit_indirect_draw<draw_header, dma_index_source>(commands, data_offset, bank,
-                                                            first_selector, second_selector);
+    render::emit_indirect_draw<draw_header, dma_index_source, false>(commands, data_offset, bank,
+                                                                   first_selector, second_selector);
 }

@@ -1,0 +1,11 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x02d0a9b0,engine_releases_counted_reference_at_0x20_02d0a9b0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/releases_counted_reference_at_0x20.c,9e8b0e2c0480bc13,2026-12-17
+0x02d0b680,engine_releases_counted_reference_at_0x20_02d0b680,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/releases_counted_reference_at_0x20.c,9e8b0e2c0480bc13,2026-12-17
+0x02d0bfc0,engine_releases_counted_reference_at_0x20_02d0bfc0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/releases_counted_reference_at_0x20.c,9e8b0e2c0480bc13,2026-12-17
+0x02d0d0a0,engine_releases_counted_reference_at_0x20_02d0d0a0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/releases_counted_reference_at_0x20.c,9e8b0e2c0480bc13,2026-12-17
+0x02d0de70,engine_releases_counted_reference_at_0x20_02d0de70,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/releases_counted_reference_at_0x20.c,9e8b0e2c0480bc13,2026-12-17
+0x02d0e940,engine_releases_counted_reference_at_0x20_02d0e940,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/releases_counted_reference_at_0x20.c,9e8b0e2c0480bc13,2026-12-17
+0x02d10520,engine_releases_counted_reference_at_0x20_02d10520,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/releases_counted_reference_at_0x20.c,9e8b0e2c0480bc13,2026-12-17
+0x02d12100,engine_releases_counted_reference_at_0x20_02d12100,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/releases_counted_reference_at_0x20.c,9e8b0e2c0480bc13,2026-12-17
+0x02d13d30,engine_releases_counted_reference_at_0x20_02d13d30,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/releases_counted_reference_at_0x20.c,9e8b0e2c0480bc13,2026-12-17
+0x02d16470,engine_releases_counted_reference_at_0x20_02d16470,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/releases_counted_reference_at_0x20.c,9e8b0e2c0480bc13,2026-12-17

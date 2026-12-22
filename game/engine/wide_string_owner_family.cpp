@@ -30,7 +30,7 @@ static_assert(offsetof(WideStringOwner, string) == 0x30 && offsetof(WideStringOw
 RT_GLOBAL(0x056f3b30, wide_string_owner_vtable_block, const uint8_t);
 constexpr std::ptrdiff_t vtable_address_point = 0x10;
 
-RT_ORIGINAL(0x0139b630, destroy_base, void(WideStringOwner *));
+RT_ORIGINAL(0x0139b630, destructor_0139b630, void(WideStringOwner *));
 RT_ORIGINAL(0x02fbe588, operator_delete, void(void *));
 
 // An empty string as its destructor leaves it: inline, one character less than the inline room.
@@ -58,12 +58,12 @@ void release_owned_string(WideStringOwner *owner)
 extern "C" void bb_engine_destroys_owner_of_wide_string_then_base_0x0139b630(WideStringOwner *owner)
 {
     release_owned_string(owner);
-    destroy_base(owner);
+    destructor_0139b630(owner);
 }
 
 extern "C" void bb_engine_deletes_owner_of_wide_string_after_base_0x0139b630(WideStringOwner *owner)
 {
     release_owned_string(owner);
-    destroy_base(owner);
+    destructor_0139b630(owner);
     operator_delete(owner);
 }

@@ -7,16 +7,6 @@
 
 #include <stdint.h>
 
-enum { offset_0x4 = 0x4 };
-struct object_with_float_at_0x4 {
-    uint8_t unknown_before_field[offset_0x4];
-    float field;
-} __attribute__((packed));
-void leaf_writes_float_field_0x4(struct object_with_float_at_0x4 *object, float value)
-{
-    object->field = value;
-}
-
 enum { offset_0x8 = 0x8 };
 struct object_with_float_at_0x8 {
     uint8_t unknown_before_field[offset_0x8];
@@ -143,16 +133,6 @@ struct object_with_float_at_0x38 {
     float field;
 } __attribute__((packed));
 void leaf_writes_float_field_0x38(struct object_with_float_at_0x38 *object, float value)
-{
-    object->field = value;
-}
-
-enum { offset_0x3c = 0x3c };
-struct object_with_float_at_0x3c {
-    uint8_t unknown_before_field[offset_0x3c];
-    float field;
-} __attribute__((packed));
-void leaf_writes_float_field_0x3c(struct object_with_float_at_0x3c *object, float value)
 {
     object->field = value;
 }

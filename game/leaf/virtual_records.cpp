@@ -160,9 +160,8 @@ extern "C" void bb_leaf_resets_wide_string_at_0x10(void *object)
     reset<second_string>(object);
 }
 
-// Five more families: a call through the nth node of a list, a slot that gets the arguments
-// shifted down, a stop-store-start sequence, a guarded flush, and a call through the object
-// another slot returns.
+// Four more families: a call through the nth node of a list, a stop-store-start sequence, a guarded
+// flush, and a call through the object another slot returns.
 namespace {
 
 using SixArgumentFunction = uint64_t (*)(void *object, uint64_t second, uint64_t third, uint64_t fourth,
@@ -181,7 +180,6 @@ struct ObjectWithListAt0x30 {
 static_assert(offsetof(ObjectWithListAt0x30, first) == 0x30);
 
 constexpr std::size_t node_slot = 0;
-constexpr std::size_t shifted_slot = 0x88;
 
 using StopFunction = uint64_t (*)(void *object, uint64_t zero);
 using StartFunction = uint64_t (*)(void *object);
@@ -239,14 +237,6 @@ extern "C" uint64_t bb_leaf_tail_calls_slot_0_of_nth_node_at_0x30(void *object, 
             return 0;
     }
     return virtual_slot<SixArgumentFunction>(node, node_slot)(node, 0, third, fourth, fifth, sixth);
-}
-
-extern "C" uint64_t bb_leaf_shifts_arguments_into_virtual_0x88(void *object, uint64_t second, uint64_t third,
-                                                              uint64_t fourth, uint64_t fifth, uint64_t sixth)
-{
-    (void)second;
-    const uint64_t low_byte = static_cast<uint8_t>(sixth);
-    return virtual_slot<SixArgumentFunction>(object, shifted_slot)(object, third, fourth, fifth, low_byte, 0);
 }
 
 extern "C" uint64_t bb_leaf_calls_0x78_stores_dword_at_0x20_calls_0xa8(void *object, uint64_t setting)

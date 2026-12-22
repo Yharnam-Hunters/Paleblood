@@ -146,13 +146,6 @@ extern "C" uint8_t *bb_leaf_field_address_0x60(ObjectWithFieldAt<offset_0x60, ui
     return &object->field;
 }
 
-constexpr std::size_t offset_0x64 = 0x64u;
-static_assert(field_is_at_offset<offset_0x64, uint8_t>);
-extern "C" uint8_t *bb_leaf_field_address_0x64(ObjectWithFieldAt<offset_0x64, uint8_t> *object)
-{
-    return &object->field;
-}
-
 constexpr std::size_t offset_0x68 = 0x68u;
 static_assert(field_is_at_offset<offset_0x68, uint8_t>);
 extern "C" uint8_t *bb_leaf_field_address_0x68(ObjectWithFieldAt<offset_0x68, uint8_t> *object)

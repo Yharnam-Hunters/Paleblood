@@ -6,13 +6,6 @@
 
 #include "object_field.h"
 
-constexpr std::size_t offset_0x4 = 0x4u;
-static_assert(field_is_at_offset<offset_0x4, uint32_t>);
-extern "C" void bb_leaf_clears_dword_field_0x4(ObjectWithFieldAt<offset_0x4, uint32_t> *object)
-{
-    object->field = 0;
-}
-
 constexpr std::size_t offset_0x8 = 0x8u;
 static_assert(field_is_at_offset<offset_0x8, uint32_t>);
 extern "C" void bb_leaf_clears_dword_field_0x8(ObjectWithFieldAt<offset_0x8, uint32_t> *object)
@@ -23,13 +16,6 @@ extern "C" void bb_leaf_clears_dword_field_0x8(ObjectWithFieldAt<offset_0x8, uin
 constexpr std::size_t offset_0x10 = 0x10u;
 static_assert(field_is_at_offset<offset_0x10, uint32_t>);
 extern "C" void bb_leaf_clears_dword_field_0x10(ObjectWithFieldAt<offset_0x10, uint32_t> *object)
-{
-    object->field = 0;
-}
-
-constexpr std::size_t offset_0x14 = 0x14u;
-static_assert(field_is_at_offset<offset_0x14, uint32_t>);
-extern "C" void bb_leaf_clears_dword_field_0x14(ObjectWithFieldAt<offset_0x14, uint32_t> *object)
 {
     object->field = 0;
 }
@@ -69,30 +55,9 @@ extern "C" void bb_leaf_clears_dword_field_0x4c(ObjectWithFieldAt<offset_0x4c, u
     object->field = 0;
 }
 
-constexpr std::size_t offset_0x50 = 0x50u;
-static_assert(field_is_at_offset<offset_0x50, uint32_t>);
-extern "C" void bb_leaf_clears_dword_field_0x50(ObjectWithFieldAt<offset_0x50, uint32_t> *object)
-{
-    object->field = 0;
-}
-
-constexpr std::size_t offset_0x60 = 0x60u;
-static_assert(field_is_at_offset<offset_0x60, uint32_t>);
-extern "C" void bb_leaf_clears_dword_field_0x60(ObjectWithFieldAt<offset_0x60, uint32_t> *object)
-{
-    object->field = 0;
-}
-
 constexpr std::size_t offset_0x64 = 0x64u;
 static_assert(field_is_at_offset<offset_0x64, uint32_t>);
 extern "C" void bb_leaf_clears_dword_field_0x64(ObjectWithFieldAt<offset_0x64, uint32_t> *object)
-{
-    object->field = 0;
-}
-
-constexpr std::size_t offset_0x68 = 0x68u;
-static_assert(field_is_at_offset<offset_0x68, uint32_t>);
-extern "C" void bb_leaf_clears_dword_field_0x68(ObjectWithFieldAt<offset_0x68, uint32_t> *object)
 {
     object->field = 0;
 }
