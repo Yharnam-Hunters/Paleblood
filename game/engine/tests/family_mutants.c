@@ -5304,10 +5304,11 @@ struct mutant_ref_object **bb_mutant_fixed_callable_destroys_callable_late(struc
 
 /* The greatest and least vectors of a vector array (game/engine/vector_array_bound_families.cpp). */
 enum { MUTANT_BOUND_KIND_SLOT_QUERY = 0, MUTANT_BOUND_STORED_KIND = 6, MUTANT_BOUND_KIND_VARIANT = 1,
-       MUTANT_BOUND_PER_ENTRY = 3, MUTANT_BOUND_ALL_LANES = 0xf };
+       MUTANT_BOUND_PER_ENTRY = 3, MUTANT_BOUND_ALL_LANES = 0xf, MUTANT_BOUND_XYZ_LANES = 0x7 };
 
 enum mutant_bound_fault { MUTANT_BOUND_ANY_LANE, MUTANT_BOUND_OR_EQUAL, MUTANT_BOUND_IGNORES_STORED,
-                          MUTANT_BOUND_OTHER_STORED, MUTANT_BOUND_KIND_6_ONLY, MUTANT_BOUND_SKIPS_LAST };
+                          MUTANT_BOUND_OTHER_STORED, MUTANT_BOUND_KIND_6_ONLY, MUTANT_BOUND_SKIPS_LAST,
+                          MUTANT_BOUND_THREE_LANES, MUTANT_BOUND_UNORDERED_REPLACES, MUTANT_BOUND_AGAINST_FIRST };
 
 struct mutant_bound_object;
 struct mutant_bound_object_vtable {
@@ -5325,8 +5326,17 @@ struct mutant_bound_object {
 static _Bool mutant_bound_replaces(__m128 current, __m128 candidate, _Bool greatest, enum mutant_bound_fault fault)
 {
     const __m128 low = greatest ? current : candidate, high = greatest ? candidate : current;
-    const int mask = _mm_movemask_ps(fault == MUTANT_BOUND_OR_EQUAL ? _mm_cmple_ps(low, high) : _mm_cmplt_ps(low, high));
-    return fault == MUTANT_BOUND_ANY_LANE ? mask != 0 : mask == MUTANT_BOUND_ALL_LANES;
+    __m128 below = _mm_cmplt_ps(low, high);
+    if (fault == MUTANT_BOUND_OR_EQUAL)
+        below = _mm_cmple_ps(low, high);
+    else if (fault == MUTANT_BOUND_UNORDERED_REPLACES)
+        below = _mm_cmpnle_ps(high, low);
+    const int mask = _mm_movemask_ps(below);
+    if (fault == MUTANT_BOUND_ANY_LANE)
+        return mask != 0;
+    if (fault == MUTANT_BOUND_THREE_LANES)
+        return (mask & MUTANT_BOUND_XYZ_LANES) == MUTANT_BOUND_XYZ_LANES;
+    return mask == MUTANT_BOUND_ALL_LANES;
 }
 
 static __m128 mutant_bound(struct mutant_bound_object *object, _Bool greatest, enum mutant_bound_fault fault)
@@ -5341,7 +5351,8 @@ static __m128 mutant_bound(struct mutant_bound_object *object, _Bool greatest, e
     __m128 current = object->vectors[0];
     const int32_t last = fault == MUTANT_BOUND_SKIPS_LAST ? object->count - 1 : object->count;
     for (int32_t i = 1; i < last; ++i)
-        if (mutant_bound_replaces(current, object->vectors[i], greatest, fault))
+        if (mutant_bound_replaces(fault == MUTANT_BOUND_AGAINST_FIRST ? object->vectors[0] : current, object->vectors[i],
+                                  greatest, fault))
             current = object->vectors[i];
     return current;
 }
@@ -5416,4 +5427,40 @@ __m128 bb_mutant_least_vector_kind_6_only(struct mutant_bound_object *object)
 __m128 bb_mutant_least_vector_skips_last(struct mutant_bound_object *object)
 {
     return mutant_bound(object, 0, MUTANT_BOUND_SKIPS_LAST);
+}
+
+/* Compares only the x, y and z lanes. */
+__m128 bb_mutant_greatest_vector_three_lanes(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 1, MUTANT_BOUND_THREE_LANES);
+}
+
+/* Lets an unordered (NaN) lane count as beyond. */
+__m128 bb_mutant_greatest_vector_unordered_replaces(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 1, MUTANT_BOUND_UNORDERED_REPLACES);
+}
+
+/* Compares each vector with the first instead of the current one. */
+__m128 bb_mutant_greatest_vector_against_first(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 1, MUTANT_BOUND_AGAINST_FIRST);
+}
+
+/* Compares only the x, y and z lanes. */
+__m128 bb_mutant_least_vector_three_lanes(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 0, MUTANT_BOUND_THREE_LANES);
+}
+
+/* Lets an unordered (NaN) lane count as beyond. */
+__m128 bb_mutant_least_vector_unordered_replaces(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 0, MUTANT_BOUND_UNORDERED_REPLACES);
+}
+
+/* Compares each vector with the first instead of the current one. */
+__m128 bb_mutant_least_vector_against_first(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 0, MUTANT_BOUND_AGAINST_FIRST);
 }

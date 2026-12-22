@@ -7,7 +7,8 @@ The object's kind slot (vtable +0x88) is stubbed, compared on its query and retu
 6, 7, 8, one with the upper bits set and one that is 6 only with its low bit cleared from above. Its
 vectors hold, after the scanned ones, two distinct stored bounds; the scan meets
 vectors above or below the current one in all lanes, in only some, equal in a lane, with NaN, signed
-zeros and infinities, and counts 0, 1, 2 and 6.
+zeros and infinities, one lane holding a vector back (each lane in turn, and an unordered one), a
+vector between the first and the current one, and counts 0, 1, 2 and 6.
 """
 import math
 import struct
@@ -68,12 +69,18 @@ def bound_cases(address: str, value: int | None) -> list[dict]:
             case('minus_2', -2, RISING), case('equal_lane', 0, EQUAL_LANE), case('special_values', 1, SPECIAL),
             case('count_0_scan', 0, [(7, 8, 9, 10)], 0), case('count_1_scan', 0, [(7, 8, 9, 10), (99, 99, 99, 99)], 1),
             case('count_2_scan', 3, [(1, 1, 1, 1), (0.5, 0.5, 0.5, 0.5)]),
-            case('negative_count_scan', 0, [(4, 3, 2, 1), (9, 9, 9, 9)], -3)]
+            case('negative_count_scan', 0, [(4, 3, 2, 1), (9, 9, 9, 9)], -3),
+            case('one_lane_holds_back', 0, [(1, 1, 1, 1), (2, 2, 2, 0), (2, 2, 0, 2), (2, 0, 2, 2), (0, 2, 2, 2),
+                                            (0, 0, 0, 2), (0, 0, 2, 0), (0, 2, 0, 0), (2, 0, 0, 0)]),
+            case('one_lane_unordered', 0, [(1, 1, 1, 1), (2, 2, 2, NAN), (0, 0, 0, NAN)]),
+            case('between_after_greater', 0, [(1, 1, 1, 1), (5, 5, 5, 5), (3, 3, 3, 3)]),
+            case('between_after_less', 0, [(5, 5, 5, 5), (1, 1, 1, 1), (3, 3, 3, 3)])]
 
 
 GREATEST, LEAST = 'returns_greatest_vector_of_array', 'returns_least_vector_of_array'
 CASES = {GREATEST: bound_cases, LEAST: bound_cases}
 MUTANTS = {family: ['bb_mutant_does_nothing'] + [f'bb_mutant_{side}_vector_{fault}' for fault in
                                                   ('any_lane', 'or_equal', 'ignores_stored', 'other_stored',
-                                                   'kind_6_only', 'skips_last')]
+                                                   'kind_6_only', 'skips_last', 'three_lanes',
+                                                   'unordered_replaces', 'against_first')]
            for family, side in ((GREATEST, 'greatest'), (LEAST, 'least'))}
