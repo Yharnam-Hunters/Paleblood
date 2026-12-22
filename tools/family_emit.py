@@ -3287,6 +3287,49 @@ for empty in ('02c82960', '00825fd0'):
     }
 
 
+# Forwarders to a registry member 0x10 or 0x18 bytes in (game/engine/named_registry.h).
+REGISTRY_MEMBER_TARGETS = (
+    ('013878a0', 'named_registry_add_0x013878a0', 'const uint16_t *name, void *entry, int32_t mode', 'name, entry, mode'),
+    ('013878e0', 'named_registry_add_reporting_0x013878e0', 'const uint16_t *name, void *entry, _Bool *added, int32_t mode', 'name, entry, added, mode'),
+    ('01387c60', 'named_registry_add_0x01387c60', 'const uint16_t *name, void *entry, int32_t mode', 'name, entry, mode'),
+    ('01387ca0', 'named_registry_add_reporting_0x01387ca0', 'const uint16_t *name, void *entry, _Bool *added, int32_t mode', 'name, entry, added, mode'),
+    ('013880a0', 'named_registry_entry_ready_0x013880a0', 'const uint16_t *name', 'name'),
+    ('01387c10', 'named_registry_call_entry_0x01387c10', 'const uint16_t *name', 'name'),
+    ('01387f00', 'named_registry_remove_0x01387f00', 'const uint16_t *name', 'name'),
+    ('01387f90', 'named_registry_remove_entry_0x01387f90', 'void *entry', 'entry'),
+)
+# Their replacements: the same call on the member, through game/engine/named_registry.h.
+REGISTRY_MEMBER_REPLACEMENTS = (
+    ('013878a0', 'named_registry_add_0x013878a0', 'const char16_t *name, void *entry, int32_t mode', 'name, entry, mode', 'add an entry under a name (0x013878e0 without the added flag)'),
+    ('013878e0', 'named_registry_add_reporting_0x013878e0', 'const char16_t *name, void *entry, bool *added, int32_t mode', 'name, entry, added, mode', 'add an entry under a name, or update the one there by mode, setting *added when it registers a new one'),
+    ('01387c60', 'named_registry_add_0x01387c60', 'const char16_t *name, void *entry, int32_t mode', 'name, entry, mode', 'add an entry under a name (0x01387ca0 without the added flag)'),
+    ('01387ca0', 'named_registry_add_reporting_0x01387ca0', 'const char16_t *name, void *entry, bool *added, int32_t mode', 'name, entry, added, mode', 'the other add of an entry under a name (it checks the entry state at +0x4c for 1 where 0x013878e0 checks 0)'),
+    ('013880a0', 'named_registry_entry_ready_0x013880a0', 'const char16_t *name', 'name', 'whether the entry under a name is ready (its cached flag, or slot 0x18), then slot 0x20 of the entry'),
+    ('01387c10', 'named_registry_call_entry_0x01387c10', 'const char16_t *name', 'name', 'slot 0x20 of the entry under a name; whether there was one'),
+    ('01387f00', 'named_registry_remove_0x01387f00', 'const char16_t *name', 'name', 'remove the entry under a name and delete it through its allocator'),
+    ('01387f90', 'named_registry_remove_entry_0x01387f90', 'void *entry', 'entry', 'remove an entry and delete it through its allocator'),
+)
+for target, original, parameters, arguments, what in REGISTRY_MEMBER_REPLACEMENTS:
+    TEMPLATES[f'forwards_to_registry_member_with_0x{target}'] = {
+        'header': (f'// Every member of forwards_to_registry_member_with_0x{target} (symbols/families.csv) is\n'
+                   f'// `add rdi, K; jmp 0x{target}`: the registry K bytes into the object, then {original}\n'
+                   f'// on it ({what}), with the other arguments as they came. One replacement per K.\n'),
+        'shared': '#include "named_registry.h"\n',
+        'per_value': ('constexpr std::size_t registry_offset_{name} = {value};\n'
+                      f'extern "C" bool {{symbol}}(void *object, {parameters})\n'
+                      f'{{{{\n    return {original}(named_registry_member<registry_offset_{{name}}>(object), {arguments});\n}}}}\n'),
+    }
+
+for target, original, parameters, arguments in REGISTRY_MEMBER_TARGETS:
+    MATCHING_TEMPLATES[f'forwards_to_registry_member_with_0x{target}'] = {
+        'header': f'// Forwarders to the registry member K bytes into the object: 0x{target} on it.\n',
+        'shared': STDINT + f'\n_Bool {original}(void *registry, {parameters});\n',
+        'per_value': ('enum {{ registry_offset_{name} = {value} }};\n'
+                      f'_Bool {{symbol}}(uint8_t *object, {parameters})\n'
+                      f'{{{{\n    return {original}(object + registry_offset_{{name}}, {arguments});\n}}}}\n'),
+    }
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('family')
