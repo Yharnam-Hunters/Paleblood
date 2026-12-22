@@ -3,6 +3,7 @@
    (game/engine/family_cases.py MUTANTS), built into libbbfamily_mutants beside the generic ones
    (test/family_mutants.c), whose bbgame_init records the image these reach through rt_guest. */
 #include <stdint.h>
+#include <xmmintrin.h>
 
 #include "runtime/guest.h"
 
@@ -5052,4 +5053,1015 @@ void bb_mutant_tree_0x30_construct_stores_late(struct mutant_tree_container *tre
 void bb_mutant_tree_0x60_construct_stores_late(struct mutant_tree_container *tree)
 {
     mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_LARGE_NODE, MUTANT_TREE_CONSTRUCT_STORES_LATE);
+}
+
+/* The step counters of the eight-step machines (game/engine/counts_step_of_8_step_machine.cpp), on the
+   list constructor's default heap helpers above. */
+#define MUTANT_STEP8_WIDE_FORMAT 0x02a295d0u
+#define MUTANT_STEP8_DEBUG_MESSAGE 0x01385b10u
+#define MUTANT_STEP8_MESSAGE_FORMAT 0x04dc0d20u
+
+enum { MUTANT_STEP8_STEPS = 8, MUTANT_STEP8_WRONG_STEPS = 9, MUTANT_STEP8_MESSAGE_ID = 0x59682f01,
+       MUTANT_STEP8_INLINE_CAPACITY = 8 };
+
+enum mutant_step8_fault { MUTANT_STEP8_LIMIT_9, MUTANT_STEP8_SIGNED_STEP, MUTANT_STEP8_COUNTS_WHEN_QUIET,
+                          MUTANT_STEP8_SKIPS_HEAP_CHECK, MUTANT_STEP8_KEEPS_TEXT, MUTANT_STEP8_FREES_WITH_DEFAULT_HEAP };
+
+struct mutant_step8_heap;
+struct mutant_step8_heap_vtable {
+    uint8_t unknown_0x00[0x70];
+    void (*free)(struct mutant_step8_heap *heap, void *block);
+};
+struct mutant_step8_heap {
+    const struct mutant_step8_heap_vtable *vtable;
+};
+
+struct mutant_step8_string {
+    uint64_t unknown_0x00;
+    union {
+        uint16_t inline_text[MUTANT_STEP8_INLINE_CAPACITY];
+        uint16_t *heap_text;
+    } text;
+    uint64_t size;
+    uint64_t capacity;
+    struct mutant_step8_heap *heap;
+    uint8_t owns;
+};
+
+struct mutant_step_machine {
+    uint8_t unknown_0x00[0x58];
+    uint32_t step;
+    uint32_t steps_counted;
+};
+
+typedef void (*mutant_step8_format_fn)(struct mutant_step8_string *out, const uint16_t *format, ...);
+typedef void (*mutant_step8_message_fn)(uint32_t id, const uint16_t *format, ...);
+
+static void mutant_step8_report(enum mutant_step8_fault fault)
+{
+    struct mutant_list_allocator **global = (struct mutant_list_allocator **)rt_guest(MUTANT_LIST_DEFAULT_ALLOCATOR);
+    if (!*global)
+        *global = ((mutant_list_create_fn)rt_guest(MUTANT_LIST_CREATE_ALLOCATOR))();
+    struct mutant_list_allocator *allocator = *global;
+    if (fault != MUTANT_STEP8_SKIPS_HEAP_CHECK)
+        mutant_list_check_heap(allocator);
+    struct mutant_step8_string message;
+    message.unknown_0x00 = 0;
+    message.heap = (struct mutant_step8_heap *)allocator;
+    message.capacity = MUTANT_STEP8_INLINE_CAPACITY - 1;
+    message.size = 0;
+    message.text.inline_text[0] = 0;
+    message.owns = 1;
+    ((mutant_step8_format_fn)rt_guest(MUTANT_STEP8_WIDE_FORMAT))(&message,
+                                                                 (const uint16_t *)rt_guest(MUTANT_STEP8_MESSAGE_FORMAT));
+    const _Bool on_heap = message.capacity >= MUTANT_STEP8_INLINE_CAPACITY;
+    ((mutant_step8_message_fn)rt_guest(MUTANT_STEP8_DEBUG_MESSAGE))(
+        MUTANT_STEP8_MESSAGE_ID, on_heap ? message.text.heap_text : message.text.inline_text);
+    if (on_heap && fault != MUTANT_STEP8_KEEPS_TEXT) {
+        struct mutant_step8_heap *heap = fault == MUTANT_STEP8_FREES_WITH_DEFAULT_HEAP
+                                             ? (struct mutant_step8_heap *)allocator : message.heap;
+        heap->vtable->free(heap, message.text.heap_text);
+    }
+}
+
+static void mutant_step8_count(struct mutant_step_machine *machine, enum mutant_step8_fault fault)
+{
+    _Bool quiet;
+    if (fault == MUTANT_STEP8_LIMIT_9)
+        quiet = machine->step + 1 < MUTANT_STEP8_WRONG_STEPS;
+    else if (fault == MUTANT_STEP8_SIGNED_STEP)
+        quiet = (int32_t)machine->step + 1 < MUTANT_STEP8_STEPS;
+    else
+        quiet = machine->step + 1 < MUTANT_STEP8_STEPS;
+    if (fault != MUTANT_STEP8_COUNTS_WHEN_QUIET || quiet)
+        ++machine->steps_counted;
+    if (!quiet)
+        mutant_step8_report(fault);
+}
+
+/* Takes nine steps as the limit. */
+void bb_mutant_step8_limit_9(struct mutant_step_machine *machine)
+{
+    mutant_step8_count(machine, MUTANT_STEP8_LIMIT_9);
+}
+
+/* Compares the step after the current one as signed. */
+void bb_mutant_step8_signed_step(struct mutant_step_machine *machine)
+{
+    mutant_step8_count(machine, MUTANT_STEP8_SIGNED_STEP);
+}
+
+/* Counts the step only when it does not report. */
+void bb_mutant_step8_counts_when_quiet(struct mutant_step_machine *machine)
+{
+    mutant_step8_count(machine, MUTANT_STEP8_COUNTS_WHEN_QUIET);
+}
+
+/* Builds the message without checking the heap. */
+void bb_mutant_step8_skips_heap_check(struct mutant_step_machine *machine)
+{
+    mutant_step8_count(machine, MUTANT_STEP8_SKIPS_HEAP_CHECK);
+}
+
+/* Leaves a heap text unfreed. */
+void bb_mutant_step8_keeps_text(struct mutant_step_machine *machine)
+{
+    mutant_step8_count(machine, MUTANT_STEP8_KEEPS_TEXT);
+}
+
+/* Frees the text with the default heap instead of the string's own allocator. */
+void bb_mutant_step8_frees_with_default_heap(struct mutant_step_machine *machine)
+{
+    mutant_step8_count(machine, MUTANT_STEP8_FREES_WITH_DEFAULT_HEAP);
+}
+
+/* The fixed-callable factories (game/engine/makes_ref_object_from_fixed_callable.cpp). */
+#define MUTANT_FIXED_CALLABLE_VTABLE 0x05745d50u
+#define MUTANT_FIXED_CALLABLE_MAKE 0x01d5db60u
+
+enum { MUTANT_FIXED_CALLABLE_SPACE = 0x20, MUTANT_FIXED_CALLABLE_MODE = 2, MUTANT_FIXED_CALLABLE_WRONG_MODE = 1,
+       MUTANT_FIXED_CALLABLE_UNREF_LINE = 0x3e };
+
+enum mutant_fixed_callable_fault { MUTANT_FIXED_CALLABLE_KEEPS_CALLABLE, MUTANT_FIXED_CALLABLE_HEAP_NOT_DEALLOCATED,
+                                   MUTANT_FIXED_CALLABLE_NO_REFERENCE_TAKEN, MUTANT_FIXED_CALLABLE_NO_REFERENCE_DROPPED,
+                                   MUTANT_FIXED_CALLABLE_MODE_1, MUTANT_FIXED_CALLABLE_DESTROYS_AT_ZERO,
+                                   MUTANT_FIXED_CALLABLE_NOT_CONNECTED, MUTANT_FIXED_CALLABLE_DESTROYS_CALLABLE_LATE };
+
+struct mutant_callable_impl;
+struct mutant_callable_impl_vtable {
+    uint8_t unknown_0x00[0x20];
+    void (*delete_this)(struct mutant_callable_impl *impl, _Bool deallocate);
+};
+struct mutant_callable_impl {
+    const struct mutant_callable_impl_vtable *vtable;
+};
+struct mutant_callable {
+    union {
+        uint8_t space[MUTANT_FIXED_CALLABLE_SPACE];
+        struct mutant_callable_impl inline_impl;
+    } storage;
+    struct mutant_callable_impl *impl;
+};
+
+struct mutant_ref_object;
+struct mutant_ref_object_vtable {
+    void (*destroy)(struct mutant_ref_object *object);
+};
+struct mutant_ref_object {
+    const struct mutant_ref_object_vtable *vtable;
+    int32_t references;
+};
+
+typedef void (*mutant_fixed_callable_make_fn)(struct mutant_ref_object **out, struct mutant_callable *callable, int32_t mode);
+typedef void (*mutant_fixed_callable_fatal_fn)(const char *file, int32_t line, const char *format, ...);
+
+static void mutant_fixed_callable_destroy(struct mutant_callable *callable, enum mutant_fixed_callable_fault fault)
+{
+    if (callable->impl && fault != MUTANT_FIXED_CALLABLE_KEEPS_CALLABLE) {
+        const _Bool on_heap = (void *)callable->impl != (void *)callable->storage.space;
+        callable->impl->vtable->delete_this(callable->impl, on_heap && fault != MUTANT_FIXED_CALLABLE_HEAP_NOT_DEALLOCATED);
+        callable->impl = 0;
+    }
+}
+
+static struct mutant_ref_object **mutant_fixed_callable(struct mutant_ref_object **out,
+                                                        enum mutant_fixed_callable_fault fault)
+{
+    struct mutant_callable callable;
+    callable.storage.inline_impl.vtable = (const struct mutant_callable_impl_vtable *)rt_guest(MUTANT_FIXED_CALLABLE_VTABLE);
+    callable.impl = fault == MUTANT_FIXED_CALLABLE_NOT_CONNECTED ? 0 : &callable.storage.inline_impl;
+    struct mutant_ref_object *made;
+    ((mutant_fixed_callable_make_fn)rt_guest(MUTANT_FIXED_CALLABLE_MAKE))(
+        &made, &callable, fault == MUTANT_FIXED_CALLABLE_MODE_1 ? MUTANT_FIXED_CALLABLE_WRONG_MODE : MUTANT_FIXED_CALLABLE_MODE);
+    if (fault != MUTANT_FIXED_CALLABLE_DESTROYS_CALLABLE_LATE)
+        mutant_fixed_callable_destroy(&callable, fault);
+    *out = made;
+    if (made) {
+        if (fault != MUTANT_FIXED_CALLABLE_NO_REFERENCE_TAKEN)
+            __atomic_fetch_add(&made->references, 1, __ATOMIC_SEQ_CST);
+        if (fault != MUTANT_FIXED_CALLABLE_NO_REFERENCE_DROPPED) {
+            const int32_t before = __atomic_fetch_sub(&made->references, 1, __ATOMIC_SEQ_CST);
+            const int32_t last = fault == MUTANT_FIXED_CALLABLE_DESTROYS_AT_ZERO ? 0 : 1;
+            if (before == last)
+                made->vtable->destroy(made);
+            else if (before <= 0)
+                ((mutant_fixed_callable_fatal_fn)rt_guest(VSP_FATAL_ERROR))(0, MUTANT_FIXED_CALLABLE_UNREF_LINE,
+                                                                            (const char *)rt_guest(VSP_INVALID_UNREF_MESSAGE));
+        }
+    }
+    if (fault == MUTANT_FIXED_CALLABLE_DESTROYS_CALLABLE_LATE)
+        mutant_fixed_callable_destroy(&callable, fault);
+    return out;
+}
+
+/* Leaves the callable undestroyed. */
+struct mutant_ref_object **bb_mutant_fixed_callable_keeps_callable(struct mutant_ref_object **out)
+{
+    return mutant_fixed_callable(out, MUTANT_FIXED_CALLABLE_KEEPS_CALLABLE);
+}
+
+/* Destroys a callable on the heap without deallocating it. */
+struct mutant_ref_object **bb_mutant_fixed_callable_heap_not_deallocated(struct mutant_ref_object **out)
+{
+    return mutant_fixed_callable(out, MUTANT_FIXED_CALLABLE_HEAP_NOT_DEALLOCATED);
+}
+
+/* Copies the result out without taking a reference. */
+struct mutant_ref_object **bb_mutant_fixed_callable_no_reference_taken(struct mutant_ref_object **out)
+{
+    return mutant_fixed_callable(out, MUTANT_FIXED_CALLABLE_NO_REFERENCE_TAKEN);
+}
+
+/* Keeps the temporary's reference. */
+struct mutant_ref_object **bb_mutant_fixed_callable_no_reference_dropped(struct mutant_ref_object **out)
+{
+    return mutant_fixed_callable(out, MUTANT_FIXED_CALLABLE_NO_REFERENCE_DROPPED);
+}
+
+/* Passes mode 1 to the maker. */
+struct mutant_ref_object **bb_mutant_fixed_callable_mode_1(struct mutant_ref_object **out)
+{
+    return mutant_fixed_callable(out, MUTANT_FIXED_CALLABLE_MODE_1);
+}
+
+/* Destroys the object when the count was 0 before the drop instead of 1. */
+struct mutant_ref_object **bb_mutant_fixed_callable_destroys_at_zero(struct mutant_ref_object **out)
+{
+    return mutant_fixed_callable(out, MUTANT_FIXED_CALLABLE_DESTROYS_AT_ZERO);
+}
+
+/* Never points the callable at its implementation. */
+struct mutant_ref_object **bb_mutant_fixed_callable_not_connected(struct mutant_ref_object **out)
+{
+    return mutant_fixed_callable(out, MUTANT_FIXED_CALLABLE_NOT_CONNECTED);
+}
+
+/* Destroys the callable after the result's references are settled. */
+struct mutant_ref_object **bb_mutant_fixed_callable_destroys_callable_late(struct mutant_ref_object **out)
+{
+    return mutant_fixed_callable(out, MUTANT_FIXED_CALLABLE_DESTROYS_CALLABLE_LATE);
+}
+
+/* The greatest and least vectors of a vector array (game/engine/vector_array_bound_families.cpp). */
+enum { MUTANT_BOUND_KIND_SLOT_QUERY = 0, MUTANT_BOUND_STORED_KIND = 6, MUTANT_BOUND_KIND_VARIANT = 1,
+       MUTANT_BOUND_PER_ENTRY = 3, MUTANT_BOUND_ALL_LANES = 0xf, MUTANT_BOUND_XYZ_LANES = 0x7 };
+
+enum mutant_bound_fault { MUTANT_BOUND_ANY_LANE, MUTANT_BOUND_OR_EQUAL, MUTANT_BOUND_IGNORES_STORED,
+                          MUTANT_BOUND_OTHER_STORED, MUTANT_BOUND_KIND_6_ONLY, MUTANT_BOUND_SKIPS_LAST,
+                          MUTANT_BOUND_THREE_LANES, MUTANT_BOUND_UNORDERED_REPLACES, MUTANT_BOUND_AGAINST_FIRST };
+
+struct mutant_bound_object;
+struct mutant_bound_object_vtable {
+    uint8_t unknown_0x00[0x88];
+    int32_t (*kind)(struct mutant_bound_object *object, int32_t query);
+};
+struct mutant_bound_object {
+    const struct mutant_bound_object_vtable *vtable;
+    uint8_t unknown_0x08[0x8];
+    const __m128 *vectors;
+    int32_t count;
+};
+
+/* Whether `candidate` replaces `current`: below it (least) or above it (greatest) in all lanes. */
+static _Bool mutant_bound_replaces(__m128 current, __m128 candidate, _Bool greatest, enum mutant_bound_fault fault)
+{
+    const __m128 low = greatest ? current : candidate, high = greatest ? candidate : current;
+    __m128 below = _mm_cmplt_ps(low, high);
+    if (fault == MUTANT_BOUND_OR_EQUAL)
+        below = _mm_cmple_ps(low, high);
+    else if (fault == MUTANT_BOUND_UNORDERED_REPLACES)
+        below = _mm_cmpnle_ps(high, low);
+    const int mask = _mm_movemask_ps(below);
+    if (fault == MUTANT_BOUND_ANY_LANE)
+        return mask != 0;
+    if (fault == MUTANT_BOUND_THREE_LANES)
+        return (mask & MUTANT_BOUND_XYZ_LANES) == MUTANT_BOUND_XYZ_LANES;
+    return mask == MUTANT_BOUND_ALL_LANES;
+}
+
+static __m128 mutant_bound(struct mutant_bound_object *object, _Bool greatest, enum mutant_bound_fault fault)
+{
+    const uint32_t kind = (uint32_t)object->vtable->kind(object, MUTANT_BOUND_KIND_SLOT_QUERY);
+    const _Bool stored = fault == MUTANT_BOUND_KIND_6_ONLY ? kind == MUTANT_BOUND_STORED_KIND
+                                                           : (kind & ~(uint32_t)MUTANT_BOUND_KIND_VARIANT) == MUTANT_BOUND_STORED_KIND;
+    if (stored && fault != MUTANT_BOUND_IGNORES_STORED) {
+        const _Bool upper = greatest != (fault == MUTANT_BOUND_OTHER_STORED);
+        return object->vectors[MUTANT_BOUND_PER_ENTRY * object->count + (upper ? 1 : 0)];
+    }
+    __m128 current = object->vectors[0];
+    const int32_t last = fault == MUTANT_BOUND_SKIPS_LAST ? object->count - 1 : object->count;
+    for (int32_t i = 1; i < last; ++i)
+        if (mutant_bound_replaces(fault == MUTANT_BOUND_AGAINST_FIRST ? object->vectors[0] : current, object->vectors[i],
+                                  greatest, fault))
+            current = object->vectors[i];
+    return current;
+}
+
+/* Takes a vector beyond the current one in any lane. */
+__m128 bb_mutant_greatest_vector_any_lane(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 1, MUTANT_BOUND_ANY_LANE);
+}
+
+/* Takes a vector beyond or equal in all lanes. */
+__m128 bb_mutant_greatest_vector_or_equal(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 1, MUTANT_BOUND_OR_EQUAL);
+}
+
+/* Scans even when the object stores its bounds. */
+__m128 bb_mutant_greatest_vector_ignores_stored(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 1, MUTANT_BOUND_IGNORES_STORED);
+}
+
+/* Returns the other stored bound. */
+__m128 bb_mutant_greatest_vector_other_stored(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 1, MUTANT_BOUND_OTHER_STORED);
+}
+
+/* Takes only kind 6 as storing its bounds. */
+__m128 bb_mutant_greatest_vector_kind_6_only(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 1, MUTANT_BOUND_KIND_6_ONLY);
+}
+
+/* Leaves the last vector out of the scan. */
+__m128 bb_mutant_greatest_vector_skips_last(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 1, MUTANT_BOUND_SKIPS_LAST);
+}
+
+/* Takes a vector beyond the current one in any lane. */
+__m128 bb_mutant_least_vector_any_lane(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 0, MUTANT_BOUND_ANY_LANE);
+}
+
+/* Takes a vector beyond or equal in all lanes. */
+__m128 bb_mutant_least_vector_or_equal(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 0, MUTANT_BOUND_OR_EQUAL);
+}
+
+/* Scans even when the object stores its bounds. */
+__m128 bb_mutant_least_vector_ignores_stored(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 0, MUTANT_BOUND_IGNORES_STORED);
+}
+
+/* Returns the other stored bound. */
+__m128 bb_mutant_least_vector_other_stored(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 0, MUTANT_BOUND_OTHER_STORED);
+}
+
+/* Takes only kind 6 as storing its bounds. */
+__m128 bb_mutant_least_vector_kind_6_only(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 0, MUTANT_BOUND_KIND_6_ONLY);
+}
+
+/* Leaves the last vector out of the scan. */
+__m128 bb_mutant_least_vector_skips_last(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 0, MUTANT_BOUND_SKIPS_LAST);
+}
+
+/* Compares only the x, y and z lanes. */
+__m128 bb_mutant_greatest_vector_three_lanes(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 1, MUTANT_BOUND_THREE_LANES);
+}
+
+/* Lets an unordered (NaN) lane count as beyond. */
+__m128 bb_mutant_greatest_vector_unordered_replaces(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 1, MUTANT_BOUND_UNORDERED_REPLACES);
+}
+
+/* Compares each vector with the first instead of the current one. */
+__m128 bb_mutant_greatest_vector_against_first(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 1, MUTANT_BOUND_AGAINST_FIRST);
+}
+
+/* Compares only the x, y and z lanes. */
+__m128 bb_mutant_least_vector_three_lanes(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 0, MUTANT_BOUND_THREE_LANES);
+}
+
+/* Lets an unordered (NaN) lane count as beyond. */
+__m128 bb_mutant_least_vector_unordered_replaces(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 0, MUTANT_BOUND_UNORDERED_REPLACES);
+}
+
+/* Compares each vector with the first instead of the current one. */
+__m128 bb_mutant_least_vector_against_first(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 0, MUTANT_BOUND_AGAINST_FIRST);
+}
+
+/* constructs_array_on_heap_from_0x010886c0 and constructs_array_on_given_heap
+   (constructs_array_on_heap.cpp). */
+#define MUTANT_ARRAY_HEAP_GETTER 0x010886c0u
+
+enum mutant_heap_array_fault {
+    MUTANT_ARRAY_SKIPS_HEAP_CHECK,
+    MUTANT_ARRAY_CLEARS_BEFORE_CHECK,
+    MUTANT_ARRAY_KEEPS_CAPACITY,
+    MUTANT_ARRAY_KEEPS_BEGIN,
+    MUTANT_ARRAY_CLEARS_FIRST_WORD,
+    MUTANT_ARRAY_NO_ALLOCATOR,
+    MUTANT_ARRAY_NO_FAULT,
+};
+
+struct mutant_heap_array {
+    uint64_t unknown_0x00;
+    void *begin;
+    void *end;
+    void *capacity_end;
+    struct mutant_list_allocator *allocator;
+};
+
+typedef struct mutant_list_allocator *(*mutant_heap_array_heap_fn)(void);
+
+static void mutant_heap_array_construct(struct mutant_heap_array *array, struct mutant_list_allocator *heap,
+                                   enum mutant_heap_array_fault fault)
+{
+    if (fault == MUTANT_ARRAY_CLEARS_BEFORE_CHECK)
+        array->end = 0;
+    if (fault != MUTANT_ARRAY_SKIPS_HEAP_CHECK)
+        mutant_list_check_heap(heap);
+    if (fault != MUTANT_ARRAY_KEEPS_CAPACITY)
+        array->capacity_end = 0;
+    array->end = 0;
+    if (fault != MUTANT_ARRAY_KEEPS_BEGIN)
+        array->begin = 0;
+    if (fault == MUTANT_ARRAY_CLEARS_FIRST_WORD)
+        array->unknown_0x00 = 0;
+    array->allocator = fault == MUTANT_ARRAY_NO_ALLOCATOR ? 0 : heap;
+}
+
+static struct mutant_list_allocator *mutant_heap_array_getter_heap(void)
+{
+    return ((mutant_heap_array_heap_fn)rt_guest(MUTANT_ARRAY_HEAP_GETTER))();
+}
+
+/* Builds the array on the getter's heap without checking it. */
+void bb_mutant_heap_array_from_getter_skips_heap_check(struct mutant_heap_array *array)
+{
+    mutant_heap_array_construct(array, mutant_heap_array_getter_heap(), MUTANT_ARRAY_SKIPS_HEAP_CHECK);
+}
+
+/* Clears the end before the heap check. */
+void bb_mutant_heap_array_from_getter_clears_before_check(struct mutant_heap_array *array)
+{
+    mutant_heap_array_construct(array, mutant_heap_array_getter_heap(), MUTANT_ARRAY_CLEARS_BEFORE_CHECK);
+}
+
+/* Leaves the capacity end as it was. */
+void bb_mutant_heap_array_from_getter_keeps_capacity(struct mutant_heap_array *array)
+{
+    mutant_heap_array_construct(array, mutant_heap_array_getter_heap(), MUTANT_ARRAY_KEEPS_CAPACITY);
+}
+
+/* Leaves the begin as it was. */
+void bb_mutant_heap_array_from_getter_keeps_begin(struct mutant_heap_array *array)
+{
+    mutant_heap_array_construct(array, mutant_heap_array_getter_heap(), MUTANT_ARRAY_KEEPS_BEGIN);
+}
+
+/* Clears the first word too. */
+void bb_mutant_heap_array_from_getter_clears_first_word(struct mutant_heap_array *array)
+{
+    mutant_heap_array_construct(array, mutant_heap_array_getter_heap(), MUTANT_ARRAY_CLEARS_FIRST_WORD);
+}
+
+/* Keeps no allocator. */
+void bb_mutant_heap_array_from_getter_no_allocator(struct mutant_heap_array *array)
+{
+    mutant_heap_array_construct(array, mutant_heap_array_getter_heap(), MUTANT_ARRAY_NO_ALLOCATOR);
+}
+
+/* Builds the array on the heap in the second argument register instead of the getter's. */
+void bb_mutant_heap_array_from_getter_uses_argument(struct mutant_heap_array *array, struct mutant_list_allocator *heap)
+{
+    mutant_heap_array_construct(array, heap, MUTANT_ARRAY_NO_FAULT);
+}
+
+/* Builds the array on the given heap without checking it. */
+void bb_mutant_heap_array_given_skips_heap_check(struct mutant_heap_array *array, struct mutant_list_allocator *heap)
+{
+    mutant_heap_array_construct(array, heap, MUTANT_ARRAY_SKIPS_HEAP_CHECK);
+}
+
+/* Clears the end before the heap check. */
+void bb_mutant_heap_array_given_clears_before_check(struct mutant_heap_array *array, struct mutant_list_allocator *heap)
+{
+    mutant_heap_array_construct(array, heap, MUTANT_ARRAY_CLEARS_BEFORE_CHECK);
+}
+
+/* Leaves the capacity end as it was. */
+void bb_mutant_heap_array_given_keeps_capacity(struct mutant_heap_array *array, struct mutant_list_allocator *heap)
+{
+    mutant_heap_array_construct(array, heap, MUTANT_ARRAY_KEEPS_CAPACITY);
+}
+
+/* Leaves the begin as it was. */
+void bb_mutant_heap_array_given_keeps_begin(struct mutant_heap_array *array, struct mutant_list_allocator *heap)
+{
+    mutant_heap_array_construct(array, heap, MUTANT_ARRAY_KEEPS_BEGIN);
+}
+
+/* Clears the first word too. */
+void bb_mutant_heap_array_given_clears_first_word(struct mutant_heap_array *array, struct mutant_list_allocator *heap)
+{
+    mutant_heap_array_construct(array, heap, MUTANT_ARRAY_CLEARS_FIRST_WORD);
+}
+
+/* Keeps no allocator. */
+void bb_mutant_heap_array_given_no_allocator(struct mutant_heap_array *array, struct mutant_list_allocator *heap)
+{
+    mutant_heap_array_construct(array, heap, MUTANT_ARRAY_NO_ALLOCATOR);
+}
+
+/* Builds the array on the getter's heap instead of the one it is given. */
+void bb_mutant_heap_array_given_uses_getter(struct mutant_heap_array *array, struct mutant_list_allocator *heap)
+{
+    (void)heap;
+    mutant_heap_array_construct(array, mutant_heap_array_getter_heap(), MUTANT_ARRAY_NO_FAULT);
+}
+
+/* clears_array_of_shared_text_entries (clears_array_of_shared_text_entries.cpp). */
+#define MUTANT_SHARED_TEXT_HEAP 0x05940e10u
+#define MUTANT_SHARED_TEXT_INLINE_CAPACITY 8u
+#define MUTANT_SHARED_TEXT_SLOTS_BEFORE_FREE 14   /* free is slot 0x70 */
+
+enum mutant_shared_text_fault {
+    MUTANT_SHARED_TEXT_KEEPS_SECOND_WORD,
+    MUTANT_SHARED_TEXT_KEEPS_POINTER,
+    MUTANT_SHARED_TEXT_KEEPS_END,
+    MUTANT_SHARED_TEXT_FREES_INLINE_TEXT,
+    MUTANT_SHARED_TEXT_FREES_AT_TWO,
+    MUTANT_SHARED_TEXT_SKIPS_LAST,
+    MUTANT_SHARED_TEXT_LEAVES_TEXT_CAPACITY,
+    MUTANT_SHARED_TEXT_FREES_TO_STRING_ALLOCATOR,
+    MUTANT_SHARED_TEXT_KEEPS_DROPPED_POINTER,
+    MUTANT_SHARED_TEXT_SIXTEEN_BIT_COUNT,
+    MUTANT_SHARED_TEXT_READS_HEAP_LATE,
+    MUTANT_SHARED_TEXT_READS_END_EACH_PASS,
+    MUTANT_SHARED_TEXT_KEEPS_FIRST_BEGIN,
+    MUTANT_SHARED_TEXT_RESETS_AFTER_FREE,
+    MUTANT_SHARED_TEXT_CLEARS_POINTER_FIRST,
+    MUTANT_SHARED_TEXT_CLEARS_SECOND_WORD_LATE,
+    MUTANT_SHARED_TEXT_SIGNED_CAPACITY,
+};
+
+struct mutant_shared_text_allocator;
+struct mutant_shared_text_allocator_vtable {
+    void *unused[MUTANT_SHARED_TEXT_SLOTS_BEFORE_FREE];
+    void (*free)(struct mutant_shared_text_allocator *allocator, void *data);
+};
+
+struct mutant_shared_text_allocator {
+    const struct mutant_shared_text_allocator_vtable *vtable;
+};
+
+struct mutant_shared_text {
+    uint64_t unknown_0x00;
+    union {
+        uint16_t inline_text[MUTANT_SHARED_TEXT_INLINE_CAPACITY];
+        void *heap;
+    };
+    uint64_t size;
+    uint64_t capacity;
+    struct mutant_shared_text_allocator *allocator;
+    uint64_t owns;
+    uint32_t references;
+};
+
+struct mutant_shared_text_entry {
+    struct mutant_shared_text *text;
+    uint64_t unknown_0x08;
+    uint64_t unknown_0x10;
+};
+
+struct mutant_shared_text_owner {
+    uint8_t unknown_0x00[0x18];
+    struct mutant_shared_text_entry *begin;
+    struct mutant_shared_text_entry *end;
+};
+
+static int mutant_shared_text_drop(struct mutant_shared_text *text, enum mutant_shared_text_fault fault)
+{
+    if (fault == MUTANT_SHARED_TEXT_SIXTEEN_BIT_COUNT) {
+        uint16_t *low = (uint16_t *)&text->references;
+        return --*low == 0;
+    }
+    --text->references;
+    return fault == MUTANT_SHARED_TEXT_FREES_AT_TWO ? text->references <= 1 : text->references == 0;
+}
+
+static struct mutant_shared_text_allocator *mutant_shared_text_heap(void)
+{
+    return *(struct mutant_shared_text_allocator **)rt_guest(MUTANT_SHARED_TEXT_HEAP);
+}
+
+static void mutant_shared_text_reset(struct mutant_shared_text *text, enum mutant_shared_text_fault fault)
+{
+    if (fault != MUTANT_SHARED_TEXT_LEAVES_TEXT_CAPACITY)
+        text->capacity = MUTANT_SHARED_TEXT_INLINE_CAPACITY - 1;
+    text->size = 0;
+    text->inline_text[0] = 0;
+}
+
+static void mutant_shared_text_destroy(struct mutant_shared_text *text, enum mutant_shared_text_fault fault)
+{
+    struct mutant_shared_text_allocator *heap = mutant_shared_text_heap();
+    int heap_text = fault == MUTANT_SHARED_TEXT_SIGNED_CAPACITY
+                        ? (int64_t)text->capacity >= (int64_t)MUTANT_SHARED_TEXT_INLINE_CAPACITY
+                        : text->capacity >= MUTANT_SHARED_TEXT_INLINE_CAPACITY;
+    if (heap_text || fault == MUTANT_SHARED_TEXT_FREES_INLINE_TEXT)
+        text->allocator->vtable->free(text->allocator, text->heap);
+    if (fault == MUTANT_SHARED_TEXT_READS_HEAP_LATE)
+        heap = mutant_shared_text_heap();
+    if (fault != MUTANT_SHARED_TEXT_RESETS_AFTER_FREE)
+        mutant_shared_text_reset(text, fault);
+    if (fault == MUTANT_SHARED_TEXT_FREES_TO_STRING_ALLOCATOR)
+        heap = text->allocator;
+    heap->vtable->free(heap, text);
+    if (fault == MUTANT_SHARED_TEXT_RESETS_AFTER_FREE)
+        mutant_shared_text_reset(text, fault);
+}
+
+static void mutant_shared_text_clear(struct mutant_shared_text_owner *owner, enum mutant_shared_text_fault fault)
+{
+    struct mutant_shared_text_entry *const begin = owner->begin;
+    struct mutant_shared_text_entry *end = owner->end;
+    if (fault == MUTANT_SHARED_TEXT_SKIPS_LAST && end != begin)
+        --end;
+    for (struct mutant_shared_text_entry *entry = begin;
+         entry != (fault == MUTANT_SHARED_TEXT_READS_END_EACH_PASS ? owner->end : end); ++entry) {
+        if (fault != MUTANT_SHARED_TEXT_KEEPS_SECOND_WORD && fault != MUTANT_SHARED_TEXT_CLEARS_SECOND_WORD_LATE)
+            entry->unknown_0x08 = 0;
+        struct mutant_shared_text *text = entry->text;
+        if (!text) {
+            if (fault == MUTANT_SHARED_TEXT_CLEARS_SECOND_WORD_LATE)
+                entry->unknown_0x08 = 0;
+            continue;
+        }
+        if (fault == MUTANT_SHARED_TEXT_CLEARS_POINTER_FIRST)
+            entry->text = 0;
+        int last = mutant_shared_text_drop(text, fault);
+        if (last)
+            mutant_shared_text_destroy(text, fault);
+        if (fault == MUTANT_SHARED_TEXT_CLEARS_SECOND_WORD_LATE)
+            entry->unknown_0x08 = 0;
+        if (fault == MUTANT_SHARED_TEXT_KEEPS_POINTER || fault == MUTANT_SHARED_TEXT_CLEARS_POINTER_FIRST
+            || (fault == MUTANT_SHARED_TEXT_KEEPS_DROPPED_POINTER && !last))
+            continue;
+        entry->text = 0;
+    }
+    if (fault != MUTANT_SHARED_TEXT_KEEPS_END)
+        owner->end = fault == MUTANT_SHARED_TEXT_KEEPS_FIRST_BEGIN ? begin : owner->begin;
+}
+
+/* Leaves each entry's second word as it was. */
+void bb_mutant_shared_text_clear_keeps_second_word(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_KEEPS_SECOND_WORD);
+}
+
+/* Leaves each entry's text pointer as it was. */
+void bb_mutant_shared_text_clear_keeps_pointer(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_KEEPS_POINTER);
+}
+
+/* Leaves the array's end as it was. */
+void bb_mutant_shared_text_clear_keeps_end(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_KEEPS_END);
+}
+
+/* Frees the string's buffer even when its text is inline. */
+void bb_mutant_shared_text_clear_frees_inline_text(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_FREES_INLINE_TEXT);
+}
+
+/* Destroys a text when one reference is left. */
+void bb_mutant_shared_text_clear_frees_at_two(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_FREES_AT_TWO);
+}
+
+/* Stops before the last entry. */
+void bb_mutant_shared_text_clear_skips_last(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_SKIPS_LAST);
+}
+
+/* Leaves a destroyed string's capacity as it was. */
+void bb_mutant_shared_text_clear_leaves_text_capacity(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_LEAVES_TEXT_CAPACITY);
+}
+
+/* Frees the text to its string's allocator instead of the shared text heap. */
+void bb_mutant_shared_text_clear_frees_to_string_allocator(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_FREES_TO_STRING_ALLOCATOR);
+}
+
+/* Keeps the pointer of an entry whose text still has references. */
+void bb_mutant_shared_text_clear_keeps_dropped_pointer(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_KEEPS_DROPPED_POINTER);
+}
+
+/* Counts references in 16 bits. */
+void bb_mutant_shared_text_clear_sixteen_bit_count(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_SIXTEEN_BIT_COUNT);
+}
+
+/* Reads the shared text heap after freeing the string's buffer. */
+void bb_mutant_shared_text_clear_reads_heap_late(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_READS_HEAP_LATE);
+}
+
+/* Reads the array's end on every pass. */
+void bb_mutant_shared_text_clear_reads_end_each_pass(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_READS_END_EACH_PASS);
+}
+
+/* Sets the end to the begin read before the loop. */
+void bb_mutant_shared_text_clear_keeps_first_begin(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_KEEPS_FIRST_BEGIN);
+}
+
+/* Leaves the string empty only after freeing the text. */
+void bb_mutant_shared_text_clear_resets_after_free(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_RESETS_AFTER_FREE);
+}
+
+/* Clears the entry's pointer before dropping its reference. */
+void bb_mutant_shared_text_clear_clears_pointer_first(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_CLEARS_POINTER_FIRST);
+}
+
+/* Clears the entry's second word after dropping its reference. */
+void bb_mutant_shared_text_clear_clears_second_word_late(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_CLEARS_SECOND_WORD_LATE);
+}
+
+/* Compares the string's capacity as signed. */
+void bb_mutant_shared_text_clear_signed_capacity(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_SIGNED_CAPACITY);
+}
+
+/* destroys_load_request and deletes_load_request (game/loading/load_request_destructors.cpp). */
+#define MUTANT_LOAD_REQUEST_BASE_VTABLE 0x056b6d60u
+#define MUTANT_LOAD_REQUEST_VTABLE_POINT 0x10u
+#define MUTANT_LOAD_REQUEST_OPERATOR_DELETE 0x02fbe588u
+#define MUTANT_LOAD_REQUEST_INLINE_CAPACITY 8u
+
+enum mutant_load_request_fault {
+    MUTANT_LOAD_REQUEST_NO_FAULT,
+    MUTANT_LOAD_REQUEST_KEEPS_VTABLE,
+    MUTANT_LOAD_REQUEST_KEEPS_DATA_WORDS,
+    MUTANT_LOAD_REQUEST_FREES_NULL_DATA,
+    MUTANT_LOAD_REQUEST_RELEASES_IN_ORDER,
+    MUTANT_LOAD_REQUEST_LEAVES_CAPACITY,
+    MUTANT_LOAD_REQUEST_SIGNED_CAPACITY,
+    MUTANT_LOAD_REQUEST_SKIPS_NAME,
+    MUTANT_LOAD_REQUEST_EMPTIES_NAME,
+    MUTANT_LOAD_REQUEST_WRONG_STRING_ALLOCATOR,
+    MUTANT_LOAD_REQUEST_SKIPS_EMPTY_DATA,
+};
+
+struct mutant_load_request_string {
+    uint64_t unknown_0x00;
+    union {
+        uint16_t inline_text[MUTANT_LOAD_REQUEST_INLINE_CAPACITY];
+        void *heap;
+    };
+    uint64_t size;
+    uint64_t capacity;
+    struct mutant_shared_text_allocator *allocator;
+    uint64_t owns;
+};
+
+struct mutant_load_request {
+    uintptr_t vtable;
+    uint8_t unknown_0x08[0x40];
+    struct mutant_load_request_string name;
+    uint8_t unknown_0x80[0x20];
+    struct mutant_load_request_string text_0xa0;
+    struct mutant_load_request_string text_0xd8;
+    uint64_t data_unknown_0x00;
+    void *data_begin;
+    void *data_end;
+    void *data_capacity_end;
+    struct mutant_shared_text_allocator *data_allocator;
+};
+
+typedef void (*mutant_load_request_delete_fn)(void *);
+
+static void mutant_load_request_release_through(struct mutant_load_request_string *s,
+                                                struct mutant_shared_text_allocator *allocator,
+                                                enum mutant_load_request_fault fault, int empty)
+{
+    int heap = fault == MUTANT_LOAD_REQUEST_SIGNED_CAPACITY
+                   ? (int64_t)s->capacity >= (int64_t)MUTANT_LOAD_REQUEST_INLINE_CAPACITY
+                   : s->capacity >= MUTANT_LOAD_REQUEST_INLINE_CAPACITY;
+    if (heap)
+        allocator->vtable->free(allocator, s->heap);
+    if (!empty)
+        return;
+    if (fault != MUTANT_LOAD_REQUEST_LEAVES_CAPACITY)
+        s->capacity = MUTANT_LOAD_REQUEST_INLINE_CAPACITY - 1;
+    s->size = 0;
+    s->inline_text[0] = 0;
+}
+
+static void mutant_load_request_release(struct mutant_load_request_string *s, enum mutant_load_request_fault fault,
+                                        int empty)
+{
+    mutant_load_request_release_through(s, s->allocator, fault, empty);
+}
+
+static void mutant_load_request_destroy(struct mutant_load_request *request, enum mutant_load_request_fault fault,
+                                        int deleting)
+{
+    if (fault != MUTANT_LOAD_REQUEST_KEEPS_VTABLE)
+        request->vtable = (uintptr_t)rt_guest(MUTANT_LOAD_REQUEST_BASE_VTABLE) + MUTANT_LOAD_REQUEST_VTABLE_POINT;
+    const int has_data = fault == MUTANT_LOAD_REQUEST_SKIPS_EMPTY_DATA
+                             ? request->data_begin && request->data_end != request->data_begin
+                             : request->data_begin != 0;
+    if (has_data || fault == MUTANT_LOAD_REQUEST_FREES_NULL_DATA) {
+        request->data_allocator->vtable->free(request->data_allocator, request->data_begin);
+        if (fault != MUTANT_LOAD_REQUEST_KEEPS_DATA_WORDS) {
+            request->data_capacity_end = 0;
+            request->data_end = 0;
+            request->data_begin = 0;
+        }
+    }
+    const int empty_name = !deleting || fault == MUTANT_LOAD_REQUEST_EMPTIES_NAME;
+    if (fault == MUTANT_LOAD_REQUEST_RELEASES_IN_ORDER) {
+        mutant_load_request_release(&request->name, fault, empty_name);
+        mutant_load_request_release(&request->text_0xa0, fault, 1);
+        mutant_load_request_release(&request->text_0xd8, fault, 1);
+        return;
+    }
+    mutant_load_request_release(&request->text_0xd8, fault, 1);
+    mutant_load_request_release(&request->text_0xa0, fault, 1);
+    if (fault == MUTANT_LOAD_REQUEST_WRONG_STRING_ALLOCATOR)
+        mutant_load_request_release_through(&request->name, request->text_0xd8.allocator, fault, empty_name);
+    else if (fault != MUTANT_LOAD_REQUEST_SKIPS_NAME)
+        mutant_load_request_release(&request->name, fault, empty_name);
+}
+
+static void mutant_load_request_delete(struct mutant_load_request *request, enum mutant_load_request_fault fault)
+{
+    mutant_load_request_destroy(request, fault, 1);
+    ((mutant_load_request_delete_fn)rt_guest(MUTANT_LOAD_REQUEST_OPERATOR_DELETE))(request);
+}
+
+/* Destroys the request and frees it too. */
+void bb_mutant_load_request_destroy_also_deletes(struct mutant_load_request *request)
+{
+    mutant_load_request_delete(request, MUTANT_LOAD_REQUEST_EMPTIES_NAME);
+}
+
+/* Destroys the request without freeing it. */
+void bb_mutant_load_request_delete_never_deletes(struct mutant_load_request *request)
+{
+    mutant_load_request_destroy(request, MUTANT_LOAD_REQUEST_NO_FAULT, 1);
+}
+
+/* Empties the name string before freeing the request. */
+void bb_mutant_load_request_delete_empties_name(struct mutant_load_request *request)
+{
+    mutant_load_request_delete(request, MUTANT_LOAD_REQUEST_EMPTIES_NAME);
+}
+
+/* Leaves the vtable as it was. */
+void bb_mutant_load_request_destroy_keeps_vtable(struct mutant_load_request *request)
+{
+    mutant_load_request_destroy(request, MUTANT_LOAD_REQUEST_KEEPS_VTABLE, 0);
+}
+
+/* Leaves the vtable as it was. */
+void bb_mutant_load_request_delete_keeps_vtable(struct mutant_load_request *request)
+{
+    mutant_load_request_delete(request, MUTANT_LOAD_REQUEST_KEEPS_VTABLE);
+}
+
+/* Frees the data buffer but leaves its pointers. */
+void bb_mutant_load_request_destroy_keeps_data_words(struct mutant_load_request *request)
+{
+    mutant_load_request_destroy(request, MUTANT_LOAD_REQUEST_KEEPS_DATA_WORDS, 0);
+}
+
+/* Frees the data buffer but leaves its pointers. */
+void bb_mutant_load_request_delete_keeps_data_words(struct mutant_load_request *request)
+{
+    mutant_load_request_delete(request, MUTANT_LOAD_REQUEST_KEEPS_DATA_WORDS);
+}
+
+/* Frees the data buffer even when there is none. */
+void bb_mutant_load_request_destroy_frees_null_data(struct mutant_load_request *request)
+{
+    mutant_load_request_destroy(request, MUTANT_LOAD_REQUEST_FREES_NULL_DATA, 0);
+}
+
+/* Frees the data buffer even when there is none. */
+void bb_mutant_load_request_delete_frees_null_data(struct mutant_load_request *request)
+{
+    mutant_load_request_delete(request, MUTANT_LOAD_REQUEST_FREES_NULL_DATA);
+}
+
+/* Releases the strings first declared first. */
+void bb_mutant_load_request_destroy_releases_in_order(struct mutant_load_request *request)
+{
+    mutant_load_request_destroy(request, MUTANT_LOAD_REQUEST_RELEASES_IN_ORDER, 0);
+}
+
+/* Releases the strings first declared first. */
+void bb_mutant_load_request_delete_releases_in_order(struct mutant_load_request *request)
+{
+    mutant_load_request_delete(request, MUTANT_LOAD_REQUEST_RELEASES_IN_ORDER);
+}
+
+/* Leaves each emptied string's capacity as it was. */
+void bb_mutant_load_request_destroy_leaves_capacity(struct mutant_load_request *request)
+{
+    mutant_load_request_destroy(request, MUTANT_LOAD_REQUEST_LEAVES_CAPACITY, 0);
+}
+
+/* Leaves each emptied string's capacity as it was. */
+void bb_mutant_load_request_delete_leaves_capacity(struct mutant_load_request *request)
+{
+    mutant_load_request_delete(request, MUTANT_LOAD_REQUEST_LEAVES_CAPACITY);
+}
+
+/* Compares the strings' capacities as signed. */
+void bb_mutant_load_request_destroy_signed_capacity(struct mutant_load_request *request)
+{
+    mutant_load_request_destroy(request, MUTANT_LOAD_REQUEST_SIGNED_CAPACITY, 0);
+}
+
+/* Compares the strings' capacities as signed. */
+void bb_mutant_load_request_delete_signed_capacity(struct mutant_load_request *request)
+{
+    mutant_load_request_delete(request, MUTANT_LOAD_REQUEST_SIGNED_CAPACITY);
+}
+
+/* Leaves the name string alone. */
+void bb_mutant_load_request_destroy_skips_name(struct mutant_load_request *request)
+{
+    mutant_load_request_destroy(request, MUTANT_LOAD_REQUEST_SKIPS_NAME, 0);
+}
+
+/* Leaves the name string alone. */
+void bb_mutant_load_request_delete_skips_name(struct mutant_load_request *request)
+{
+    mutant_load_request_delete(request, MUTANT_LOAD_REQUEST_SKIPS_NAME);
+}
+
+/* Frees the name's buffer through the last string's allocator. */
+void bb_mutant_load_request_destroy_wrong_string_allocator(struct mutant_load_request *request)
+{
+    mutant_load_request_destroy(request, MUTANT_LOAD_REQUEST_WRONG_STRING_ALLOCATOR, 0);
+}
+
+/* Frees the name's buffer through the last string's allocator. */
+void bb_mutant_load_request_delete_wrong_string_allocator(struct mutant_load_request *request)
+{
+    mutant_load_request_delete(request, MUTANT_LOAD_REQUEST_WRONG_STRING_ALLOCATOR);
+}
+
+/* Leaves an allocated but empty data buffer. */
+void bb_mutant_load_request_destroy_skips_empty_data(struct mutant_load_request *request)
+{
+    mutant_load_request_destroy(request, MUTANT_LOAD_REQUEST_SKIPS_EMPTY_DATA, 0);
+}
+
+/* Leaves an allocated but empty data buffer. */
+void bb_mutant_load_request_delete_skips_empty_data(struct mutant_load_request *request)
+{
+    mutant_load_request_delete(request, MUTANT_LOAD_REQUEST_SKIPS_EMPTY_DATA);
 }

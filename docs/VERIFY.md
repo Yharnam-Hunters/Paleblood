@@ -196,7 +196,9 @@ reused run ID and case number cannot silently replace an existing recording.
   the runtime's loader does, the harness rewrites the game's `mov rax, fs:[0]` to read GS; the
   case puts the pointer itself at `gs:[0]` (a `memory` entry), as a TCB holds it, and the
   thread-local variables below it.
-- `returns`: `i8`, `i32`, `i64`, `i128`, `f32`, `f64`, `vec` or `void`: which return registers count.
+- `returns`: `i8`, `i32`, `i64`, `i128`, `f32`, `f64`, `vec`, `v128` or `void`: which return registers count
+  (`vec`: xmm0 and xmm1, a vector returned in two registers; `v128`: all of xmm0 alone, one 128-bit
+  vector).
 
 ## Result and comparison
 
