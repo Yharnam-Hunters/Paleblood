@@ -83,6 +83,10 @@ constructs_list_on_default_allocator: the copies of the engine list's default co
 default allocator set or created, a valid or invalid heap, and a failed allocation inside or outside a
 transaction.
 
+constructs_tree_on_default_allocator_0x30 and _0x60: the copies of the engine tree's default
+constructor for nodes of 0x30 and 0x60 bytes (constructs_tree_on_default_allocator.cpp). Their cases
+are the list constructor's, with the tree's node size.
+
 binds_resource_layout_to_stage: the copies of the resource binder's stage binding, one per stage
 (binds_resource_layout_to_stage.cpp). Their cases are resource_layout_family_cases.py's: the same
 layout again, no layout, full, empty and sparse slot masks, marked slots below, at and past 64,
@@ -3400,7 +3404,8 @@ _keyed_table_pool = _load('keyed_table_pool_family_cases')
 CASES.update(_keyed_table_pool.CASES)
 MUTANTS.update(_keyed_table_pool.MUTANTS)
 
-# The engine list's default constructor (constructs_list_on_default_allocator.cpp).
+# The engine list's and tree's default constructors (constructs_list_on_default_allocator.cpp,
+# constructs_tree_on_default_allocator.cpp).
 _list_construct = _load('list_construct_family_cases')
 CASES.update(_list_construct.CASES)
 MUTANTS.update(_list_construct.MUTANTS)

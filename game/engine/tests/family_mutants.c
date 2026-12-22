@@ -4645,6 +4645,158 @@ void bb_mutant_list_construct_checks_heap_first(struct mutant_list *list)
     mutant_list_construct(list, MUTANT_LIST_CHECKS_HEAP_FIRST);
 }
 
+
+/* The engine tree's default constructors (game/engine/constructs_tree_on_default_allocator.cpp), on the
+   list constructor's allocator and transaction handling above. */
+enum { MUTANT_TREE_CONSTRUCT_BLACK = 1, MUTANT_TREE_CONSTRUCT_RED_COLOR = 0, MUTANT_TREE_CONSTRUCT_SMALL_NODE = 0x30, MUTANT_TREE_CONSTRUCT_LARGE_NODE = 0x60 };
+
+enum mutant_tree_construct_fault { MUTANT_TREE_CONSTRUCT_CORRECT, MUTANT_TREE_CONSTRUCT_ONE_LINK, MUTANT_TREE_CONSTRUCT_NOT_NIL, MUTANT_TREE_CONSTRUCT_RED, MUTANT_TREE_CONSTRUCT_WRONG_ALIGNMENT, MUTANT_TREE_CONSTRUCT_KEEPS_GLOBAL, MUTANT_TREE_CONSTRUCT_LEAVES_SIZE, MUTANT_TREE_CONSTRUCT_SKIPS_HEAP_CHECK };
+
+struct mutant_tree_head {
+    struct mutant_tree_head *left;
+    struct mutant_tree_head *parent;
+    struct mutant_tree_head *right;
+    uint8_t color;
+    uint8_t is_nil;
+};
+
+struct mutant_tree_container {
+    void *proxy;
+    struct mutant_tree_head *head;
+    uint64_t size;
+    struct mutant_list_allocator *allocator;
+};
+
+static void mutant_tree_construct(struct mutant_tree_container *tree, uint64_t node_bytes, enum mutant_tree_construct_fault fault)
+{
+    struct mutant_list_allocator **global = (struct mutant_list_allocator **)rt_guest(MUTANT_LIST_DEFAULT_ALLOCATOR);
+    struct mutant_list_allocator *allocator = *global;
+    if (!allocator) {
+        allocator = ((mutant_list_create_fn)rt_guest(MUTANT_LIST_CREATE_ALLOCATOR))();
+        if (fault != MUTANT_TREE_CONSTRUCT_KEEPS_GLOBAL)
+            *global = allocator;
+    }
+    if (fault != MUTANT_TREE_CONSTRUCT_SKIPS_HEAP_CHECK)
+        mutant_list_check_heap(allocator);
+    if (fault != MUTANT_TREE_CONSTRUCT_LEAVES_SIZE)
+        tree->size = 0;
+    tree->head = 0;
+    tree->allocator = allocator;
+    const uint64_t alignment = fault == MUTANT_TREE_CONSTRUCT_WRONG_ALIGNMENT ? MUTANT_LIST_WRONG_ALIGNMENT
+                                                                              : MUTANT_LIST_NODE_ALIGNMENT;
+    struct mutant_tree_head *head = allocator->vtable->allocate(allocator, node_bytes, alignment);
+    if (head) {
+        head->left = head;
+    } else {
+        uint8_t *thread = mutant_list_thread_pointer();
+        if (*(int32_t *)(thread + *(const int64_t *)rt_guest(MUTANT_LIST_ACTIVE_OFFSET)) != 0)
+            ((mutant_list_longjmp_fn)rt_guest(MUTANT_LIST_LONGJMP))(thread + *(const int64_t *)rt_guest(MUTANT_LIST_JUMP_OFFSET), 1);
+        ((mutant_list_fatal_fn)rt_guest(VSP_FATAL_ERROR))(0, MUTANT_LIST_FAILED_LINE,
+                                                           (const char *)rt_guest(MUTANT_LIST_FAILED_MESSAGE));
+    }
+    head->parent = head;
+    if (fault != MUTANT_TREE_CONSTRUCT_ONE_LINK)
+        head->right = head;
+    head->color = fault == MUTANT_TREE_CONSTRUCT_RED ? MUTANT_TREE_CONSTRUCT_RED_COLOR : MUTANT_TREE_CONSTRUCT_BLACK;
+    head->is_nil = fault != MUTANT_TREE_CONSTRUCT_NOT_NIL;
+    tree->head = head;
+}
+
+/* The other family's node size: each tree family's cases must catch it. */
+void bb_mutant_tree_construct_node_0x30(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_SMALL_NODE, MUTANT_TREE_CONSTRUCT_CORRECT);
+}
+
+void bb_mutant_tree_construct_node_0x60(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_LARGE_NODE, MUTANT_TREE_CONSTRUCT_CORRECT);
+}
+
+/* Links the head's left and parent but not its right. */
+void bb_mutant_tree_0x30_construct_one_link(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_SMALL_NODE, MUTANT_TREE_CONSTRUCT_ONE_LINK);
+}
+
+/* Links the head's left and parent but not its right. */
+void bb_mutant_tree_0x60_construct_one_link(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_LARGE_NODE, MUTANT_TREE_CONSTRUCT_ONE_LINK);
+}
+
+/* Leaves the head unmarked as the nil node. */
+void bb_mutant_tree_0x30_construct_not_nil(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_SMALL_NODE, MUTANT_TREE_CONSTRUCT_NOT_NIL);
+}
+
+/* Leaves the head unmarked as the nil node. */
+void bb_mutant_tree_0x60_construct_not_nil(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_LARGE_NODE, MUTANT_TREE_CONSTRUCT_NOT_NIL);
+}
+
+/* Colours the head red. */
+void bb_mutant_tree_0x30_construct_red(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_SMALL_NODE, MUTANT_TREE_CONSTRUCT_RED);
+}
+
+/* Colours the head red. */
+void bb_mutant_tree_0x60_construct_red(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_LARGE_NODE, MUTANT_TREE_CONSTRUCT_RED);
+}
+
+/* Asks for the head with 16-byte alignment. */
+void bb_mutant_tree_0x30_construct_wrong_alignment(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_SMALL_NODE, MUTANT_TREE_CONSTRUCT_WRONG_ALIGNMENT);
+}
+
+/* Asks for the head with 16-byte alignment. */
+void bb_mutant_tree_0x60_construct_wrong_alignment(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_LARGE_NODE, MUTANT_TREE_CONSTRUCT_WRONG_ALIGNMENT);
+}
+
+/* Creates the default allocator without keeping it in its global. */
+void bb_mutant_tree_0x30_construct_keeps_global(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_SMALL_NODE, MUTANT_TREE_CONSTRUCT_KEEPS_GLOBAL);
+}
+
+/* Creates the default allocator without keeping it in its global. */
+void bb_mutant_tree_0x60_construct_keeps_global(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_LARGE_NODE, MUTANT_TREE_CONSTRUCT_KEEPS_GLOBAL);
+}
+
+/* Leaves the size as it was. */
+void bb_mutant_tree_0x30_construct_leaves_size(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_SMALL_NODE, MUTANT_TREE_CONSTRUCT_LEAVES_SIZE);
+}
+
+/* Leaves the size as it was. */
+void bb_mutant_tree_0x60_construct_leaves_size(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_LARGE_NODE, MUTANT_TREE_CONSTRUCT_LEAVES_SIZE);
+}
+
+/* Builds the tree without checking the heap. */
+void bb_mutant_tree_0x30_construct_skips_heap_check(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_SMALL_NODE, MUTANT_TREE_CONSTRUCT_SKIPS_HEAP_CHECK);
+}
+
+/* Builds the tree without checking the heap. */
+void bb_mutant_tree_0x60_construct_skips_heap_check(struct mutant_tree_container *tree)
+{
+    mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_LARGE_NODE, MUTANT_TREE_CONSTRUCT_SKIPS_HEAP_CHECK);
+}
+
 /* Reads the pool's map pointer before the copy instead of after it. */
 _Bool bb_mutant_pack_quads_map_early(void *unused_self, struct mutant_pack_pool *pool,
                                      const struct mutant_keyed_table *table, uint64_t selector)
