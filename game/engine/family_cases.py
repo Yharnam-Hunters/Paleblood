@@ -127,6 +127,11 @@ greatest and least vector (vector_array_bound_families.cpp). Their cases are
 vector_array_bound_family_cases.py's: stored bounds by kind, and scans over vectors beyond the
 current one in all lanes, some, equal, NaN, signed zeros and infinities.
 
+constructs_array_on_heap_from_0x010886c0 and constructs_array_on_given_heap: the copies of the
+engine array's constructors on the heap 0x010886c0 returns and on a given heap
+(constructs_array_on_heap.cpp). Their cases are array_construct_family_cases.py's: a valid or
+invalid heap, the fatal error returning or not, and the getter not returning.
+
 The kind-sized storage families (game/engine/kind_sized_storage.cpp) run every kind and count rule
 (kinds 4 and 6 with and without the ignored low bit, other kinds, a second answer that differs from
 the first, empty, negative and wrapping counts), kind calls that change the count, the vtable or
@@ -3448,3 +3453,8 @@ MUTANTS.update(_fixed_callable.MUTANTS)
 _vector_bound = _load('vector_array_bound_family_cases')
 CASES.update(_vector_bound.CASES)
 MUTANTS.update(_vector_bound.MUTANTS)
+
+# The engine array's constructors on a heap (constructs_array_on_heap.cpp).
+_array_construct = _load('array_construct_family_cases')
+CASES.update(_array_construct.CASES)
+MUTANTS.update(_array_construct.MUTANTS)

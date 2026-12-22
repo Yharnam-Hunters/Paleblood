@@ -5464,3 +5464,134 @@ __m128 bb_mutant_least_vector_against_first(struct mutant_bound_object *object)
 {
     return mutant_bound(object, 0, MUTANT_BOUND_AGAINST_FIRST);
 }
+
+/* constructs_array_on_heap_from_0x010886c0 and constructs_array_on_given_heap
+   (constructs_array_on_heap.cpp). */
+#define MUTANT_ARRAY_HEAP_GETTER 0x010886c0u
+
+enum mutant_heap_array_fault {
+    MUTANT_ARRAY_SKIPS_HEAP_CHECK,
+    MUTANT_ARRAY_CLEARS_BEFORE_CHECK,
+    MUTANT_ARRAY_KEEPS_CAPACITY,
+    MUTANT_ARRAY_KEEPS_BEGIN,
+    MUTANT_ARRAY_CLEARS_FIRST_WORD,
+    MUTANT_ARRAY_NO_ALLOCATOR,
+    MUTANT_ARRAY_NO_FAULT,
+};
+
+struct mutant_heap_array {
+    uint64_t unknown_0x00;
+    void *begin;
+    void *end;
+    void *capacity_end;
+    struct mutant_list_allocator *allocator;
+};
+
+typedef struct mutant_list_allocator *(*mutant_heap_array_heap_fn)(void);
+
+static void mutant_heap_array_construct(struct mutant_heap_array *array, struct mutant_list_allocator *heap,
+                                   enum mutant_heap_array_fault fault)
+{
+    if (fault == MUTANT_ARRAY_CLEARS_BEFORE_CHECK)
+        array->end = 0;
+    if (fault != MUTANT_ARRAY_SKIPS_HEAP_CHECK)
+        mutant_list_check_heap(heap);
+    if (fault != MUTANT_ARRAY_KEEPS_CAPACITY)
+        array->capacity_end = 0;
+    array->end = 0;
+    if (fault != MUTANT_ARRAY_KEEPS_BEGIN)
+        array->begin = 0;
+    if (fault == MUTANT_ARRAY_CLEARS_FIRST_WORD)
+        array->unknown_0x00 = 0;
+    array->allocator = fault == MUTANT_ARRAY_NO_ALLOCATOR ? 0 : heap;
+}
+
+static struct mutant_list_allocator *mutant_heap_array_getter_heap(void)
+{
+    return ((mutant_heap_array_heap_fn)rt_guest(MUTANT_ARRAY_HEAP_GETTER))();
+}
+
+/* Builds the array on the getter's heap without checking it. */
+void bb_mutant_heap_array_from_getter_skips_heap_check(struct mutant_heap_array *array)
+{
+    mutant_heap_array_construct(array, mutant_heap_array_getter_heap(), MUTANT_ARRAY_SKIPS_HEAP_CHECK);
+}
+
+/* Clears the end before the heap check. */
+void bb_mutant_heap_array_from_getter_clears_before_check(struct mutant_heap_array *array)
+{
+    mutant_heap_array_construct(array, mutant_heap_array_getter_heap(), MUTANT_ARRAY_CLEARS_BEFORE_CHECK);
+}
+
+/* Leaves the capacity end as it was. */
+void bb_mutant_heap_array_from_getter_keeps_capacity(struct mutant_heap_array *array)
+{
+    mutant_heap_array_construct(array, mutant_heap_array_getter_heap(), MUTANT_ARRAY_KEEPS_CAPACITY);
+}
+
+/* Leaves the begin as it was. */
+void bb_mutant_heap_array_from_getter_keeps_begin(struct mutant_heap_array *array)
+{
+    mutant_heap_array_construct(array, mutant_heap_array_getter_heap(), MUTANT_ARRAY_KEEPS_BEGIN);
+}
+
+/* Clears the first word too. */
+void bb_mutant_heap_array_from_getter_clears_first_word(struct mutant_heap_array *array)
+{
+    mutant_heap_array_construct(array, mutant_heap_array_getter_heap(), MUTANT_ARRAY_CLEARS_FIRST_WORD);
+}
+
+/* Keeps no allocator. */
+void bb_mutant_heap_array_from_getter_no_allocator(struct mutant_heap_array *array)
+{
+    mutant_heap_array_construct(array, mutant_heap_array_getter_heap(), MUTANT_ARRAY_NO_ALLOCATOR);
+}
+
+/* Builds the array on the heap in the second argument register instead of the getter's. */
+void bb_mutant_heap_array_from_getter_uses_argument(struct mutant_heap_array *array, struct mutant_list_allocator *heap)
+{
+    mutant_heap_array_construct(array, heap, MUTANT_ARRAY_NO_FAULT);
+}
+
+/* Builds the array on the given heap without checking it. */
+void bb_mutant_heap_array_given_skips_heap_check(struct mutant_heap_array *array, struct mutant_list_allocator *heap)
+{
+    mutant_heap_array_construct(array, heap, MUTANT_ARRAY_SKIPS_HEAP_CHECK);
+}
+
+/* Clears the end before the heap check. */
+void bb_mutant_heap_array_given_clears_before_check(struct mutant_heap_array *array, struct mutant_list_allocator *heap)
+{
+    mutant_heap_array_construct(array, heap, MUTANT_ARRAY_CLEARS_BEFORE_CHECK);
+}
+
+/* Leaves the capacity end as it was. */
+void bb_mutant_heap_array_given_keeps_capacity(struct mutant_heap_array *array, struct mutant_list_allocator *heap)
+{
+    mutant_heap_array_construct(array, heap, MUTANT_ARRAY_KEEPS_CAPACITY);
+}
+
+/* Leaves the begin as it was. */
+void bb_mutant_heap_array_given_keeps_begin(struct mutant_heap_array *array, struct mutant_list_allocator *heap)
+{
+    mutant_heap_array_construct(array, heap, MUTANT_ARRAY_KEEPS_BEGIN);
+}
+
+/* Clears the first word too. */
+void bb_mutant_heap_array_given_clears_first_word(struct mutant_heap_array *array, struct mutant_list_allocator *heap)
+{
+    mutant_heap_array_construct(array, heap, MUTANT_ARRAY_CLEARS_FIRST_WORD);
+}
+
+/* Keeps no allocator. */
+void bb_mutant_heap_array_given_no_allocator(struct mutant_heap_array *array, struct mutant_list_allocator *heap)
+{
+    mutant_heap_array_construct(array, heap, MUTANT_ARRAY_NO_ALLOCATOR);
+}
+
+/* Builds the array on the getter's heap instead of the one it is given. */
+void bb_mutant_heap_array_given_uses_getter(struct mutant_heap_array *array, struct mutant_list_allocator *heap)
+{
+    (void)heap;
+    mutant_heap_array_construct(array, mutant_heap_array_getter_heap(), MUTANT_ARRAY_NO_FAULT);
+}
