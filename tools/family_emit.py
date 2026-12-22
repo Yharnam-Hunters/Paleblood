@@ -1408,6 +1408,13 @@ def release_member_template(offset: int) -> dict:
 
 
 MATCHING_TEMPLATES['releases_member_at_0x20_through_0x01401720'] = release_member_template(0x20)
+# The length error of vector<T> (replacement in game/engine/throws_vector_too_long.cpp).
+MATCHING_TEMPLATES['throws_vector_too_long'] = {
+    'header': '// Vector length errors: the C++ library\'s length error 0x02fbf1b8 with "vector<T> too long" (0x04d40ada).\n',
+    'shared': ('__attribute__((noreturn)) void throw_length_error(const char *message);\n'
+               'extern const char vector_too_long_message[];\n'),
+    'single': 'void {symbol}(void)\n{{\n    throw_length_error(vector_too_long_message);\n}}\n',
+}
 MATCHING_TEMPLATES['reports_fatal_error_line_0xad'] = {
     'header': '// The fatal error report 0x024b55b0 with no file, the line 0xad and the message 0x04b38390.\n',
     'shared': ('void fatal_error(const char *file, int line, const char *message, ...);\n'

@@ -842,6 +842,19 @@ def fatal_error_cases(address: str, value: int | None) -> list[dict]:
 
 
 
+LENGTH_ERROR = '0x02fbf1b8'
+
+
+def length_error_cases(address: str, value: int | None) -> list[dict]:
+    """The length error (a stub that does not return, comparing the message); two entry states."""
+    out = []
+    for seed in (3, 5):
+        case = small_case(address, f'throws_{seed}', 'void', {'rdi': f'0x{seed:x}{seed:x}{seed:x}'}, {})
+        case['stubs'].append({'address': LENGTH_ERROR, 'argc': 1, 'argi': [0], 'noreturn': True})
+        out.append(case)
+    return out
+
+
 def resolve_slot_cases(slot: int):
     """Kinds and indices (the index sign-extended) resolved by a stub comparing the context, the
     kind and the index; the resolved object's slot (a stub comparing it and the context) returns
@@ -1185,6 +1198,7 @@ CASES = {'initialize_static_wide_string': static_wide_string_cases,
          'finds_path_entry_by_text': path_entry_find_cases,
          'adds_reference_on_interface_id_0x04b2f320': interface_id_cases,
          'reports_fatal_error_line_0xad': fatal_error_cases,
+         'throws_vector_too_long': length_error_cases,
          'resolves_kind_and_index_then_calls_slot_0x38': resolve_slot_cases(0x38),
          'resolves_kind_and_index_then_calls_slot_0x58': resolve_slot_cases(0x58),
          'resolves_kind_and_index_then_calls_slot_0x60': resolve_slot_cases(0x60),
@@ -1659,6 +1673,8 @@ MUTANTS = {
     'finds_path_entry_by_text': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'adds_reference_on_interface_id_0x04b2f320': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'reports_fatal_error_line_0xad': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
+    # Returning instead of throwing, and the throw with the list's message.
+    'throws_vector_too_long': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_throws_list_too_long'],
     # No call; and the right resolver with each other slot's stand-in called.
     'resolves_kind_and_index_then_calls_slot_0x38': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_resolves_then_calls_slot_0x58', 'bb_mutant_resolves_then_calls_slot_0x60', 'bb_mutant_resolves_then_calls_slot_0x68'],
     'resolves_kind_and_index_then_calls_slot_0x58': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_resolves_then_calls_slot_0x38', 'bb_mutant_resolves_then_calls_slot_0x60', 'bb_mutant_resolves_then_calls_slot_0x68'],

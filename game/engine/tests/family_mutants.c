@@ -3527,3 +3527,15 @@ uint64_t bb_mutant_registry_0x01387f90_inverted(uint8_t *object, uint64_t second
     uint64_t result = mutant_registry_call(MUTANT_REGISTRY_0x01387f90, object + MUTANT_REGISTRY_OFFSET, second, third, fourth, fifth);
     return !(uint8_t)result;
 }
+
+/* -- the vector length error -- */
+
+enum { MUTANT_LENGTH_ERROR = 0x02fbf1b8, MUTANT_LIST_TOO_LONG_MESSAGE = 0x04d40378 };
+
+typedef void mutant_length_error(const char *message);
+
+/* The length error with the list's message instead of the vector's. */
+void bb_mutant_throws_list_too_long(void)
+{
+    ((mutant_length_error *)rt_guest(MUTANT_LENGTH_ERROR))((const char *)rt_guest(MUTANT_LIST_TOO_LONG_MESSAGE));
+}
