@@ -2,8 +2,6 @@
 # Cleanup: declare each once in a header next to its system and include it, then remove the line. This list may only
 # shrink. (the text after # is informational)
 0x005696e0  # game/engine/deleting_destructors.cpp:destructor_005696e0, game/engine/keyed_store_and_layout_block.cpp:destructor_005696e0, game/engine/member_destroying_destructors.cpp:destroy_base
-0x00819040  # game/ai/area_block_step.h:hk_array_reserve, game/physics/instance_construct_helpers.cpp:hk_array_reserve
-0x00819100  # game/engine/instance_update.cpp:grow_list, game/physics/controller_body_set.cpp:hk_array_reserve_more
 0x00829a90  # game/frame_timing/part_0x10_update.cpp:allocator_free_headed, game/loading/fios.h:allocator_free_headed
 0x0139cd80  # game/ai/area_block_step.h:debug_menu_add, game/ai/debug_display.cpp:debug_menu_add
 0x013a2a00  # game/ai/debug_display.cpp:debug_menu_find, game/menu/scaleform_glue.h:registry_find
@@ -92,7 +90,6 @@
 0x02fbff08  # game/engine/pthread_mutex.h:sce_mutex_unlock, game/kernel/light_mutex.cpp:sce_mutex_unlock, game/kernel/pthread_mutex.cpp:sce_mutex_unlock
 0x02fc0ca8  # game/engine/allocator_of.cpp:sce_rwlock_unlock, game/engine/heap_manager_register_area.cpp:sce_rwlock_unlock, game/kernel/read_write_lock.cpp:sce_rwlock_unlock
 0x02fc0cb8  # game/kernel/light_mutex.cpp:sce_mutex_trylock, game/kernel/pthread_mutex.cpp:sce_mutex_trylock
-0x02fd5280  # game/camera/update/subject_transform.h:transform_scale, game/physics/instance_construct_helpers.cpp:unit_scale
 0x04b37dc0  # game/ai/debug_display.cpp:incompatible_heap_message, game/character/frame_update.cpp:message_invalid_heap, game/engine/static_wide_string.h:invalid_heap_message, game/frame_timing/fixed_step_helpers.cpp:message_incompatible_heap, game/frame_timing/fixed_step_states.cpp:message_incompatible_heap, game/frame_timing/handle_pass_on.cpp:message_incompatible_heap, game/physics/instance_construct.cpp:message_invalid_heap
 0x04b388a8  # game/character/gaitem_handle.cpp:empty_message, game/engine/empty_message.h:empty_message, game/engine/instance_update.cpp:empty_message
 0x04d35616  # game/character/gaitem_handle.cpp:gaitem_manager_name, game/character/gaitem_handle.h:gaitem_manager_name
@@ -135,7 +132,7 @@
 0x057e40f8  # game/engine/thread_allocator_free.h:thread_allocator_offset, game/frame_timing/part_0x10_update.cpp:thread_allocator_offset, game/loading/fios.h:thread_allocator_offset, game/physics/instance_construct.cpp:thread_allocator_offset
 0x057e4568  # game/engine/temporary_heap.h:thread_heap_offset, game/loading/disk_file_device.h:thread_heap_offset
 0x057e7320  # game/engine/array_resize_families.cpp:array_heap, game/engine/block_at_0xa0_family.cpp:global_allocator, game/engine/deleting_destructors.cpp:object_allocator, game/engine/heap_buffer_owner_families.cpp:global_heap, game/engine/keyed_store_and_layout_block.cpp:object_allocator, game/engine/member_destroying_destructors.cpp:object_allocator, game/engine/scaleform_member_release.cpp:object_allocator
-0x058018b0  # game/ai/area_block_step.h:shape_heap, game/engine/block_init_and_owned_release_families.cpp:storage_allocator, game/engine/instance_update.cpp:list_allocator, game/engine/small_relative_families.cpp:havok_heap, game/physics/controller_body_set.cpp:shape_heap, game/physics/instance_construct.cpp:shape_heap, game/physics/instance_construct_helpers.cpp:shape_heap
+0x058018b0  # game/ai/area_block_step.h:shape_heap, game/engine/block_init_and_owned_release_families.cpp:storage_allocator, game/engine/instance_update.cpp:list_allocator, game/engine/small_relative_families.cpp:havok_heap, game/physics/instance_construct.cpp:shape_heap
 0x058b3570  # game/ai/area_block_step.h:debug_menu_manager_instance, game/ai/debug_display.cpp:debug_menu_manager_instance, game/engine/debug_menu_entry_family.cpp:debug_menu_manager_instance, game/menu/scaleform_glue.h:named_resource_registry
 0x0593b0a0  # game/ai/debug_display.cpp:world_ai_manager_instance, game/ai/goals.h:world_ai_manager_instance
 0x0593d700  # game/ai/sight.cpp:physics_manager_instance, game/physics/instance_construct.cpp:physics_manager_instance
