@@ -215,7 +215,7 @@ initializes_owner_block_pointers_to_0x05acd45c_and_0x05acd1bc,
 initializes_owner_block_first_pointer_to_0x05ac74a3, destroys_pair_owner_with_vtable_0x0570fb90,
 destroys_entry_storage_with_vtable_0x057045e0, deletes_entry_storage_owner_with_vtable_0x057045e0
 and releases_counted_object_at_0x10
-(block_init_and_owned_release_families.cpp): the copies of six short functions. Their cases are
+(block_init_and_owned_release_families.cpp): the copies of seven short functions. Their cases are
 block_init_and_owned_release_family_cases.py's, at each member's own address.
 
 frees_8_byte_block_through_0x05ac8288, frees_sized_block_aligned_8_through_0x05ac8288,
@@ -1148,6 +1148,7 @@ def entry_store_cases(address: str, value: int | None) -> list[dict]:
         args = {'rdi': 'buf:store', 'rsi': 'buf:key', 'rdx': f'0x{0xabcdef01 << 32 | (seed << 8 | 0x10):x}',
                 'rcx': f'0x{0x12345678 << 16 | seed << 4:x}'}
         out.append(make_case(address, case_id, 'i32', args, buffers, memory, stubs))
+    out.append(moved_end_case(out[0], 'node'))
     return out
 
 
@@ -1156,7 +1157,7 @@ def plain_entry_store_cases(address: str, value: int | None) -> list[dict]:
     node, so a store that reads the end at +0x38 or passes the tree at +0x30 shows. The key found
     or absent (then inserted: a stub recording the new entry's key, null data and zero size, and
     writing the inserted node); the size's high bits are not stored; the end node and the decoy
-    stay unchanged."""
+    stay unchanged. Two cases move the end node during the lookup (moved_end_case)."""
     out = []
     for case_id, found, seed in (('found', 'node', 3), ('absent', 'end_node', 5), ('found_decoy', 'decoy', 7),
                                  ('absent_high_bits', 'end_node', 9), ('found_high_bits', 'node', 11)):
@@ -1176,7 +1177,23 @@ def plain_entry_store_cases(address: str, value: int | None) -> list[dict]:
         args = {'rdi': 'buf:store', 'rsi': 'buf:key', 'rdx': f'0x{high << 32 | (seed << 8 | 0x10):x}',
                 'rcx': f'0x{0x12345678 << 16 | seed << 4:x}'}
         out.append(make_case(address, case_id, 'i32', args, buffers, memory, stubs))
+    out += [moved_end_case(case, end) for case, end in ((out[0], 'node'), (out[1], 'decoy'))]
     return out
+
+
+def moved_end_case(case: dict, end: str) -> dict:
+    """CASE with the lookup also storing END as the tree's end node (+8 of the tree, its second
+    argument): the store compares the found node with the end read after the lookup, so the found
+    node becoming the end inserts, and the end moving away stores into the old end node."""
+    moved = copy.deepcopy(case)
+    moved['id'] = f"{case['id']}_end_moved_to_{end}"
+    moved['stubs'][0]['writes'].append({'arg': 1, 'offset': 8, 'pointer': end})
+    if end == 'node':
+        moved['buffers'].setdefault('inserted', filled(0x41, 0x30))
+        moved['stubs'].insert(1, {'address': INSERT_ENTRY, 'argc': 3, 'argi': [1], 'ret': 0x77,
+                                  'argmem': [{'arg': 2, 'offset': 0, 'size': 0x1c}],
+                                  'writes': [{'arg': 0, 'offset': 0x10, 'pointer': 'inserted'}]})
+    return moved
 
 
 # (case id, layout kind results, count): the kind (& ~1) 4 gives three elements per count; 6 on
@@ -1815,7 +1832,7 @@ MUTANTS = {
     'queries_interface_0x04b2f0f0_or_0x04b2f320': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'copies_entry_found_by_key_at_0x30': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'stores_entry_by_key_at_0x30': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
-    'stores_entry_by_key_at_0x28': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_plain_store_tree_at_0x30', 'bb_mutant_plain_store_end_at_0x38', 'bb_mutant_plain_store_always_inserts', 'bb_mutant_plain_store_never_inserts', 'bb_mutant_plain_store_entry_with_data', 'bb_mutant_plain_store_wide_size', 'bb_mutant_plain_store_returns_one'],
+    'stores_entry_by_key_at_0x28': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_plain_store_tree_at_0x30', 'bb_mutant_plain_store_end_at_0x38', 'bb_mutant_plain_store_always_inserts', 'bb_mutant_plain_store_never_inserts', 'bb_mutant_plain_store_entry_with_data', 'bb_mutant_plain_store_wide_size', 'bb_mutant_plain_store_returns_one', 'bb_mutant_plain_store_reads_end_first'],
     'frees_layout_block_align_16': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'frees_layout_block_align_4': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'allocates_layout_block_for_stored_count': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
@@ -3347,7 +3364,8 @@ def entry_storage_delete_cases(address: str, value: int | None) -> list[dict]:
     """deletes_entry_storage_owner_with_vtable_0x057045e0: every case of the destructor, then the
     thread allocator's sized free (thread_free_case's setup), which records the whole destroyed
     owner, so a free made before the destructor finishes shows. The owner gives its own size or
-    size_default (then 0x50); the free's answer is returned."""
+    size_default (then 0x50); the free's answer is returned. Two cases change the size or the
+    thread allocator during the destructor (late_read_case)."""
     out = []
     headers = (0x0060_0002, SIZE_DEFAULT << 16 | 1, 0xfffe_0000, SIZE_DEFAULT << 16)
     for n, case in enumerate(_block_init('storage_cases')(address, value)):
@@ -3362,7 +3380,28 @@ def entry_storage_delete_cases(address: str, value: int | None) -> list[dict]:
         free['argmem'] = [{'arg': 1, 'offset': 0, 'size': ENTRY_OWNER_RECORDED}]
         case['stubs'] = case['stubs'] + [free, {'address': SIZED_FREE, 'argc': 3, 'ret': '0x0'}]
         out.append(case)
+    out += [late_read_case(out[0], 'header'), late_read_case(out[0], 'allocator')]
     return out
+
+
+ENTRY_OWNER_LATE_HEADER = 0x0030_0005   # another allocation size (0x30) than headers[0]
+
+
+def late_read_case(case: dict, field: str) -> dict:
+    """CASE (one whose destructor frees its storage) with that storage free also storing a new
+    FIELD: 'header' the owner's count and allocation size, 'allocator' another thread allocator
+    in the holder. The delete reads both only after the destructor, so the thread free shows the
+    new size or the new allocator."""
+    late = copy.deepcopy(case)
+    late['id'] = f"{case['id']}_{field}_changed_by_destructor"
+    if field == 'header':
+        write = {'addr': f'buf:owner+{ENTRY_OWNER_HEADER:#x}', 'bytes': ENTRY_OWNER_LATE_HEADER.to_bytes(4, 'little').hex()}
+    else:
+        late['buffers']['late_allocator'] = {'size': 0x10}
+        late['memory'].append({'addr': 'buf:late_allocator', 'pointer': 'allocator_vt'})
+        write = {'addr': 'buf:holder+0x58', 'pointer': 'late_allocator'}
+    late['stubs'][0].setdefault('writes', []).append(write)
+    return late
 
 
 CASES.update({
@@ -3383,7 +3422,7 @@ MUTANTS.update({
     'initializes_owner_block_first_pointer_to_0x05ac74a3': ['bb_mutant_does_nothing', 'bb_mutant_init_block_one_keeps_0x70', 'bb_mutant_init_block_returns_one'],
     'destroys_pair_owner_with_vtable_0x0570fb90': ['bb_mutant_does_nothing', 'bb_mutant_pair_owner_second_early', 'bb_mutant_pair_owner_first_cleared_late', 'bb_mutant_pair_owner_no_final_clear'],
     'destroys_entry_storage_with_vtable_0x057045e0': ['bb_mutant_does_nothing', 'bb_mutant_entry_storage_skips_zero_count', 'bb_mutant_entry_storage_wide_bytes', 'bb_mutant_entry_storage_clears_0x20_late', 'bb_mutant_entry_storage_keeps_count'],
-    'deletes_entry_storage_owner_with_vtable_0x057045e0': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_entry_owner_delete_frees_first', 'bb_mutant_entry_owner_delete_skips_destroy', 'bb_mutant_entry_owner_delete_skips_free', 'bb_mutant_entry_owner_delete_class_size_0x48', 'bb_mutant_entry_owner_delete_ignores_own_size', 'bb_mutant_entry_owner_delete_keeps_count'],
+    'deletes_entry_storage_owner_with_vtable_0x057045e0': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_entry_owner_delete_frees_first', 'bb_mutant_entry_owner_delete_skips_destroy', 'bb_mutant_entry_owner_delete_skips_free', 'bb_mutant_entry_owner_delete_class_size_0x48', 'bb_mutant_entry_owner_delete_ignores_own_size', 'bb_mutant_entry_owner_delete_keeps_count', 'bb_mutant_entry_owner_delete_reads_size_first', 'bb_mutant_entry_owner_delete_reads_allocator_first'],
     'releases_counted_object_at_0x10': ['bb_mutant_does_nothing', 'bb_mutant_counted_0x10_field_once', 'bb_mutant_counted_0x10_counts_once', 'bb_mutant_counted_0x10_weak_zero', 'bb_mutant_counted_0x10_keeps_pointer'],
 })
 

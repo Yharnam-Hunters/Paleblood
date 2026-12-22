@@ -25,7 +25,9 @@ bool has_stored_extremes(Storage *object)
 
 float stored_extreme(const Storage *object, int32_t which)
 {
-    return elements_of(object)[object->count * static_cast<int32_t>(elements_per_entry) + which];
+    // count * 3 + which wraps in 32 bits before the index is sign-extended.
+    uint32_t index = static_cast<uint32_t>(object->count) * elements_per_entry + static_cast<uint32_t>(which);
+    return elements_of(object)[static_cast<int32_t>(index)];
 }
 
 }  // namespace

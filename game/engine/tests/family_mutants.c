@@ -6679,22 +6679,28 @@ enum mutant_float_extreme_error {
     MUTANT_FLOAT_EXTREME_ZERO_COUNT,      /* a count below 1 gives 0 */
     MUTANT_FLOAT_EXTREME_STRIDE_2,        /* stored extremes at count * 2 */
     MUTANT_FLOAT_EXTREME_MISSES_LAST,     /* stops before the last value */
+    MUTANT_FLOAT_EXTREME_COUNT_FIRST,     /* reads the count before the kind call */
+    MUTANT_FLOAT_EXTREME_VALUES_FIRST,    /* reads the values pointer before the kind call */
 };
 
 static float mutant_float_extreme(struct mutant_float_values *object, int largest, enum mutant_float_extreme_error error)
 {
+    const int32_t early_count = object->count;
+    const float *const early_values = object->values;
     const int32_t kind = object->vtable->kind(object, error == MUTANT_FLOAT_EXTREME_KIND_ARGUMENT ? 1 : 0);
+    const int32_t count = error == MUTANT_FLOAT_EXTREME_COUNT_FIRST ? early_count : object->count;
+    const float *const values = error == MUTANT_FLOAT_EXTREME_VALUES_FIRST ? early_values : object->values;
     const int stored = error == MUTANT_FLOAT_EXTREME_KIND_6_ONLY ? kind == 6 : (kind & ~1) == 6;
     if (stored) {
         const int which = error == MUTANT_FLOAT_EXTREME_OTHER_STORED ? !largest : largest;
-        return object->values[object->count * (error == MUTANT_FLOAT_EXTREME_STRIDE_2 ? MUTANT_FLOAT_WRONG_STRIDE : MUTANT_FLOAT_STRIDE) + which];
+        return values[count * (error == MUTANT_FLOAT_EXTREME_STRIDE_2 ? MUTANT_FLOAT_WRONG_STRIDE : MUTANT_FLOAT_STRIDE) + which];
     }
-    if (error == MUTANT_FLOAT_EXTREME_ZERO_COUNT && object->count < 1)
+    if (error == MUTANT_FLOAT_EXTREME_ZERO_COUNT && count < 1)
         return 0.0f;
-    float best = object->values[0];
-    const int32_t end = error == MUTANT_FLOAT_EXTREME_MISSES_LAST ? object->count - 1 : object->count;
+    float best = values[0];
+    const int32_t end = error == MUTANT_FLOAT_EXTREME_MISSES_LAST ? count - 1 : count;
     for (int32_t i = 1; i < end; i++) {
-        const float value = object->values[i];
+        const float value = values[i];
         if (error == MUTANT_FLOAT_EXTREME_LIBRARY)
             best = largest ? __builtin_fmaxf(value, best) : __builtin_fminf(value, best);
         else if (error == MUTANT_FLOAT_EXTREME_LATER_TIE)
@@ -6721,6 +6727,10 @@ float bb_mutant_smallest_kind_argument_one(struct mutant_float_values *o) { retu
 float bb_mutant_smallest_scan_from_zero_count(struct mutant_float_values *o) { return mutant_float_extreme(o, 0, MUTANT_FLOAT_EXTREME_ZERO_COUNT); }
 float bb_mutant_smallest_stored_stride_2(struct mutant_float_values *o) { return mutant_float_extreme(o, 0, MUTANT_FLOAT_EXTREME_STRIDE_2); }
 float bb_mutant_smallest_misses_last(struct mutant_float_values *o) { return mutant_float_extreme(o, 0, MUTANT_FLOAT_EXTREME_MISSES_LAST); }
+float bb_mutant_largest_reads_count_first(struct mutant_float_values *o) { return mutant_float_extreme(o, 1, MUTANT_FLOAT_EXTREME_COUNT_FIRST); }
+float bb_mutant_largest_reads_values_first(struct mutant_float_values *o) { return mutant_float_extreme(o, 1, MUTANT_FLOAT_EXTREME_VALUES_FIRST); }
+float bb_mutant_smallest_reads_count_first(struct mutant_float_values *o) { return mutant_float_extreme(o, 0, MUTANT_FLOAT_EXTREME_COUNT_FIRST); }
+float bb_mutant_smallest_reads_values_first(struct mutant_float_values *o) { return mutant_float_extreme(o, 0, MUTANT_FLOAT_EXTREME_VALUES_FIRST); }
 
 /* resets_attachment_and_allocates_kind_sized_dword_storage (kind_sized_storage.cpp): clears the
    attachment's state (+0x20) and pointer (+0x28), stores the count, then allocates. */
@@ -6786,6 +6796,7 @@ typedef void (*plain_store_insert)(struct plain_store_iterator *, void *, const 
 enum plain_store_error {
     PLAIN_STORE_RIGHT, PLAIN_STORE_TREE_AT_0X30, PLAIN_STORE_END_AT_0X38, PLAIN_STORE_ALWAYS_INSERTS,
     PLAIN_STORE_NEVER_INSERTS, PLAIN_STORE_ENTRY_WITH_DATA, PLAIN_STORE_WIDE_SIZE, PLAIN_STORE_RETURNS_ONE,
+    PLAIN_STORE_END_FIRST,   /* reads the end node before the lookup */
 };
 
 static uint32_t mutant_plain_store(uint8_t *store, const uint8_t *key, uint64_t size, const void *data,
@@ -6794,9 +6805,12 @@ static uint32_t mutant_plain_store(uint8_t *store, const uint8_t *key, uint64_t 
     uint8_t *tree = store + (error == PLAIN_STORE_TREE_AT_0X30 ? PLAIN_STORE_WRONG_TREE : PLAIN_STORE_TREE);
     const unsigned end_offset = (error == PLAIN_STORE_END_AT_0X38 ? PLAIN_STORE_WRONG_TREE : PLAIN_STORE_TREE) + PLAIN_STORE_END_FROM_TREE;
     struct plain_store_node *end;
-    __builtin_memcpy(&end, store + end_offset, sizeof end);
+    if (error == PLAIN_STORE_END_FIRST)
+        __builtin_memcpy(&end, store + end_offset, sizeof end);
     struct plain_store_iterator found;
     ((plain_store_find)rt_guest(PLAIN_STORE_FIND))(&found, tree, key);
+    if (error != PLAIN_STORE_END_FIRST)
+        __builtin_memcpy(&end, store + end_offset, sizeof end);
     if (error == PLAIN_STORE_ALWAYS_INSERTS || (found.node == end && error != PLAIN_STORE_NEVER_INSERTS)) {
         struct plain_store_entry entry = {{0}, 0, 0};
         __builtin_memcpy(entry.key, key, PLAIN_STORE_KEY_SIZE);
@@ -6816,6 +6830,7 @@ static uint32_t mutant_plain_store(uint8_t *store, const uint8_t *key, uint64_t 
     return error == PLAIN_STORE_RETURNS_ONE;
 }
 
+uint32_t bb_mutant_plain_store_reads_end_first(uint8_t *s, const uint8_t *k, uint64_t n, const void *d) { return mutant_plain_store(s, k, n, d, PLAIN_STORE_END_FIRST); }
 uint32_t bb_mutant_plain_store_tree_at_0x30(uint8_t *s, const uint8_t *k, uint64_t n, const void *d) { return mutant_plain_store(s, k, n, d, PLAIN_STORE_TREE_AT_0X30); }
 uint32_t bb_mutant_plain_store_end_at_0x38(uint8_t *s, const uint8_t *k, uint64_t n, const void *d) { return mutant_plain_store(s, k, n, d, PLAIN_STORE_END_AT_0X38); }
 uint32_t bb_mutant_plain_store_always_inserts(uint8_t *s, const uint8_t *k, uint64_t n, const void *d) { return mutant_plain_store(s, k, n, d, PLAIN_STORE_ALWAYS_INSERTS); }
@@ -6837,7 +6852,7 @@ uint32_t bb_mutant_plain_store_returns_one(uint8_t *s, const uint8_t *k, uint64_
 
 typedef uint64_t (*mutant_entry_owner_free)(void *allocator, void *object, uint64_t size);
 
-static uint64_t mutant_entry_owner_thread_free(void *object, uint32_t class_size, int ignore_own_size)
+static void **mutant_entry_owner_allocator(void)
 {
     uint8_t *thread;
     __asm__ volatile("movq %%gs:0, %0" : "=r"(thread));
@@ -6847,11 +6862,26 @@ static uint64_t mutant_entry_owner_thread_free(void *object, uint32_t class_size
     __builtin_memcpy(&holder, thread + offset, sizeof holder);
     void **allocator;
     __builtin_memcpy(&allocator, holder + MUTANT_ENTRY_OWNER_HOLDER_ALLOCATOR, sizeof allocator);
-    void **vtable = (void **)allocator[0];
+    return allocator;
+}
+
+static uint32_t mutant_entry_owner_bytes(const void *object, uint32_t class_size, int ignore_own_size)
+{
     uint16_t size;
-    __builtin_memcpy(&size, (uint8_t *)object + MUTANT_ENTRY_OWNER_SIZE_AT, sizeof size);
-    const uint32_t bytes = size != MUTANT_ENTRY_OWNER_SIZE_DEFAULT && !ignore_own_size ? size : class_size;
+    __builtin_memcpy(&size, (const uint8_t *)object + MUTANT_ENTRY_OWNER_SIZE_AT, sizeof size);
+    return size != MUTANT_ENTRY_OWNER_SIZE_DEFAULT && !ignore_own_size ? size : class_size;
+}
+
+static uint64_t mutant_entry_owner_free_with(void **allocator, void *object, uint32_t bytes)
+{
+    void **vtable = (void **)allocator[0];
     return ((mutant_entry_owner_free)vtable[MUTANT_ENTRY_OWNER_FREE_SLOT])(allocator, object, bytes);
+}
+
+static uint64_t mutant_entry_owner_thread_free(void *object, uint32_t class_size, int ignore_own_size)
+{
+    void **allocator = mutant_entry_owner_allocator();
+    return mutant_entry_owner_free_with(allocator, object, mutant_entry_owner_bytes(object, class_size, ignore_own_size));
 }
 
 uint64_t bb_mutant_entry_owner_delete_frees_first(struct mutant_entry_storage_owner *owner)
@@ -6888,4 +6918,19 @@ uint64_t bb_mutant_entry_owner_delete_keeps_count(struct mutant_entry_storage_ow
 {
     mutant_entry_storage(owner, 0, 0, 0, 0);
     return mutant_entry_owner_thread_free(owner, MUTANT_ENTRY_OWNER_SIZE, 0);
+}
+
+/* These read the allocation size, or the thread allocator, before the destructor runs. */
+uint64_t bb_mutant_entry_owner_delete_reads_size_first(struct mutant_entry_storage_owner *owner)
+{
+    const uint32_t bytes = mutant_entry_owner_bytes(owner, MUTANT_ENTRY_OWNER_SIZE, 0);
+    mutant_entry_storage(owner, 0, 0, 0, 1);
+    return mutant_entry_owner_free_with(mutant_entry_owner_allocator(), owner, bytes);
+}
+
+uint64_t bb_mutant_entry_owner_delete_reads_allocator_first(struct mutant_entry_storage_owner *owner)
+{
+    void **allocator = mutant_entry_owner_allocator();
+    mutant_entry_storage(owner, 0, 0, 0, 1);
+    return mutant_entry_owner_free_with(allocator, owner, mutant_entry_owner_bytes(owner, MUTANT_ENTRY_OWNER_SIZE, 0));
 }

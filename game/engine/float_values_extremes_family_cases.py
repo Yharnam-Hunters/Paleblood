@@ -9,7 +9,8 @@ kind. The values pointer points into the middle of a float buffer, so a negative
 kinds 6 and 7 reads before it, and the buffer holds count * 3 + 2 floats past it, so the stored
 extremes are always there. Value sets cover a strictly rising and falling run, the extreme first
 and last, ties of -0.0 and +0.0 (which one is kept shows in the bits), NaNs first and inside the
-run, and infinities.
+run, and infinities. Four cases have the kind call store a new count or values pointer, which
+the functions read only after it.
 """
 import struct
 
@@ -32,10 +33,22 @@ def _filler(count: int, seed: int) -> list[float]:
 
 
 def extremes_case(address: str, case_id: str, kind: int, count: int, values: list[float],
-                  seed: int = 1) -> dict:
-    after = max(len(values), max(count, 0) * 3 + 2, 1)
+                  seed: int = 1, rewrite: dict | None = None) -> dict:
+    """REWRITE has the kind stub store into the object, so a body reading a field before the
+    kind call reads the old value: 'count' a new count, 'values_from' a values pointer that many
+    floats further on."""
+    rewrite = rewrite or {}
+    after = max(len(values), max(count, rewrite.get('count', 0), 0) * 3 + 2 + rewrite.get('values_from', 0), 1)
     floats = _filler(VALUES_BEFORE, seed) + values + _filler(after - len(values), seed + 1)
     kind_stub = {'address': KIND, 'argc': 2, 'argi': [0], 'argu32': [1], 'ret': hex(kind & 0xffffffff)}
+    writes = []
+    if 'count' in rewrite:
+        writes.append({'arg': 0, 'offset': COUNT_OFFSET, 'bytes': struct.pack('<i', rewrite['count']).hex()})
+    if 'values_from' in rewrite:
+        writes.append({'arg': 0, 'offset': VALUES_OFFSET,
+                       'pointer': f"values+{(VALUES_BEFORE + rewrite['values_from']) * 4:#x}"})
+    if writes:
+        kind_stub['writes'] = writes
     return {'schema': 1, 'address': address, 'id': case_id, 'returns': 'f32',
             'buffers': {'object': {'size': OBJECT_SIZE, 'bytes': bytes((seed * 5 + i) & 0xff for i in range(OBJECT_SIZE)).hex()},
                         'vtable': {'size': KIND_SLOT + 8},
@@ -73,6 +86,12 @@ def extremes_cases(address: str, value: int | None) -> list[dict]:
         out.append(extremes_case(address, f'scan_count_{count}', 3, count, values, 4))
         for kind in (6, 7):
             out.append(extremes_case(address, f'stored_kind_{kind}_count_{count}', kind, count, values, 5))
+    for kind in (3, 6):
+        values = _filler(24, 6 + kind)
+        out.append(extremes_case(address, f'kind_{kind}_count_changed_by_kind_call', kind, 2, values, 6,
+                                 {'count': 5}))
+        out.append(extremes_case(address, f'kind_{kind}_values_moved_by_kind_call', kind, 4, values, 7,
+                                 {'values_from': 3}))
     return out
 
 
@@ -80,8 +99,10 @@ CASES = {LARGEST: extremes_cases, SMALLEST: extremes_cases}
 MUTANTS = {
     LARGEST: ['bb_mutant_does_nothing', 'bb_mutant_largest_keeps_later_tie', 'bb_mutant_largest_fmax',
               'bb_mutant_largest_stored_minimum', 'bb_mutant_largest_kind_6_only', 'bb_mutant_largest_kind_argument_one',
-              'bb_mutant_largest_scan_from_zero_count', 'bb_mutant_largest_stored_stride_2', 'bb_mutant_largest_misses_last'],
+              'bb_mutant_largest_scan_from_zero_count', 'bb_mutant_largest_stored_stride_2', 'bb_mutant_largest_misses_last',
+              'bb_mutant_largest_reads_count_first', 'bb_mutant_largest_reads_values_first'],
     SMALLEST: ['bb_mutant_does_nothing', 'bb_mutant_smallest_keeps_later_tie', 'bb_mutant_smallest_fmin',
                'bb_mutant_smallest_stored_maximum', 'bb_mutant_smallest_kind_6_only', 'bb_mutant_smallest_kind_argument_one',
-               'bb_mutant_smallest_scan_from_zero_count', 'bb_mutant_smallest_stored_stride_2', 'bb_mutant_smallest_misses_last'],
+               'bb_mutant_smallest_scan_from_zero_count', 'bb_mutant_smallest_stored_stride_2', 'bb_mutant_smallest_misses_last',
+               'bb_mutant_smallest_reads_count_first', 'bb_mutant_smallest_reads_values_first'],
 }
