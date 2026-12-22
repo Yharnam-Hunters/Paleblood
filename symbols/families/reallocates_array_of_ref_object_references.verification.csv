@@ -1,5 +1,5 @@
 function,cases,option,total,passed,failed,quarantined,source,date
-engine_reallocates_array_of_ref_object_references_02156a20,edge,,18,18,0,0,1315c82753278d34,2026-12-22
-engine_reallocates_array_of_ref_object_references_02272210,edge,,18,18,0,0,1315c82753278d34,2026-12-22
-engine_reallocates_array_of_ref_object_references_02276f50,edge,,18,18,0,0,1315c82753278d34,2026-12-22
-engine_reallocates_array_of_ref_object_references_022772b0,edge,,18,18,0,0,1315c82753278d34,2026-12-22
+engine_reallocates_array_of_ref_object_references_02156a20,edge,,20,20,0,0,1315c82753278d34,2026-12-22
+engine_reallocates_array_of_ref_object_references_02272210,edge,,20,20,0,0,1315c82753278d34,2026-12-22
+engine_reallocates_array_of_ref_object_references_02276f50,edge,,20,20,0,0,1315c82753278d34,2026-12-22
+engine_reallocates_array_of_ref_object_references_022772b0,edge,,20,20,0,0,1315c82753278d34,2026-12-22

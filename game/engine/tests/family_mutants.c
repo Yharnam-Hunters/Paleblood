@@ -1200,6 +1200,7 @@ enum mutant_counted_fault {
     MUTANT_COUNTED_REREAD_END,
     MUTANT_COUNTED_FREE_EARLY,
     MUTANT_COUNTED_NEVER_REPORTS,
+    MUTANT_COUNTED_RANGE_BEFORE_ALLOCATION,
 };
 
 static void mutant_ref_object_release(struct mutant_counted_object *object, enum mutant_counted_fault fault)
@@ -1245,9 +1246,12 @@ static void mutant_counted_references(struct mutant_resize_array *array, uint64_
 {
     const struct mutant_resize_allocator_vtable *vtable =
         *(const struct mutant_resize_allocator_vtable **)array->allocator;
+    uint8_t *const early_begin = array->begin;
+    uint8_t *const early_end = array->end;
     uint8_t *buffer = vtable->allocate(array->allocator, capacity * MUTANT_COUNTED_REFERENCE, MUTANT_COUNTED_REFERENCE_ALIGN);
-    uint8_t *const begin = array->begin;
-    uint8_t *const end = array->end;
+    const int early = fault == MUTANT_COUNTED_RANGE_BEFORE_ALLOCATION;
+    uint8_t *const begin = early ? early_begin : array->begin;
+    uint8_t *const end = early ? early_end : array->end;
     void *const allocator = array->allocator;
     uint8_t *to = buffer;
     for (uint8_t *from = begin; from != end; from += MUTANT_COUNTED_REFERENCE, to += MUTANT_COUNTED_REFERENCE) {
@@ -1318,6 +1322,18 @@ void bb_mutant_counted_references_reread_end(struct mutant_resize_array *array, 
 void bb_mutant_counted_references_free_early(struct mutant_resize_array *array, uint64_t capacity)
 {
     mutant_counted_references(array, capacity, MUTANT_COUNTED_FREE_EARLY, 0);
+}
+
+/* Reads the begin and end before the allocation. */
+void bb_mutant_counted_references_range_before_allocation(struct mutant_resize_array *array, uint64_t capacity)
+{
+    mutant_counted_references(array, capacity, MUTANT_COUNTED_RANGE_BEFORE_ALLOCATION, 0);
+}
+
+/* Reads the begin and end before the allocation. */
+void bb_mutant_ref_object_references_range_before_allocation(struct mutant_resize_array *array, uint64_t capacity)
+{
+    mutant_counted_references(array, capacity, MUTANT_COUNTED_RANGE_BEFORE_ALLOCATION, 1);
 }
 
 /* Copies the DLReferenceCountObject references without retaining them. */
