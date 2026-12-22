@@ -132,6 +132,11 @@ engine array's constructors on the heap 0x010886c0 returns and on a given heap
 (constructs_array_on_heap.cpp). Their cases are array_construct_family_cases.py's: a valid or
 invalid heap, the fatal error returning or not, and the getter not returning.
 
+clears_array_of_shared_text_entries: the copies of an object's clear of its shared text entries
+(clears_array_of_shared_text_entries.cpp). Their cases are shared_text_entries_family_cases.py's:
+null entries, last, shared, zero and many references, texts shared by two entries, inline and
+heap strings at the capacity boundary, empty and long arrays.
+
 The kind-sized storage families (game/engine/kind_sized_storage.cpp) run every kind and count rule
 (kinds 4 and 6 with and without the ignored low bit, other kinds, a second answer that differs from
 the first, empty, negative and wrapping counts), kind calls that change the count, the vtable or
@@ -3458,3 +3463,8 @@ MUTANTS.update(_vector_bound.MUTANTS)
 _array_construct = _load('array_construct_family_cases')
 CASES.update(_array_construct.CASES)
 MUTANTS.update(_array_construct.MUTANTS)
+
+# The clear of an object's shared text entries (clears_array_of_shared_text_entries.cpp).
+_shared_text = _load('shared_text_entries_family_cases')
+CASES.update(_shared_text.CASES)
+MUTANTS.update(_shared_text.MUTANTS)

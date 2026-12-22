@@ -5595,3 +5595,159 @@ void bb_mutant_heap_array_given_uses_getter(struct mutant_heap_array *array, str
     (void)heap;
     mutant_heap_array_construct(array, mutant_heap_array_getter_heap(), MUTANT_ARRAY_NO_FAULT);
 }
+
+/* clears_array_of_shared_text_entries (clears_array_of_shared_text_entries.cpp). */
+#define MUTANT_SHARED_TEXT_HEAP 0x05940e10u
+#define MUTANT_SHARED_TEXT_INLINE_CAPACITY 8u
+#define MUTANT_SHARED_TEXT_SLOTS_BEFORE_FREE 14   /* free is slot 0x70 */
+
+enum mutant_shared_text_fault {
+    MUTANT_SHARED_TEXT_KEEPS_SECOND_WORD,
+    MUTANT_SHARED_TEXT_KEEPS_POINTER,
+    MUTANT_SHARED_TEXT_KEEPS_END,
+    MUTANT_SHARED_TEXT_FREES_INLINE_TEXT,
+    MUTANT_SHARED_TEXT_FREES_AT_TWO,
+    MUTANT_SHARED_TEXT_SKIPS_LAST,
+    MUTANT_SHARED_TEXT_LEAVES_TEXT_CAPACITY,
+    MUTANT_SHARED_TEXT_FREES_TO_STRING_ALLOCATOR,
+    MUTANT_SHARED_TEXT_KEEPS_DROPPED_POINTER,
+    MUTANT_SHARED_TEXT_SIXTEEN_BIT_COUNT,
+};
+
+struct mutant_shared_text_allocator;
+struct mutant_shared_text_allocator_vtable {
+    void *unused[MUTANT_SHARED_TEXT_SLOTS_BEFORE_FREE];
+    void (*free)(struct mutant_shared_text_allocator *allocator, void *data);
+};
+
+struct mutant_shared_text_allocator {
+    const struct mutant_shared_text_allocator_vtable *vtable;
+};
+
+struct mutant_shared_text {
+    uint64_t unknown_0x00;
+    union {
+        uint16_t inline_text[MUTANT_SHARED_TEXT_INLINE_CAPACITY];
+        void *heap;
+    };
+    uint64_t size;
+    uint64_t capacity;
+    struct mutant_shared_text_allocator *allocator;
+    uint64_t owns;
+    uint32_t references;
+};
+
+struct mutant_shared_text_entry {
+    struct mutant_shared_text *text;
+    uint64_t unknown_0x08;
+    uint64_t unknown_0x10;
+};
+
+struct mutant_shared_text_owner {
+    uint8_t unknown_0x00[0x18];
+    struct mutant_shared_text_entry *begin;
+    struct mutant_shared_text_entry *end;
+};
+
+static int mutant_shared_text_drop(struct mutant_shared_text *text, enum mutant_shared_text_fault fault)
+{
+    if (fault == MUTANT_SHARED_TEXT_SIXTEEN_BIT_COUNT) {
+        uint16_t *low = (uint16_t *)&text->references;
+        return --*low == 0;
+    }
+    --text->references;
+    return fault == MUTANT_SHARED_TEXT_FREES_AT_TWO ? text->references <= 1 : text->references == 0;
+}
+
+static void mutant_shared_text_clear(struct mutant_shared_text_owner *owner, enum mutant_shared_text_fault fault)
+{
+    struct mutant_shared_text_entry *end = owner->end;
+    if (fault == MUTANT_SHARED_TEXT_SKIPS_LAST && end != owner->begin)
+        --end;
+    for (struct mutant_shared_text_entry *entry = owner->begin; entry != end; ++entry) {
+        if (fault != MUTANT_SHARED_TEXT_KEEPS_SECOND_WORD)
+            entry->unknown_0x08 = 0;
+        struct mutant_shared_text *text = entry->text;
+        if (!text)
+            continue;
+        int last = mutant_shared_text_drop(text, fault);
+        if (last) {
+            struct mutant_shared_text_allocator *heap =
+                *(struct mutant_shared_text_allocator **)rt_guest(MUTANT_SHARED_TEXT_HEAP);
+            if (text->capacity >= MUTANT_SHARED_TEXT_INLINE_CAPACITY || fault == MUTANT_SHARED_TEXT_FREES_INLINE_TEXT)
+                text->allocator->vtable->free(text->allocator, text->heap);
+            if (fault != MUTANT_SHARED_TEXT_LEAVES_TEXT_CAPACITY)
+                text->capacity = MUTANT_SHARED_TEXT_INLINE_CAPACITY - 1;
+            text->size = 0;
+            text->inline_text[0] = 0;
+            if (fault == MUTANT_SHARED_TEXT_FREES_TO_STRING_ALLOCATOR)
+                heap = text->allocator;
+            heap->vtable->free(heap, text);
+        }
+        if (fault == MUTANT_SHARED_TEXT_KEEPS_POINTER || (fault == MUTANT_SHARED_TEXT_KEEPS_DROPPED_POINTER && !last))
+            continue;
+        entry->text = 0;
+    }
+    if (fault != MUTANT_SHARED_TEXT_KEEPS_END)
+        owner->end = owner->begin;
+}
+
+/* Leaves each entry's second word as it was. */
+void bb_mutant_shared_text_clear_keeps_second_word(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_KEEPS_SECOND_WORD);
+}
+
+/* Leaves each entry's text pointer as it was. */
+void bb_mutant_shared_text_clear_keeps_pointer(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_KEEPS_POINTER);
+}
+
+/* Leaves the array's end as it was. */
+void bb_mutant_shared_text_clear_keeps_end(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_KEEPS_END);
+}
+
+/* Frees the string's buffer even when its text is inline. */
+void bb_mutant_shared_text_clear_frees_inline_text(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_FREES_INLINE_TEXT);
+}
+
+/* Destroys a text when one reference is left. */
+void bb_mutant_shared_text_clear_frees_at_two(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_FREES_AT_TWO);
+}
+
+/* Stops before the last entry. */
+void bb_mutant_shared_text_clear_skips_last(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_SKIPS_LAST);
+}
+
+/* Leaves a destroyed string's capacity as it was. */
+void bb_mutant_shared_text_clear_leaves_text_capacity(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_LEAVES_TEXT_CAPACITY);
+}
+
+/* Frees the text to its string's allocator instead of the shared text heap. */
+void bb_mutant_shared_text_clear_frees_to_string_allocator(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_FREES_TO_STRING_ALLOCATOR);
+}
+
+/* Keeps the pointer of an entry whose text still has references. */
+void bb_mutant_shared_text_clear_keeps_dropped_pointer(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_KEEPS_DROPPED_POINTER);
+}
+
+/* Counts references in 16 bits. */
+void bb_mutant_shared_text_clear_sixteen_bit_count(struct mutant_shared_text_owner *owner)
+{
+    mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_SIXTEEN_BIT_COUNT);
+}
