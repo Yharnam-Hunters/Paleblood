@@ -56,25 +56,11 @@ uint64_t leaf_tail_calls_member_at_0x10_0x40(struct object_with_virtual_table *o
     return member->virtual_table[slot_0x40 / sizeof(forwarded_function)](member, second, third, fourth, fifth, sixth);
 }
 
-enum { slot_0x48 = 0x48 };
-uint64_t leaf_tail_calls_member_at_0x10_0x48(struct object_with_virtual_table *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
-{
-    struct object_with_virtual_table *member = *(struct object_with_virtual_table **)((uint8_t *)object + member_offset);
-    return member->virtual_table[slot_0x48 / sizeof(forwarded_function)](member, second, third, fourth, fifth, sixth);
-}
-
 enum { slot_0x50 = 0x50 };
 uint64_t leaf_tail_calls_member_at_0x10_0x50(struct object_with_virtual_table *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
 {
     struct object_with_virtual_table *member = *(struct object_with_virtual_table **)((uint8_t *)object + member_offset);
     return member->virtual_table[slot_0x50 / sizeof(forwarded_function)](member, second, third, fourth, fifth, sixth);
-}
-
-enum { slot_0x58 = 0x58 };
-uint64_t leaf_tail_calls_member_at_0x10_0x58(struct object_with_virtual_table *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
-{
-    struct object_with_virtual_table *member = *(struct object_with_virtual_table **)((uint8_t *)object + member_offset);
-    return member->virtual_table[slot_0x58 / sizeof(forwarded_function)](member, second, third, fourth, fifth, sixth);
 }
 
 enum { slot_0x60 = 0x60 };
@@ -96,11 +82,4 @@ uint64_t leaf_tail_calls_member_at_0x10_0x70(struct object_with_virtual_table *o
 {
     struct object_with_virtual_table *member = *(struct object_with_virtual_table **)((uint8_t *)object + member_offset);
     return member->virtual_table[slot_0x70 / sizeof(forwarded_function)](member, second, third, fourth, fifth, sixth);
-}
-
-enum { slot_0x78 = 0x78 };
-uint64_t leaf_tail_calls_member_at_0x10_0x78(struct object_with_virtual_table *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
-{
-    struct object_with_virtual_table *member = *(struct object_with_virtual_table **)((uint8_t *)object + member_offset);
-    return member->virtual_table[slot_0x78 / sizeof(forwarded_function)](member, second, third, fourth, fifth, sixth);
 }

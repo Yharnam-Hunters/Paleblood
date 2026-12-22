@@ -1,0 +1,12 @@
+address,name,date,reviewer,verdict,notes
+0x02d11b10,engine_syncs_selected_id_and_index_02d11b10,2026-12-17,independent AI review session,approved,"Byte-exact 11/11, 132 cases pass, 3/3 mutants killed; search loop matches the original; reviewer mutation caught"
+0x02d30600,engine_syncs_selected_id_and_index_02d30600,2026-12-17,independent AI review session,approved,"Byte-exact 11/11, 132 cases pass, 3/3 mutants killed; search loop matches the original; reviewer mutation caught"
+0x02d31460,engine_syncs_selected_id_and_index_02d31460,2026-12-17,independent AI review session,approved,"Byte-exact 11/11, 132 cases pass, 3/3 mutants killed; search loop matches the original; reviewer mutation caught"
+0x02d32880,engine_syncs_selected_id_and_index_02d32880,2026-12-17,independent AI review session,approved,"Byte-exact 11/11, 132 cases pass, 3/3 mutants killed; search loop matches the original; reviewer mutation caught"
+0x02d334c0,engine_syncs_selected_id_and_index_02d334c0,2026-12-17,independent AI review session,approved,"Byte-exact 11/11, 132 cases pass, 3/3 mutants killed; search loop matches the original; reviewer mutation caught"
+0x02d34320,engine_syncs_selected_id_and_index_02d34320,2026-12-17,independent AI review session,approved,"Byte-exact 11/11, 132 cases pass, 3/3 mutants killed; search loop matches the original; reviewer mutation caught"
+0x02d43600,engine_syncs_selected_id_and_index_02d43600,2026-12-17,independent AI review session,approved,"Byte-exact 11/11, 132 cases pass, 3/3 mutants killed; search loop matches the original; reviewer mutation caught"
+0x02d45fd0,engine_syncs_selected_id_and_index_02d45fd0,2026-12-17,independent AI review session,approved,"Byte-exact 11/11, 132 cases pass, 3/3 mutants killed; search loop matches the original; reviewer mutation caught"
+0x02d46c10,engine_syncs_selected_id_and_index_02d46c10,2026-12-17,independent AI review session,approved,"Byte-exact 11/11, 132 cases pass, 3/3 mutants killed; search loop matches the original; reviewer mutation caught"
+0x02d47a70,engine_syncs_selected_id_and_index_02d47a70,2026-12-17,independent AI review session,approved,"Byte-exact 11/11, 132 cases pass, 3/3 mutants killed; search loop matches the original; reviewer mutation caught"
+0x02d4bd00,engine_syncs_selected_id_and_index_02d4bd00,2026-12-17,independent AI review session,approved,"Byte-exact 11/11, 132 cases pass, 3/3 mutants killed; search loop matches the original; reviewer mutation caught"

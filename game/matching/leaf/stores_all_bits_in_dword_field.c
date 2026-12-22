@@ -6,16 +6,6 @@
 
 #include <stdint.h>
 
-enum { offset_0x4 = 0x4 };
-struct object_with_dword_at_0x4 {
-    uint8_t unknown_before_field[offset_0x4];
-    uint32_t field;
-} __attribute__((packed));
-void leaf_stores_all_bits_in_dword_field_0x4(struct object_with_dword_at_0x4 *object)
-{
-    object->field = UINT32_MAX;
-}
-
 enum { offset_0xc = 0xc };
 struct object_with_dword_at_0xc {
     uint8_t unknown_before_field[offset_0xc];
@@ -32,16 +22,6 @@ struct object_with_dword_at_0x10 {
     uint32_t field;
 } __attribute__((packed));
 void leaf_stores_all_bits_in_dword_field_0x10(struct object_with_dword_at_0x10 *object)
-{
-    object->field = UINT32_MAX;
-}
-
-enum { offset_0x2c = 0x2c };
-struct object_with_dword_at_0x2c {
-    uint8_t unknown_before_field[offset_0x2c];
-    uint32_t field;
-} __attribute__((packed));
-void leaf_stores_all_bits_in_dword_field_0x2c(struct object_with_dword_at_0x2c *object)
 {
     object->field = UINT32_MAX;
 }

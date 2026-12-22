@@ -20,10 +20,3 @@ uint64_t leaf_passes_flag_to_virtual_function_0x28(struct object_with_virtual_ta
     (void)third;
     return object->virtual_table[slot_0x28 / sizeof(forwarded_function)](object, second, flag_argument, fourth, fifth, sixth);
 }
-
-enum { slot_0x78 = 0x78 };
-uint64_t leaf_passes_flag_to_virtual_function_0x78(struct object_with_virtual_table *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
-{
-    (void)third;
-    return object->virtual_table[slot_0x78 / sizeof(forwarded_function)](object, second, flag_argument, fourth, fifth, sixth);
-}

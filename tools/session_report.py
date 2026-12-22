@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Write the session report a pull request carries (the PR template requires it).
 
-usage: session_report.py [--base origin/main] [--verify RESULT.json ...] [--captures DIR ...]
+usage: session_report.py [--base origin/main] [--verify RESULT.json ...] [--captures DIR ...] [--compact]
        session_report.py --check-body FILE      (CI: the PR body has a valid report)
 
 Compares symbols/functions.csv on this branch with the merge base: functions named (new rows),
@@ -14,6 +14,9 @@ symbols/verification.csv records that run's counts, never a failure that is not 
 Findings and open questions come from commit messages on the branch: lines starting with
 "Finding:" or "Question:". Prints Markdown to paste into the pull request, with a JSON block
 that tools can read back. No local paths are written.
+--compact keeps the report inside GitHub's pull request body limit (65,536 characters) when a
+branch changes many families: it leaves out each family's byte shape and each mutant's name, and
+sums the mutant runs in one line. Every field the checks below read stays.
 """
 import argparse
 import csv
@@ -28,6 +31,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 START, END = '<!-- session-report:start -->', '<!-- session-report:end -->'
 JSON_RE = re.compile(r'<!-- session-report-json\s*(\{.*?\})\s*-->', re.S)
+BODY_LIMIT = 65536      # GitHub refuses a longer pull request body
 
 
 def git(*args: str) -> str:
@@ -160,6 +164,31 @@ def notes(base: str) -> tuple:
     return findings, questions
 
 
+def compact(report: dict) -> dict:
+    """The report without the parts that only repeat what the branch already records: family byte
+    shapes (symbols/families.csv) and mutant names (the family's mutant list)."""
+    out = dict(report)
+    out['families'] = [{k: v for k, v in c.items() if k != 'shape'} for c in report.get('families', [])]
+    out['verify'] = [dict(v, mutants=[{k: m.get(k) for k in ('members', 'killed')} for m in v['mutants']])
+                     if v.get('mutants') else v for v in report['verify']]
+    return out
+
+
+def mutant_lines(report: dict) -> list:
+    """One line per mutant, or (compact reports, whose mutants carry no name) one line in all."""
+    runs = [(v['family'], m) for v in report['verify'] for m in v.get('mutants', [])]
+    if not runs:
+        return []
+    if all('mutant' in m for _, m in runs):
+        return [f"Mutant `{m['mutant']}` on `{family}`: failed on {m['killed']} of {m['members']} sampled members."
+                for family, m in runs] + ['']
+    families = {family for family, _ in runs}
+    killed = sum(m['killed'] for _, m in runs)
+    sampled = sum(m['members'] for _, m in runs)
+    return [f"Mutants: {len(runs)} mutant runs over {len(families)} families failed on {killed} of {sampled} "
+            f"sampled members (compact report: names left out).", '']
+
+
 def render(report: dict) -> str:
     f = report['functions']
     lines = [START, '### Session report', '',
@@ -170,10 +199,13 @@ def render(report: dict) -> str:
                      (', '.join(f"`{i['name']}` (`{i['address']}`)" for i in items) if items else 'none'))
     lines.append('')
     if report.get('families'):
-        lines += ['| Family | Shape | Members | Bytes | Newly replaced | Newly edge-verified | Newly verified |',
-                  '|---|---|---:|---:|---:|---:|---:|']
-        lines += [f"| `{c['family']}` | `{c['shape']}` | {c['members']} | {c['bytes']} | {c['replaced']} | "
-                  f"{c['edge-verified']} | {c['verified']} |" for c in report['families']]
+        shapes = all('shape' in c for c in report['families'])
+        lines += ['| Family | ' + ('Shape | ' if shapes else '') +
+                  'Members | Bytes | Newly replaced | Newly edge-verified | Newly verified |',
+                  '|---|' + ('---|' if shapes else '') + '---:|---:|---:|---:|---:|']
+        lines += [f"| `{c['family']}` | " + (f"`{c['shape']}` | " if shapes else '') +
+                  f"{c['members']} | {c['bytes']} | {c['replaced']} | {c['edge-verified']} | {c['verified']} |"
+                  for c in report['families']]
         lines.append('')
     if report['verify']:
         lines += ['| verify.py | Cases | Passed | Failed | Quarantined |', '|---|---:|---:|---:|---:|']
@@ -187,12 +219,7 @@ def render(report: dict) -> str:
                              f"`symbols/quarantine.csv`): " + '; '.join(v.get('reasons', [])))
         if any(v.get('quarantined') for v in report['verify']):
             lines.append('')
-        for v in report['verify']:
-            for m in v.get('mutants', []):
-                lines.append(f"Mutant `{m['mutant']}` on `{v['family']}`: failed on {m['killed']} of {m['members']} "
-                             f"sampled members.")
-        if any(v.get('mutants') for v in report['verify']):
-            lines.append('')
+        lines += mutant_lines(report)
     else:
         lines += ['verify.py: no results attached.', '']
     if report['captures']:
@@ -401,6 +428,8 @@ def main() -> int:
     ap.add_argument('--verify', nargs='*', default=[])
     ap.add_argument('--captures', nargs='*', default=[])
     ap.add_argument('--check-body', metavar='FILE')
+    ap.add_argument('--compact', action='store_true',
+                    help="leave out family shapes and mutant names, for GitHub's body limit")
     a = ap.parse_args()
     if a.check_body:
         errs = check_body(open(a.check_body).read())
@@ -420,7 +449,11 @@ def main() -> int:
     for v in report['verify']:
         if v.get('quarantined'):
             v['reasons'] = quarantine_reasons(v)
-    sys.stdout.write(render(report))
+    text = render(compact(report) if a.compact else report)
+    if len(text) > BODY_LIMIT:
+        print(f'session report: {len(text)} characters, more than a pull request body may hold '
+              f'({BODY_LIMIT})' + ('' if a.compact else '; try --compact'), file=sys.stderr)
+    sys.stdout.write(text)
     return 0
 
 

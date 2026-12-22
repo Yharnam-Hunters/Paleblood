@@ -186,6 +186,12 @@ target_link_libraries(pbtranslation_cache PUBLIC pthread)
 add_executable(test_translation_cache test/test_translation_cache.c)
 target_link_libraries(test_translation_cache PRIVATE pbtranslation_cache)
 add_test(NAME translation_cache COMMAND test_translation_cache)
+# Where the executor's GPU time goes, by kind of work and by shader (runtime/gpu_timing.h, PB_GPU_TIMING=1).
+add_library(pbgpu_timing STATIC runtime/renderer/gpu_timing.c)
+target_include_directories(pbgpu_timing PUBLIC runtime/include)
+add_executable(test_gpu_timing test/test_gpu_timing.c)
+target_link_libraries(test_gpu_timing PRIVATE pbgpu_timing)
+add_test(NAME gpu_timing COMMAND test_gpu_timing)
 # Launch progress told in order from the launch workers (runtime/launch_progress.h).
 add_executable(test_launch_progress test/test_launch_progress.c)
 target_include_directories(test_launch_progress PRIVATE runtime/include)
@@ -219,7 +225,7 @@ if(PB_TEST_VULKAN_FOUND)
     endforeach()
     string(SHA256 PB_TRANSLATOR_VERSION "${PB_TRANSLATOR_HASHES}")
     set_source_files_properties(runtime/renderer/render_executor.c PROPERTIES COMPILE_DEFINITIONS PB_TRANSLATOR_VERSION="${PB_TRANSLATOR_VERSION}")
-    target_link_libraries(pbrender_executor PUBLIC pbrender_calls pbgcn_spirv pbtiling pbtranslation_cache PkgConfig::PB_TEST_VULKAN)
+    target_link_libraries(pbrender_executor PUBLIC pbrender_calls pbgcn_spirv pbtiling pbtranslation_cache pbgpu_timing PkgConfig::PB_TEST_VULKAN)
     add_executable(test_pixel_vm test/test_pixel_vm.c)
     target_compile_options(test_pixel_vm PRIVATE -ffp-contract=off -fno-fast-math)
     target_link_libraries(test_pixel_vm PRIVATE pbrender_executor m)
@@ -319,7 +325,6 @@ set_tests_properties(sysmodule_ids PROPERTIES TIMEOUT 10)
 # family); a test library, never loaded by the runtime. The generic mutants are in test/, the
 # game-specific ones beside their system (game/<system>/tests/).
 add_library(bbfamily_mutants SHARED test/family_mutants.c game/engine/tests/family_mutants.c
-            game/engine/tests/scaleform_visit_dispatch_mutants.c
             game/engine/tests/debug_menu_release_mutants.c)
 target_include_directories(bbfamily_mutants PRIVATE runtime/include)
 target_compile_options(bbfamily_mutants PRIVATE -ffp-contract=off -fno-fast-math)

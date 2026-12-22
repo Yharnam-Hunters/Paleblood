@@ -242,3 +242,21 @@ void rt_display_set_status(const char *status)
     status_version++;
     pthread_mutex_unlock(&status_lock);
 }
+
+rt_display_rect rt_display_fit(uint32_t frame_w, uint32_t frame_h, uint32_t window_w, uint32_t window_h)
+{
+    rt_display_rect fit = {0, 0, 0, 0};
+    if (!frame_w || !frame_h || !window_w || !window_h) return fit;
+    /* Compare the shapes without division: wider window than frame means bars left and right. */
+    const uint64_t window_by_frame = (uint64_t)window_w * frame_h, frame_by_window = (uint64_t)frame_w * window_h;
+    if (window_by_frame > frame_by_window) {
+        fit.height = window_h;
+        fit.width = (uint32_t)(frame_by_window / frame_h);
+    } else {
+        fit.width = window_w;
+        fit.height = (uint32_t)(window_by_frame / frame_w);
+    }
+    fit.x = (window_w - fit.width) / 2;
+    fit.y = (window_h - fit.height) / 2;
+    return fit;
+}

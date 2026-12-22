@@ -1,0 +1,11 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x02ae0c00,engine_registers_new_entry_at_0x30_02ae0c00,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/registers_new_entry_at_0x30.c,d2223b1f49eaa072,2026-12-17
+0x02ae1210,engine_registers_new_entry_at_0x30_02ae1210,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/registers_new_entry_at_0x30.c,d2223b1f49eaa072,2026-12-17
+0x02ae4340,engine_registers_new_entry_at_0x30_02ae4340,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/registers_new_entry_at_0x30.c,d2223b1f49eaa072,2026-12-17
+0x02ae4770,engine_registers_new_entry_at_0x30_02ae4770,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/registers_new_entry_at_0x30.c,d2223b1f49eaa072,2026-12-17
+0x02ae57e0,engine_registers_new_entry_at_0x30_02ae57e0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/registers_new_entry_at_0x30.c,d2223b1f49eaa072,2026-12-17
+0x02ae5c10,engine_registers_new_entry_at_0x30_02ae5c10,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/registers_new_entry_at_0x30.c,d2223b1f49eaa072,2026-12-17
+0x02ae6b50,engine_registers_new_entry_at_0x30_02ae6b50,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/registers_new_entry_at_0x30.c,d2223b1f49eaa072,2026-12-17
+0x02ae6f80,engine_registers_new_entry_at_0x30_02ae6f80,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/registers_new_entry_at_0x30.c,d2223b1f49eaa072,2026-12-17
+0x02ae86c0,engine_registers_new_entry_at_0x30_02ae86c0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/registers_new_entry_at_0x30.c,d2223b1f49eaa072,2026-12-17
+0x02ae8af0,engine_registers_new_entry_at_0x30_02ae8af0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/registers_new_entry_at_0x30.c,d2223b1f49eaa072,2026-12-17

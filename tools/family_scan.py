@@ -13,6 +13,13 @@ usage:
       the member count and bytes equal the row's pre-registered `members` and `bytes`
   family_scan.py check [--elf ELF]
       every member of every family still matches its shape, size and padding in ELF
+  family_scan.py growth [--patches XML] [--elf ELF]
+      every family whose shape now finds members its table lacks (the function table has grown
+      since the table was written), with how many
+  family_scan.py relative-census [--max-size N] [--min-members K] [--top N] [--json FILE] [--elf ELF]
+      group every function of at most N bytes that could still become a family member (in no
+      family, not named, padded like a member) by its relative shape; print the groups of at least
+      K members with the largest byte totals (needs Capstone)
   family_scan.py relative-shape ADDRESS [--elf ELF]
       print the relative shape of the function at ADDRESS: its bytes with every rip-relative
       displacement and every call or jump out of the function written as a {rel:TARGET} field
@@ -40,6 +47,7 @@ import argparse
 import bisect
 import collections
 import csv
+import json
 import os
 import re
 import struct
@@ -154,6 +162,7 @@ class Scanner:
         self.in_source = source_addresses(root)
         self.patched = patched_ranges(patches) if patches else []
         self.libraries = self._libraries()
+        self.proprietary = fam.proprietary_libraries(root)
 
     def _libraries(self) -> list[tuple[int, int, str]]:
         path = os.path.join(self.root, 'symbols', 'source_files.csv')
@@ -191,24 +200,34 @@ class Scanner:
         code = self.code(address, size)
         if code is None or not shape.matches(code, address):
             return 'shape', None
+        reason = self.exclusion(index)
+        if reason:
+            return reason, None
+        return 'member', {'address': f'0x{address:08x}', 'size': str(size), 'extent': str(self.extent(index)),
+                          'value': fam.value_text(shape.value(code, address)), 'status': 'replaced'}
+
+    def exclusion(self, index: int) -> str | None:
+        """Why function INDEX cannot be a family member whatever its shape, or None."""
+        address, size = self.functions[index]
         extent = self.extent(index)
         if extent is None:
-            return 'last function', None
+            return 'last function'
         padding = self.code(address + size, extent - size)
         if padding is None or len(padding) != extent - size or not PADDING.fullmatch(padding):
-            return 'code after it before the next function', None
+            return 'code after it before the next function'
         if extent < fam.HOOK_JUMP:
-            return 'extent under 14 bytes', None
+            return 'extent under 14 bytes'
         if overlaps(self.relocated, address, address + extent):
-            return 'relocation in its extent', None
+            return 'relocation in its extent'
+        if self.library(address) in self.proprietary:
+            return 'in a proprietary library (game/library_scope.csv)'
         if address in self.named:
-            return 'already in symbols/functions.csv', None
+            return 'already in symbols/functions.csv'
         if address in self.in_source:
-            return 'named by a game/ source file', None
+            return 'named by a game/ source file'
         if range_overlaps(self.patched, address, address + extent):
-            return 'community patch line in its extent', None
-        return 'member', {'address': f'0x{address:08x}', 'size': str(size), 'extent': str(extent),
-                          'value': fam.value_text(shape.value(code, address)), 'status': 'replaced'}
+            return 'community patch line in its extent'
+        return None
 
     def scan(self, shape: fam.Shape) -> tuple[list[dict], collections.Counter]:
         rows, reasons = [], collections.Counter()
@@ -295,19 +314,24 @@ def check(scanner: Scanner) -> int:
     return 1 if errors else 0
 
 
-def relative_shape(scanner: Scanner, address: int) -> str:
-    """The function at ADDRESS as a relative shape (tools/families.py): its bytes, with every
-    rip-relative displacement and every call or jump that leaves the function as {rel:TARGET}.
-    Jumps inside the function stay bytes: their displacements are the same wherever the copy is."""
+class ShapeError(Exception):
+    """A function that has no relative shape (it leaves with a short jump, or does not disassemble
+    to its size)."""
+
+
+def disassembler():
     from capstone import CS_ARCH_X86, CS_MODE_64, Cs
-    from capstone.x86 import X86_OP_IMM, X86_OP_MEM, X86_REG_RIP
-    sizes = dict(scanner.functions)
-    if address not in sizes:
-        raise SystemExit(f'family_scan: 0x{address:08x} is not a function in symbols/ghidra_functions.csv')
-    size = sizes[address]
-    code = scanner.code(address, size)
     md = Cs(CS_ARCH_X86, CS_MODE_64)
     md.detail = True
+    return md
+
+
+def relative_shape_of(md, code: bytes, address: int) -> str:
+    """CODE (a whole function at ADDRESS) as a relative shape (tools/families.py): its bytes, with
+    every rip-relative displacement and every call or jump that leaves the function as {rel:TARGET}.
+    Jumps inside the function stay bytes: their displacements are the same wherever the copy is."""
+    from capstone.x86 import X86_OP_IMM, X86_OP_MEM, X86_REG_RIP
+    size = len(code)
     tokens: dict[int, str] = {}         # offset of a rel32 field -> its token
     end = 0
     for insn in md.disasm(code, address):
@@ -320,14 +344,14 @@ def relative_shape(scanner: Scanner, address: int) -> str:
             elif op.type == X86_OP_IMM and insn.group(1) | insn.group(2) | insn.group(7):   # jump, call, relative
                 if not address <= op.imm < address + size:
                     if insn.imm_size != 4:
-                        raise SystemExit(f'family_scan: 0x{insn.address:08x} leaves the function with a '
+                        raise ShapeError(f'0x{insn.address:08x} leaves the function with a '
                                          f'{insn.imm_size}-byte displacement')
                     field, target = insn.imm_offset, op.imm
         if field is not None:
             after = insn.size - field - fam.REL_WIDTH
             tokens[at + field] = f'{{rel:0x{target & (2**64 - 1):08x}' + (f'+{after}}}' if after else '}')
     if end != size:
-        raise SystemExit(f'family_scan: 0x{address:08x} does not disassemble to its {size} bytes')
+        raise ShapeError(f'0x{address:08x} does not disassemble to its {size} bytes')
     parts, i = [], 0
     while i < size:
         if i in tokens:
@@ -338,8 +362,61 @@ def relative_shape(scanner: Scanner, address: int) -> str:
             i += 1
     text = ' '.join(parts)
     if not fam.parse_shape(text).matches(code, address):
-        raise SystemExit(f'family_scan: the shape of 0x{address:08x} does not match its own bytes')
+        raise ShapeError(f'the shape of 0x{address:08x} does not match its own bytes')
     return text
+
+
+def relative_shape(scanner: Scanner, address: int) -> str:
+    """The function at ADDRESS as a relative shape (relative_shape_of)."""
+    sizes = dict(scanner.functions)
+    if address not in sizes:
+        raise SystemExit(f'family_scan: 0x{address:08x} is not a function in symbols/ghidra_functions.csv')
+    try:
+        return relative_shape_of(disassembler(), scanner.code(address, sizes[address]), address)
+    except ShapeError as e:
+        raise SystemExit(f'family_scan: {e}')
+
+
+def family_members(root: str) -> set[int]:
+    """Every address already in a family's member table."""
+    return {int(m['address'], 16) for f in fam.families(root) for m in fam.members(root, f['family'])}
+
+
+def growth(scanner: Scanner) -> list[dict]:
+    """Every family whose shape now finds members its table lacks (symbols/ghidra_functions.csv has
+    grown since the table was written): the family, its table's count, and the new members."""
+    out = []
+    for family in fam.families(scanner.root):
+        listed = {m['address'] for m in fam.members(scanner.root, family['family'])}
+        rows, _ = scanner.scan(fam.parse_shape(family['shape']))
+        new = [r for r in rows if r['address'] not in listed]
+        if new:
+            out.append({'family': family['family'], 'listed': len(listed), 'new': new})
+    out.sort(key=lambda g: -sum(int(r['size']) for r in g['new']))
+    return out
+
+
+def relative_census(scanner: Scanner, max_size: int, min_members: int, top: int) -> list[dict]:
+    """Group every function of at most MAX_SIZE bytes that could still be a family member (not in a
+    family, not named, padded like a member) by its relative shape; the groups of at least
+    MIN_MEMBERS, the largest byte totals first (TOP of them, all when 0)."""
+    md = disassembler()
+    taken = family_members(scanner.root)
+    groups: dict[str, list[int]] = collections.defaultdict(list)
+    for index, (address, size) in enumerate(scanner.functions):
+        if size > max_size or address in taken or scanner.exclusion(index):
+            continue
+        code = scanner.code(address, size)
+        if code is None:
+            continue
+        try:
+            groups[relative_shape_of(md, code, address)].append(address)
+        except ShapeError:
+            continue
+    rows = [{'members': len(addrs), 'size': fam.parse_shape(shape).size, 'shape': shape, 'addresses': addrs}
+            for shape, addrs in groups.items() if len(addrs) >= min_members]
+    rows.sort(key=lambda r: (-r['members'] * r['size'], r['addresses'][0]))
+    return rows[:top] if top else rows
 
 
 def main() -> int:
@@ -358,6 +435,12 @@ def main() -> int:
     sub.add_parser('check')
     r = sub.add_parser('relative-shape')
     r.add_argument('address')
+    sub.add_parser('growth')
+    rc = sub.add_parser('relative-census')
+    rc.add_argument('--max-size', type=int, default=400)
+    rc.add_argument('--min-members', type=int, default=5)
+    rc.add_argument('--top', type=int, default=40)
+    rc.add_argument('--json', help='also write every group (shape and member addresses) here')
     a = ap.parse_args()
     if not a.elf or not os.path.isfile(a.elf):
         print('family_scan: no executable: pass --elf or set BB_ELF', file=sys.stderr)
@@ -376,6 +459,23 @@ def main() -> int:
                   'overlap a patch line', file=sys.stderr)
             return 3
         return write(scanner, a.family)
+    if a.cmd == 'growth':
+        groups = growth(scanner)
+        print(f"{len(groups)} families with new members: {sum(len(g['new']) for g in groups)} functions, "
+              f"{sum(int(r['size']) for g in groups for r in g['new'])} bytes")
+        for g in groups:
+            print(f"{len(g['new']):>6} new {g['listed']:>6} listed  {g['family']}")
+        return 0
+    if a.cmd == 'relative-census':
+        rows = relative_census(scanner, a.max_size, a.min_members, 0)
+        print(f"{len(rows)} groups of at least {a.min_members} with {sum(r['members'] for r in rows)} functions")
+        print(f"{'count':>6} {'bytes':>7}  first member / shape")
+        for r in rows[:a.top]:
+            print(f"{r['members']:>6} {r['members'] * r['size']:>7}  0x{r['addresses'][0]:08x}  {r['shape']}")
+        if a.json:
+            with open(a.json, 'w') as out:
+                json.dump([{**r, 'addresses': [f'0x{x:08x}' for x in r['addresses']]} for r in rows], out, indent=1)
+        return 0
     if a.cmd == 'relative-shape':
         print(relative_shape(scanner, int(a.address, 16)))
         return 0

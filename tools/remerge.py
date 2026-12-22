@@ -67,7 +67,7 @@ TABLES = (
     ('symbols/families.csv', ('family',), None, False),
     ('symbols/families/*.verification.csv', ('function', 'cases', 'option'), by_record, True),
     ('symbols/families/*.matching.csv', ('address',), by_address, True),
-    ('symbols/families/*.reviews.csv', None, lambda r: (int(r['address'], 16), r['date']), False),
+    ('symbols/families/*.reviews.csv', ('address',), by_address, True),
     ('symbols/families/*.csv', ('address',), by_address, False),
 )
 

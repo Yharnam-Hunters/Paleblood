@@ -1,0 +1,10 @@
+address,name,date,reviewer,verdict,notes
+0x02eecf20,engine_destroys_owner_of_two_objects_02eecf20,2026-12-17,independent AI review session,approved,"Byte-exact 9/9, 81 cases pass, 4/4 mutants killed; source read against the disassembly"
+0x02eecf80,engine_destroys_owner_of_two_objects_02eecf80,2026-12-17,independent AI review session,approved,"Byte-exact 9/9, 81 cases pass, 4/4 mutants killed; source read against the disassembly"
+0x02eed100,engine_destroys_owner_of_two_objects_02eed100,2026-12-17,independent AI review session,approved,"Byte-exact 9/9, 81 cases pass, 4/4 mutants killed; source read against the disassembly"
+0x02eed230,engine_destroys_owner_of_two_objects_02eed230,2026-12-17,independent AI review session,approved,"Byte-exact 9/9, 81 cases pass, 4/4 mutants killed; source read against the disassembly"
+0x02eed360,engine_destroys_owner_of_two_objects_02eed360,2026-12-17,independent AI review session,approved,"Byte-exact 9/9, 81 cases pass, 4/4 mutants killed; source read against the disassembly"
+0x02eed490,engine_destroys_owner_of_two_objects_02eed490,2026-12-17,independent AI review session,approved,"Byte-exact 9/9, 81 cases pass, 4/4 mutants killed; source read against the disassembly"
+0x02eed5c0,engine_destroys_owner_of_two_objects_02eed5c0,2026-12-17,independent AI review session,approved,"Byte-exact 9/9, 81 cases pass, 4/4 mutants killed; source read against the disassembly"
+0x02eed6f0,engine_destroys_owner_of_two_objects_02eed6f0,2026-12-17,independent AI review session,approved,"Byte-exact 9/9, 81 cases pass, 4/4 mutants killed; source read against the disassembly"
+0x02eed820,engine_destroys_owner_of_two_objects_02eed820,2026-12-17,independent AI review session,approved,"Byte-exact 9/9, 81 cases pass, 4/4 mutants killed; source read against the disassembly"

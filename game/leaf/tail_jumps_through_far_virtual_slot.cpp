@@ -65,15 +65,3 @@ extern "C" uint64_t bb_leaf_tail_jumps_through_far_virtual_slot_0x310(void *obje
 {
     BB_TAIL_CALL return virtual_function<slot_0x310>(object)(object, second, third, fourth, fifth, sixth);
 }
-
-constexpr std::size_t slot_0x328 = 0x328u;
-extern "C" uint64_t bb_leaf_tail_jumps_through_far_virtual_slot_0x328(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
-{
-    BB_TAIL_CALL return virtual_function<slot_0x328>(object)(object, second, third, fourth, fifth, sixth);
-}
-
-constexpr std::size_t slot_0x370 = 0x370u;
-extern "C" uint64_t bb_leaf_tail_jumps_through_far_virtual_slot_0x370(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
-{
-    BB_TAIL_CALL return virtual_function<slot_0x370>(object)(object, second, third, fourth, fifth, sixth);
-}

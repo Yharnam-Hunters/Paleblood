@@ -1,0 +1,3 @@
+address,name,date,reviewer,verdict,notes
+0x0233fb60,engine_destroys_with_0x0045a480_then_frees_0233fb60,2026-12-22,independent AI review session,approved,"middleware members removed (#1576): re-record of every remaining member passes, replacement compiles to identical instructions, mutants killed; scanner excludes proprietary ranges"
+0x02359b10,engine_destroys_with_0x0045a480_then_frees_02359b10,2026-12-22,independent AI review session,approved,"middleware members removed (#1576): re-record of every remaining member passes, replacement compiles to identical instructions, mutants killed; scanner excludes proprietary ranges"

@@ -1,0 +1,15 @@
+address,name,date,reviewer,verdict,notes
+0x01860c50,engine_destroys_through_slot_8_then_releases_buffer_01860c50,2026-12-22,independent AI review session,approved,disassembly checked on three members; 98/98 edge cases; 5 mutants and 3 reviewer variants killed
+0x020ebc40,engine_destroys_through_slot_8_then_releases_buffer_020ebc40,2026-12-22,independent AI review session,approved,disassembly checked on three members; 98/98 edge cases; 5 mutants and 3 reviewer variants killed
+0x020edca0,engine_destroys_through_slot_8_then_releases_buffer_020edca0,2026-12-22,independent AI review session,approved,disassembly checked on three members; 98/98 edge cases; 5 mutants and 3 reviewer variants killed
+0x021172d0,engine_destroys_through_slot_8_then_releases_buffer_021172d0,2026-12-22,independent AI review session,approved,disassembly checked on three members; 98/98 edge cases; 5 mutants and 3 reviewer variants killed
+0x021280b0,engine_destroys_through_slot_8_then_releases_buffer_021280b0,2026-12-22,independent AI review session,approved,disassembly checked on three members; 98/98 edge cases; 5 mutants and 3 reviewer variants killed
+0x0213c460,engine_destroys_through_slot_8_then_releases_buffer_0213c460,2026-12-22,independent AI review session,approved,disassembly checked on three members; 98/98 edge cases; 5 mutants and 3 reviewer variants killed
+0x0214fb20,engine_destroys_through_slot_8_then_releases_buffer_0214fb20,2026-12-22,independent AI review session,approved,disassembly checked on three members; 98/98 edge cases; 5 mutants and 3 reviewer variants killed
+0x0225b670,engine_destroys_through_slot_8_then_releases_buffer_0225b670,2026-12-22,independent AI review session,approved,disassembly checked on three members; 98/98 edge cases; 5 mutants and 3 reviewer variants killed
+0x02276cd0,engine_destroys_through_slot_8_then_releases_buffer_02276cd0,2026-12-22,independent AI review session,approved,disassembly checked on three members; 98/98 edge cases; 5 mutants and 3 reviewer variants killed
+0x022a7ec0,engine_destroys_through_slot_8_then_releases_buffer_022a7ec0,2026-12-22,independent AI review session,approved,disassembly checked on three members; 98/98 edge cases; 5 mutants and 3 reviewer variants killed
+0x022a82f0,engine_destroys_through_slot_8_then_releases_buffer_022a82f0,2026-12-22,independent AI review session,approved,disassembly checked on three members; 98/98 edge cases; 5 mutants and 3 reviewer variants killed
+0x02373ab0,engine_destroys_through_slot_8_then_releases_buffer_02373ab0,2026-12-22,independent AI review session,approved,disassembly checked on three members; 98/98 edge cases; 5 mutants and 3 reviewer variants killed
+0x0238b730,engine_destroys_through_slot_8_then_releases_buffer_0238b730,2026-12-22,independent AI review session,approved,disassembly checked on three members; 98/98 edge cases; 5 mutants and 3 reviewer variants killed
+0x02433a00,engine_destroys_through_slot_8_then_releases_buffer_02433a00,2026-12-22,independent AI review session,approved,disassembly checked on three members; 98/98 edge cases; 5 mutants and 3 reviewer variants killed

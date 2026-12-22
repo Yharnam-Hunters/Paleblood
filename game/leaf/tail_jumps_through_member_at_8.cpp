@@ -92,6 +92,13 @@ extern "C" uint64_t bb_leaf_tail_jumps_through_member_at_8_0x68(void *object, ui
     BB_TAIL_CALL return virtual_function<slot_0x68>(member)(member, second, third, fourth, fifth, sixth);
 }
 
+constexpr std::size_t slot_0x70 = 0x70u;
+extern "C" uint64_t bb_leaf_tail_jumps_through_member_at_8_0x70(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
+{
+    void *member = member_at<member_offset>(object);
+    BB_TAIL_CALL return virtual_function<slot_0x70>(member)(member, second, third, fourth, fifth, sixth);
+}
+
 constexpr std::size_t slot_0x78 = 0x78u;
 extern "C" uint64_t bb_leaf_tail_jumps_through_member_at_8_0x78(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
 {

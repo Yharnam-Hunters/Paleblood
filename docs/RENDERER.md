@@ -1053,7 +1053,12 @@ Instead:
         Vulkan's base vertex for that reason). So the executor copies the first two words, on the
         GPU, into a per-batch buffer whose entries have first vertex and instance 0, and draws them
         with `vkCmdDrawIndirect`. A vertex shader that takes instance indexes, and SGPRs named for
-        the start vertex or instance, stop by name. Compute shaders' **images** are executor-owned Vulkan images
+        the start vertex or instance, stop by name. `0x014742f0` and `0x014744d0` have replacements
+        now (`game/render/emit_set_base.cpp`, `game/render/emit_draw_indirect.cpp`), which skip
+        their library observers, so each replacement reports its packet itself with the same values.
+        Without those reports (from November 2026 until 19 December 2026) loading Iosefka's Clinic
+        stopped at the first indirect dispatch or draw ("an indirect dispatch with no indirect base
+        set"). Compute shaders' **images** are executor-owned Vulkan images
         found by their descriptor's address and shape: an image the GPU writes stays there and is
         never tiled back into guest memory; a new image whose first use writes it starts cleared.
         An image no shader has written holds the guest memory's texels, detiled with
@@ -1684,6 +1689,25 @@ all three figures. When a faster build's 1% low or worst frame looks worse, chec
 frames fall on the route (the input script's `walk N: arrived ... frame F` lines in the boot log)
 before reading it as a cost.
 `tools/ab_bench.py compare --out DIR` reports again from the logs a run left.
+
+### GPU timing
+
+Frame rate says how fast a build is, not where the GPU's time goes. `PB_GPU_TIMING=1` makes the
+Vulkan executor write a timestamp (`vkCmdWriteTimestamp`, bottom of the pipe) when each batch
+begins and after each piece of work it records into it, into a query pool of its own for each
+batch slot. The span between two timestamps counts to the work that ends it: draws, dispatches,
+fills and clears, copies, staging (texels into images: uploads and detiling), write-backs (targets
+and images back into guest memory), the flip's presentation copy, and other (a batch's end, and
+work past its 4096 timestamps). Draws count to their vertex and pixel shaders' addresses and
+dispatches to their shader's, the names the executor's other reports use. A batch's timestamps are
+read once its ticket has been signalled, with no wait, so timing never stalls a frame; the
+counter's `timestampValidBits` bound its wraparound and `timestampPeriod` turns ticks into time.
+Every `PB_GPU_TIMING_EVERY` frames (default 300) stderr gets `executor: gpu timing:` lines: the
+frames covered and the GPU milliseconds per frame, in all and by kind, then the ten shader sets
+with the most, with their draws or dispatches per frame. A queue without timestamps gets one line
+saying timing is unavailable, and the run goes on untimed. Unset, the executor makes no query
+pool and records nothing more. One-time commands outside the batches (a new target's first clear,
+the synchronous `rt_executor_read_target` copy) are not timed.
 
 ### Re-measured over frames 1250-3000 (November 2026)
 

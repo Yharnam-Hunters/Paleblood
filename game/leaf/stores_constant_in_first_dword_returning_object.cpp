@@ -38,10 +38,24 @@ extern "C" ObjectStartingWithTag *bb_leaf_stores_constant_in_first_dword_returni
     return object;
 }
 
+constexpr uint32_t tag_0x5 = 0x5u;
+extern "C" ObjectStartingWithTag *bb_leaf_stores_constant_in_first_dword_returning_object_0x5(ObjectStartingWithTag *object)
+{
+    object->tag = tag_0x5;
+    return object;
+}
+
 constexpr uint32_t tag_0x8 = 0x8u;
 extern "C" ObjectStartingWithTag *bb_leaf_stores_constant_in_first_dword_returning_object_0x8(ObjectStartingWithTag *object)
 {
     object->tag = tag_0x8;
+    return object;
+}
+
+constexpr uint32_t tag_0x9 = 0x9u;
+extern "C" ObjectStartingWithTag *bb_leaf_stores_constant_in_first_dword_returning_object_0x9(ObjectStartingWithTag *object)
+{
+    object->tag = tag_0x9;
     return object;
 }
 
@@ -91,6 +105,13 @@ constexpr uint32_t tag_0xaae60 = 0xaae60u;
 extern "C" ObjectStartingWithTag *bb_leaf_stores_constant_in_first_dword_returning_object_0xaae60(ObjectStartingWithTag *object)
 {
     object->tag = tag_0xaae60;
+    return object;
+}
+
+constexpr uint32_t tag_0xaae61 = 0xaae61u;
+extern "C" ObjectStartingWithTag *bb_leaf_stores_constant_in_first_dword_returning_object_0xaae61(ObjectStartingWithTag *object)
+{
+    object->tag = tag_0xaae61;
     return object;
 }
 

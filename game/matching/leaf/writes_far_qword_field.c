@@ -297,16 +297,6 @@ void leaf_writes_far_qword_field_0x188(struct object_with_qword_at_0x188 *object
     object->field = value;
 }
 
-enum { offset_0x198 = 0x198 };
-struct object_with_qword_at_0x198 {
-    uint8_t unknown_before_field[offset_0x198];
-    uint64_t field;
-} __attribute__((packed));
-void leaf_writes_far_qword_field_0x198(struct object_with_qword_at_0x198 *object, uint64_t value)
-{
-    object->field = value;
-}
-
 enum { offset_0x1b0 = 0x1b0 };
 struct object_with_qword_at_0x1b0 {
     uint8_t unknown_before_field[offset_0x1b0];
@@ -353,16 +343,6 @@ struct object_with_qword_at_0x2f8 {
     uint64_t field;
 } __attribute__((packed));
 void leaf_writes_far_qword_field_0x2f8(struct object_with_qword_at_0x2f8 *object, uint64_t value)
-{
-    object->field = value;
-}
-
-enum { offset_0x328 = 0x328 };
-struct object_with_qword_at_0x328 {
-    uint8_t unknown_before_field[offset_0x328];
-    uint64_t field;
-} __attribute__((packed));
-void leaf_writes_far_qword_field_0x328(struct object_with_qword_at_0x328 *object, uint64_t value)
 {
     object->field = value;
 }
@@ -447,16 +427,6 @@ void leaf_writes_far_qword_field_0x8e0(struct object_with_qword_at_0x8e0 *object
     object->field = value;
 }
 
-enum { offset_0x908 = 0x908 };
-struct object_with_qword_at_0x908 {
-    uint8_t unknown_before_field[offset_0x908];
-    uint64_t field;
-} __attribute__((packed));
-void leaf_writes_far_qword_field_0x908(struct object_with_qword_at_0x908 *object, uint64_t value)
-{
-    object->field = value;
-}
-
 enum { offset_0x1808 = 0x1808 };
 struct object_with_qword_at_0x1808 {
     uint8_t unknown_before_field[offset_0x1808];
@@ -473,16 +443,6 @@ struct object_with_qword_at_0x1810 {
     uint64_t field;
 } __attribute__((packed));
 void leaf_writes_far_qword_field_0x1810(struct object_with_qword_at_0x1810 *object, uint64_t value)
-{
-    object->field = value;
-}
-
-enum { offset_0x23f8 = 0x23f8 };
-struct object_with_qword_at_0x23f8 {
-    uint8_t unknown_before_field[offset_0x23f8];
-    uint64_t field;
-} __attribute__((packed));
-void leaf_writes_far_qword_field_0x23f8(struct object_with_qword_at_0x23f8 *object, uint64_t value)
 {
     object->field = value;
 }

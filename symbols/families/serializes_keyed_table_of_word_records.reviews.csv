@@ -1,0 +1,7 @@
+address,name,date,reviewer,verdict,notes
+0x02eccba0,engine_serializes_keyed_table_of_word_records_02eccba0,2026-12-22,independent AI review session,approved,"disassembly checked; byte-exact; edge cases pass, all mutants killed (re-check after values-pointer case added)"
+0x02ecccb0,engine_serializes_keyed_table_of_word_records_02ecccb0,2026-12-22,independent AI review session,approved,"disassembly checked; byte-exact; edge cases pass, all mutants killed (re-check after values-pointer case added)"
+0x02eccdc0,engine_serializes_keyed_table_of_word_records_02eccdc0,2026-12-22,independent AI review session,approved,"disassembly checked; byte-exact; edge cases pass, all mutants killed (re-check after values-pointer case added)"
+0x02ecced0,engine_serializes_keyed_table_of_word_records_02ecced0,2026-12-22,independent AI review session,approved,"disassembly checked; byte-exact; edge cases pass, all mutants killed (re-check after values-pointer case added)"
+0x02eced10,engine_serializes_keyed_table_of_word_records_02eced10,2026-12-22,independent AI review session,approved,"disassembly checked; byte-exact; edge cases pass, all mutants killed (re-check after values-pointer case added)"
+0x02ecee20,engine_serializes_keyed_table_of_word_records_02ecee20,2026-12-22,independent AI review session,approved,"disassembly checked; byte-exact; edge cases pass, all mutants killed (re-check after values-pointer case added)"

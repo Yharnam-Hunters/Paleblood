@@ -86,21 +86,7 @@ RT_GLOBAL(0x04d86f98, texture_path_format, const char16_t);
 // u"menu:/fade.drb"
 RT_GLOBAL(0x04d86fca, fade_file_path, const char16_t);
 
-// The thread's temporary heap, created first when the thread has none; its allocator is the object
-// at +0x28 (the same view as module_updates.cpp).
-struct ThreadHeap {
-    uint8_t unknown_0x00[0x28];
-    engine::Allocator allocator;
-};
-static_assert(offsetof(ThreadHeap, allocator) == 0x28);
-
-engine::Allocator *thread_allocator()
-{
-    auto &slot = engine::temporary_heap::thread_heap();
-    if (!slot)
-        engine::temporary_heap::create_for_thread();
-    return &reinterpret_cast<ThreadHeap *>(engine::temporary_heap::thread_heap())->allocator;
-}
+using engine::temporary_heap::thread_allocator;
 
 // Formats the texture path of one slot into a wide string on the thread's allocator, opens it into
 // the slot and frees the string. The string's first word is not set, as in the original.

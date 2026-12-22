@@ -14,10 +14,3 @@ extern "C" uint64_t bb_leaf_passes_flag_to_virtual_function_0x28(void *object, u
     (void)third;
     BB_TAIL_CALL return virtual_function<slot_0x28>(object)(object, second, flag_argument, fourth, fifth, sixth);
 }
-
-constexpr std::size_t slot_0x78 = 0x78u;
-extern "C" uint64_t bb_leaf_passes_flag_to_virtual_function_0x78(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
-{
-    (void)third;
-    BB_TAIL_CALL return virtual_function<slot_0x78>(object)(object, second, flag_argument, fourth, fifth, sixth);
-}

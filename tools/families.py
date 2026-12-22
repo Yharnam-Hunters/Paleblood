@@ -40,7 +40,8 @@ symbols/families/<family>.matching.csv   tools/match.py family --record results,
   member in symbols/matching.csv's format (docs/MATCHING.md, "Families").
 
 symbols/families/<family>.reviews.csv   independent reviews, one row per reviewed member in
-  symbols/reviews.csv's format.
+  symbols/reviews.csv's format: a newer review of a member replaces its row (write_reviews), so the
+  table stays the size of the family; git keeps the earlier rows.
 
 A member's name is <system>_<family>_<address without 0x>; its replacement is
 bb_<system>_<family>, or bb_<system>_<family>_<value> when the shape has a parameter.
@@ -55,6 +56,7 @@ from dataclasses import dataclass
 
 FAMILY_HEADER = ['family', 'system', 'shape', 'returns', 'members', 'bytes', 'notes']
 MEMBER_HEADER = ['address', 'size', 'extent', 'value', 'status']
+REVIEW_HEADER = ['address', 'name', 'date', 'reviewer', 'verdict', 'notes']
 FAMILIES_TABLE = os.path.join('symbols', 'families.csv')
 MEMBERS_DIR = os.path.join('symbols', 'families')
 HOOK_JUMP = 14
@@ -194,8 +196,35 @@ def members_path(root: str, family: str) -> str:
     return os.path.join(root, MEMBERS_DIR, f'{family}.csv')
 
 
+def reviews_path(root: str, family: str) -> str:
+    return os.path.join(root, MEMBERS_DIR, f'{family}.reviews.csv')
+
+
+def write_reviews(root: str, family: str, rows: list[dict]) -> None:
+    """Record ROWS (REVIEW_HEADER dicts) in the family's review table: each replaces the row of
+    its member, if any, and the table stays in address order."""
+    by_address = {r['address']: {k: r[k] for k in REVIEW_HEADER}
+                  for r in read_table(reviews_path(root, family), REVIEW_HEADER)}
+    by_address.update((r['address'], {k: r[k] for k in REVIEW_HEADER}) for r in rows)
+    write_table(reviews_path(root, family), REVIEW_HEADER,
+                [by_address[a] for a in sorted(by_address, key=lambda a: int(a, 16))])
+
+
 def verification_path(root: str, family: str) -> str:
     return os.path.join(root, MEMBERS_DIR, f'{family}.verification.csv')
+
+
+LIBRARY_SCOPE = os.path.join('game', 'library_scope.csv')
+
+
+def proprietary_libraries(root: str) -> set[str]:
+    """The libraries game/library_scope.csv marks proprietary: licensed code that stays original, so
+    none of its functions is a family member."""
+    path = os.path.join(root, LIBRARY_SCOPE)
+    if not os.path.isfile(path):
+        return set()
+    with open(path, newline='') as f:
+        return {r['library'] for r in csv.DictReader(f) if r['scope'] == 'proprietary'}
 
 
 def read_table(path: str, header: list[str]) -> list[dict]:

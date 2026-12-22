@@ -150,7 +150,11 @@ def push_back_case(cid, count, capacity, source=None, grow_fails=False):
     return c.json(args={'rdi': 'buf:array', 'rsi': event})
 
 
-def reallocate_case(cid, count, capacity, new_capacity, layout=None, allocation_fails=False, null_array=False):
+def reallocate_case(cid, count, capacity, new_capacity, layout=None, allocation_fails=False, null_array=False,
+                    moved=None):
+    """moved: (when, count, layout). The last copy ('copy') points the array's begin and end at
+    another buffer (`moved`) of that many events, or the first destructor free ('destroy') points
+    its begin there; the game reads the bounds again after the copies and the start for the free."""
     c = Case(REALLOCATE, cid)
     c.allocator('array_allocator', ARRAY_FREE, ARRAY_ALLOCATE)
     c.allocator('string_allocator', STRING_FREE)
@@ -173,14 +177,26 @@ def reallocate_case(cid, count, capacity, new_capacity, layout=None, allocation_
     else:
         for _ in range(count):
             c.construct()
+    destroyed, destroyed_layout = count, layout
+    if moved:
+        when, moved_count, moved_layout = moved
+        c.events('moved', moved_count, moved_layout)
+        begin = {'addr': 'buf:array+8', 'pointer': 'moved+0'}
+        if when == 'copy':
+            end = {'addr': 'buf:array+16', 'pointer': f'moved+{EVENT * moved_count}'}
+            c.stubs[-1]['writes'] = [begin, end]
+            destroyed, destroyed_layout = moved_count, moved_layout
     if not null_array:
-        for i in range(count):
-            heaps, data = (layout or {}).get(i, ((), False))
+        for i in range(destroyed):
+            heaps, data = (destroyed_layout or {}).get(i, ((), False))
             if data is True:
                 c.stubs.append({'address': DATA_FREE, 'argc': 2})
             for base in reversed(STRINGS):
                 if base in heaps:
                     c.stubs.append({'address': STRING_FREE, 'argc': 2})
+        if moved and moved[0] == 'destroy':
+            first_free = next(s for s in c.stubs if s['address'] in (DATA_FREE, STRING_FREE))
+            first_free['writes'] = [begin]
         c.stubs.append({'address': ARRAY_FREE, 'argc': 2})
     return c.json(gs=gs)
 
@@ -215,6 +231,11 @@ def reallocate_cases():
         reallocate_case('shrink_to_count', 3, 6, 3),
         reallocate_case('fails_empty', 0, 2, 3, allocation_fails=True),
         reallocate_case('fails_no_buffer', 0, 0, 1, allocation_fails=True, null_array=True),
+        reallocate_case('copy_moves_array', 2, 2, 4, {0: ((0x58,), False)},
+                        moved=('copy', 1, {0: ((0xb0,), True)})),
+        reallocate_case('copy_moves_to_more', 1, 1, 3, moved=('copy', 3, {2: ((0xe8,), False)})),
+        reallocate_case('copy_moves_to_empty', 2, 2, 3, {1: ((0x58,), True)}, moved=('copy', 0, None)),
+        reallocate_case('destructor_moves_start', 2, 2, 3, {0: ((0xb0,), True)}, moved=('destroy', 1, None)),
     ]
 
 

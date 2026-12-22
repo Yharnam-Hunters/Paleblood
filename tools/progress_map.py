@@ -10,11 +10,14 @@ Derived only from committed files under symbols/ (no game data):
 - symbols/verification.csv, symbols/matching.csv and the families' tables: the evidence behind
   each verified function, and the date each function was first tested ("in the last 7 days" counts
   back from the newest such date, never from the clock, so the same files give the same bytes).
-The libraries' display names and groups come from game/progress_map.csv (tools/ stays game-agnostic).
+The libraries' display names and groups come from game/progress_map.csv, and each library's scope
+(engine, open-source or proprietary) from game/library_scope.csv (tools/ stays game-agnostic).
 
-The map is a treemap grouped by library, its area proportional to bytes, so the size of what is
-left reads honestly; each block is a grid of cells, each cell the same number of that block's
-bytes. Verified, then replaced, bytes fill a block's cells from the top left.
+The map is a treemap grouped by library, its area proportional to the number of functions; each
+block is a grid of cells, each cell the same number of that block's functions. Verified, then
+replaced, functions fill a block's cells from the top left. Libraries in the engine's scope are
+split into one block per source area (the first two parts of the source file path in
+symbols/source_files.csv); proprietary libraries are drawn muted, as code that stays original.
 
 These files are not committed: .github/workflows/progress-map.yml builds them on every push to
 main and publishes them on GitHub Pages, so the README never shows a stale map.
@@ -42,8 +45,9 @@ WEEK = datetime.timedelta(days=7)
 
 # Colours: GitHub's dark canvas and its success green, the shields amber, a neutral grey track.
 BG, INK, MUTED, EDGE = '#0d1117', '#f0f6fc', '#9198a1', '#30363d'
-STATUS_FILL = {'verified': '#2ea043', 'replaced': '#dfb317', 'open': '#6e7681'}
-STATUS_LABEL = {'verified': 'verified', 'replaced': 'replaced, not yet verified', 'open': 'not replaced yet'}
+STATUS_FILL = {'verified': '#2ea043', 'replaced': '#dfb317', 'open': '#6e7681', 'kept': '#30363d'}
+STATUS_LABEL = {'verified': 'verified', 'replaced': 'replaced, not yet verified', 'open': 'not replaced yet',
+                'kept': 'licensed middleware: stays original'}
 FONT = "-apple-system, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif"
 WIDTH = 1000
 MARGIN = 12
@@ -55,9 +59,13 @@ PITCH = 5  # one cell: 4 px and a 1 px gap
 # a library it does not list goes into OTHER_GROUP under a title-cased form of its id, and code no
 # library claims (the empty id) into its own group.
 NAMES_TABLE = os.path.join('game', 'progress_map.csv')
+SCOPE_TABLE = os.path.join('game', 'library_scope.csv')
+AREA_SEPARATOR = ':'  # map keys of the engine's source areas: library:area, e.g. engine:Dir/Sub
 OTHER_GROUP = ('Libraries', 'Libraries')
-UNATTRIBUTED = {'library': '', 'group': 'Code not attributed to a library yet', 'group_short': 'Unattributed',
-                'name': 'Code not attributed to a library yet', 'short': 'Unattributed'}
+# Code no library claims yet: counted with the engine in the progress numbers (tools/progress.py).
+UNATTRIBUTED = {'library': '', 'group': 'Library not identified yet (counted as engine)',
+                'group_short': 'Library unknown',
+                'name': 'Library not identified yet (counted as engine)', 'short': 'Library unknown'}
 
 
 # ---------------------------------------------------------------- data
@@ -78,6 +86,13 @@ class Names:
     def row(self, lib: str) -> dict:
         if lib in self.rows:
             return self.rows[lib]
+        if AREA_SEPARATOR in lib:
+            parent, area = lib.split(AREA_SEPARATOR, 1)
+            base = self.row(parent)
+            if not area:
+                return {**base, 'library': lib, 'name': f"{base['short']}, source file unknown",
+                        'short': 'Source file unknown'}
+            return {**base, 'library': lib, 'name': f"{base['short']}: {area}", 'short': area}
         if not lib:
             return UNATTRIBUTED
         title = ' '.join(part[:1].upper() + part[1:] for part in re.split(r'[-_ ]+', lib) if part)
@@ -105,16 +120,35 @@ class Libraries:
     """Address -> library, from the runs of symbols/source_files.csv (first and last function)."""
 
     def __init__(self, root: str):
-        runs = sorted((int(r['address'], 16), int(r['last'], 16), r['library'])
+        runs = sorted((int(r['address'], 16), int(r['last'], 16), r['library'], r['file'])
                       for r in read_csv(os.path.join(root, 'symbols', 'source_files.csv')))
         self.starts = [r[0] for r in runs]
         self.runs = runs
+        self.scopes = library_scopes(root)
 
-    def of(self, address: int) -> str:
+    def run(self, address: int) -> tuple:
         i = bisect.bisect_right(self.starts, address) - 1
         if i >= 0 and address <= self.runs[i][1]:
-            return self.runs[i][2]
-        return ''
+            return self.runs[i]
+        return (address, address, '', '')
+
+    def of(self, address: int) -> str:
+        return self.run(address)[2]
+
+    def block(self, address: int) -> str:
+        """The map block: the library, or for a library in the engine's scope library:area."""
+        _, _, lib, path = self.run(address)
+        if lib and self.scope(lib) == 'engine':
+            return f"{lib}{AREA_SEPARATOR}{'/'.join(path.split('/')[:2])}"
+        return lib
+
+    def scope(self, lib: str) -> str:
+        return self.scopes.get(lib.split(AREA_SEPARATOR, 1)[0], 'engine')
+
+
+def library_scopes(root: str) -> dict[str, str]:
+    """Library -> scope (engine, open-source, proprietary); unlisted libraries are the engine's."""
+    return {r['library']: r['scope'] for r in read_csv(os.path.join(root, SCOPE_TABLE))}
 
 
 def status_rows(root: str) -> list[dict]:
@@ -122,22 +156,24 @@ def status_rows(root: str) -> list[dict]:
     return progress.read_csv(os.path.join(root, 'symbols', 'functions.csv')) + fam.function_rows(root)
 
 
-def library_totals(root: str, rows: list[dict]) -> dict[str, dict]:
-    """Per library: functions and bytes in all, replaced (any level) and verified."""
+def library_totals(root: str, rows: list[dict], areas: bool = False) -> dict[str, dict]:
+    """Per library (with `areas`, per map block): functions and bytes in all, replaced (any level)
+    and verified."""
     libs = Libraries(root)
+    key = libs.block if areas else libs.of
     out: dict[str, dict] = {}
 
     def entry(lib: str) -> dict:
         return out.setdefault(lib, {'functions': 0, 'bytes': 0, 'replaced': 0, 'replaced_bytes': 0,
                                     'verified': 0, 'verified_bytes': 0})
     for r in read_csv(os.path.join(root, 'symbols', 'ghidra_functions.csv')):
-        e = entry(libs.of(int(r['address'], 16)))
+        e = entry(key(int(r['address'], 16)))
         e['functions'] += 1
         e['bytes'] += int(r['size'])
     for r in rows:
         if r['status'] not in progress.IMPLEMENTED:
             continue
-        e = entry(libs.of(int(r['address'], 16)))
+        e = entry(key(int(r['address'], 16)))
         e['replaced'] += 1
         e['replaced_bytes'] += int(r['size'])
         if r['status'] == 'verified':
@@ -282,10 +318,11 @@ def squarify(sizes: list[float], x: float, y: float, w: float, h: float) -> list
 
 
 def group_regions(sizes: list[int], x: float, y: float, w: float, h: float, header: float,
-                  gap: float) -> list[tuple]:
+                  gap: float, minimum: float = 0) -> list[tuple]:
     """Regions for the groups: the first a column on the left, the rest stacked on the right. Each
     region keeps `header` pixels on top for its title; the areas below the titles are in proportion
-    to the sizes."""
+    to the sizes, except that a stacked group gets at least `minimum` pixels of height below its
+    title (taken from the tallest), so a small group stays visible."""
     if len(sizes) == 1:
         return [(x, y, w, h)]
     first, rest = sizes[0], sum(sizes[1:])
@@ -296,9 +333,14 @@ def group_regions(sizes: list[int], x: float, y: float, w: float, h: float, head
     first_w = (w - gap) * ratio / (1 + ratio)
     right_w = w - gap - first_w
     out = [(x, y, first_w, h)]
+    inners = [right_h * s / rest for s in sizes[1:]]
+    for i, inner in enumerate(inners):
+        if inner < minimum:
+            tallest = max(range(len(inners)), key=lambda j: inners[j])
+            inners[tallest] -= minimum - inner
+            inners[i] = minimum
     top = y
-    for s in sizes[1:]:
-        inner = right_h * s / rest
+    for inner in inners:
         out.append((x + first_w + gap, top, right_w, inner + header))
         top += inner + header + gap
     return out
@@ -309,16 +351,16 @@ def snap(v: float) -> float:
 
 
 def cell_counts(lib: dict, cells: int) -> tuple[int, int]:
-    """Cells for verified bytes and for replaced (not verified) bytes in a block of `cells` cells:
-    rounded to the nearest cell, but any replaced bytes show at least one."""
-    if not cells or not lib['bytes']:
+    """Cells for verified functions and for replaced (not verified) functions in a block of `cells`
+    cells: rounded to the nearest cell, but any replaced function shows at least one."""
+    if not cells or not lib['functions']:
         return 0, 0
-    per = lib['bytes'] / cells
+    per = lib['functions'] / cells
 
     def n(b: int) -> int:
         return min(cells, max(1, int(b / per + 0.5))) if b else 0
-    verified = n(lib['verified_bytes'])
-    replaced = max(verified, n(lib['replaced_bytes']))
+    verified = n(lib['verified'])
+    replaced = max(verified, n(lib['replaced']))
     return verified, replaced - verified
 
 
@@ -344,14 +386,19 @@ def cell_runs(start: int, count: int, columns: int) -> list[tuple[int, int, int,
 
 # ---------------------------------------------------------------- drawing
 
-def draw_block(names: Names, key: str, lib: dict, x: float, y: float, w: float, h: float) -> list[str]:
+def draw_block(names: Names, key: str, lib: dict, x: float, y: float, w: float, h: float,
+               kept: bool = False) -> list[str]:
+    """One library or source area: its cells, verified then replaced functions first. A `kept`
+    block (proprietary middleware) is drawn muted: its code stays original."""
     name = names.name(key)
-    tip = (f"{name}: {mb(lib['bytes'])} in {lib['functions']:,} functions. Replaced {lib['replaced']:,} functions, "
-           f"{mb(lib['replaced_bytes'])} ({pct_text(lib['replaced_bytes'], lib['bytes'])} of its bytes); verified "
-           f"{lib['verified']:,}, {mb(lib['verified_bytes'])} ({pct_text(lib['verified_bytes'], lib['bytes'])}).")
+    tip = (f"{name}: {lib['verified']:,}/{lib['functions']:,} functions verified "
+           f"({pct_text(lib['verified'], lib['functions'])}), {lib['replaced']:,} replaced; {mb(lib['bytes'])} of code.")
+    if kept:
+        tip += ' Licensed middleware: stays original and is not counted toward completion.'
     room = w - 8
     short = names.short(key)
-    detail = f"{pct_text(lib['verified_bytes'], lib['bytes'])} verified, {mb(lib['bytes'])}"
+    detail = (f"{lib['functions']:,} functions, stays original" if kept else
+              f"{pct_text(lib['verified'], lib['functions'])} ({lib['verified']:,}/{lib['functions']:,})")
     captions = []  # (text, size, weight): the block's name and numbers above its cells, when they fit
     for title, size in ((name, 13), (short, 13), (short, 10)):
         if text_width(title, size) <= room and h >= 3 * size:
@@ -366,7 +413,8 @@ def draw_block(names: Names, key: str, lib: dict, x: float, y: float, w: float, 
     parts = [f'<g><title>{esc(tip)}</title>',
              f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" fill="{BG}" stroke="{EDGE}"/>']
     if cells:
-        parts.append(f'<rect x="{cx}" y="{cy}" width="{columns * PITCH}" height="{rows * PITCH}" fill="url(#open)"/>')
+        track = 'kept' if kept else 'open'
+        parts.append(f'<rect x="{cx}" y="{cy}" width="{columns * PITCH}" height="{rows * PITCH}" fill="url(#{track})"/>')
         verified, replaced = cell_counts(lib, cells)
         for status, start, count in (('verified', 0, verified), ('replaced', verified, replaced)):
             for col, row, cw, ch in cell_runs(start, count, columns):
@@ -380,24 +428,31 @@ def draw_block(names: Names, key: str, lib: dict, x: float, y: float, w: float, 
     return parts
 
 
-def draw_map(names: Names, libs: dict[str, dict], x: float, y: float, w: float, h: float) -> list[str]:
-    present = sorted((k for k in libs if libs[k]['bytes']), key=lambda k: (-libs[k]['bytes'], k))
+def draw_map(names: Names, libs: dict[str, dict], x: float, y: float, w: float, h: float,
+             kept: frozenset[str] = frozenset()) -> list[str]:
+    """The treemap: one titled region per group, one block per library (or source area) in it, the
+    areas in proportion to functions. Libraries in `kept` (proprietary) are drawn muted."""
+    present = sorted((k for k in libs if libs[k]['functions']), key=lambda k: (-libs[k]['functions'], k))
     groups = names.groups(present)
-    sizes = [sum(libs[k]['bytes'] for k in keys) for _, _, keys in groups]
+    sizes = [sum(libs[k]['functions'] for k in keys) for _, _, keys in groups]
     parts = []
     header = 22
-    for (title, short, keys), (gx, gy, gw, gh) in zip(groups, group_regions(sizes, x, y, w, h, header, 10)):
-        whole = sum(libs[k]['bytes'] for k in keys)
-        ver = sum(libs[k]['verified_bytes'] for k in keys)
-        numbers = f'{pct_text(ver, whole)} verified ({mb(whole)})'
+    for (title, short, keys), (gx, gy, gw, gh) in zip(groups, group_regions(sizes, x, y, w, h, header, 10, 40)):
+        whole = sum(libs[k]['functions'] for k in keys)
+        ver = sum(libs[k]['verified'] for k in keys)
+        if all(k in kept for k in keys):
+            candidates = [f'{title}: stays original ({whole:,} functions)', f'{short}: stays original', short]
+            numbers = f'stays original, not counted ({whole:,} functions)'
+        else:
+            candidates = [f'{title}: {pct_text(ver, whole)} ({ver:,}/{whole:,})', f'{short}: {pct_text(ver, whole)} '
+                          f'({ver:,}/{whole:,})', f'{short}: {pct_text(ver, whole)}', short]
+            numbers = f'{pct_text(ver, whole)} of functions verified ({ver:,}/{whole:,})'
         parts.append(f'<g><title>{esc(f"{title}: {numbers}")}</title>')
-        parts.append(label(gx, gy + 15, [f'{title}: {numbers}', f'{title}: {pct_text(ver, whole)} ({mb(whole)})',
-                                         f'{short}: {pct_text(ver, whole)} ({mb(whole)})', short],
-                           14, 'bold', room=gw))
+        parts.append(label(gx, gy + 15, candidates, 14, 'bold', room=gw))
         parts.append('</g>')
-        rects = squarify([libs[k]['bytes'] for k in keys], gx, gy + header, gw, gh - header)
+        rects = squarify([libs[k]['functions'] for k in keys], gx, gy + header, gw, gh - header)
         for key, (bx, by, bw, bh) in zip(keys, rects):
-            parts += draw_block(names, key, libs[key], bx, by, bw, bh)
+            parts += draw_block(names, key, libs[key], bx, by, bw, bh, kept=key in kept)
     return parts
 
 
@@ -430,34 +485,43 @@ def draw_bars(title: str, rows: list[tuple], x: float, y: float, w: float) -> tu
 
 def render_map(root: str, data: dict, rows: list[dict]) -> str:
     libs = library_totals(root, rows)
+    blocks = library_totals(root, rows, areas=True)
     names = Names(root)
+    scope = Libraries(root).scope
+    kept = frozenset(k for k in blocks if k and scope(k) == 'proprietary')
     t, r, v = data['total'], data['replaced'], data['verified']
+    e, o, p = (data['scopes'][s] for s in progress.SCOPES)
     parts = []
     y = 26
     room = WIDTH - 2 * MARGIN
-    parts.append(label(MARGIN, y, f"Functions verified: {pct_text(v['functions'], t['functions'])} "
-                       f"({v['functions']:,}/{t['functions']:,})", 20, 'bold', room=room))
+    parts.append(label(MARGIN, y, [f"Engine and game code verified: {pct_text(e['verified'], e['functions'])} "
+                                   f"({e['verified']:,}/{e['functions']:,} functions)",
+                                   f"Engine verified: {pct_text(e['verified'], e['functions'])}"],
+                       20, 'bold', room=room))
     y += 22
-    replaced = f"Replaced: {pct_text(r['functions'], t['functions'])} ({r['functions']:,} functions"
-    parts.append(label(MARGIN, y, [f"{replaced}, {data['families']['replaced']['functions']:,} of them in "
-                                   f"{data['families']['count']} function families of tiny identical functions)",
-                                   replaced + ')'], 13, fill=MUTED, room=room))
+    parts.append(label(MARGIN, y, [f"Open-source libraries: {pct_text(o['verified'], o['functions'])} "
+                                   f"({o['verified']:,}/{o['functions']:,}), matched as whole blocks. Licensed "
+                                   f"middleware ({p['functions']:,} functions) stays original and is not counted.",
+                                   f"Open-source libraries: {pct_text(o['verified'], o['functions'])} "
+                                   f"({o['verified']:,}/{o['functions']:,})"], 13, fill=MUTED, room=room))
     y += 18
-    parts.append(label(MARGIN, y, f"Code replaced: {pct_text(r['bytes'], t['bytes'])} of {mb(t['bytes'])} "
-                       f"({mb(r['bytes'])}); verified {pct_text(v['bytes'], t['bytes'])} ({mb(v['bytes'])})",
-                       13, fill=MUTED, room=room))
+    replaced = f"Replaced: {pct_text(r['functions'], t['functions'])} ({r['functions']:,} functions"
+    parts.append(label(MARGIN, y, [f"All functions: {pct_text(v['functions'], t['functions'])} verified "
+                                   f"({v['functions']:,}/{t['functions']:,}). {replaced}, "
+                                   f"{data['families']['replaced']['functions']:,} of them in "
+                                   f"{data['families']['count']} families of tiny identical functions)",
+                                   f"All functions: {pct_text(v['functions'], t['functions'])} verified "
+                                   f"({v['functions']:,}/{t['functions']:,})"], 13, fill=MUTED, room=room))
     y += 14
-    parts += draw_map(names, libs, MARGIN, y, WIDTH - 2 * MARGIN, MAP_HEIGHT)
+    parts += draw_map(names, blocks, MARGIN, y, WIDTH - 2 * MARGIN, MAP_HEIGHT, kept)
     y += MAP_HEIGHT + 20
     lx = MARGIN
-    for status in ('verified', 'replaced', 'open'):
+    for status in ('verified', 'replaced', 'open', 'kept'):
         parts.append(f'<rect x="{lx}" y="{y - 10}" width="11" height="11" fill="{STATUS_FILL[status]}"/>')
         parts.append(label(lx + 16, y, STATUS_LABEL[status], 12))
         lx += 16 + text_width(STATUS_LABEL[status], 12) + 18
-    parts.append(label(WIDTH - MARGIN, y, ['Area is code bytes; each cell is an equal share of its block. '
-                                           'Any replaced bytes show at least one cell.',
-                                           'Area is code bytes; each cell is an equal share of its block.',
-                                           'Area is code bytes.'],
+    parts.append(label(WIDTH - MARGIN, y, ['Area is the number of functions; each cell is an equal share of its block.',
+                                           'Area is the number of functions.'],
                        11, fill=MUTED, anchor='end', room=WIDTH - MARGIN - lx))
     y += 18
 
@@ -485,11 +549,10 @@ def render_map(root: str, data: dict, rows: list[dict]) -> str:
     height = int(y + 12)
     defs = ''.join(f'<pattern id="{s}" width="{PITCH}" height="{PITCH}" patternUnits="userSpaceOnUse">'
                    f'<rect width="{PITCH - 1}" height="{PITCH - 1}" fill="{STATUS_FILL[s]}"/></pattern>'
-                   for s in ('open', 'replaced', 'verified'))
+                   for s in ('open', 'kept', 'replaced', 'verified'))
     head = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{height}" viewBox="0 0 {WIDTH} {height}" '
             f'font-family="{esc(FONT)}" role="img" aria-label="Paleblood decompilation: '
-            f"{v['functions']:,} of {t['functions']:,} functions verified, "
-            f"{pct_text(r['bytes'], t['bytes'])} of the code replaced\">")
+            f"{e['verified']:,} of {e['functions']:,} engine and game functions verified\">")
     return '\n'.join([head, f'<defs>{defs}</defs>', f'<rect width="{WIDTH}" height="{height}" fill="{BG}"/>',
                       *parts, '</svg>']) + '\n'
 
@@ -511,12 +574,14 @@ def render_all(root: str) -> dict[str, str]:
         return {}
     data = progress.compute(root)
     rows = status_rows(root)
-    t, r, v = data['total'], data['replaced'], data['verified']
+    t, r = data['total'], data['replaced']
+    e = data['scopes']['engine']
     week = replaced_in_week(rows, first_tested(root))
     return {
         MAP: render_map(root, data, rows),
-        'badge-verified.svg': badge('functions verified', f"{pct_text(v['functions'], t['functions'])} "
-                                    f"({v['functions']:,})", STATUS_FILL['verified']),
+        # Verified counts the target: the engine's scope (engine and unattributed code), as the map's headline.
+        'badge-verified.svg': badge('engine functions verified', f"{pct_text(e['verified'], e['functions'])} "
+                                    f"({e['verified']:,})", STATUS_FILL['verified']),
         'badge-replaced.svg': badge('functions replaced', f"{pct_text(r['functions'], t['functions'])} "
                                     f"({r['functions']:,})", STATUS_FILL['replaced']),
         'badge-code.svg': badge('code replaced', f"{pct_text(r['bytes'], t['bytes'])} of {mb(t['bytes'])}",
