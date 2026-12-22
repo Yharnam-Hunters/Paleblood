@@ -166,7 +166,8 @@ heap strings at the capacity boundary, empty and long arrays.
 The kind-sized storage families (game/engine/kind_sized_storage.cpp) run every kind and count rule
 (kinds 4 and 6 with and without the ignored low bit, other kinds, a second answer that differs from
 the first, empty, negative and wrapping counts), kind calls that change the count, the vtable or
-the allocator pointer (the order controls) and failing allocations.
+the allocator pointer (the order controls) and failing allocations. The reset variant's kind calls
+also record the attachment state and pointer, so clears made after the kind is asked show.
 
 removes_debug_menu_entry_keyed_by_object, formats_one_of_three_texts_for_slot_0x80 and
 releases_counted_member_at_0x30_then_base: their cases are in
@@ -227,8 +228,9 @@ wins) and extreme ids.
 initializes_owner_block_six_pointers_to_0x05ac5cac,
 initializes_owner_block_pointers_to_0x05acd45c_and_0x05acd1bc,
 initializes_owner_block_first_pointer_to_0x05ac74a3, destroys_pair_owner_with_vtable_0x0570fb90,
-destroys_entry_storage_with_vtable_0x057045e0 and releases_counted_object_at_0x10
-(block_init_and_owned_release_families.cpp): the copies of six short functions. Their cases are
+destroys_entry_storage_with_vtable_0x057045e0, deletes_entry_storage_owner_with_vtable_0x057045e0
+and releases_counted_object_at_0x10
+(block_init_and_owned_release_families.cpp): the copies of seven short functions. Their cases are
 block_init_and_owned_release_family_cases.py's, at each member's own address.
 
 frees_8_byte_block_through_0x05ac8288, frees_sized_block_aligned_8_through_0x05ac8288,
@@ -236,6 +238,11 @@ allocates_aligned_8_through_0x05ac8288, allocates_with_alignment_through_0x05ac8
 resets_with_0x02c375e0_and_returns_object and equals_by_kind_and_16_bytes_at_0x10
 (allocator_forward_and_equality_families.cpp): the copies of six short functions. Their cases
 are allocator_forward_and_equality_family_cases.py's, at each member's own address.
+
+returns_largest_of_float_values_at_0x10 and returns_smallest_of_float_values_at_0x10
+(float_values_extremes_family.cpp): the copies of an object's largest and smallest float. Their
+cases are float_values_extremes_family_cases.py's: every kind around 6 and 7, counts from negative
+to past the stored extremes, ties of signed zeros, NaNs and infinities.
 
 clears_0x28_then_tail_calls_0x027520e0, clears_0x20_then_tail_calls_0x02757b10,
 clears_0x20_then_tail_calls_0x02757c60 and passes_object_at_0x05962fd8_and_zero_to_0x01b74690
@@ -1166,7 +1173,52 @@ def entry_store_cases(address: str, value: int | None) -> list[dict]:
         args = {'rdi': 'buf:store', 'rsi': 'buf:key', 'rdx': f'0x{0xabcdef01 << 32 | (seed << 8 | 0x10):x}',
                 'rcx': f'0x{0x12345678 << 16 | seed << 4:x}'}
         out.append(make_case(address, case_id, 'i32', args, buffers, memory, stubs))
+    out.append(moved_end_case(out[0], 'node'))
     return out
+
+
+def plain_entry_store_cases(address: str, value: int | None) -> list[dict]:
+    """stores_entry_by_key_at_0x28: the tree at +0x28 (end node at +0x30); +0x38 holds a decoy
+    node, so a store that reads the end at +0x38 or passes the tree at +0x30 shows. The key found
+    or absent (then inserted: a stub recording the new entry's key, null data and zero size, and
+    writing the inserted node); the size's high bits are not stored; the end node and the decoy
+    stay unchanged. Two cases move the end node during the lookup (moved_end_case)."""
+    out = []
+    for case_id, found, seed in (('found', 'node', 3), ('absent', 'end_node', 5), ('found_decoy', 'decoy', 7),
+                                 ('absent_high_bits', 'end_node', 9), ('found_high_bits', 'node', 11)):
+        buffers = {'store': filled(seed, 0x48), 'key': filled(seed + 1, 0x10), 'end_node': filled(seed + 2, 0x30),
+                   'node': filled(seed + 3, 0x30), 'decoy': filled(seed + 4, 0x30), 'inserted': filled(seed + 5, 0x30)}
+        memory = [{'addr': 'buf:store+0x30', 'pointer': 'end_node'}, {'addr': 'buf:store+0x38', 'pointer': 'decoy'}]
+        stubs = [find_stub(found, seed)]
+        if found == 'end_node':
+            stubs.append({'address': INSERT_ENTRY, 'argc': 3, 'argi': [1], 'ret': seed + 1,
+                          'argmem': [{'arg': 2, 'offset': 0, 'size': 0x1c}],
+                          'writes': [{'arg': 0, 'offset': 0x10, 'pointer': 'inserted'}]})
+        # spares: a wrong extra call ends cleanly
+        stubs += [{'address': INSERT_ENTRY, 'argc': 3, 'argi': [1], 'ret': 0,
+                   'writes': [{'arg': 0, 'offset': 0x10, 'pointer': 'inserted'}]},
+                  {'address': FIND_ENTRY, 'argc': 3, 'argi': [1, 2], 'ret': 0}]
+        high = 0xabcdef01 if 'high_bits' in case_id else 0
+        args = {'rdi': 'buf:store', 'rsi': 'buf:key', 'rdx': f'0x{high << 32 | (seed << 8 | 0x10):x}',
+                'rcx': f'0x{0x12345678 << 16 | seed << 4:x}'}
+        out.append(make_case(address, case_id, 'i32', args, buffers, memory, stubs))
+    out += [moved_end_case(case, end) for case, end in ((out[0], 'node'), (out[1], 'decoy'))]
+    return out
+
+
+def moved_end_case(case: dict, end: str) -> dict:
+    """CASE with the lookup also storing END as the tree's end node (+8 of the tree, its second
+    argument): the store compares the found node with the end read after the lookup, so the found
+    node becoming the end inserts, and the end moving away stores into the old end node."""
+    moved = copy.deepcopy(case)
+    moved['id'] = f"{case['id']}_end_moved_to_{end}"
+    moved['stubs'][0]['writes'].append({'arg': 1, 'offset': 8, 'pointer': end})
+    if end == 'node':
+        moved['buffers'].setdefault('inserted', filled(0x41, 0x30))
+        moved['stubs'].insert(1, {'address': INSERT_ENTRY, 'argc': 3, 'argi': [1], 'ret': 0x77,
+                                  'argmem': [{'arg': 2, 'offset': 0, 'size': 0x1c}],
+                                  'writes': [{'arg': 0, 'offset': 0x10, 'pointer': 'inserted'}]})
+    return moved
 
 
 # (case id, layout kind results, count): the kind (& ~1) 4 gives three elements per count; 6 on
@@ -1291,6 +1343,9 @@ CASES = {'initialize_static_wide_string': static_wide_string_cases,
          'fills_1_slot_with_05ac5dfd': slot_table_cases,
          'fills_1_slot_with_05ac5f5b': slot_table_cases,
          'fills_2_slots_05ac74a5_05ac74a3': slot_table_cases,
+         'fills_2_slots_05acd45c_05ac5e6b': slot_table_cases,
+         'fills_1_slot_with_05acd14c': slot_table_cases,
+         'fills_2_slots_with_05acd29b': slot_table_cases,
          'fills_2_slots_05ac74a7_05ac5cac': slot_table_cases,
          'fills_2_slots_05ac74a4_05ac74a3': slot_table_cases,
          'fills_2_slots_05ac74a9_05ac5cac': slot_table_cases,
@@ -1320,6 +1375,7 @@ CASES = {'initialize_static_wide_string': static_wide_string_cases,
          'queries_interface_0x04b2f0f0_or_0x04b2f320': interface_query_cases,
          'copies_entry_found_by_key_at_0x30': entry_copy_cases,
          'stores_entry_by_key_at_0x30': entry_store_cases,
+         'stores_entry_by_key_at_0x28': plain_entry_store_cases,
          'frees_layout_block_align_16': layout_free_cases,
          'frees_layout_block_align_4': layout_free_cases,
          'allocates_layout_block_for_stored_count': layout_allocate_cases(False),
@@ -1764,6 +1820,9 @@ MUTANTS = {
     'fills_1_slot_with_05ac5dfd': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'fills_1_slot_with_05ac5f5b': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'fills_2_slots_05ac74a5_05ac74a3': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
+    'fills_2_slots_05acd45c_05ac5e6b': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
+    'fills_1_slot_with_05acd14c': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
+    'fills_2_slots_with_05acd29b': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'fills_2_slots_05ac74a7_05ac5cac': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'fills_2_slots_05ac74a4_05ac74a3': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'fills_2_slots_05ac74a9_05ac5cac': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
@@ -1800,6 +1859,7 @@ MUTANTS = {
     'queries_interface_0x04b2f0f0_or_0x04b2f320': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'copies_entry_found_by_key_at_0x30': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'stores_entry_by_key_at_0x30': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
+    'stores_entry_by_key_at_0x28': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_plain_store_tree_at_0x30', 'bb_mutant_plain_store_end_at_0x38', 'bb_mutant_plain_store_always_inserts', 'bb_mutant_plain_store_never_inserts', 'bb_mutant_plain_store_entry_with_data', 'bb_mutant_plain_store_wide_size', 'bb_mutant_plain_store_returns_one', 'bb_mutant_plain_store_reads_end_first'],
     'frees_layout_block_align_16': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'frees_layout_block_align_4': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'allocates_layout_block_for_stored_count': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
@@ -2551,16 +2611,35 @@ def kind_allocate_cases(set_count: bool):
     return cases
 
 
+KIND_ATTACHMENT_STATE = 0x20
+KIND_RESET_SIZE = 0x30
+
+
+def kind_reset_allocate_cases(address: str, value: int | None) -> list[dict]:
+    """The set-count allocation's cases on an object that also holds an attachment state and
+    pointer (+0x20, +0x28): every kind call records them, so a clear made after the kind is asked
+    shows, and the object is compared afterwards."""
+    out = kind_allocate_cases(True)(address, value)
+    for case in out:
+        case['memory'][0] = {'addr': hex(KIND_OBJECT), 'bytes': kind_holder(17, KIND_RESET_SIZE)['bytes']}
+        for stub in case['stubs']:
+            if stub['address'] in (KIND_CALL, KIND_OTHER_CALL):
+                stub['argmem'] = [{'arg': 0, 'offset': KIND_COUNT, 'size': KIND_RESET_SIZE - KIND_COUNT}]
+    return out
+
+
 CASES.update({
     'frees_kind_sized_vec4_storage_through_0x05ac8288': kind_free_cases,
     'allocates_kind_sized_dword_storage_through_0x05ac8288': kind_allocate_cases(False),
     'sets_count_and_allocates_kind_sized_dword_storage_through_0x05ac8288': kind_allocate_cases(True),
+    'resets_attachment_and_allocates_kind_sized_dword_storage': kind_reset_allocate_cases,
 })
 
 MUTANTS.update({
     'frees_kind_sized_vec4_storage_through_0x05ac8288': ['bb_mutant_does_nothing', 'bb_mutant_kind_storage_free_reads_allocator_late', 'bb_mutant_kind_storage_free_reads_count_early', 'bb_mutant_kind_storage_free_asks_once', 'bb_mutant_kind_storage_free_unrounded'],
     'allocates_kind_sized_dword_storage_through_0x05ac8288': ['bb_mutant_does_nothing', 'bb_mutant_kind_storage_allocate_reads_allocator_late', 'bb_mutant_kind_storage_allocate_reads_count_early', 'bb_mutant_kind_storage_allocate_asks_once', 'bb_mutant_kind_storage_allocate_no_entry_offset', 'bb_mutant_kind_storage_allocate_true_on_failure'],
     'sets_count_and_allocates_kind_sized_dword_storage_through_0x05ac8288': ['bb_mutant_does_nothing', 'bb_mutant_kind_storage_set_count_skipped', 'bb_mutant_kind_storage_set_count_after_kind', 'bb_mutant_kind_storage_allocate_true_on_failure'],
+    'resets_attachment_and_allocates_kind_sized_dword_storage': ['bb_mutant_does_nothing', 'bb_mutant_kind_storage_reset_keeps_state', 'bb_mutant_kind_storage_reset_keeps_attachment', 'bb_mutant_kind_storage_reset_after_allocate', 'bb_mutant_kind_storage_reset_keeps_count', 'bb_mutant_kind_storage_allocate_true_on_failure'],
 })
 
 
@@ -3408,12 +3487,61 @@ def _block_init(name: str):
     return getattr(_load('block_init_and_owned_release_family_cases'), name)
 
 
+ENTRY_OWNER_HEADER = 0x8          # the owner's count and allocation size (thread_allocator_free.h)
+ENTRY_OWNER_RECORDED = 0x28        # vtable to count: what the thread free sees
+
+
+def entry_storage_delete_cases(address: str, value: int | None) -> list[dict]:
+    """deletes_entry_storage_owner_with_vtable_0x057045e0: every case of the destructor, then the
+    thread allocator's sized free (thread_free_case's setup), which records the whole destroyed
+    owner, so a free made before the destructor finishes shows. The owner gives its own size or
+    size_default (then 0x50); the free's answer is returned. Two cases change the size or the
+    thread allocator during the destructor (late_read_case)."""
+    out = []
+    headers = (0x0060_0002, SIZE_DEFAULT << 16 | 1, 0xfffe_0000, SIZE_DEFAULT << 16)
+    for n, case in enumerate(_block_init('storage_cases')(address, value)):
+        thread = thread_free_case(address, case['id'], 0, n + 3)
+        case['returns'] = 'i64'
+        case['buffers'].update({k: v for k, v in thread['buffers'].items() if k != 'object'})
+        case['gs'] = thread['gs']
+        case['memory'] += [m for m in thread['memory']]
+        case['memory'].append({'addr': f'buf:owner+{ENTRY_OWNER_HEADER:#x}',
+                               'bytes': headers[n % len(headers)].to_bytes(4, 'little').hex()})
+        free = dict(thread['stubs'][0])
+        free['argmem'] = [{'arg': 1, 'offset': 0, 'size': ENTRY_OWNER_RECORDED}]
+        case['stubs'] = case['stubs'] + [free, {'address': SIZED_FREE, 'argc': 3, 'ret': '0x0'}]
+        out.append(case)
+    out += [late_read_case(out[0], 'header'), late_read_case(out[0], 'allocator')]
+    return out
+
+
+ENTRY_OWNER_LATE_HEADER = 0x0030_0005   # another allocation size (0x30) than headers[0]
+
+
+def late_read_case(case: dict, field: str) -> dict:
+    """CASE (one whose destructor frees its storage) with that storage free also storing a new
+    FIELD: 'header' the owner's count and allocation size, 'allocator' another thread allocator
+    in the holder. The delete reads both only after the destructor, so the thread free shows the
+    new size or the new allocator."""
+    late = copy.deepcopy(case)
+    late['id'] = f"{case['id']}_{field}_changed_by_destructor"
+    if field == 'header':
+        write = {'addr': f'buf:owner+{ENTRY_OWNER_HEADER:#x}', 'bytes': ENTRY_OWNER_LATE_HEADER.to_bytes(4, 'little').hex()}
+    else:
+        late['buffers']['late_allocator'] = {'size': 0x10}
+        late['memory'].append({'addr': 'buf:late_allocator', 'pointer': 'allocator_vt'})
+        write = {'addr': 'buf:holder+0x58', 'pointer': 'late_allocator'}
+    late['stubs'][0].setdefault('writes', []).append(write)
+    return late
+
+
 CASES.update({
     'initializes_owner_block_six_pointers_to_0x05ac5cac': _block_init('block_cases'),
     'initializes_owner_block_pointers_to_0x05acd45c_and_0x05acd1bc': _block_init('block_cases'),
     'initializes_owner_block_first_pointer_to_0x05ac74a3': _block_init('block_cases'),
     'destroys_pair_owner_with_vtable_0x0570fb90': _block_init('pair_cases'),
     'destroys_entry_storage_with_vtable_0x057045e0': _block_init('storage_cases'),
+    'deletes_entry_storage_owner_with_vtable_0x057045e0': entry_storage_delete_cases,
     'releases_counted_object_at_0x10': _block_init('counted_cases'),
 })
 
@@ -3425,6 +3553,7 @@ MUTANTS.update({
     'initializes_owner_block_first_pointer_to_0x05ac74a3': ['bb_mutant_does_nothing', 'bb_mutant_init_block_one_keeps_0x70', 'bb_mutant_init_block_returns_one'],
     'destroys_pair_owner_with_vtable_0x0570fb90': ['bb_mutant_does_nothing', 'bb_mutant_pair_owner_second_early', 'bb_mutant_pair_owner_first_cleared_late', 'bb_mutant_pair_owner_no_final_clear'],
     'destroys_entry_storage_with_vtable_0x057045e0': ['bb_mutant_does_nothing', 'bb_mutant_entry_storage_skips_zero_count', 'bb_mutant_entry_storage_wide_bytes', 'bb_mutant_entry_storage_clears_0x20_late', 'bb_mutant_entry_storage_keeps_count'],
+    'deletes_entry_storage_owner_with_vtable_0x057045e0': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_entry_owner_delete_frees_first', 'bb_mutant_entry_owner_delete_skips_destroy', 'bb_mutant_entry_owner_delete_skips_free', 'bb_mutant_entry_owner_delete_class_size_0x48', 'bb_mutant_entry_owner_delete_ignores_own_size', 'bb_mutant_entry_owner_delete_keeps_count', 'bb_mutant_entry_owner_delete_reads_size_first', 'bb_mutant_entry_owner_delete_reads_allocator_first'],
     'releases_counted_object_at_0x10': ['bb_mutant_does_nothing', 'bb_mutant_counted_0x10_field_once', 'bb_mutant_counted_0x10_counts_once', 'bb_mutant_counted_0x10_weak_zero', 'bb_mutant_counted_0x10_keeps_pointer'],
 })
 
@@ -3742,6 +3871,11 @@ MUTANTS.update(_array_construct.MUTANTS)
 _shared_text = _load('shared_text_entries_family_cases')
 CASES.update(_shared_text.CASES)
 MUTANTS.update(_shared_text.MUTANTS)
+
+# The largest and smallest of an object's floats (float_values_extremes_family.cpp).
+_float_extremes = _load('float_values_extremes_family_cases')
+CASES.update(_float_extremes.CASES)
+MUTANTS.update(_float_extremes.MUTANTS)
 
 # Clear a field, then tail-call a fixed function (clear_then_tail_call_families.cpp).
 _clear_then_call = _load('clear_then_tail_call_family_cases')
