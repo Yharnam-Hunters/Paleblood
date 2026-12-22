@@ -78,7 +78,11 @@ def stepper_cases(address: str, value: int | None) -> list[dict]:
                 c(f'{name}_wrap_without_flag', flag, value=far, wraps=1),
                 c(f'{name}_wrap_other_flag', flag | (WRAP_DOWN if flag == INCREASE else WRAP_UP), value=far, wraps=1),
                 c(f'{name}_wrap_negative_step', flag | wrap_flag, value=far, step=-2, wraps=1),
-                c(f'{name}_wrap_noise', flag | wrap_flag, value=far, wraps=1, noise=True)]
+                c(f'{name}_wrap_noise', flag | wrap_flag, value=far, wraps=1, noise=True),
+                # At the end with a zero step: inside the range, so it stays (an inclusive end test wraps).
+                c(f'{name}_at_end_zero_step_wrap', flag | wrap_flag, value=far, step=0, wraps=1),
+                # Past the end: clamped, not wrapped (wrapping needs the value exactly at the end).
+                c(f'{name}_beyond_end_wrap', flag | wrap_flag, value=20 if flag == INCREASE else -20, wraps=1)]
         for scale_name, scale in (('fast', FAST), ('fast_tens', FAST | TENS), ('fast_hundreds', FAST | HUNDREDS),
                                   ('fast_both', FAST | TENS | HUNDREDS), ('tens_slow', TENS), ('hundreds_slow', HUNDREDS)):
             out.append(c(f'{name}_{scale_name}', flag | scale, value=50000 if flag == INCREASE else -50000,
@@ -88,6 +92,9 @@ def stepper_cases(address: str, value: int | None) -> list[dict]:
         out.append(c(f'{name}_fast_both_clamps', flag | FAST | TENS | HUNDREDS, value=0, minimum=-100, maximum=100, step=1))
     for index in (-1, -0x80000000, 0, 6, 7, 8, 0x7fffffff):
         out.append(c(f'index_{index & 0xffffffff:#x}', INCREASE, index=index))
+    # The index range starts at 0, not at the minimum.
+    out += [c('index_below_minimum', INCREASE, minimum=3, value=4, index=1),
+            c('index_below_minimum_down', DECREASE, minimum=3, value=5, index=2)]
     # A negative maximum: no index is in range (an unsigned comparison would take index 2).
     out += [c('negative_maximum_index_2', 0, value=-5, minimum=-10, maximum=-1, index=2),
             c('negative_maximum_index_0_up', INCREASE, value=-5, minimum=-10, maximum=-1, index=0)]
@@ -105,4 +112,5 @@ MUTANTS = {'steps_clamped_value_by_input_flags': ['bb_mutant_does_nothing'] + [
     f'bb_mutant_value_stepper_{fault}' for fault in (
         'ignores_default', 'both_directions_increase', 'ignores_wrap', 'wraps_without_flag', 'wraps_without_wrapping',
         'unscaled', 'scales_slow', 'swaps_scales', 'unsigned_compare', 'ignores_negative_step', 'wraps_beside_end',
-        'caches_maximum', 'unsigned_index', 'label_offset_0', 'default_from_minimum')]}
+        'caches_maximum', 'unsigned_index', 'label_offset_0', 'default_from_minimum', 'inclusive_end',
+        'wraps_past_end', 'index_from_minimum')]}

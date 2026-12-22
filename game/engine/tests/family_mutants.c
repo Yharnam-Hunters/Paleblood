@@ -6525,6 +6525,9 @@ enum mutant_stepper_fault {
     MUTANT_STEPPER_UNSIGNED_INDEX,
     MUTANT_STEPPER_LABEL_OFFSET_0,
     MUTANT_STEPPER_DEFAULT_FROM_MINIMUM,
+    MUTANT_STEPPER_INCLUSIVE_END,
+    MUTANT_STEPPER_WRAPS_PAST_END,
+    MUTANT_STEPPER_INDEX_FROM_MINIMUM,
 };
 
 struct mutant_stepper_input {
@@ -6565,6 +6568,8 @@ static _Bool mutant_stepper_past(int32_t next, int32_t end, _Bool up, enum mutan
 {
     if (fault == MUTANT_STEPPER_UNSIGNED_COMPARE)
         return up ? (uint32_t)next > (uint32_t)end : (uint32_t)next < (uint32_t)end;
+    if (fault == MUTANT_STEPPER_INCLUSIVE_END)
+        return up ? next >= end : next <= end;
     return up ? next > end : next < end;
 }
 
@@ -6598,7 +6603,9 @@ static void mutant_stepper_step(struct mutant_stepper *stepper, const struct mut
         int32_t next = (int32_t)(up ? (uint32_t)current + (uint32_t)step : (uint32_t)current - (uint32_t)step);
         const _Bool negative = step < 0 && fault != MUTANT_STEPPER_IGNORES_NEGATIVE_STEP;
         if (mutant_stepper_past(next, end, up, fault) || negative) {
-            const _Bool at_end = fault == MUTANT_STEPPER_WRAPS_BESIDE_END || current == end;
+            _Bool at_end = fault == MUTANT_STEPPER_WRAPS_BESIDE_END || current == end;
+            if (fault == MUTANT_STEPPER_WRAPS_PAST_END)
+                at_end = up ? current >= end : current <= end;
             next = may_wrap && at_end ? other_end : end;
         }
         *value = next;
@@ -6606,7 +6613,7 @@ static void mutant_stepper_step(struct mutant_stepper *stepper, const struct mut
     const int32_t index = stepper->index;
     const int32_t maximum = fault == MUTANT_STEPPER_CACHES_MAXIMUM ? cached_maximum : stepper->maximum;
     const _Bool in_range = fault == MUTANT_STEPPER_UNSIGNED_INDEX ? (uint32_t)index <= (uint32_t)maximum
-                                                                   : index >= 0 && index <= maximum;
+                                                                   : index >= (fault == MUTANT_STEPPER_INDEX_FROM_MINIMUM ? stepper->minimum : 0) && index <= maximum;
     if (in_range)
         *stepper->label = fault == MUTANT_STEPPER_LABEL_OFFSET_0 ? stepper->entries[index].unknown_0x00
                                                                  : stepper->entries[index].label;
@@ -6633,3 +6640,6 @@ MUTANT_STEPPER(caches_maximum, MUTANT_STEPPER_CACHES_MAXIMUM)
 MUTANT_STEPPER(unsigned_index, MUTANT_STEPPER_UNSIGNED_INDEX)
 MUTANT_STEPPER(label_offset_0, MUTANT_STEPPER_LABEL_OFFSET_0)
 MUTANT_STEPPER(default_from_minimum, MUTANT_STEPPER_DEFAULT_FROM_MINIMUM)
+MUTANT_STEPPER(inclusive_end, MUTANT_STEPPER_INCLUSIVE_END)
+MUTANT_STEPPER(wraps_past_end, MUTANT_STEPPER_WRAPS_PAST_END)
+MUTANT_STEPPER(index_from_minimum, MUTANT_STEPPER_INDEX_FROM_MINIMUM)
