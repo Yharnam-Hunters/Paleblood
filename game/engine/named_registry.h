@@ -6,8 +6,8 @@
 // - 0x013878a0 named_registry_add_0x013878a0: add an entry under a name (0x013878e0 without the
 //   accepted flag)
 // - 0x013878e0 named_registry_add_reporting_0x013878e0: add an entry under a name or keep, replace
-//   or update the one there by mode; *accepted is set when the entry was registered or the existing
-//   one took it (modes 0 to 2), cleared otherwise
+//   or update the one there by mode; *accepted is set when the entry was registered, or the
+//   existing one was replaced, kept or handed it (modes 0, 1, 2), cleared otherwise
 // - 0x01387c60 named_registry_add_0x01387c60: add an entry under a name (0x01387ca0 without the
 //   accepted flag)
 // - 0x01387ca0 named_registry_add_reporting_0x01387ca0: the other add under a name (it expects the
