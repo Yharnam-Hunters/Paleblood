@@ -5848,6 +5848,8 @@ enum mutant_load_request_fault {
     MUTANT_LOAD_REQUEST_SIGNED_CAPACITY,
     MUTANT_LOAD_REQUEST_SKIPS_NAME,
     MUTANT_LOAD_REQUEST_EMPTIES_NAME,
+    MUTANT_LOAD_REQUEST_WRONG_STRING_ALLOCATOR,
+    MUTANT_LOAD_REQUEST_SKIPS_EMPTY_DATA,
 };
 
 struct mutant_load_request_string {
@@ -5899,7 +5901,10 @@ static void mutant_load_request_destroy(struct mutant_load_request *request, enu
 {
     if (fault != MUTANT_LOAD_REQUEST_KEEPS_VTABLE)
         request->vtable = (uintptr_t)rt_guest(MUTANT_LOAD_REQUEST_BASE_VTABLE) + MUTANT_LOAD_REQUEST_VTABLE_POINT;
-    if (request->data_begin || fault == MUTANT_LOAD_REQUEST_FREES_NULL_DATA) {
+    const int has_data = fault == MUTANT_LOAD_REQUEST_SKIPS_EMPTY_DATA
+                             ? request->data_begin && request->data_end != request->data_begin
+                             : request->data_begin != 0;
+    if (has_data || fault == MUTANT_LOAD_REQUEST_FREES_NULL_DATA) {
         request->data_allocator->vtable->free(request->data_allocator, request->data_begin);
         if (fault != MUTANT_LOAD_REQUEST_KEEPS_DATA_WORDS) {
             request->data_capacity_end = 0;
@@ -5908,6 +5913,8 @@ static void mutant_load_request_destroy(struct mutant_load_request *request, enu
         }
     }
     const int empty_name = !deleting || fault == MUTANT_LOAD_REQUEST_EMPTIES_NAME;
+    if (fault == MUTANT_LOAD_REQUEST_WRONG_STRING_ALLOCATOR)
+        request->name.allocator = request->text_0xd8.allocator;
     if (fault == MUTANT_LOAD_REQUEST_RELEASES_IN_ORDER) {
         mutant_load_request_release(&request->name, fault, empty_name);
         mutant_load_request_release(&request->text_0xa0, fault, 1);
@@ -6026,4 +6033,28 @@ void bb_mutant_load_request_destroy_skips_name(struct mutant_load_request *reque
 void bb_mutant_load_request_delete_skips_name(struct mutant_load_request *request)
 {
     mutant_load_request_delete(request, MUTANT_LOAD_REQUEST_SKIPS_NAME);
+}
+
+/* Frees the name's buffer through the last string's allocator. */
+void bb_mutant_load_request_destroy_wrong_string_allocator(struct mutant_load_request *request)
+{
+    mutant_load_request_destroy(request, MUTANT_LOAD_REQUEST_WRONG_STRING_ALLOCATOR, 0);
+}
+
+/* Frees the name's buffer through the last string's allocator. */
+void bb_mutant_load_request_delete_wrong_string_allocator(struct mutant_load_request *request)
+{
+    mutant_load_request_delete(request, MUTANT_LOAD_REQUEST_WRONG_STRING_ALLOCATOR);
+}
+
+/* Leaves an allocated but empty data buffer. */
+void bb_mutant_load_request_destroy_skips_empty_data(struct mutant_load_request *request)
+{
+    mutant_load_request_destroy(request, MUTANT_LOAD_REQUEST_SKIPS_EMPTY_DATA, 0);
+}
+
+/* Leaves an allocated but empty data buffer. */
+void bb_mutant_load_request_delete_skips_empty_data(struct mutant_load_request *request)
+{
+    mutant_load_request_delete(request, MUTANT_LOAD_REQUEST_SKIPS_EMPTY_DATA);
 }
