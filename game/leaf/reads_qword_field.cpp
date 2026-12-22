@@ -6,13 +6,6 @@
 
 #include "object_field.h"
 
-constexpr std::size_t offset_0x1 = 0x1u;
-static_assert(field_is_at_offset<offset_0x1, uint64_t>);
-extern "C" uint64_t bb_leaf_reads_qword_field_0x1(const ObjectWithFieldAt<offset_0x1, uint64_t> *object)
-{
-    return object->field;
-}
-
 constexpr std::size_t offset_0x8 = 0x8u;
 static_assert(field_is_at_offset<offset_0x8, uint64_t>);
 extern "C" uint64_t bb_leaf_reads_qword_field_0x8(const ObjectWithFieldAt<offset_0x8, uint64_t> *object)

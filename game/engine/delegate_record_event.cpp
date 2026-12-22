@@ -8,7 +8,6 @@
 #include <cstdint>
 
 #include "delegate_event.h"
-#include "runtime/guest.h"
 #include "runtime/original.h"
 
 namespace {
@@ -16,7 +15,7 @@ namespace {
 RT_ORIGINAL(0x01400810, construct_event_base, void(void *event));
 RT_ORIGINAL(0x013a75d0, destroy_event, void(void *event));
 
-constexpr uint32_t record_event_vtable = 0x056f3170;
+RT_GLOBAL(0x056f3170, record_event_vtable, const uint8_t);
 constexpr std::size_t vtable_header = 0x10;   // offset to top and type info before the entries
 
 struct Record {
@@ -52,7 +51,7 @@ extern "C" void bb_engine_posts_record_event_to_delegate_at_0x8(void *poster, co
         return;
     RecordEvent event;
     construct_event_base(&event);
-    event.vtable = static_cast<const uint8_t *>(rt_guest(record_event_vtable)) + vtable_header;
+    event.vtable = &record_event_vtable.get() + vtable_header;
     event.second = record->second;
     event.first = record->first;
     engine::delegate_event::invoke(delegate, &event);

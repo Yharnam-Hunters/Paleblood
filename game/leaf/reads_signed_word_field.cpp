@@ -26,10 +26,3 @@ extern "C" uint64_t bb_leaf_reads_signed_word_field_0x1a(const ObjectWithFieldAt
 {
     return static_cast<uint32_t>(static_cast<int32_t>(object->field));
 }
-
-constexpr std::size_t offset_0x60 = 0x60u;
-static_assert(field_is_at_offset<offset_0x60, int16_t>);
-extern "C" uint64_t bb_leaf_reads_signed_word_field_0x60(const ObjectWithFieldAt<offset_0x60, int16_t> *object)
-{
-    return static_cast<uint32_t>(static_cast<int32_t>(object->field));
-}

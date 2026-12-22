@@ -6,34 +6,10 @@
 
 #include "virtual_call.h"
 
-constexpr std::size_t slot_0x80 = 0x80u;
-extern "C" uint64_t bb_leaf_tail_calls_far_virtual_slot_0x80(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
-{
-    BB_TAIL_CALL return virtual_function<slot_0x80>(object)(object, second, third, fourth, fifth, sixth);
-}
-
 constexpr std::size_t slot_0x88 = 0x88u;
 extern "C" uint64_t bb_leaf_tail_calls_far_virtual_slot_0x88(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
 {
     BB_TAIL_CALL return virtual_function<slot_0x88>(object)(object, second, third, fourth, fifth, sixth);
-}
-
-constexpr std::size_t slot_0x90 = 0x90u;
-extern "C" uint64_t bb_leaf_tail_calls_far_virtual_slot_0x90(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
-{
-    BB_TAIL_CALL return virtual_function<slot_0x90>(object)(object, second, third, fourth, fifth, sixth);
-}
-
-constexpr std::size_t slot_0x98 = 0x98u;
-extern "C" uint64_t bb_leaf_tail_calls_far_virtual_slot_0x98(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
-{
-    BB_TAIL_CALL return virtual_function<slot_0x98>(object)(object, second, third, fourth, fifth, sixth);
-}
-
-constexpr std::size_t slot_0xa0 = 0xa0u;
-extern "C" uint64_t bb_leaf_tail_calls_far_virtual_slot_0xa0(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
-{
-    BB_TAIL_CALL return virtual_function<slot_0xa0>(object)(object, second, third, fourth, fifth, sixth);
 }
 
 constexpr std::size_t slot_0xb0 = 0xb0u;
@@ -42,82 +18,16 @@ extern "C" uint64_t bb_leaf_tail_calls_far_virtual_slot_0xb0(void *object, uint6
     BB_TAIL_CALL return virtual_function<slot_0xb0>(object)(object, second, third, fourth, fifth, sixth);
 }
 
-constexpr std::size_t slot_0xc0 = 0xc0u;
-extern "C" uint64_t bb_leaf_tail_calls_far_virtual_slot_0xc0(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
-{
-    BB_TAIL_CALL return virtual_function<slot_0xc0>(object)(object, second, third, fourth, fifth, sixth);
-}
-
 constexpr std::size_t slot_0xc8 = 0xc8u;
 extern "C" uint64_t bb_leaf_tail_calls_far_virtual_slot_0xc8(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
 {
     BB_TAIL_CALL return virtual_function<slot_0xc8>(object)(object, second, third, fourth, fifth, sixth);
 }
 
-constexpr std::size_t slot_0xd0 = 0xd0u;
-extern "C" uint64_t bb_leaf_tail_calls_far_virtual_slot_0xd0(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
-{
-    BB_TAIL_CALL return virtual_function<slot_0xd0>(object)(object, second, third, fourth, fifth, sixth);
-}
-
 constexpr std::size_t slot_0xf0 = 0xf0u;
 extern "C" uint64_t bb_leaf_tail_calls_far_virtual_slot_0xf0(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
 {
     BB_TAIL_CALL return virtual_function<slot_0xf0>(object)(object, second, third, fourth, fifth, sixth);
-}
-
-constexpr std::size_t slot_0x110 = 0x110u;
-extern "C" uint64_t bb_leaf_tail_calls_far_virtual_slot_0x110(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
-{
-    BB_TAIL_CALL return virtual_function<slot_0x110>(object)(object, second, third, fourth, fifth, sixth);
-}
-
-constexpr std::size_t slot_0x120 = 0x120u;
-extern "C" uint64_t bb_leaf_tail_calls_far_virtual_slot_0x120(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
-{
-    BB_TAIL_CALL return virtual_function<slot_0x120>(object)(object, second, third, fourth, fifth, sixth);
-}
-
-constexpr std::size_t slot_0x178 = 0x178u;
-extern "C" uint64_t bb_leaf_tail_calls_far_virtual_slot_0x178(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
-{
-    BB_TAIL_CALL return virtual_function<slot_0x178>(object)(object, second, third, fourth, fifth, sixth);
-}
-
-constexpr std::size_t slot_0x180 = 0x180u;
-extern "C" uint64_t bb_leaf_tail_calls_far_virtual_slot_0x180(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
-{
-    BB_TAIL_CALL return virtual_function<slot_0x180>(object)(object, second, third, fourth, fifth, sixth);
-}
-
-constexpr std::size_t slot_0x220 = 0x220u;
-extern "C" uint64_t bb_leaf_tail_calls_far_virtual_slot_0x220(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
-{
-    BB_TAIL_CALL return virtual_function<slot_0x220>(object)(object, second, third, fourth, fifth, sixth);
-}
-
-constexpr std::size_t slot_0x248 = 0x248u;
-extern "C" uint64_t bb_leaf_tail_calls_far_virtual_slot_0x248(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
-{
-    BB_TAIL_CALL return virtual_function<slot_0x248>(object)(object, second, third, fourth, fifth, sixth);
-}
-
-constexpr std::size_t slot_0x310 = 0x310u;
-extern "C" uint64_t bb_leaf_tail_calls_far_virtual_slot_0x310(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
-{
-    BB_TAIL_CALL return virtual_function<slot_0x310>(object)(object, second, third, fourth, fifth, sixth);
-}
-
-constexpr std::size_t slot_0x318 = 0x318u;
-extern "C" uint64_t bb_leaf_tail_calls_far_virtual_slot_0x318(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
-{
-    BB_TAIL_CALL return virtual_function<slot_0x318>(object)(object, second, third, fourth, fifth, sixth);
-}
-
-constexpr std::size_t slot_0x338 = 0x338u;
-extern "C" uint64_t bb_leaf_tail_calls_far_virtual_slot_0x338(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
-{
-    BB_TAIL_CALL return virtual_function<slot_0x338>(object)(object, second, third, fourth, fifth, sixth);
 }
 
 constexpr std::size_t slot_0x4f8 = 0x4f8u;

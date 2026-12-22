@@ -116,6 +116,14 @@ target_link_libraries(test_esgs_ring_itemsize_observer_failure PRIVATE ${CMAKE_D
 set_target_properties(test_esgs_ring_itemsize_observer_failure PROPERTIES ENABLE_EXPORTS ON)
 add_test(NAME esgs_ring_itemsize_observer_failure COMMAND test_esgs_ring_itemsize_observer_failure)
 
+# SET_BASE and DRAW_INDIRECT replacements report their packets to the real call recorder.
+add_executable(test_indirect_packets_observer render/tests/indirect_packets_observer.cpp render/emit_set_base.cpp
+    render/emit_draw_indirect.cpp render/emit_draw_index_indirect.cpp ${PROJECT_SOURCE_DIR}/runtime/render_observer.c)
+target_link_libraries(test_indirect_packets_observer PRIVATE pbrender_calls ${CMAKE_DL_LIBS} pthread)
+target_compile_options(test_indirect_packets_observer PRIVATE -ffp-contract=off -fno-fast-math)
+set_target_properties(test_indirect_packets_observer PROPERTIES ENABLE_EXPORTS ON)
+add_test(NAME indirect_packets_observer COMMAND test_indirect_packets_observer)
+
 # GS ring sizes: actual writer integration, absent exports and explicit helper boundaries.
 add_executable(test_gs_ring_sizes_observer render/tests/gs_ring_sizes_observer.cpp render/set_gs_ring_sizes.cpp
     ${PROJECT_SOURCE_DIR}/runtime/render_observer.c)

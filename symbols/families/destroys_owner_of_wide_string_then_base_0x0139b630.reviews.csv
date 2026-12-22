@@ -1,0 +1,8 @@
+address,name,date,reviewer,verdict,notes
+0x018d7d10,engine_destroys_owner_of_wide_string_then_base_0x0139b630_018d7d10,2026-12-17,independent AI review session,approved,"Byte-exact 7/7, 105 cases pass, 4/4 mutants killed"
+0x02232cd0,engine_destroys_owner_of_wide_string_then_base_0x0139b630_02232cd0,2026-12-17,independent AI review session,approved,"Byte-exact 7/7, 105 cases pass, 4/4 mutants killed"
+0x02232f20,engine_destroys_owner_of_wide_string_then_base_0x0139b630_02232f20,2026-12-17,independent AI review session,approved,"Byte-exact 7/7, 105 cases pass, 4/4 mutants killed"
+0x02d9dc40,engine_destroys_owner_of_wide_string_then_base_0x0139b630_02d9dc40,2026-12-17,independent AI review session,approved,"Byte-exact 7/7, 105 cases pass, 4/4 mutants killed"
+0x02d9def0,engine_destroys_owner_of_wide_string_then_base_0x0139b630_02d9def0,2026-12-17,independent AI review session,approved,"Byte-exact 7/7, 105 cases pass, 4/4 mutants killed"
+0x02db8510,engine_destroys_owner_of_wide_string_then_base_0x0139b630_02db8510,2026-12-17,independent AI review session,approved,"Byte-exact 7/7, 105 cases pass, 4/4 mutants killed"
+0x02db8940,engine_destroys_owner_of_wide_string_then_base_0x0139b630_02db8940,2026-12-17,independent AI review session,approved,"Byte-exact 7/7, 105 cases pass, 4/4 mutants killed"

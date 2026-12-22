@@ -61,6 +61,12 @@ extern "C" uint64_t bb_engine_frees_object_through_thread_allocator_0x50(void *o
     return engine::thread_allocator_free::free_object(object, class_size_0x50);
 }
 
+constexpr uint32_t class_size_0x58 = 0x58u;
+extern "C" uint64_t bb_engine_frees_object_through_thread_allocator_0x58(void *object)
+{
+    return engine::thread_allocator_free::free_object(object, class_size_0x58);
+}
+
 constexpr uint32_t class_size_0x60 = 0x60u;
 extern "C" uint64_t bb_engine_frees_object_through_thread_allocator_0x60(void *object)
 {
@@ -71,12 +77,6 @@ constexpr uint32_t class_size_0x70 = 0x70u;
 extern "C" uint64_t bb_engine_frees_object_through_thread_allocator_0x70(void *object)
 {
     return engine::thread_allocator_free::free_object(object, class_size_0x70);
-}
-
-constexpr uint32_t class_size_0x78 = 0x78u;
-extern "C" uint64_t bb_engine_frees_object_through_thread_allocator_0x78(void *object)
-{
-    return engine::thread_allocator_free::free_object(object, class_size_0x78);
 }
 
 constexpr uint32_t class_size_0x80 = 0x80u;
@@ -133,12 +133,6 @@ extern "C" uint64_t bb_engine_frees_object_through_thread_allocator_0xf0(void *o
     return engine::thread_allocator_free::free_object(object, class_size_0xf0);
 }
 
-constexpr uint32_t class_size_0x110 = 0x110u;
-extern "C" uint64_t bb_engine_frees_object_through_thread_allocator_0x110(void *object)
-{
-    return engine::thread_allocator_free::free_object(object, class_size_0x110);
-}
-
 constexpr uint32_t class_size_0x140 = 0x140u;
 extern "C" uint64_t bb_engine_frees_object_through_thread_allocator_0x140(void *object)
 {
@@ -161,6 +155,12 @@ constexpr uint32_t class_size_0x218 = 0x218u;
 extern "C" uint64_t bb_engine_frees_object_through_thread_allocator_0x218(void *object)
 {
     return engine::thread_allocator_free::free_object(object, class_size_0x218);
+}
+
+constexpr uint32_t class_size_0x220 = 0x220u;
+extern "C" uint64_t bb_engine_frees_object_through_thread_allocator_0x220(void *object)
+{
+    return engine::thread_allocator_free::free_object(object, class_size_0x220);
 }
 
 constexpr uint32_t class_size_0x640 = 0x640u;

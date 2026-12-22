@@ -102,6 +102,15 @@ SHF_WRITE, SHF_STRINGS = 0x1, 0x20
 R_X86_64_64, R_X86_64_PC32, R_X86_64_PLT32 = 1, 2, 4
 R_X86_64_GOTPCREL, R_X86_64_GOTPCRELX, R_X86_64_REX_GOTPCRELX = 9, 41, 42
 GOT_LOADS = (R_X86_64_GOTPCREL, R_X86_64_GOTPCRELX, R_X86_64_REX_GOTPCRELX)
+# A thread-local variable in -fPIC code is reached through the general dynamic sequence (data16 lea
+# rdi,[rip+x@tlsgd]; data16 data16 rex64 call __tls_get_addr). Linking an executable, the linker
+# rewrites the 16 bytes in place to the initial exec form (mov rax,fs:0; add rax,[rip+x@gottpoff]),
+# whose field reaches the GOT slot holding the variable's offset from the thread pointer (x86-64
+# ELF ABI; Drepper, "ELF Handling For Thread-Local Storage", 5.5).
+R_X86_64_TLSGD, R_X86_64_GOTTPOFF = 19, 22
+TLS_GENERAL_DYNAMIC = (bytes.fromhex('66488d3d'), bytes.fromhex('666648e8'))
+TLS_INITIAL_EXEC = bytes.fromhex('64488b042500000000480305')
+TLS_SEQUENCE_SIZE = 16
 MOV_LOAD, LEA = 0x8b, 0x8d
 FIELD = 4                       # a rel32 / disp32 field
 
@@ -276,7 +285,26 @@ def object_function(path: str, symbol: str) -> tuple[bytes, dict[int, int]]:
         raise BadInput(f'{path}: {e}') from None
     code = obj.section_bytes(shndx)[value:value + size]
     relocs = {o - value: kind for o, kind, _, _ in obj.relocations.get(shndx, []) if value <= o < value + size}
-    return code, relocs
+    return relax_thread_locals(code, relocs)
+
+
+def relax_thread_locals(code: bytes, relocs: dict[int, int]) -> tuple[bytes, dict[int, int]]:
+    """Our code with each general dynamic thread-local access rewritten to the initial exec form, as
+    the linker rewrites it in an executable (TLS_GENERAL_DYNAMIC): the address field of the add
+    becomes the one relocation left in the 16 bytes."""
+    relaxed, out = bytearray(code), dict(relocs)
+    for off, kind in relocs.items():
+        if kind != R_X86_64_TLSGD:
+            continue
+        start, lea, call = off - 4, *TLS_GENERAL_DYNAMIC
+        field = start + len(TLS_INITIAL_EXEC)
+        if start < 0 or start + TLS_SEQUENCE_SIZE > len(relaxed) or relaxed[start:start + 4] != lea \
+                or relaxed[start + 8:field] != call:
+            raise BadInput(f'+0x{off:x}: a TLSGD relocation outside the general dynamic sequence')
+        relaxed[start:field] = TLS_INITIAL_EXEC
+        del out[off]
+        out[field] = R_X86_64_GOTTPOFF
+    return bytes(relaxed), out
 
 
 # ---- disassembly ------------------------------------------------------------------------------
@@ -519,8 +547,10 @@ class TargetCheck:
     """Resolves the relocations of our function and compares them with the original's references."""
 
     def __init__(self, root: str, image: GameImage, obj: ObjectFile, name: str, address: int,
-                 original: bytes, ours_insns: list[tuple[int, bytes, str]]):
+                 original: bytes, ours_insns: list[tuple[int, bytes, str]],
+                 symbol_names: dict[str, str] | None = None):
         self.image, self.obj, self.address, self.original = image, obj, address, original
+        self.symbol_names = symbol_names or {}
         self.symbols = repository_symbols(root)
         self.names_at = {a: n for n, addrs in self.symbols.items() for a in addrs}
         self.shndx, self.value, self.size = obj.function(name)
@@ -536,6 +566,10 @@ class TargetCheck:
         """Where symbol index plus bias is in the game: ('address', A), ('import', nid),
         ('data', section, offset) for our own read-only data, or ('problem', why)."""
         name, info, shndx, value, _ = self.obj.symbols[index]
+        if name in self.symbol_names:
+            # A symbol the compiler names itself (family_emit.matching_symbol_names): defined here
+            # or not, it is the game's object the repository names, as a weak definition is.
+            return self.place_by_name(self.symbol_names[name], bias)
         if shndx == 0:
             addresses = self.symbols.get(name, set())
             if len(addresses) == 1:
@@ -565,7 +599,9 @@ class TargetCheck:
         return ('data', shndx, offset)
 
     def place_by_name(self, name: str, bias: int) -> tuple:
-        addresses = self.symbols[name]
+        addresses = self.symbols.get(name, set())
+        if not addresses:
+            return ('problem', f'{name}: not a name the repository gives an address')
         if len(addresses) > 1:
             return ('problem', f'{name} names {len(addresses)} different addresses in the repository')
         return ('address', next(iter(addresses)) + bias)
@@ -576,8 +612,15 @@ class TargetCheck:
         problems = []
         relocations = [r for r in self.obj.relocations.get(self.shndx, [])
                        if self.value <= r[0] < self.value + self.size]
+        # The __tls_get_addr call of a general dynamic sequence is gone from the relaxed code.
+        relaxed_calls = {r[0] + 8 for r in relocations if r[1] == R_X86_64_TLSGD}
         for r_offset, kind, index, addend in relocations:
             off = r_offset - self.value
+            if r_offset in relaxed_calls:
+                continue
+            if kind == R_X86_64_TLSGD:
+                problems.extend(self.check_thread_local(off, index))
+                continue
             end = self.insn_end(off)
             field, = struct.unpack_from('<i', self.original, off)
             reached = self.address + end + field         # where the original's field points
@@ -610,6 +653,18 @@ class TargetCheck:
             if problem:
                 problems.append(problem)
         return len(relocations), problems
+
+    def check_thread_local(self, off: int, index: int) -> list[str]:
+        """A relaxed thread-local access (TLS_GENERAL_DYNAMIC): the original's add must read the GOT
+        slot the repository names for our variable, the slot holding its offset from the thread
+        pointer."""
+        start = off - 4
+        field_at = start + len(TLS_INITIAL_EXEC)
+        field, = struct.unpack_from('<i', self.original, field_at)
+        theirs = ('address', self.address + start + TLS_SEQUENCE_SIZE + field)
+        label = self.obj.symbols[index][0]
+        problem = self.compare(f'+0x{off:x} {label}', self.place(index, 0), theirs)
+        return [problem] if problem else []
 
     def compare(self, where: str, ours: tuple, theirs: tuple) -> str | None:
         if ours[0] == 'problem':
@@ -956,11 +1011,12 @@ def member_digest(source_digest: str, value: str) -> str:
 
 
 def match_family(root: str, name: str, elf: str, compiler: str = DEFAULT_COMPILER,
-                 flags: str = DEFAULT_FLAGS) -> dict:
+                 flags: str | None = None) -> dict:
     """Compiles the family's generated matching source once and compares the function of each
-    value with every member that has that value, each against its own bytes in the dump. A member
-    has no relocations (tools/family_scan.py refuses them), so a function the compiler leaves any
-    relocation in is not byte-exact; with none, every reference (there are none) is checked."""
+    value with every member that has that value, each against its own bytes in the dump. A family
+    whose shape calls or reaches a fixed place ({rel:ADDRESS}) leaves relocations in the compiled
+    function: each is resolved for the member's own address exactly as for a named function
+    (TargetCheck), so a member is byte-exact only when every reference goes to the same place."""
     import families as fam
     import family_emit
     rows = [f for f in fam.families(root) if f['family'] == name]
@@ -968,6 +1024,8 @@ def match_family(root: str, name: str, elf: str, compiler: str = DEFAULT_COMPILE
         raise BadInput(f'{name}: not in symbols/families.csv')
     family = rows[0]
     source = family_emit.matching_source(family)
+    if flags is None:
+        flags = family_emit.matching_flags(name, DEFAULT_FLAGS)
     path = os.path.join(root, source)
     if not os.path.isfile(path):
         raise BadInput(f'{source}: no such file (tools/family_emit.py {name} --matching)')
@@ -977,15 +1035,25 @@ def match_family(root: str, name: str, elf: str, compiler: str = DEFAULT_COMPILE
     with tempfile.TemporaryDirectory(prefix='pb-match-family-') as work:
         obj = os.path.join(work, 'ours.o')
         compile_source(compiler, flags, path, obj)
+        objfile = image = None
         compiled: dict[str, tuple[bytes, dict[int, int]]] = {}
         for m in members:
             symbol = family_emit.matching_symbol(family, m['value'])
+            function = family_emit.matching_function(name, symbol)
             if symbol not in compiled:
-                compiled[symbol] = object_function(obj, symbol)
+                compiled[symbol] = object_function(obj, function)
             ours, relocs = compiled[symbol]
             address, size = int(m['address'], 16), int(m['size'])
             original = original_bytes(elf, address, size)
-            exact = not relocs and ours == original and shape.matches(original)
+            exact = masked_equal(original, ours, relocs) and shape.matches(original, address)
+            references, problems = 0, []
+            if exact and relocs:
+                if objfile is None:
+                    objfile, image = ObjectFile(obj), game_image(elf)
+                check = TargetCheck(root, image, objfile, function, address, original,
+                                    disassemble(ours, address, work), family_emit.matching_symbol_names(name))
+                references, problems = check.run()
+                exact = not problems
             if exact:
                 percent = 100.0
             else:
@@ -994,7 +1062,8 @@ def match_family(root: str, name: str, elf: str, compiler: str = DEFAULT_COMPILE
                 percent = min(99.9, 100.0 * difflib.SequenceMatcher(None, o_norm, c_norm, autojunk=False).ratio())
             results.append({'address': m['address'], 'function': fam.member_name(family, m['address']),
                             'symbol': symbol, 'value': m['value'], 'match_percent': f'{percent:.1f}',
-                            'byte_exact': 'yes' if exact else 'no', 'targets_checked': 'yes' if exact else 'no'})
+                            'byte_exact': 'yes' if exact else 'no', 'targets_checked': 'yes' if exact else 'no',
+                            'references': references, 'target_problems': problems})
     exact = sum(r['byte_exact'] == 'yes' for r in results)
     return {'family': name, 'source': source, 'compiler': compiler, 'flags': flags, 'members': len(results),
             'byte_exact': exact, 'functions': len(compiled), 'results': results}
@@ -1065,6 +1134,9 @@ def check_family(root: str, family: dict, members: list[dict]) -> list[str]:
             errs.append(f"{where}: name must be {fam.member_name(family, r['address'])}")
         if r['compiler'] not in TOOLCHAINS or r['flags'] not in FLAG_SETS:
             errs.append(f'{where}: unknown compiler or flags')
+        elif r['flags'] != family_emit.matching_flags(family['family'], DEFAULT_FLAGS):
+            errs.append(f"{where}: flags must be {family_emit.matching_flags(family['family'], DEFAULT_FLAGS)}, "
+                        f"the family's template's")
         if not PERCENT.match(r['match_percent']) or r['objdiff_percent']:
             errs.append(f"{where}: match_percent must be 0.0 to 100.0 and objdiff_percent empty")
         if r['byte_exact'] not in ('yes', 'no') or (r['byte_exact'] == 'yes') != (r['match_percent'] == '100.0'):
@@ -1118,6 +1190,8 @@ def run_families(names: list[str], elf: str, record_rows: bool, as_json: bool) -
                   f"({summary['functions']} function(s), [{summary['compiler']} {summary['flags']}, {summary['source']}])")
             for r in missed[:10]:
                 print(f"  {r['function']}: {r['match_percent']}%")
+                for problem in r.get('target_problems', [])[:3]:
+                    print(f'    target: {problem}')
         if record_rows:
             record_family(ROOT, summary)
         if missed:

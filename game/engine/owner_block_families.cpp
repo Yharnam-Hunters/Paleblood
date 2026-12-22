@@ -9,9 +9,13 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "block_addresses.h"
 #include "runtime/original.h"
 
 namespace {
+
+using engine::block_addresses::block_address_a;
+using engine::block_addresses::block_address_b;
 
 constexpr std::size_t cleared_qwords = 12;  // +0x18 up to +0x78
 struct OwnerBlock {
@@ -24,8 +28,6 @@ struct OwnerBlock {
 static_assert(offsetof(OwnerBlock, cleared) == 0x18 && offsetof(OwnerBlock, owner) == 0x78);
 
 // The addresses the members store (only their addresses are used).
-RT_GLOBAL(0x05acd45c, block_address_a, const uint8_t);
-RT_GLOBAL(0x05acd1bc, block_address_b, const uint8_t);
 
 constexpr int32_t block_filled = 0;
 

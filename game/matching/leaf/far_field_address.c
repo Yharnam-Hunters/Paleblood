@@ -397,6 +397,16 @@ uint8_t *leaf_far_field_address_0x178(struct object_with_byte_at_0x178 *object)
     return &object->field;
 }
 
+enum { offset_0x180 = 0x180 };
+struct object_with_byte_at_0x180 {
+    uint8_t unknown_before_field[offset_0x180];
+    uint8_t field;
+} __attribute__((packed));
+uint8_t *leaf_far_field_address_0x180(struct object_with_byte_at_0x180 *object)
+{
+    return &object->field;
+}
+
 enum { offset_0x188 = 0x188 };
 struct object_with_byte_at_0x188 {
     uint8_t unknown_before_field[offset_0x188];
@@ -533,26 +543,6 @@ struct object_with_byte_at_0x2a0 {
     uint8_t field;
 } __attribute__((packed));
 uint8_t *leaf_far_field_address_0x2a0(struct object_with_byte_at_0x2a0 *object)
-{
-    return &object->field;
-}
-
-enum { offset_0x2a8 = 0x2a8 };
-struct object_with_byte_at_0x2a8 {
-    uint8_t unknown_before_field[offset_0x2a8];
-    uint8_t field;
-} __attribute__((packed));
-uint8_t *leaf_far_field_address_0x2a8(struct object_with_byte_at_0x2a8 *object)
-{
-    return &object->field;
-}
-
-enum { offset_0x2c0 = 0x2c0 };
-struct object_with_byte_at_0x2c0 {
-    uint8_t unknown_before_field[offset_0x2c0];
-    uint8_t field;
-} __attribute__((packed));
-uint8_t *leaf_far_field_address_0x2c0(struct object_with_byte_at_0x2c0 *object)
 {
     return &object->field;
 }
@@ -717,16 +707,6 @@ uint8_t *leaf_far_field_address_0xa98(struct object_with_byte_at_0xa98 *object)
     return &object->field;
 }
 
-enum { offset_0xd68 = 0xd68 };
-struct object_with_byte_at_0xd68 {
-    uint8_t unknown_before_field[offset_0xd68];
-    uint8_t field;
-} __attribute__((packed));
-uint8_t *leaf_far_field_address_0xd68(struct object_with_byte_at_0xd68 *object)
-{
-    return &object->field;
-}
-
 enum { offset_0xdf0 = 0xdf0 };
 struct object_with_byte_at_0xdf0 {
     uint8_t unknown_before_field[offset_0xdf0];
@@ -767,52 +747,12 @@ uint8_t *leaf_far_field_address_0xe50(struct object_with_byte_at_0xe50 *object)
     return &object->field;
 }
 
-enum { offset_0xf40 = 0xf40 };
-struct object_with_byte_at_0xf40 {
-    uint8_t unknown_before_field[offset_0xf40];
-    uint8_t field;
-} __attribute__((packed));
-uint8_t *leaf_far_field_address_0xf40(struct object_with_byte_at_0xf40 *object)
-{
-    return &object->field;
-}
-
 enum { offset_0xfb0 = 0xfb0 };
 struct object_with_byte_at_0xfb0 {
     uint8_t unknown_before_field[offset_0xfb0];
     uint8_t field;
 } __attribute__((packed));
 uint8_t *leaf_far_field_address_0xfb0(struct object_with_byte_at_0xfb0 *object)
-{
-    return &object->field;
-}
-
-enum { offset_0xfe8 = 0xfe8 };
-struct object_with_byte_at_0xfe8 {
-    uint8_t unknown_before_field[offset_0xfe8];
-    uint8_t field;
-} __attribute__((packed));
-uint8_t *leaf_far_field_address_0xfe8(struct object_with_byte_at_0xfe8 *object)
-{
-    return &object->field;
-}
-
-enum { offset_0xff0 = 0xff0 };
-struct object_with_byte_at_0xff0 {
-    uint8_t unknown_before_field[offset_0xff0];
-    uint8_t field;
-} __attribute__((packed));
-uint8_t *leaf_far_field_address_0xff0(struct object_with_byte_at_0xff0 *object)
-{
-    return &object->field;
-}
-
-enum { offset_0x1168 = 0x1168 };
-struct object_with_byte_at_0x1168 {
-    uint8_t unknown_before_field[offset_0x1168];
-    uint8_t field;
-} __attribute__((packed));
-uint8_t *leaf_far_field_address_0x1168(struct object_with_byte_at_0x1168 *object)
 {
     return &object->field;
 }
@@ -873,36 +813,6 @@ struct object_with_byte_at_0x14010 {
     uint8_t field;
 } __attribute__((packed));
 uint8_t *leaf_far_field_address_0x14010(struct object_with_byte_at_0x14010 *object)
-{
-    return &object->field;
-}
-
-enum { offset_0x2ca38 = 0x2ca38 };
-struct object_with_byte_at_0x2ca38 {
-    uint8_t unknown_before_field[offset_0x2ca38];
-    uint8_t field;
-} __attribute__((packed));
-uint8_t *leaf_far_field_address_0x2ca38(struct object_with_byte_at_0x2ca38 *object)
-{
-    return &object->field;
-}
-
-enum { offset_0x2cb18 = 0x2cb18 };
-struct object_with_byte_at_0x2cb18 {
-    uint8_t unknown_before_field[offset_0x2cb18];
-    uint8_t field;
-} __attribute__((packed));
-uint8_t *leaf_far_field_address_0x2cb18(struct object_with_byte_at_0x2cb18 *object)
-{
-    return &object->field;
-}
-
-enum { offset_0x2ccd8 = 0x2ccd8 };
-struct object_with_byte_at_0x2ccd8 {
-    uint8_t unknown_before_field[offset_0x2ccd8];
-    uint8_t field;
-} __attribute__((packed));
-uint8_t *leaf_far_field_address_0x2ccd8(struct object_with_byte_at_0x2ccd8 *object)
 {
     return &object->field;
 }

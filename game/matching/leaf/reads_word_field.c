@@ -117,16 +117,6 @@ uint16_t leaf_reads_word_field_0x24(const struct object_with_word_at_0x24 *objec
     return object->field;
 }
 
-enum { offset_0x28 = 0x28 };
-struct object_with_word_at_0x28 {
-    uint8_t unknown_before_field[offset_0x28];
-    uint16_t field;
-} __attribute__((packed));
-uint16_t leaf_reads_word_field_0x28(const struct object_with_word_at_0x28 *object)
-{
-    return object->field;
-}
-
 enum { offset_0x30 = 0x30 };
 struct object_with_word_at_0x30 {
     uint8_t unknown_before_field[offset_0x30];
@@ -163,16 +153,6 @@ struct object_with_word_at_0x68 {
     uint16_t field;
 } __attribute__((packed));
 uint16_t leaf_reads_word_field_0x68(const struct object_with_word_at_0x68 *object)
-{
-    return object->field;
-}
-
-enum { offset_0x72 = 0x72 };
-struct object_with_word_at_0x72 {
-    uint8_t unknown_before_field[offset_0x72];
-    uint16_t field;
-} __attribute__((packed));
-uint16_t leaf_reads_word_field_0x72(const struct object_with_word_at_0x72 *object)
 {
     return object->field;
 }

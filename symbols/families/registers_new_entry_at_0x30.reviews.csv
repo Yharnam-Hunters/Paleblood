@@ -1,0 +1,11 @@
+address,name,date,reviewer,verdict,notes
+0x02ae0c00,engine_registers_new_entry_at_0x30_02ae0c00,2026-12-17,independent AI review session,approved,"Byte-exact 10/10, 60 cases pass, 3/3 mutants killed; new_entry models the new expression (xor edi,edi on a null allocation)"
+0x02ae1210,engine_registers_new_entry_at_0x30_02ae1210,2026-12-17,independent AI review session,approved,"Byte-exact 10/10, 60 cases pass, 3/3 mutants killed; new_entry models the new expression (xor edi,edi on a null allocation)"
+0x02ae4340,engine_registers_new_entry_at_0x30_02ae4340,2026-12-17,independent AI review session,approved,"Byte-exact 10/10, 60 cases pass, 3/3 mutants killed; new_entry models the new expression (xor edi,edi on a null allocation)"
+0x02ae4770,engine_registers_new_entry_at_0x30_02ae4770,2026-12-17,independent AI review session,approved,"Byte-exact 10/10, 60 cases pass, 3/3 mutants killed; new_entry models the new expression (xor edi,edi on a null allocation)"
+0x02ae57e0,engine_registers_new_entry_at_0x30_02ae57e0,2026-12-17,independent AI review session,approved,"Byte-exact 10/10, 60 cases pass, 3/3 mutants killed; new_entry models the new expression (xor edi,edi on a null allocation)"
+0x02ae5c10,engine_registers_new_entry_at_0x30_02ae5c10,2026-12-17,independent AI review session,approved,"Byte-exact 10/10, 60 cases pass, 3/3 mutants killed; new_entry models the new expression (xor edi,edi on a null allocation)"
+0x02ae6b50,engine_registers_new_entry_at_0x30_02ae6b50,2026-12-17,independent AI review session,approved,"Byte-exact 10/10, 60 cases pass, 3/3 mutants killed; new_entry models the new expression (xor edi,edi on a null allocation)"
+0x02ae6f80,engine_registers_new_entry_at_0x30_02ae6f80,2026-12-17,independent AI review session,approved,"Byte-exact 10/10, 60 cases pass, 3/3 mutants killed; new_entry models the new expression (xor edi,edi on a null allocation)"
+0x02ae86c0,engine_registers_new_entry_at_0x30_02ae86c0,2026-12-17,independent AI review session,approved,"Byte-exact 10/10, 60 cases pass, 3/3 mutants killed; new_entry models the new expression (xor edi,edi on a null allocation)"
+0x02ae8af0,engine_registers_new_entry_at_0x30_02ae8af0,2026-12-17,independent AI review session,approved,"Byte-exact 10/10, 60 cases pass, 3/3 mutants killed; new_entry models the new expression (xor edi,edi on a null allocation)"

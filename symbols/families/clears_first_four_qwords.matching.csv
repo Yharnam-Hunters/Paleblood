@@ -1,8 +1,4 @@
 address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
-0x004c5660,leaf_clears_first_four_qwords_004c5660,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_first_four_qwords.c,9aeb9c72a0935a3c,2026-11-16
-0x00cec450,leaf_clears_first_four_qwords_00cec450,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_first_four_qwords.c,9aeb9c72a0935a3c,2026-11-16
-0x0112c0d0,leaf_clears_first_four_qwords_0112c0d0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_first_four_qwords.c,9aeb9c72a0935a3c,2026-11-16
-0x01207140,leaf_clears_first_four_qwords_01207140,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_first_four_qwords.c,9aeb9c72a0935a3c,2026-11-16
 0x01467690,leaf_clears_first_four_qwords_01467690,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_first_four_qwords.c,9aeb9c72a0935a3c,2026-11-16
 0x014676c0,leaf_clears_first_four_qwords_014676c0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_first_four_qwords.c,9aeb9c72a0935a3c,2026-11-16
 0x0198a4c0,leaf_clears_first_four_qwords_0198a4c0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_first_four_qwords.c,9aeb9c72a0935a3c,2026-11-16

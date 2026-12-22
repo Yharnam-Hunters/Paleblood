@@ -36,13 +36,3 @@ int32_t leaf_reads_signed_word_field_0x1a(const struct object_with_int16_t_at_0x
 {
     return object->field;
 }
-
-enum { offset_0x60 = 0x60 };
-struct object_with_int16_t_at_0x60 {
-    uint8_t unknown_before_field[offset_0x60];
-    int16_t field;
-} __attribute__((packed));
-int32_t leaf_reads_signed_word_field_0x60(const struct object_with_int16_t_at_0x60 *object)
-{
-    return object->field;
-}

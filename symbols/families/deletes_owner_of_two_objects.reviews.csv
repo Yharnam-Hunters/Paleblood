@@ -1,0 +1,9 @@
+address,name,date,reviewer,verdict,notes
+0x02eed080,engine_deletes_owner_of_two_objects_02eed080,2026-12-17,independent AI review session,approved,"Byte-exact 8/8, 72 cases pass, 4/4 mutants killed"
+0x02eed1b0,engine_deletes_owner_of_two_objects_02eed1b0,2026-12-17,independent AI review session,approved,"Byte-exact 8/8, 72 cases pass, 4/4 mutants killed"
+0x02eed2e0,engine_deletes_owner_of_two_objects_02eed2e0,2026-12-17,independent AI review session,approved,"Byte-exact 8/8, 72 cases pass, 4/4 mutants killed"
+0x02eed410,engine_deletes_owner_of_two_objects_02eed410,2026-12-17,independent AI review session,approved,"Byte-exact 8/8, 72 cases pass, 4/4 mutants killed"
+0x02eed540,engine_deletes_owner_of_two_objects_02eed540,2026-12-17,independent AI review session,approved,"Byte-exact 8/8, 72 cases pass, 4/4 mutants killed"
+0x02eed670,engine_deletes_owner_of_two_objects_02eed670,2026-12-17,independent AI review session,approved,"Byte-exact 8/8, 72 cases pass, 4/4 mutants killed"
+0x02eed7a0,engine_deletes_owner_of_two_objects_02eed7a0,2026-12-17,independent AI review session,approved,"Byte-exact 8/8, 72 cases pass, 4/4 mutants killed"
+0x02eed8d0,engine_deletes_owner_of_two_objects_02eed8d0,2026-12-17,independent AI review session,approved,"Byte-exact 8/8, 72 cases pass, 4/4 mutants killed"

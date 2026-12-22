@@ -1,0 +1,9 @@
+address,name,date,reviewer,verdict,notes
+0x02edda60,engine_packs_keyed_table_of_16_byte_records_02edda60,2026-12-22,independent AI review session,approved,re-check: slot 11 + 9 * selector matches disassembly; 144 cases pass; all mutants killed
+0x02eddb60,engine_packs_keyed_table_of_16_byte_records_02eddb60,2026-12-22,independent AI review session,approved,re-check: slot 11 + 9 * selector matches disassembly; 144 cases pass; all mutants killed
+0x02eddc60,engine_packs_keyed_table_of_16_byte_records_02eddc60,2026-12-22,independent AI review session,approved,re-check: slot 11 + 9 * selector matches disassembly; 144 cases pass; all mutants killed
+0x02eddd60,engine_packs_keyed_table_of_16_byte_records_02eddd60,2026-12-22,independent AI review session,approved,re-check: slot 11 + 9 * selector matches disassembly; 144 cases pass; all mutants killed
+0x02ede080,engine_packs_keyed_table_of_16_byte_records_02ede080,2026-12-22,independent AI review session,approved,re-check: slot 11 + 9 * selector matches disassembly; 144 cases pass; all mutants killed
+0x02ede180,engine_packs_keyed_table_of_16_byte_records_02ede180,2026-12-22,independent AI review session,approved,re-check: slot 11 + 9 * selector matches disassembly; 144 cases pass; all mutants killed
+0x02ede280,engine_packs_keyed_table_of_16_byte_records_02ede280,2026-12-22,independent AI review session,approved,re-check: slot 11 + 9 * selector matches disassembly; 144 cases pass; all mutants killed
+0x02ede380,engine_packs_keyed_table_of_16_byte_records_02ede380,2026-12-22,independent AI review session,approved,re-check: slot 11 + 9 * selector matches disassembly; 144 cases pass; all mutants killed

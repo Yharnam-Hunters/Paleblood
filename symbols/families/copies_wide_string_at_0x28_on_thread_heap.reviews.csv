@@ -1,0 +1,11 @@
+address,name,date,reviewer,verdict,notes
+0x02da6b90,engine_copies_wide_string_at_0x28_on_thread_heap_02da6b90,2026-12-22,independent AI review session,approved,"logic unchanged by the pool refactor (diffed); 150 cases pass, mutants killed"
+0x02da6d10,engine_copies_wide_string_at_0x28_on_thread_heap_02da6d10,2026-12-22,independent AI review session,approved,"logic unchanged by the pool refactor (diffed); 150 cases pass, mutants killed"
+0x02da6e90,engine_copies_wide_string_at_0x28_on_thread_heap_02da6e90,2026-12-22,independent AI review session,approved,"logic unchanged by the pool refactor (diffed); 150 cases pass, mutants killed"
+0x02da7010,engine_copies_wide_string_at_0x28_on_thread_heap_02da7010,2026-12-22,independent AI review session,approved,"logic unchanged by the pool refactor (diffed); 150 cases pass, mutants killed"
+0x02da7190,engine_copies_wide_string_at_0x28_on_thread_heap_02da7190,2026-12-22,independent AI review session,approved,"logic unchanged by the pool refactor (diffed); 150 cases pass, mutants killed"
+0x02da7310,engine_copies_wide_string_at_0x28_on_thread_heap_02da7310,2026-12-22,independent AI review session,approved,"logic unchanged by the pool refactor (diffed); 150 cases pass, mutants killed"
+0x02da7490,engine_copies_wide_string_at_0x28_on_thread_heap_02da7490,2026-12-22,independent AI review session,approved,"logic unchanged by the pool refactor (diffed); 150 cases pass, mutants killed"
+0x02da7610,engine_copies_wide_string_at_0x28_on_thread_heap_02da7610,2026-12-22,independent AI review session,approved,"logic unchanged by the pool refactor (diffed); 150 cases pass, mutants killed"
+0x02da7790,engine_copies_wide_string_at_0x28_on_thread_heap_02da7790,2026-12-22,independent AI review session,approved,"logic unchanged by the pool refactor (diffed); 150 cases pass, mutants killed"
+0x02da7910,engine_copies_wide_string_at_0x28_on_thread_heap_02da7910,2026-12-22,independent AI review session,approved,"logic unchanged by the pool refactor (diffed); 150 cases pass, mutants killed"

@@ -1,0 +1,7 @@
+address,name,date,reviewer,verdict,notes
+0x01b3bd70,engine_reallocates_array_of_16_byte_4_aligned_elements_01b3bd70,2026-12-22,independent AI review session,approved,disassembly checked; cases pass; mutants killed; half-element overlap case added as suggested
+0x01b807d0,engine_reallocates_array_of_16_byte_4_aligned_elements_01b807d0,2026-12-22,independent AI review session,approved,disassembly checked; cases pass; mutants killed; half-element overlap case added as suggested
+0x01eb1930,engine_reallocates_array_of_16_byte_4_aligned_elements_01eb1930,2026-12-22,independent AI review session,approved,disassembly checked; cases pass; mutants killed; half-element overlap case added as suggested
+0x021feda0,engine_reallocates_array_of_16_byte_4_aligned_elements_021feda0,2026-12-22,independent AI review session,approved,disassembly checked; cases pass; mutants killed; half-element overlap case added as suggested
+0x02272110,engine_reallocates_array_of_16_byte_4_aligned_elements_02272110,2026-12-22,independent AI review session,approved,disassembly checked; cases pass; mutants killed; half-element overlap case added as suggested
+0x022b0a60,engine_reallocates_array_of_16_byte_4_aligned_elements_022b0a60,2026-12-22,independent AI review session,approved,disassembly checked; cases pass; mutants killed; half-element overlap case added as suggested

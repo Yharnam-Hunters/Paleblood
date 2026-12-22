@@ -38,10 +38,24 @@ struct object_starting_with_tag *leaf_stores_constant_in_first_dword_returning_o
     return object;
 }
 
+static const uint32_t tag_0x5 = 0x5u;
+struct object_starting_with_tag *leaf_stores_constant_in_first_dword_returning_object_0x5(struct object_starting_with_tag *object)
+{
+    object->tag = tag_0x5;
+    return object;
+}
+
 static const uint32_t tag_0x8 = 0x8u;
 struct object_starting_with_tag *leaf_stores_constant_in_first_dword_returning_object_0x8(struct object_starting_with_tag *object)
 {
     object->tag = tag_0x8;
+    return object;
+}
+
+static const uint32_t tag_0x9 = 0x9u;
+struct object_starting_with_tag *leaf_stores_constant_in_first_dword_returning_object_0x9(struct object_starting_with_tag *object)
+{
+    object->tag = tag_0x9;
     return object;
 }
 
@@ -91,6 +105,13 @@ static const uint32_t tag_0xaae60 = 0xaae60u;
 struct object_starting_with_tag *leaf_stores_constant_in_first_dword_returning_object_0xaae60(struct object_starting_with_tag *object)
 {
     object->tag = tag_0xaae60;
+    return object;
+}
+
+static const uint32_t tag_0xaae61 = 0xaae61u;
+struct object_starting_with_tag *leaf_stores_constant_in_first_dword_returning_object_0xaae61(struct object_starting_with_tag *object)
+{
+    object->tag = tag_0xaae61;
     return object;
 }
 

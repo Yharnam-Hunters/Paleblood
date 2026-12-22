@@ -1,0 +1,11 @@
+address,name,date,reviewer,verdict,notes
+0x02edd060,engine_appends_blocks_to_pool_slot_5_or_16_02edd060,2026-12-22,independent AI review session,approved,"disassembly checked; now the shared keyed table packer; 160 cases pass, mutants killed"
+0x02edd160,engine_appends_blocks_to_pool_slot_5_or_16_02edd160,2026-12-22,independent AI review session,approved,"disassembly checked; now the shared keyed table packer; 160 cases pass, mutants killed"
+0x02edd260,engine_appends_blocks_to_pool_slot_5_or_16_02edd260,2026-12-22,independent AI review session,approved,"disassembly checked; now the shared keyed table packer; 160 cases pass, mutants killed"
+0x02edd360,engine_appends_blocks_to_pool_slot_5_or_16_02edd360,2026-12-22,independent AI review session,approved,"disassembly checked; now the shared keyed table packer; 160 cases pass, mutants killed"
+0x02edd460,engine_appends_blocks_to_pool_slot_5_or_16_02edd460,2026-12-22,independent AI review session,approved,"disassembly checked; now the shared keyed table packer; 160 cases pass, mutants killed"
+0x02edd560,engine_appends_blocks_to_pool_slot_5_or_16_02edd560,2026-12-22,independent AI review session,approved,"disassembly checked; now the shared keyed table packer; 160 cases pass, mutants killed"
+0x02edd660,engine_appends_blocks_to_pool_slot_5_or_16_02edd660,2026-12-22,independent AI review session,approved,"disassembly checked; now the shared keyed table packer; 160 cases pass, mutants killed"
+0x02edd760,engine_appends_blocks_to_pool_slot_5_or_16_02edd760,2026-12-22,independent AI review session,approved,"disassembly checked; now the shared keyed table packer; 160 cases pass, mutants killed"
+0x02edf220,engine_appends_blocks_to_pool_slot_5_or_16_02edf220,2026-12-22,independent AI review session,approved,"disassembly checked; now the shared keyed table packer; 160 cases pass, mutants killed"
+0x02edf320,engine_appends_blocks_to_pool_slot_5_or_16_02edf320,2026-12-22,independent AI review session,approved,"disassembly checked; now the shared keyed table packer; 160 cases pass, mutants killed"
