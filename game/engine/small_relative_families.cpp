@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Fourteen small engine families (symbols/families.csv), each the copies of one function that reach
+// Seventeen small engine families (symbols/families.csv), each the copies of one function that reach
 // the same functions and globals (a relative shape):
 //  - destroys_and_frees_object_through_owning_heap: destroy an object (its table's second slot),
 //    then free it through the heap that owns it;
@@ -8,7 +8,8 @@
 //  - adds_reference_on_interface_id_0x04b2f320: hand out the object for one interface id;
 //  - reports_fatal_error_line_0xad: report one fatal error;
 //  - resolves_kind_and_index_then_calls_slot_0x38 / _0x58 / _0x60 / _0x68: resolve an object by
-//    a kind and an index, then call one of its table's slots;
+//    a kind and an index, then call one of its table's slots; _0x60_with_pointer / _0x60_with_dword /
+//    _0x68_with_dword_and_pointer: the same, passing the caller's arguments on;
 //  - stores_vtable_releases_tagged_string_0x38_then_destroys,
 //    stores_vtable_calls_slot_0x18_clears_flag_then_destroys and its deleting twin: destructors;
 //  - clears_hk_array_of_8_byte_elements: clear an hkArray of 8-byte elements and free its buffer;
@@ -83,15 +84,26 @@ constexpr uint32_t no_interface = 0x80000004;   // returned whether or not the i
 RT_GLOBAL(0x04b38390, fatal_error_message, const char);
 constexpr int32_t fatal_error_line = 0xad;
 
-// An object resolved by a kind and an index in a context, and the slots the families call.
+// An object resolved by a kind and an index in a context, and the slots the families call. The
+// resolved classes differ, so slots +0x60 and +0x68 are called with different arguments: each
+// form one family uses.
 struct Resolved;
+union ResolvedSlot0x60 {
+    uint64_t (*with_context)(Resolved *, void *context);
+    uint64_t (*with_pointer)(Resolved *, void *context, void *argument);
+    uint64_t (*with_dword)(Resolved *, void *context, uint32_t argument);
+};
+union ResolvedSlot0x68 {
+    uint64_t (*with_context)(Resolved *, void *context);
+    uint64_t (*with_dword_and_pointer)(Resolved *, void *context, uint32_t argument, void *pointer);
+};
 struct ResolvedVtable {
     void *unknown_slots_0x00[7];
     uint64_t (*slot_0x38)(Resolved *, void *context);
     void *unknown_slots_0x40[3];
     uint64_t (*slot_0x58)(Resolved *, void *context);
-    uint64_t (*slot_0x60)(Resolved *, void *context);
-    uint64_t (*slot_0x68)(Resolved *, void *context);
+    ResolvedSlot0x60 slot_0x60;
+    ResolvedSlot0x68 slot_0x68;
 };
 static_assert(offsetof(ResolvedVtable, slot_0x38) == 0x38 && offsetof(ResolvedVtable, slot_0x58) == 0x58);
 static_assert(offsetof(ResolvedVtable, slot_0x60) == 0x60 && offsetof(ResolvedVtable, slot_0x68) == 0x68);
@@ -235,14 +247,35 @@ extern "C" uint64_t bb_engine_resolves_kind_and_index_then_calls_slot_0x60(const
                                                                            void *context)
 {
     Resolved *resolved = resolve(context, reference->kind, reference->index);
-    return resolved->vtable->slot_0x60(resolved, context);
+    return resolved->vtable->slot_0x60.with_context(resolved, context);
 }
 
 extern "C" uint64_t bb_engine_resolves_kind_and_index_then_calls_slot_0x68(const KindAndIndex *reference,
                                                                            void *context)
 {
     Resolved *resolved = resolve(context, reference->kind, reference->index);
-    return resolved->vtable->slot_0x68(resolved, context);
+    return resolved->vtable->slot_0x68.with_context(resolved, context);
+}
+
+extern "C" uint64_t bb_engine_resolves_kind_and_index_then_calls_slot_0x60_with_pointer(
+    const KindAndIndex *reference, void *context, void *argument)
+{
+    Resolved *resolved = resolve(context, reference->kind, reference->index);
+    return resolved->vtable->slot_0x60.with_pointer(resolved, context, argument);
+}
+
+extern "C" uint64_t bb_engine_resolves_kind_and_index_then_calls_slot_0x60_with_dword(
+    const KindAndIndex *reference, void *context, uint32_t argument)
+{
+    Resolved *resolved = resolve(context, reference->kind, reference->index);
+    return resolved->vtable->slot_0x60.with_dword(resolved, context, argument);
+}
+
+extern "C" uint64_t bb_engine_resolves_kind_and_index_then_calls_slot_0x68_with_dword_and_pointer(
+    const KindAndIndex *reference, void *context, uint32_t argument, void *pointer)
+{
+    Resolved *resolved = resolve(context, reference->kind, reference->index);
+    return resolved->vtable->slot_0x68.with_dword_and_pointer(resolved, context, argument, pointer);
 }
 
 extern "C" void bb_engine_stores_vtable_releases_tagged_string_0x38_then_destroys(TaggedStringOwner *object)

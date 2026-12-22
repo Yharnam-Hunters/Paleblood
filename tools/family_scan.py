@@ -28,7 +28,8 @@ usage:
 The executable is read only (default $BB_ELF, then $BB_DATA_ROOT/elf/eboot.elf). A function is a
 member only if all of these hold, and the scan prints how many each one excluded:
   - its bytes, from its start to its size in symbols/ghidra_functions.csv, match the shape
-    exactly (no interior matches, no prefix matches); for a relative shape, the bytes outside
+    exactly (no interior matches, no prefix matches; a size that is larger by fewer than 16 bytes,
+    all no-ops, is the shape's size); for a relative shape, the bytes outside
     the {rel:...} fields match exactly and every field, at the member's own address, reaches
     the field's target
   - every byte after it up to the next function is the compiler's NOP padding, and that
@@ -63,6 +64,9 @@ DT_SCE_RELA, DT_SCE_RELASZ = 0x6100002f, 0x61000031
 PT_DYNAMIC, PT_SCE_DYNLIBDATA = 2, 0x61000000
 RELA_SIZE = 24
 R_X86_64_RELATIVE = 8
+# Functions start on 16-byte boundaries, so an exported size counts fewer than this many bytes of
+# the padding after the code.
+FUNCTION_ALIGNMENT = 16
 # The NOP encodings compilers pad functions with (one-byte nop, the 0f 1f forms with any number
 # of 66 prefixes, the cs-prefixed long form), and int3.
 PADDING = re.compile(rb'(?:\x66*\x2e?\x0f\x1f\x84\x00\x00\x00\x00\x00|\x66*\x0f\x1f\x44\x00\x00'
@@ -194,9 +198,23 @@ class Scanner:
             following = self.pointed[i]
         return following - address
 
+    def code_size(self, index: int, shape_size: int) -> int | None:
+        """The size of function INDEX's code: its size in the export, or SHAPE_SIZE when the export
+        also counts padding: fewer than 16 more bytes, all no-ops, after the code."""
+        address, size = self.functions[index]
+        if size == shape_size:
+            return size
+        if not shape_size < size < shape_size + FUNCTION_ALIGNMENT:
+            return None
+        tail = self.code(address + shape_size, size - shape_size)
+        return shape_size if tail is not None and PADDING.fullmatch(tail) else None
+
     def classify(self, index: int, shape: fam.Shape) -> tuple[str, dict | None]:
         """('member', row) or (exclusion reason, None) for function INDEX against SHAPE."""
-        address, size = self.functions[index]
+        address, _ = self.functions[index]
+        size = self.code_size(index, shape.size)
+        if size is None:
+            return 'shape', None
         code = self.code(address, size)
         if code is None or not shape.matches(code, address):
             return 'shape', None
@@ -232,7 +250,7 @@ class Scanner:
     def scan(self, shape: fam.Shape) -> tuple[list[dict], collections.Counter]:
         rows, reasons = [], collections.Counter()
         for i, (_, size) in enumerate(self.functions):
-            if size != shape.size:
+            if not shape.size <= size < shape.size + FUNCTION_ALIGNMENT:
                 continue
             reason, row = self.classify(i, shape)
             if row:

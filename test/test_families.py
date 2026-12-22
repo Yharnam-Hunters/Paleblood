@@ -142,6 +142,27 @@ class ScannerGates(unittest.TestCase):
         self.assertEqual(reason, 'member')
         self.assertEqual((row['address'], row['size'], row['extent'], row['value']), ('0x00401000', '1', '16', ''))
 
+    def test_size_counting_padding_is_the_shape_size(self):
+        # The export's size can include the first no-ops of the padding: the member is the code.
+        code, functions = self.layout(b'\x90' + bytes.fromhex('66666666662e0f1f840000000000'))
+        functions[0] = (0x401000, 2)
+        reason, row = scanner(code, functions).classify(0, self.SHAPE)
+        self.assertEqual((reason, row['size'], row['extent']), ('member', '1', '16'))
+        self.assertEqual([r['address'] for r in scanner(code, functions).scan(self.SHAPE)[0]], ['0x00401000', '0x00401010'])
+
+    def test_size_counting_code_is_no_member(self):
+        code, functions = self.layout(b'\xc3' + bytes.fromhex('66666666662e0f1f840000000000'))
+        functions[0] = (0x401000, 2)
+        self.assertEqual(scanner(code, functions).classify(0, self.SHAPE)[0], 'shape')
+
+    def test_validate_accepts_an_export_size_counting_padding(self):
+        member = {'size': '102', 'extent': '112'}
+        self.assertTrue(validate_functions.counts_padding(member, '103'))
+        self.assertTrue(validate_functions.counts_padding(member, '112'))
+        self.assertFalse(validate_functions.counts_padding(member, '113'))     # past the extent
+        self.assertFalse(validate_functions.counts_padding({'size': '1', 'extent': '32'}, '17'))  # 16 bytes more
+        self.assertFalse(validate_functions.counts_padding(member, '101'))
+
     def test_code_in_the_padding_excludes(self):
         code, functions = self.layout(bytes.fromhex('9090909090e90b0000009090909090'))
         self.assertEqual(scanner(code, functions).classify(0, self.SHAPE)[0], 'code after it before the next function')
