@@ -4508,12 +4508,13 @@ _Bool bb_mutant_pack_quads_x3_keyed_by_copy(void *unused_self, struct mutant_pac
 #define MUTANT_LIST_INVALID_HEAP_MESSAGE 0x04b37dc0u
 #define MUTANT_LIST_FAILED_MESSAGE 0x04b37d80u
 
-enum { MUTANT_LIST_INVALID_HEAP_LINE = 0x3e, MUTANT_LIST_FAILED_LINE = 0x109, MUTANT_LIST_VALID_FLAG = 0x20,
+enum { MUTANT_LIST_INVALID_HEAP_LINE = 0x3e, MUTANT_LIST_FAILED_LINE = 0x109, MUTANT_LIST_WRONG_FAILED_LINE = 0x10a, MUTANT_LIST_VALID_FLAG = 0x20,
        MUTANT_LIST_NODE_BYTES = 0x18, MUTANT_LIST_NODE_ALIGNMENT = 8, MUTANT_LIST_WRONG_ALIGNMENT = 16,
        MUTANT_LIST_INFO_WORDS = 4 };
 
 enum mutant_list_fault { MUTANT_LIST_SKIPS_HEAP_CHECK, MUTANT_LIST_KEEPS_GLOBAL, MUTANT_LIST_ONE_LINK,
-                         MUTANT_LIST_LEAVES_SIZE, MUTANT_LIST_WRONG_ALIGNMENT_FAULT };
+                         MUTANT_LIST_LEAVES_SIZE, MUTANT_LIST_WRONG_ALIGNMENT_FAULT, MUTANT_LIST_ALWAYS_JUMPS,
+                         MUTANT_LIST_WRONG_FAILED_LINE_FAULT, MUTANT_LIST_CHECKS_HEAP_FIRST };
 
 struct mutant_list_allocator;
 struct mutant_list_allocator_vtable {
@@ -4551,22 +4552,28 @@ static uint8_t *mutant_list_thread_pointer(void)
     return pointer;
 }
 
+static void mutant_list_check_heap(struct mutant_list_allocator *allocator)
+{
+    uint32_t info[MUTANT_LIST_INFO_WORDS];
+    allocator->vtable->info(info, allocator, 0);
+    if ((info[0] & MUTANT_LIST_VALID_FLAG) == 0)
+        ((mutant_list_fatal_fn)rt_guest(VSP_FATAL_ERROR))(0, MUTANT_LIST_INVALID_HEAP_LINE,
+                                                           (const char *)rt_guest(MUTANT_LIST_INVALID_HEAP_MESSAGE));
+}
+
 static void mutant_list_construct(struct mutant_list *list, enum mutant_list_fault fault)
 {
     struct mutant_list_allocator **global = (struct mutant_list_allocator **)rt_guest(MUTANT_LIST_DEFAULT_ALLOCATOR);
     struct mutant_list_allocator *allocator = *global;
     if (!allocator) {
         allocator = ((mutant_list_create_fn)rt_guest(MUTANT_LIST_CREATE_ALLOCATOR))();
+        if (fault == MUTANT_LIST_CHECKS_HEAP_FIRST)
+            mutant_list_check_heap(allocator);
         if (fault != MUTANT_LIST_KEEPS_GLOBAL)
             *global = allocator;
     }
-    if (fault != MUTANT_LIST_SKIPS_HEAP_CHECK) {
-        uint32_t info[MUTANT_LIST_INFO_WORDS];
-        allocator->vtable->info(info, allocator, 0);
-        if ((info[0] & MUTANT_LIST_VALID_FLAG) == 0)
-            ((mutant_list_fatal_fn)rt_guest(VSP_FATAL_ERROR))(0, MUTANT_LIST_INVALID_HEAP_LINE,
-                                                               (const char *)rt_guest(MUTANT_LIST_INVALID_HEAP_MESSAGE));
-    }
+    if (fault != MUTANT_LIST_SKIPS_HEAP_CHECK)
+        mutant_list_check_heap(allocator);
     if (fault != MUTANT_LIST_LEAVES_SIZE)
         list->size = 0;
     list->sentinel = 0;
@@ -4578,10 +4585,12 @@ static void mutant_list_construct(struct mutant_list *list, enum mutant_list_fau
         node->next = node;
     } else {
         uint8_t *thread = mutant_list_thread_pointer();
-        if (*(int32_t *)(thread + *(const int64_t *)rt_guest(MUTANT_LIST_ACTIVE_OFFSET)) != 0)
+        if (fault == MUTANT_LIST_ALWAYS_JUMPS
+            || *(int32_t *)(thread + *(const int64_t *)rt_guest(MUTANT_LIST_ACTIVE_OFFSET)) != 0)
             ((mutant_list_longjmp_fn)rt_guest(MUTANT_LIST_LONGJMP))(thread + *(const int64_t *)rt_guest(MUTANT_LIST_JUMP_OFFSET), 1);
-        ((mutant_list_fatal_fn)rt_guest(VSP_FATAL_ERROR))(0, MUTANT_LIST_FAILED_LINE,
-                                                           (const char *)rt_guest(MUTANT_LIST_FAILED_MESSAGE));
+        const int32_t line = fault == MUTANT_LIST_WRONG_FAILED_LINE_FAULT ? MUTANT_LIST_WRONG_FAILED_LINE
+                                                                          : MUTANT_LIST_FAILED_LINE;
+        ((mutant_list_fatal_fn)rt_guest(VSP_FATAL_ERROR))(0, line, (const char *)rt_guest(MUTANT_LIST_FAILED_MESSAGE));
     }
     if (fault != MUTANT_LIST_ONE_LINK)
         node->prev = node;
@@ -4616,6 +4625,24 @@ void bb_mutant_list_construct_leaves_size(struct mutant_list *list)
 void bb_mutant_list_construct_wrong_alignment(struct mutant_list *list)
 {
     mutant_list_construct(list, MUTANT_LIST_WRONG_ALIGNMENT_FAULT);
+}
+
+/* Jumps to the transaction's start on a failed allocation even outside a transaction. */
+void bb_mutant_list_construct_always_jumps(struct mutant_list *list)
+{
+    mutant_list_construct(list, MUTANT_LIST_ALWAYS_JUMPS);
+}
+
+/* Reports a failed allocation with the wrong line. */
+void bb_mutant_list_construct_wrong_failed_line(struct mutant_list *list)
+{
+    mutant_list_construct(list, MUTANT_LIST_WRONG_FAILED_LINE_FAULT);
+}
+
+/* Checks a newly created allocator's heap before keeping it in its global. */
+void bb_mutant_list_construct_checks_heap_first(struct mutant_list *list)
+{
+    mutant_list_construct(list, MUTANT_LIST_CHECKS_HEAP_FIRST);
 }
 
 /* Reads the pool's map pointer before the copy instead of after it. */

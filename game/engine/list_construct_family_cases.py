@@ -5,9 +5,10 @@
 
 The default allocator's global is set, or null (then its creation, stubbed, returns the
 allocator); the allocator's info slot (stubbed) reports the heap valid or not (the fatal error,
-stubbed, then returns); its allocate slot (stubbed, comparing size and alignment) returns a node
-buffer of distinct bytes, or null inside a transaction (the jump, stubbed, does not return). The
-list buffer is of distinct bytes, so the first word left alone shows.
+stubbed, then returns, or does not return, so the stores made before it show); its allocate slot
+(stubbed, comparing size and alignment) returns a node buffer of distinct bytes, or null inside a
+transaction (the jump, stubbed, does not return) or outside one (the fatal error, stubbed, does not
+return). The list buffer is of distinct bytes, so the first word left alone shows.
 """
 import struct
 
@@ -32,7 +33,7 @@ def q(value: int) -> str:
 
 
 def list_case(address: str, case_id: str, seed: int, allocator_set: bool = True, valid: bool = True,
-              allocation: bool = True) -> dict:
+              allocation: bool = True, in_transaction: bool = True, fatal_returns: bool = True) -> dict:
     buffers = {'list': {'size': 0x20, 'bytes': distinct(seed, 0x20)},
                'allocator': {'size': 0x10, 'bytes': distinct(seed + 1, 0x10)},
                'allocator_vtable': {'size': ALLOCATE_SLOT + 8},
@@ -52,18 +53,22 @@ def list_case(address: str, case_id: str, seed: int, allocator_set: bool = True,
     stubs.append({'address': INFO, 'argc': 3, 'argi': [1, 2],
                   'writes': [{'arg': 0, 'offset': 0, 'bytes': struct.pack('<I', info_flags).hex()}]})
     if not valid:
-        stubs.append({'address': FATAL_ERROR, 'argc': 3, 'argi': [0, 1, 2], 'ret': '0x0'})
+        stubs.append({'address': FATAL_ERROR, 'argc': 3, 'argi': [0, 1, 2], 'ret': '0x0'} if fatal_returns
+                     else {'address': FATAL_ERROR, 'argc': 3, 'argi': [0, 1, 2], 'noreturn': True})
     stubs.append({'address': ALLOCATE, 'argc': 3, 'argi': [0, 1, 2], 'ret': 'buf:node' if allocation else '0x0'})
     case = {'schema': 1, 'address': address, 'id': case_id, 'returns': 'void', 'buffers': buffers,
             'memory': memory, 'imports': [], 'stubs': stubs,
             'args': {'rdi': 'buf:list', 'rsi': '0x1111111111111111', 'rax': '0x5aa5c33c0ff0e11e'}}
     if not allocation:
-        # Inside a transaction: the jump to its start does not return.
+        # Inside a transaction the jump to its start does not return; outside one the fatal
+        # error does not.
         buffers['tls'] = {'size': TLS_BELOW + 8}
         case['gs'] = f'buf:tls+{TLS_BELOW:#x}'
         memory += [{'addr': f'buf:tls+{TLS_BELOW:#x}', 'pointer': f'tls+{TLS_BELOW:#x}'},
                    {'addr': ACTIVE_OFFSET, 'bytes': q(-0x10)}, {'addr': JUMP_OFFSET, 'bytes': q(-0x40)},
-                   {'addr': f'buf:tls+{TLS_BELOW - 0x10:#x}', 'bytes': q(1)}]
+                   {'addr': f'buf:tls+{TLS_BELOW - 0x10:#x}', 'bytes': q(1 if in_transaction else 0)}]
+        if not in_transaction:
+            stubs.append({'address': FATAL_ERROR, 'argc': 3, 'argi': [0, 1, 2], 'noreturn': True})
         stubs.append({'address': LONGJMP, 'argc': 2, 'argi': [0, 1], 'noreturn': True})
     # Spares the game never calls: a wrong constructor's extra call ends cleanly.
     stubs += [{'address': ALLOCATE, 'argc': 3, 'ret': '0x0'}, {'address': FATAL_ERROR, 'argc': 3, 'ret': '0x0'}]
@@ -75,11 +80,16 @@ def list_cases(address: str, value: int | None) -> list[dict]:
             list_case(address, 'allocator_created', 2, allocator_set=False),
             list_case(address, 'invalid_heap', 3, valid=False),
             list_case(address, 'created_invalid_heap', 4, allocator_set=False, valid=False),
-            list_case(address, 'allocation_fails_in_transaction', 5, allocation=False)]
+            list_case(address, 'allocation_fails_in_transaction', 5, allocation=False),
+            list_case(address, 'allocation_fails_outside_transaction', 6, allocation=False, in_transaction=False),
+            list_case(address, 'created_invalid_heap_stops', 7, allocator_set=False, valid=False,
+                      fatal_returns=False)]
 
 
 FAMILY = 'constructs_list_on_default_allocator'
 CASES = {FAMILY: list_cases}
 MUTANTS = {FAMILY: ['bb_mutant_does_nothing', 'bb_mutant_list_construct_skips_heap_check',
                     'bb_mutant_list_construct_keeps_global', 'bb_mutant_list_construct_one_link',
-                    'bb_mutant_list_construct_leaves_size', 'bb_mutant_list_construct_wrong_alignment']}
+                    'bb_mutant_list_construct_leaves_size', 'bb_mutant_list_construct_wrong_alignment',
+                    'bb_mutant_list_construct_always_jumps', 'bb_mutant_list_construct_wrong_failed_line',
+                    'bb_mutant_list_construct_checks_heap_first']}
