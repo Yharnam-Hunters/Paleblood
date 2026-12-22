@@ -6955,3 +6955,11 @@ uint64_t bb_mutant_calls_only_second_target_slot_0x70(struct mutant_values_and_t
 {
     return mutant_take(object->second_target, object->second_value);
 }
+
+uint64_t bb_mutant_reads_second_pair_before_first_slot_0x70(struct mutant_values_and_targets *object)
+{
+    void *second_target = object->second_target;
+    void *second_value = object->second_value;
+    mutant_take(object->first_target, object->first_value);
+    return mutant_take(second_target, second_value);
+}

@@ -1022,7 +1022,8 @@ def paired_slot_0x70_cases(address: str, value: int | None) -> list[dict]:
     """Two targets (+0x110, +0x118) and two values (+0x100, +0x108); slot +0x70 of each target is a
     stub comparing the target and the value. 'shared_slot' gives both targets one table, so the
     stub's queue checks the order of the calls; 'own_slots' gives each its own stand-in and
-    result, so a body returning the first call's result returns another value."""
+    result, so a body returning the first call's result returns another value; in the last case
+    the first call replaces the second value and target."""
     out = []
     for case_id, shared, seed in (('shared_slot', True, 3), ('own_slots', False, 5)):
         buffers = {'object': seeded(0x120, seed), 'first_target': seeded(0x10, seed + 1),
@@ -1040,6 +1041,14 @@ def paired_slot_0x70_cases(address: str, value: int | None) -> list[dict]:
                                {'addr': f'buf:{table}+0x70', 'guest': stand_in}]
             case['stubs'].append({'address': stand_in, 'argc': 2, 'argi': [0, 1], 'ret': result})
         out.append(case)
+    # The first call stores another second value and target: the function reads both after it.
+    moved = copy.deepcopy(out[1])
+    moved['id'] = 'second_pair_changed_by_first_call'
+    moved['buffers'].update({'late_target': seeded(0x10, 9), 'late_value': seeded(0x10, 10)})
+    moved['memory'].append({'addr': 'buf:late_target+0x0', 'pointer': 'second_table'})
+    moved['stubs'][0]['writes'] = [{'addr': 'buf:object+0x108', 'pointer': 'late_value'},
+                                   {'addr': 'buf:object+0x118', 'pointer': 'late_target'}]
+    out.append(moved)
     return out
 
 
@@ -1845,7 +1854,7 @@ MUTANTS = {
     'resolves_kind_and_index_then_calls_slot_0x58': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_resolves_then_calls_slot_0x38', 'bb_mutant_resolves_then_calls_slot_0x60', 'bb_mutant_resolves_then_calls_slot_0x68'],
     'resolves_kind_and_index_then_calls_slot_0x60': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_resolves_then_calls_slot_0x38', 'bb_mutant_resolves_then_calls_slot_0x58', 'bb_mutant_resolves_then_calls_slot_0x68'],
     'resolves_kind_and_index_then_calls_slot_0x68': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_resolves_then_calls_slot_0x38', 'bb_mutant_resolves_then_calls_slot_0x58', 'bb_mutant_resolves_then_calls_slot_0x60'],
-    'passes_0x100_and_0x108_to_slot_0x70_of_0x110_and_0x118': ['bb_mutant_does_nothing', 'bb_mutant_passes_values_crossed_to_slot_0x70', 'bb_mutant_calls_second_target_first_slot_0x70', 'bb_mutant_returns_first_slot_0x70_result', 'bb_mutant_calls_only_second_target_slot_0x70'],
+    'passes_0x100_and_0x108_to_slot_0x70_of_0x110_and_0x118': ['bb_mutant_does_nothing', 'bb_mutant_passes_values_crossed_to_slot_0x70', 'bb_mutant_calls_second_target_first_slot_0x70', 'bb_mutant_returns_first_slot_0x70_result', 'bb_mutant_calls_only_second_target_slot_0x70', 'bb_mutant_reads_second_pair_before_first_slot_0x70'],
     'resolves_kind_and_index_then_calls_slot_0x60_with_pointer': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_resolves_then_calls_slot_0x58', 'bb_mutant_resolves_then_calls_slot_0x68', 'bb_mutant_resolves_then_passes_reference_to_slot_0x60'],
     'resolves_kind_and_index_then_calls_slot_0x60_with_dword': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_resolves_then_calls_slot_0x58', 'bb_mutant_resolves_then_calls_slot_0x68', 'bb_mutant_resolves_then_passes_index_to_slot_0x60'],
     'resolves_kind_and_index_then_calls_slot_0x68_with_dword_and_pointer': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_resolves_then_calls_slot_0x60', 'bb_mutant_resolves_then_passes_reference_to_slot_0x68', 'bb_mutant_resolves_then_passes_kind_to_slot_0x68'],
