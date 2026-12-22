@@ -6065,3 +6065,73 @@ void bb_mutant_load_request_delete_skips_empty_data(struct mutant_load_request *
 {
     mutant_load_request_delete(request, MUTANT_LOAD_REQUEST_SKIPS_EMPTY_DATA);
 }
+
+/* returns_largest_of_float_values_at_0x10 and returns_smallest_of_float_values_at_0x10
+   (float_values_extremes_family.cpp): count floats at +0x10 (count at +0x18) and a kind from
+   vtable slot 0x88 (argument 0); kinds 6 and 7 keep the smallest and largest at index count * 3
+   and count * 3 + 1. */
+struct mutant_float_values;
+struct mutant_float_values_vtable {
+    void *unknown_slots[17];
+    int32_t (*kind)(struct mutant_float_values *, int32_t);
+};
+struct mutant_float_values {
+    const struct mutant_float_values_vtable *vtable;
+    void *unknown_0x08;
+    const float *values;
+    int32_t count;
+};
+
+enum { MUTANT_FLOAT_STRIDE = 3, MUTANT_FLOAT_WRONG_STRIDE = 2 };
+
+enum mutant_float_extreme_error {
+    MUTANT_FLOAT_EXTREME_LATER_TIE,       /* a tie or NaN takes the later value */
+    MUTANT_FLOAT_EXTREME_LIBRARY,         /* fmaxf/fminf: a NaN loses to a number */
+    MUTANT_FLOAT_EXTREME_OTHER_STORED,    /* reads the other stored extreme */
+    MUTANT_FLOAT_EXTREME_KIND_6_ONLY,     /* kind 7 scans */
+    MUTANT_FLOAT_EXTREME_KIND_ARGUMENT,   /* asks the kind with 1 */
+    MUTANT_FLOAT_EXTREME_ZERO_COUNT,      /* a count below 1 gives 0 */
+    MUTANT_FLOAT_EXTREME_STRIDE_2,        /* stored extremes at count * 2 */
+    MUTANT_FLOAT_EXTREME_MISSES_LAST,     /* stops before the last value */
+};
+
+static float mutant_float_extreme(struct mutant_float_values *object, int largest, enum mutant_float_extreme_error error)
+{
+    const int32_t kind = object->vtable->kind(object, error == MUTANT_FLOAT_EXTREME_KIND_ARGUMENT ? 1 : 0);
+    const int stored = error == MUTANT_FLOAT_EXTREME_KIND_6_ONLY ? kind == 6 : (kind & ~1) == 6;
+    if (stored) {
+        const int which = error == MUTANT_FLOAT_EXTREME_OTHER_STORED ? !largest : largest;
+        return object->values[object->count * (error == MUTANT_FLOAT_EXTREME_STRIDE_2 ? MUTANT_FLOAT_WRONG_STRIDE : MUTANT_FLOAT_STRIDE) + which];
+    }
+    if (error == MUTANT_FLOAT_EXTREME_ZERO_COUNT && object->count < 1)
+        return 0.0f;
+    float best = object->values[0];
+    const int32_t end = error == MUTANT_FLOAT_EXTREME_MISSES_LAST ? object->count - 1 : object->count;
+    for (int32_t i = 1; i < end; i++) {
+        const float value = object->values[i];
+        if (error == MUTANT_FLOAT_EXTREME_LIBRARY)
+            best = largest ? __builtin_fmaxf(value, best) : __builtin_fminf(value, best);
+        else if (error == MUTANT_FLOAT_EXTREME_LATER_TIE)
+            best = largest ? (value >= best || value != value ? value : best) : (value <= best || value != value ? value : best);
+        else
+            best = largest ? (value > best ? value : best) : (value < best ? value : best);
+    }
+    return best;
+}
+
+float bb_mutant_largest_keeps_later_tie(struct mutant_float_values *o) { return mutant_float_extreme(o, 1, MUTANT_FLOAT_EXTREME_LATER_TIE); }
+float bb_mutant_largest_fmax(struct mutant_float_values *o) { return mutant_float_extreme(o, 1, MUTANT_FLOAT_EXTREME_LIBRARY); }
+float bb_mutant_largest_stored_minimum(struct mutant_float_values *o) { return mutant_float_extreme(o, 1, MUTANT_FLOAT_EXTREME_OTHER_STORED); }
+float bb_mutant_largest_kind_6_only(struct mutant_float_values *o) { return mutant_float_extreme(o, 1, MUTANT_FLOAT_EXTREME_KIND_6_ONLY); }
+float bb_mutant_largest_kind_argument_one(struct mutant_float_values *o) { return mutant_float_extreme(o, 1, MUTANT_FLOAT_EXTREME_KIND_ARGUMENT); }
+float bb_mutant_largest_scan_from_zero_count(struct mutant_float_values *o) { return mutant_float_extreme(o, 1, MUTANT_FLOAT_EXTREME_ZERO_COUNT); }
+float bb_mutant_largest_stored_stride_2(struct mutant_float_values *o) { return mutant_float_extreme(o, 1, MUTANT_FLOAT_EXTREME_STRIDE_2); }
+float bb_mutant_largest_misses_last(struct mutant_float_values *o) { return mutant_float_extreme(o, 1, MUTANT_FLOAT_EXTREME_MISSES_LAST); }
+float bb_mutant_smallest_keeps_later_tie(struct mutant_float_values *o) { return mutant_float_extreme(o, 0, MUTANT_FLOAT_EXTREME_LATER_TIE); }
+float bb_mutant_smallest_fmin(struct mutant_float_values *o) { return mutant_float_extreme(o, 0, MUTANT_FLOAT_EXTREME_LIBRARY); }
+float bb_mutant_smallest_stored_maximum(struct mutant_float_values *o) { return mutant_float_extreme(o, 0, MUTANT_FLOAT_EXTREME_OTHER_STORED); }
+float bb_mutant_smallest_kind_6_only(struct mutant_float_values *o) { return mutant_float_extreme(o, 0, MUTANT_FLOAT_EXTREME_KIND_6_ONLY); }
+float bb_mutant_smallest_kind_argument_one(struct mutant_float_values *o) { return mutant_float_extreme(o, 0, MUTANT_FLOAT_EXTREME_KIND_ARGUMENT); }
+float bb_mutant_smallest_scan_from_zero_count(struct mutant_float_values *o) { return mutant_float_extreme(o, 0, MUTANT_FLOAT_EXTREME_ZERO_COUNT); }
+float bb_mutant_smallest_stored_stride_2(struct mutant_float_values *o) { return mutant_float_extreme(o, 0, MUTANT_FLOAT_EXTREME_STRIDE_2); }
+float bb_mutant_smallest_misses_last(struct mutant_float_values *o) { return mutant_float_extreme(o, 0, MUTANT_FLOAT_EXTREME_MISSES_LAST); }

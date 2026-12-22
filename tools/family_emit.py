@@ -3036,6 +3036,28 @@ MATCHING_TEMPLATES['binds_resource_layout_to_stage'] = {
     'single': '_Bool {symbol}(struct resource_binder *binder, uint32_t stage, const struct resource_layout *layout)\n{{\n    struct stage_bindings *bindings = &binder->stages[stage];\n    if (bindings->layout == layout)\n        return 0;\n    if (!layout) {{\n        for (int group = 0; group < slot_group_count; group++)\n            bindings->slot_masks[group] = 0;\n        bindings->dirty_mask = 0;\n    }} else {{\n        const uint64_t *resources = layout->resources;\n        copy_slots(bindings->first_resources, &bindings->slot_masks[first_group], layout->slot_masks[first_group], layout->first_indices, resources);\n        copy_slots(bindings->second_resources, &bindings->slot_masks[second_group], layout->slot_masks[second_group], layout->second_indices, resources);\n        copy_slots(bindings->third_resources, &bindings->slot_masks[third_group], layout->slot_masks[third_group], layout->third_indices, resources);\n        bindings->dirty_mask = -1;\n        if (layout->first_marked_slot & ~(slots_per_group - 1))\n            bindings->first_marked_bit = 0;\n        else\n            bindings->first_marked_bit = (uint64_t)1 << layout->first_marked_slot;\n        if (layout->second_marked_slot < slots_per_group)\n            bindings->second_marked_bit = (uint64_t)1 << layout->second_marked_slot;\n        else\n            bindings->second_marked_bit = 0;\n    }}\n    bindings->layout = layout;\n    return 1;\n}}\n',
 }
 
+# The largest and smallest of an object's floats (game/engine/float_values_extremes_family.cpp).
+FLOAT_VALUES_SHARED = (STDINT + '\nstruct float_values;\nstruct float_values_vtable {\n    void *unknown_slots[17];\n'
+                       '    int32_t (*kind)(struct float_values *, int32_t);\n};\nstruct float_values {\n'
+                       '    const struct float_values_vtable *vtable;\n    void *unknown_0x08;\n    const float *values;\n'
+                       '    int32_t count;\n};\nenum { kind_argument = 0, kind_pair_mask = ~1, kind_with_stored_extremes = 6,\n'
+                       '       values_per_entry = 3, stored_minimum = 0, stored_maximum = 1 };\n')
+for family, which, comparison, what in (('returns_largest_of_float_values_at_0x10', 'stored_maximum', '>', 'largest'),
+                                        ('returns_smallest_of_float_values_at_0x10', 'stored_minimum', '<', 'smallest')):
+    MATCHING_TEMPLATES[family] = {
+        'header': (f'// The {what} of an object\'s floats: kinds 6 and 7 keep it after the values, any other kind scans\n'
+                   '// them (a tie or a NaN keeps the earlier value).\n'),
+        'shared': FLOAT_VALUES_SHARED,
+        'single': ('float {symbol}(struct float_values *object)\n{{\n'
+                   '    if ((object->vtable->kind(object, kind_argument) & kind_pair_mask) == kind_with_stored_extremes)\n'
+                   f'        return object->values[object->count * values_per_entry + {which}];\n'
+                   f'    float {what} = object->values[0];\n'
+                   '    for (int32_t i = 1; i < object->count; i++)\n'
+                   f'        {what} = object->values[i] {comparison} {what} ? object->values[i] : {what};\n'
+                   f'    return {what};\n}}}}\n'),
+    }
+
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])

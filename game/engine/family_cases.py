@@ -206,6 +206,11 @@ allocates_aligned_8_through_0x05ac8288, allocates_with_alignment_through_0x05ac8
 resets_with_0x02c375e0_and_returns_object and equals_by_kind_and_16_bytes_at_0x10
 (allocator_forward_and_equality_families.cpp): the copies of six short functions. Their cases
 are allocator_forward_and_equality_family_cases.py's, at each member's own address.
+
+returns_largest_of_float_values_at_0x10 and returns_smallest_of_float_values_at_0x10
+(float_values_extremes_family.cpp): the copies of an object's largest and smallest float. Their
+cases are float_values_extremes_family_cases.py's: every kind around 6 and 7, counts from negative
+to past the stored extremes, ties of signed zeros, NaNs and infinities.
 """
 from __future__ import annotations
 
@@ -3468,3 +3473,8 @@ MUTANTS.update(_array_construct.MUTANTS)
 _shared_text = _load('shared_text_entries_family_cases')
 CASES.update(_shared_text.CASES)
 MUTANTS.update(_shared_text.MUTANTS)
+
+# The largest and smallest of an object's floats (float_values_extremes_family.cpp).
+_float_extremes = _load('float_values_extremes_family_cases')
+CASES.update(_float_extremes.CASES)
+MUTANTS.update(_float_extremes.MUTANTS)
