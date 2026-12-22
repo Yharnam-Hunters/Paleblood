@@ -5831,3 +5831,199 @@ void bb_mutant_shared_text_clear_signed_capacity(struct mutant_shared_text_owner
 {
     mutant_shared_text_clear(owner, MUTANT_SHARED_TEXT_SIGNED_CAPACITY);
 }
+
+/* destroys_load_request and deletes_load_request (game/loading/load_request_destructors.cpp). */
+#define MUTANT_LOAD_REQUEST_BASE_VTABLE 0x056b6d60u
+#define MUTANT_LOAD_REQUEST_VTABLE_POINT 0x10u
+#define MUTANT_LOAD_REQUEST_OPERATOR_DELETE 0x02fbe588u
+#define MUTANT_LOAD_REQUEST_INLINE_CAPACITY 8u
+
+enum mutant_load_request_fault {
+    MUTANT_LOAD_REQUEST_NO_FAULT,
+    MUTANT_LOAD_REQUEST_KEEPS_VTABLE,
+    MUTANT_LOAD_REQUEST_KEEPS_DATA_WORDS,
+    MUTANT_LOAD_REQUEST_FREES_NULL_DATA,
+    MUTANT_LOAD_REQUEST_RELEASES_IN_ORDER,
+    MUTANT_LOAD_REQUEST_LEAVES_CAPACITY,
+    MUTANT_LOAD_REQUEST_SIGNED_CAPACITY,
+    MUTANT_LOAD_REQUEST_SKIPS_NAME,
+    MUTANT_LOAD_REQUEST_EMPTIES_NAME,
+};
+
+struct mutant_load_request_string {
+    uint64_t unknown_0x00;
+    union {
+        uint16_t inline_text[MUTANT_LOAD_REQUEST_INLINE_CAPACITY];
+        void *heap;
+    };
+    uint64_t size;
+    uint64_t capacity;
+    struct mutant_shared_text_allocator *allocator;
+    uint64_t owns;
+};
+
+struct mutant_load_request {
+    uintptr_t vtable;
+    uint8_t unknown_0x08[0x40];
+    struct mutant_load_request_string name;
+    uint8_t unknown_0x80[0x20];
+    struct mutant_load_request_string text_0xa0;
+    struct mutant_load_request_string text_0xd8;
+    uint64_t data_unknown_0x00;
+    void *data_begin;
+    void *data_end;
+    void *data_capacity_end;
+    struct mutant_shared_text_allocator *data_allocator;
+};
+
+typedef void (*mutant_load_request_delete_fn)(void *);
+
+static void mutant_load_request_release(struct mutant_load_request_string *s, enum mutant_load_request_fault fault,
+                                        int empty)
+{
+    int heap = fault == MUTANT_LOAD_REQUEST_SIGNED_CAPACITY
+                   ? (int64_t)s->capacity >= (int64_t)MUTANT_LOAD_REQUEST_INLINE_CAPACITY
+                   : s->capacity >= MUTANT_LOAD_REQUEST_INLINE_CAPACITY;
+    if (heap)
+        s->allocator->vtable->free(s->allocator, s->heap);
+    if (!empty)
+        return;
+    if (fault != MUTANT_LOAD_REQUEST_LEAVES_CAPACITY)
+        s->capacity = MUTANT_LOAD_REQUEST_INLINE_CAPACITY - 1;
+    s->size = 0;
+    s->inline_text[0] = 0;
+}
+
+static void mutant_load_request_destroy(struct mutant_load_request *request, enum mutant_load_request_fault fault,
+                                        int deleting)
+{
+    if (fault != MUTANT_LOAD_REQUEST_KEEPS_VTABLE)
+        request->vtable = (uintptr_t)rt_guest(MUTANT_LOAD_REQUEST_BASE_VTABLE) + MUTANT_LOAD_REQUEST_VTABLE_POINT;
+    if (request->data_begin || fault == MUTANT_LOAD_REQUEST_FREES_NULL_DATA) {
+        request->data_allocator->vtable->free(request->data_allocator, request->data_begin);
+        if (fault != MUTANT_LOAD_REQUEST_KEEPS_DATA_WORDS) {
+            request->data_capacity_end = 0;
+            request->data_end = 0;
+            request->data_begin = 0;
+        }
+    }
+    const int empty_name = !deleting || fault == MUTANT_LOAD_REQUEST_EMPTIES_NAME;
+    if (fault == MUTANT_LOAD_REQUEST_RELEASES_IN_ORDER) {
+        mutant_load_request_release(&request->name, fault, empty_name);
+        mutant_load_request_release(&request->text_0xa0, fault, 1);
+        mutant_load_request_release(&request->text_0xd8, fault, 1);
+        return;
+    }
+    mutant_load_request_release(&request->text_0xd8, fault, 1);
+    mutant_load_request_release(&request->text_0xa0, fault, 1);
+    if (fault != MUTANT_LOAD_REQUEST_SKIPS_NAME)
+        mutant_load_request_release(&request->name, fault, empty_name);
+}
+
+static void mutant_load_request_delete(struct mutant_load_request *request, enum mutant_load_request_fault fault)
+{
+    mutant_load_request_destroy(request, fault, 1);
+    ((mutant_load_request_delete_fn)rt_guest(MUTANT_LOAD_REQUEST_OPERATOR_DELETE))(request);
+}
+
+/* Destroys the request and frees it too. */
+void bb_mutant_load_request_destroy_also_deletes(struct mutant_load_request *request)
+{
+    mutant_load_request_delete(request, MUTANT_LOAD_REQUEST_EMPTIES_NAME);
+}
+
+/* Destroys the request without freeing it. */
+void bb_mutant_load_request_delete_never_deletes(struct mutant_load_request *request)
+{
+    mutant_load_request_destroy(request, MUTANT_LOAD_REQUEST_NO_FAULT, 1);
+}
+
+/* Empties the name string before freeing the request. */
+void bb_mutant_load_request_delete_empties_name(struct mutant_load_request *request)
+{
+    mutant_load_request_delete(request, MUTANT_LOAD_REQUEST_EMPTIES_NAME);
+}
+
+/* Leaves the vtable as it was. */
+void bb_mutant_load_request_destroy_keeps_vtable(struct mutant_load_request *request)
+{
+    mutant_load_request_destroy(request, MUTANT_LOAD_REQUEST_KEEPS_VTABLE, 0);
+}
+
+/* Leaves the vtable as it was. */
+void bb_mutant_load_request_delete_keeps_vtable(struct mutant_load_request *request)
+{
+    mutant_load_request_delete(request, MUTANT_LOAD_REQUEST_KEEPS_VTABLE);
+}
+
+/* Frees the data buffer but leaves its pointers. */
+void bb_mutant_load_request_destroy_keeps_data_words(struct mutant_load_request *request)
+{
+    mutant_load_request_destroy(request, MUTANT_LOAD_REQUEST_KEEPS_DATA_WORDS, 0);
+}
+
+/* Frees the data buffer but leaves its pointers. */
+void bb_mutant_load_request_delete_keeps_data_words(struct mutant_load_request *request)
+{
+    mutant_load_request_delete(request, MUTANT_LOAD_REQUEST_KEEPS_DATA_WORDS);
+}
+
+/* Frees the data buffer even when there is none. */
+void bb_mutant_load_request_destroy_frees_null_data(struct mutant_load_request *request)
+{
+    mutant_load_request_destroy(request, MUTANT_LOAD_REQUEST_FREES_NULL_DATA, 0);
+}
+
+/* Frees the data buffer even when there is none. */
+void bb_mutant_load_request_delete_frees_null_data(struct mutant_load_request *request)
+{
+    mutant_load_request_delete(request, MUTANT_LOAD_REQUEST_FREES_NULL_DATA);
+}
+
+/* Releases the strings first declared first. */
+void bb_mutant_load_request_destroy_releases_in_order(struct mutant_load_request *request)
+{
+    mutant_load_request_destroy(request, MUTANT_LOAD_REQUEST_RELEASES_IN_ORDER, 0);
+}
+
+/* Releases the strings first declared first. */
+void bb_mutant_load_request_delete_releases_in_order(struct mutant_load_request *request)
+{
+    mutant_load_request_delete(request, MUTANT_LOAD_REQUEST_RELEASES_IN_ORDER);
+}
+
+/* Leaves each emptied string's capacity as it was. */
+void bb_mutant_load_request_destroy_leaves_capacity(struct mutant_load_request *request)
+{
+    mutant_load_request_destroy(request, MUTANT_LOAD_REQUEST_LEAVES_CAPACITY, 0);
+}
+
+/* Leaves each emptied string's capacity as it was. */
+void bb_mutant_load_request_delete_leaves_capacity(struct mutant_load_request *request)
+{
+    mutant_load_request_delete(request, MUTANT_LOAD_REQUEST_LEAVES_CAPACITY);
+}
+
+/* Compares the strings' capacities as signed. */
+void bb_mutant_load_request_destroy_signed_capacity(struct mutant_load_request *request)
+{
+    mutant_load_request_destroy(request, MUTANT_LOAD_REQUEST_SIGNED_CAPACITY, 0);
+}
+
+/* Compares the strings' capacities as signed. */
+void bb_mutant_load_request_delete_signed_capacity(struct mutant_load_request *request)
+{
+    mutant_load_request_delete(request, MUTANT_LOAD_REQUEST_SIGNED_CAPACITY);
+}
+
+/* Leaves the name string alone. */
+void bb_mutant_load_request_destroy_skips_name(struct mutant_load_request *request)
+{
+    mutant_load_request_destroy(request, MUTANT_LOAD_REQUEST_SKIPS_NAME, 0);
+}
+
+/* Leaves the name string alone. */
+void bb_mutant_load_request_delete_skips_name(struct mutant_load_request *request)
+{
+    mutant_load_request_delete(request, MUTANT_LOAD_REQUEST_SKIPS_NAME);
+}
