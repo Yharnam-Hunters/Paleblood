@@ -19,9 +19,6 @@
 0x014a2c40  # game/render/record_builder_descriptor_calls.h:calculate_record_descriptor_level_offset, game/render/swap_chain_resource_info.h:calculate_level_offset
 0x016334b0  # game/ai/hk_ai.h:ai_debug_set_position, game/character/module_updates.cpp:ai_debug_set_position
 0x01e86e60  # game/character/gaitem_handle.cpp:free_item, game/character/gaitem_handle.h:gaitem_free_item
-0x0233ab20  # game/engine/scaleform_heap_free.cpp:bins_free, game/engine/scaleform_heap_reallocate_moving.cpp:bins_free
-0x0233be70  # game/engine/scaleform_heap_free.cpp:release_page, game/engine/scaleform_heap_reallocate_moving.cpp:release_page
-0x0233c660  # game/engine/scaleform_heap_allocate.cpp:allocate_large, game/engine/scaleform_heap_allocate_aligned.cpp:allocate_large
 0x0247b720  # game/character/gaitem_handle.cpp:heap_owning, game/engine/buffer_release.h:heap_owning, game/engine/release_and_free_thunks.cpp:heap_owning, game/frame_timing/task_manager.cpp:allocator_of, game/loading/result_helpers.cpp:allocator_of, game/loading/transfer_task.h:allocator_of, game/menu/localize_language.h:allocator_of, game/render/update_list_and_level_copy.cpp:heap_owning
 0x0247bbf0  # game/engine/allocator_of.cpp:heap_registry, game/loading/disk_file_device.h:path_copy_heap_owner, game/loading/resource_queue.h:request_heap_owner
 0x0247c4e0  # game/loading/file_load_queue.cpp:heap_allocate, game/render/swap_chain_setup.h:create_object
@@ -72,7 +69,7 @@
 0x02fa7940  # game/engine/array_resize_families.cpp:handle_destroy, game/engine/small_relative_families.cpp:release_element
 0x02fbe538  # game/engine/static_guard.h:static_guard_acquire, game/loading/transfer_task_callees.cpp:static_guard_acquire
 0x02fbe558  # game/engine/static_guard.h:static_guard_release, game/loading/transfer_task_callees.cpp:static_guard_release
-0x02fbe578  # game/engine/hk_array.cpp:copy_bytes, game/engine/keyed_store_and_layout_block.cpp:copy_bytes, game/engine/scaleform_heap_reallocate_moving.cpp:copy_bytes, game/engine/string_assign_text.cpp:c_memcpy, game/render/byte_copy_calls.h:copy_bytes
+0x02fbe578  # game/engine/hk_array.cpp:copy_bytes, game/engine/keyed_store_and_layout_block.cpp:copy_bytes, game/engine/string_assign_text.cpp:c_memcpy, game/render/byte_copy_calls.h:copy_bytes
 0x02fbe588  # game/engine/condition_signal.cpp:operator_delete, game/engine/deleting_destructors.cpp:operator_delete, game/engine/destroy_then_delete_families.cpp:operator_delete, game/engine/fast_small_object_allocator.h:operator_delete, game/engine/forwarding_method_families.cpp:operator_delete, game/engine/member_release_destructors.cpp:operator_delete, game/engine/release_and_free_thunks.cpp:operator_delete, game/engine/small_object_allocator_destroy.cpp:operator_delete, game/engine/small_relative_families.cpp:operator_delete, game/engine/vtable_0x0579c8a0_destructor_family.cpp:operator_delete, game/engine/wide_string_owner_family.cpp:operator_delete, game/engine/work_holder_delete_family.cpp:operator_delete, game/kernel/light_mutex.cpp:operator_delete, game/kernel/read_write_lock.cpp:operator_delete, game/loading/file_copy_resource.h:operator_delete
 0x02fbe608  # game/engine/format_string.cpp:c_strlen, game/engine/text_encoding.h:c_strlen, game/engine/thread_construct.cpp:string_length
 0x02fbe638  # game/engine/allocator_forward_and_equality_families.cpp:c_memcmp, game/engine/keyed_store_and_layout_block.cpp:compare_bytes, game/engine/small_relative_families.cpp:compare_memory
