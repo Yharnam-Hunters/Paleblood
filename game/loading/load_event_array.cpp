@@ -11,9 +11,11 @@
 // loading_load_event_array_reallocate_02a6bc50 (0x02a6bc50) moves the array into a buffer of
 // exactly `capacity` events from its allocator: the events are copied as above, the old ones
 // destroyed (the request's destructor: base vtable back, its data buffer freed, its three strings
-// released and emptied, last declared first) and the old buffer freed. A failed allocation goes
-// to the engine's transaction handling (engine/transaction.h) and the code goes on with the null
-// buffer, as the game does.
+// released and emptied, last declared first) and the old buffer freed. Like the game, it reads
+// the array's bounds again after the copies and its start again for the free, so a copy or
+// destructor that moves the array is followed. A failed allocation goes to the engine's
+// transaction handling (engine/transaction.h) and the code goes on with the null buffer, as the
+// game does.
 //
 // loading_stream_event_array_push_back_02a6d010 (0x02a6d010) and
 // loading_stream_event_array_reallocate_02a6f140 (0x02a6f140) are the same code for the stream load
@@ -59,19 +61,18 @@ template <typename Event> void reallocate(engine::Array<Event> *array, uint64_t 
     if (!buffer)
         engine::report_failed_allocation();
 
-    Event *old_begin = array->begin;
-    Event *old_end = array->end;
-    for (Event *from = old_begin, *to = buffer; from != old_end; ++from, ++to) {
+    for (Event *from = array->begin, *to = buffer, *end = array->end; from != end; ++from, ++to) {
         if (to)
             construct_copy(to, *from);
     }
-    if (old_begin) {
-        for (Event *event = old_begin; event != old_end; ++event)
+    const uint64_t count = array->count();
+    if (array->begin) {
+        for (Event *event = array->begin, *end = array->end; event != end; ++event)
             destroy_request(request_of(event));
-        array->allocator->free(old_begin);
+        array->allocator->free(array->begin);
     }
     array->capacity_end = buffer + capacity;
-    array->end = buffer + (old_end - old_begin);
+    array->end = buffer + count;
     array->begin = buffer;
 }
 

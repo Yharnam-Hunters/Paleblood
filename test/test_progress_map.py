@@ -86,7 +86,7 @@ class Synthetic(unittest.TestCase):
     def test_every_block_has_a_tooltip(self):
         tree = ET.fromstring(progress_map.render_all(self.root)[progress_map.MAP])
         titles = [t.text for t in tree.iter(f'{SVG}title')]
-        for name in ('Engine', 'Havok', 'not attributed to a library'):
+        for name in ('Engine', 'Havok', 'Library not identified yet'):
             self.assertTrue(any(name in t for t in titles), name)
 
     def test_proprietary_libraries_are_muted_and_the_engine_is_split_by_area(self):
@@ -94,7 +94,7 @@ class Synthetic(unittest.TestCase):
         self.assertIn('Havok: 0/2 functions verified (0.00%), 1 replaced; 2.5 KB of code. Licensed middleware: '
                       'stays original', svg)
         self.assertIn('fill="url(#kept)"', svg)
-        self.assertIn('Engine: source file not identified yet', svg)
+        self.assertIn('Engine, source file unknown', svg)
         blocks = progress_map.library_totals(self.root, progress_map.status_rows(self.root), areas=True)
         self.assertEqual(set(blocks), {'engine:', 'havok', ''})
 
@@ -146,11 +146,11 @@ class Text(unittest.TestCase):
         with tempfile.TemporaryDirectory() as empty:
             names = progress_map.Names(empty)
         self.assertEqual(names.name('sce-gnmx'), 'Sce Gnmx')
-        self.assertEqual(names.short(''), 'Unattributed')
+        self.assertEqual(names.short(''), 'Library unknown')
         self.assertEqual(names.name('engine:Dir/Sub'), 'Engine: Dir/Sub')
-        self.assertEqual(names.short('engine:'), 'Source file not identified yet')
+        self.assertEqual(names.short('engine:'), 'Source file unknown')
         groups = names.groups(['engine', 'havok', ''])
-        self.assertEqual([g[0] for g in groups], ['Libraries', 'Code not attributed to a library yet'])
+        self.assertEqual([g[0] for g in groups], ['Libraries', 'Library not identified yet (counted as engine)'])
 
 
 class Layout(unittest.TestCase):

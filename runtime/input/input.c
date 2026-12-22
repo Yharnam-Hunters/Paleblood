@@ -25,6 +25,7 @@
    as shadPS4's src/sdl_window.cpp does. */
 #include "runtime/input_host.h"
 
+#include <ctype.h>
 #include <stdatomic.h>
 #include <stddef.h>
 #include <string.h>
@@ -198,4 +199,24 @@ void rt_input_map(const rt_host_gamepad *gamepad, const bool *keys, int key_coun
     if (keys) map_keyboard(keys, key_count, sample);
     if (sample->l2) sample->buttons |= RT_PAD_BUTTON_L2;
     if (sample->r2) sample->buttons |= RT_PAD_BUTTON_R2;
+}
+
+/* Case-insensitive "haystack contains needle", ASCII letters only (gamepad names). */
+static int name_contains(const char *haystack, const char *needle)
+{
+    for (; *haystack; haystack++) {
+        size_t i = 0;
+        while (needle[i] && haystack[i] && tolower((unsigned char)haystack[i]) == tolower((unsigned char)needle[i])) i++;
+        if (!needle[i]) return 1;
+    }
+    return 0;
+}
+
+int rt_input_pick_gamepad(const char *const *names, int count, const char *wanted)
+{
+    if (count <= 0) return -1;
+    if (!wanted || !*wanted) return 0;
+    for (int i = 0; i < count; i++)
+        if (names[i] && name_contains(names[i], wanted)) return i;
+    return -1;
 }

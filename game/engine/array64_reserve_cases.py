@@ -9,7 +9,7 @@ usage: array64_reserve_cases.py OUT_DIR ADDRESS   (one of the copies in COPIES)
 Each case lays out an engine array (`array`: begin, end, capacity end, allocator) over distinct
 64-bit values (`old`) and a fake allocator whose allocate and free slots are scripted stubs (with a
 spare call each). The new buffer (`fresh`) holds other values. The cases are those of
-physics/controller_body_set_cases.py's id vector reserve, for 8-byte elements:
+physics/ids_reserve_cases.py's id vector reserve, for 8-byte elements:
 - an empty array with no buffer; growing, full, the same capacity, allocated but empty;
 - a capacity below the count, capacity 0, and capacities with upper bits set (the byte size wraps);
 - an old buffer that is only 4-aligned, one element, eight elements;
