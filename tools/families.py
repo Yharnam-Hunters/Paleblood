@@ -214,6 +214,19 @@ def verification_path(root: str, family: str) -> str:
     return os.path.join(root, MEMBERS_DIR, f'{family}.verification.csv')
 
 
+LIBRARY_SCOPE = os.path.join('game', 'library_scope.csv')
+
+
+def proprietary_libraries(root: str) -> set[str]:
+    """The libraries game/library_scope.csv marks proprietary: licensed code that stays original, so
+    none of its functions is a family member."""
+    path = os.path.join(root, LIBRARY_SCOPE)
+    if not os.path.isfile(path):
+        return set()
+    with open(path, newline='') as f:
+        return {r['library'] for r in csv.DictReader(f) if r['scope'] == 'proprietary'}
+
+
 def read_table(path: str, header: list[str]) -> list[dict]:
     """Rows with their line numbers (_line); [] for a missing file. Raises ValueError for a
     wrong header or a short row."""
