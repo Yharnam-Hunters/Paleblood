@@ -6065,3 +6065,111 @@ void bb_mutant_load_request_delete_skips_empty_data(struct mutant_load_request *
 {
     mutant_load_request_delete(request, MUTANT_LOAD_REQUEST_SKIPS_EMPTY_DATA);
 }
+
+/* erases_node_from_chained_hash_table (hash_table_erase_family.cpp): the table's size (+0x10) and
+   node allocator (+0x18, slot 0x70 frees a node) beside the lookup's fields above; a node's
+   previous at +0x8. Each mutant gets one rule wrong. */
+#define HASH_TABLE_SIZE 0x10u
+#define HASH_TABLE_ALLOCATOR 0x18u
+#define HASH_NODE_PREVIOUS 0x8u
+#define HASH_FREE_NODE_SLOT 14  /* slot 0x70 */
+
+enum mutant_hash_erase_fault {
+    MUTANT_HASH_ERASE_KEEPS_BUCKETS,
+    MUTANT_HASH_ERASE_EMPTIES_FIRST_ONLY,
+    MUTANT_HASH_ERASE_LAST_TO_NEXT,
+    MUTANT_HASH_ERASE_FIRST_TO_PREVIOUS,
+    MUTANT_HASH_ERASE_UNLINKS_END,
+    MUTANT_HASH_ERASE_KEEPS_SIZE,
+    MUTANT_HASH_ERASE_DECREMENTS_BEFORE_FREE,
+    MUTANT_HASH_ERASE_RETURNS_NODE,
+    MUTANT_HASH_ERASE_READS_NEXT_AFTER_FREE,
+    MUTANT_HASH_ERASE_WITHOUT_FOLD,
+    MUTANT_HASH_ERASE_WITHOUT_SEED,
+    MUTANT_HASH_ERASE_CHECKS_FIRST_BEFORE_LAST,
+};
+
+typedef void (*hash_free_node)(void *allocator, uint8_t *node);
+
+static uint64_t hash_erase_index(uint8_t *table, uint32_t id, enum mutant_hash_erase_fault fault)
+{
+    const uint32_t key = fault == MUTANT_HASH_ERASE_WITHOUT_SEED ? id : id ^ HASH_SEED;
+    struct hash_quotient q = ((hash_ldiv)rt_guest(HASH_LDIV))((int64_t)key, HASH_DIVISOR);
+    uint64_t hash = (uint64_t)q.remainder * HASH_REMAINDER_FACTOR - (uint64_t)q.quotient * HASH_QUOTIENT_FACTOR;
+    if ((int64_t)hash < 0)
+        hash += HASH_WRAP;
+    const uint64_t mask = HASH_FIELD(table, HASH_TABLE_MASK, uint64_t);
+    uint64_t index = hash & mask;
+    if (fault != MUTANT_HASH_ERASE_WITHOUT_FOLD && HASH_FIELD(table, HASH_TABLE_COUNT, uint64_t) <= index)
+        index -= (mask >> 1) + 1;
+    return index;
+}
+
+static void hash_erase_bucket(uint8_t *table, uint8_t *node, enum mutant_hash_erase_fault fault)
+{
+    const uint64_t index = hash_erase_index(table, HASH_FIELD(node, HASH_NODE_ID, uint32_t), fault);
+    if (fault == MUTANT_HASH_ERASE_KEEPS_BUCKETS)
+        return;
+    uint8_t *bucket = HASH_FIELD(table, HASH_TABLE_BUCKETS, uint8_t *) + index * HASH_BUCKET_SIZE;
+    uint8_t **first = &HASH_FIELD(bucket, HASH_ITERATOR_NODE, uint8_t *);
+    uint8_t **last = &HASH_FIELD(bucket, HASH_BUCKET_LAST + HASH_ITERATOR_NODE, uint8_t *);
+    uint8_t *const end = HASH_FIELD(table, HASH_TABLE_END, uint8_t *);
+    uint8_t *const next = *(uint8_t **)node;
+    uint8_t *const previous = HASH_FIELD(node, HASH_NODE_PREVIOUS, uint8_t *);
+    if (fault == MUTANT_HASH_ERASE_CHECKS_FIRST_BEFORE_LAST && *first == node) {
+        /* Takes a whole-run node for a run's first. */
+        *first = next;
+        return;
+    }
+    if (*last == node) {
+        if (*first == node) {
+            *first = end;
+            if (fault != MUTANT_HASH_ERASE_EMPTIES_FIRST_ONLY)
+                *last = end;
+        } else {
+            *last = fault == MUTANT_HASH_ERASE_LAST_TO_NEXT ? next : previous;
+        }
+    } else if (*first == node) {
+        *first = fault == MUTANT_HASH_ERASE_FIRST_TO_PREVIOUS ? previous : next;
+    }
+}
+
+static uint8_t *hash_erase(uint8_t **out, uint8_t *table, uint8_t *node, enum mutant_hash_erase_fault fault)
+{
+    hash_erase_bucket(table, node, fault);
+    uint8_t *next = *(uint8_t **)node;
+    if (HASH_FIELD(table, HASH_TABLE_END, uint8_t *) != node || fault == MUTANT_HASH_ERASE_UNLINKS_END) {
+        uint8_t *const previous = HASH_FIELD(node, HASH_NODE_PREVIOUS, uint8_t *);
+        *(uint8_t **)previous = next;
+        HASH_FIELD(*(uint8_t **)node, HASH_NODE_PREVIOUS, uint8_t *) = previous;
+        if (fault == MUTANT_HASH_ERASE_DECREMENTS_BEFORE_FREE)
+            --HASH_FIELD(table, HASH_TABLE_SIZE, uint64_t);
+        void *const allocator = HASH_FIELD(table, HASH_TABLE_ALLOCATOR, void *);
+        ((hash_free_node)(*(void ***)allocator)[HASH_FREE_NODE_SLOT])(allocator, node);
+        if (fault != MUTANT_HASH_ERASE_KEEPS_SIZE && fault != MUTANT_HASH_ERASE_DECREMENTS_BEFORE_FREE)
+            --HASH_FIELD(table, HASH_TABLE_SIZE, uint64_t);
+        if (fault == MUTANT_HASH_ERASE_READS_NEXT_AFTER_FREE)
+            next = *(uint8_t **)node;
+    }
+    out[HASH_ITERATOR_NODE / sizeof *out] = fault == MUTANT_HASH_ERASE_RETURNS_NODE ? node : next;
+    return (uint8_t *)out;
+}
+
+#define MUTANT_HASH_ERASE(name, fault)                                                                \
+    uint8_t *bb_mutant_hash_erase_##name(uint8_t **out, uint8_t *table, uint8_t *node)                \
+    {                                                                                                 \
+        return hash_erase(out, table, node, fault);                                                   \
+    }
+
+MUTANT_HASH_ERASE(keeps_buckets, MUTANT_HASH_ERASE_KEEPS_BUCKETS)
+MUTANT_HASH_ERASE(empties_first_only, MUTANT_HASH_ERASE_EMPTIES_FIRST_ONLY)
+MUTANT_HASH_ERASE(last_to_next, MUTANT_HASH_ERASE_LAST_TO_NEXT)
+MUTANT_HASH_ERASE(first_to_previous, MUTANT_HASH_ERASE_FIRST_TO_PREVIOUS)
+MUTANT_HASH_ERASE(unlinks_end, MUTANT_HASH_ERASE_UNLINKS_END)
+MUTANT_HASH_ERASE(keeps_size, MUTANT_HASH_ERASE_KEEPS_SIZE)
+MUTANT_HASH_ERASE(decrements_before_free, MUTANT_HASH_ERASE_DECREMENTS_BEFORE_FREE)
+MUTANT_HASH_ERASE(returns_node, MUTANT_HASH_ERASE_RETURNS_NODE)
+MUTANT_HASH_ERASE(reads_next_after_free, MUTANT_HASH_ERASE_READS_NEXT_AFTER_FREE)
+MUTANT_HASH_ERASE(without_fold, MUTANT_HASH_ERASE_WITHOUT_FOLD)
+MUTANT_HASH_ERASE(without_seed, MUTANT_HASH_ERASE_WITHOUT_SEED)
+MUTANT_HASH_ERASE(checks_first_before_last, MUTANT_HASH_ERASE_CHECKS_FIRST_BEFORE_LAST)
