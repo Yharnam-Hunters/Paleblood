@@ -325,6 +325,11 @@ class Run:
         self.stub_scripts: dict[int, list] = {}
         for entry in case.get('stubs', []):
             self.stub_scripts.setdefault(hexint(entry['address']), []).append(entry)
+        # A stub marked "noreturn" (a throw, an abort) ends the case where it is called: the
+        # result is taken there and handed to deliver, which leaves the process (each case runs
+        # in its own fork, _run_isolated).
+        self.deliver = None
+        self.before: dict[int, bytes] = {}
 
     # memory layout ---------------------------------------------------------------------
     def origin_layout(self) -> dict[str, tuple[int, int]]:
@@ -633,6 +638,8 @@ class Run:
         entry = queue.pop(0)
         args = self.call_arguments(entry, args, save)
         self.calls.append(self.call_record(entry, args, save, {'call': name}))
+        if entry.get('noreturn'):
+            self.stop_at(name)
         for w in entry.get('writes', []):
             # What the real function stored through a pointer argument (e.g. a constructor).
             if 'pointer' in w:
@@ -645,6 +652,15 @@ class Run:
             self.check_memory(address, len(data), write=True, source="stub_write")
             ctypes.memmove(address, data, len(data))
         return self.value(entry.get('ret', 0))
+
+    def stop_at(self, name: str) -> None:
+        """The case ends in a call that does not return: what the function wrote and called up
+        to here is the result; there is no return value and no register state to compare."""
+        out = self.observe(self.before, stopped_at=name)
+        if self.deliver is None:
+            print(f'harness: noreturn stub {name} outside an isolated case', file=sys.stderr)
+            os._exit(3)
+        self.deliver(out)
 
     # execution -------------------------------------------------------------------------
     def snapshot(self) -> dict[int, bytes]:
@@ -678,10 +694,16 @@ class Run:
         for reg, off in XMM_ARGS.items():
             raw = bytes.fromhex(args.get(reg, '')).ljust(16, b'\0')[:16]
             ctypes.memmove(ctypes.addressof(self.block) + off, raw, 16)
-        before = self.snapshot()
+        before = self.before = self.snapshot()
         ctypes.CFUNCTYPE(None, ctypes.c_void_p)(CODE)(ctypes.addressof(self.block))
+        return self.observe(before)
+
+    def observe(self, before: dict[int, bytes], stopped_at: str | None = None) -> dict:
+        """The result: return value, preserved and observed registers, memory writes and calls;
+        for a case stopped in a noreturn stub (STOPPED_AT), only the writes and calls."""
         for index in self.native:
             self.finish_series(index)
+        observed = self.case.get('observe_registers', [])
         after = self.snapshot()
         redzone_writes = []
         for start, expected, name in self.redzones:
@@ -709,6 +731,9 @@ class Run:
         regs = dict(zip(SENTINELS, self.block[13:19]))
         out['preserved'] = {r: 'kept' if regs[r] == SENTINELS[r] else f'0x{regs[r]:x}' for r in SENTINELS}
         out['preserved']['rsp'] = 'kept' if self.block[20] == self.block[19] else 'unbalanced'
+        if stopped_at is not None:
+            out['ret'], out['preserved'], out['stopped_at'] = {}, {}, stopped_at
+            observed = []
         register_values = {
             'rdi': f'0x{self.block[21]:x}', 'rsi': f'0x{self.block[22]:x}',
             'rdx': f'0x{self.block[8]:x}',
@@ -771,10 +796,13 @@ def load_replacement(lib_path: str, symbol: str, size: int) -> int:
         raise BadInput(f'{symbol} is not exported by {os.path.basename(lib_path)}') from error
 
 
-def run_case(machine: Machine, case: dict, address: str, target: int | None) -> dict:
+def run_case(machine: Machine, case: dict, address: str, target: int | None, deliver=None) -> dict:
+    """One case. DELIVER takes the result of a case that ends in a noreturn stub and does not
+    come back (it leaves the forked process)."""
     if case.get('address') != address:
         raise BadInput(f'case is for {case.get("address")}, not {address}')
     run = Run(machine.boot, case)
+    run.deliver = deliver
     run.setup(machine)
     return run.run(target if target is not None else run.guest(int(address, 0)))
 
@@ -816,7 +844,12 @@ def _run_isolated(machine: Machine, case: dict, address: str, target: int | None
                 instruction_trace.trace_me()
             else:
                 fix_time_stamp_counter()
-            result = run_case(machine, case, address, target)
+
+            def deliver(stopped: dict) -> None:
+                with os.fdopen(w, 'w') as stream:
+                    json.dump(stopped, stream, sort_keys=True)
+                os._exit(0)
+            result = run_case(machine, case, address, target, deliver)
             code = 0
         except BadInput as error:
             result, code = {'bad_input': str(error)}, 3

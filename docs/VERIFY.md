@@ -167,6 +167,9 @@ reused run ID and case number cannot silently replace an existing recording.
   scripted with `ret` as the float's bit pattern (`"ret": "0x3f800000"`, for stubs and
   imports); case `args` may set `xmm0`..`xmm7` (hex bytes) for float and vector arguments; `writes` stores what the real function stored through an argument
   (`bytes`, `pointer` to a buffer, or `guest` address), like library writes.
+  `"noreturn": true` marks a call that does not come back (a throw, an abort): the case ends
+  there, its result is the writes and calls made so far with `stopped_at` naming the stub and no
+  return value or preserved registers, and a side that returns instead, or stops elsewhere, fails.
 - XMM input strings are raw little-endian hexadecimal bytes, without a `0x` prefix. Short
   values are padded with zero bytes to 16 bytes; an empty string supplies zero in every lane.
   The differential frontend rejects malformed strings and values longer than 16 bytes,
