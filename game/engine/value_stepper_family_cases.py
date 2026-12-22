@@ -78,6 +78,8 @@ def stepper_cases(address: str, value: int | None) -> list[dict]:
                 c(f'{name}_wrap_without_flag', flag, value=far, wraps=1),
                 c(f'{name}_wrap_other_flag', flag | (WRAP_DOWN if flag == INCREASE else WRAP_UP), value=far, wraps=1),
                 c(f'{name}_wrap_negative_step', flag | wrap_flag, value=far, step=-2, wraps=1),
+                # A negative step away from the end clamps: wrapping needs the value at the end.
+                c(f'{name}_wrap_negative_step_beside_end', flag | wrap_flag, value=near, step=-1, wraps=1),
                 c(f'{name}_wrap_noise', flag | wrap_flag, value=far, wraps=1, noise=True),
                 # At the end with a zero step: inside the range, so it stays (an inclusive end test wraps).
                 c(f'{name}_at_end_zero_step_wrap', flag | wrap_flag, value=far, step=0, wraps=1),
@@ -113,4 +115,4 @@ MUTANTS = {'steps_clamped_value_by_input_flags': ['bb_mutant_does_nothing'] + [
         'ignores_default', 'both_directions_increase', 'ignores_wrap', 'wraps_without_flag', 'wraps_without_wrapping',
         'unscaled', 'scales_slow', 'swaps_scales', 'unsigned_compare', 'ignores_negative_step', 'wraps_beside_end',
         'caches_maximum', 'unsigned_index', 'label_offset_0', 'default_from_minimum', 'inclusive_end',
-        'wraps_past_end', 'index_from_minimum')]}
+        'wraps_past_end', 'index_from_minimum', 'wraps_on_negative_step')]}

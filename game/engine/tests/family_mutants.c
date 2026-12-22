@@ -6528,6 +6528,7 @@ enum mutant_stepper_fault {
     MUTANT_STEPPER_INCLUSIVE_END,
     MUTANT_STEPPER_WRAPS_PAST_END,
     MUTANT_STEPPER_INDEX_FROM_MINIMUM,
+    MUTANT_STEPPER_WRAPS_ON_NEGATIVE_STEP,
 };
 
 struct mutant_stepper_input {
@@ -6606,6 +6607,8 @@ static void mutant_stepper_step(struct mutant_stepper *stepper, const struct mut
             _Bool at_end = fault == MUTANT_STEPPER_WRAPS_BESIDE_END || current == end;
             if (fault == MUTANT_STEPPER_WRAPS_PAST_END)
                 at_end = up ? current >= end : current <= end;
+            else if (fault == MUTANT_STEPPER_WRAPS_ON_NEGATIVE_STEP)
+                at_end = at_end || step < 0;
             next = may_wrap && at_end ? other_end : end;
         }
         *value = next;
@@ -6643,3 +6646,4 @@ MUTANT_STEPPER(default_from_minimum, MUTANT_STEPPER_DEFAULT_FROM_MINIMUM)
 MUTANT_STEPPER(inclusive_end, MUTANT_STEPPER_INCLUSIVE_END)
 MUTANT_STEPPER(wraps_past_end, MUTANT_STEPPER_WRAPS_PAST_END)
 MUTANT_STEPPER(index_from_minimum, MUTANT_STEPPER_INDEX_FROM_MINIMUM)
+MUTANT_STEPPER(wraps_on_negative_step, MUTANT_STEPPER_WRAPS_ON_NEGATIVE_STEP)

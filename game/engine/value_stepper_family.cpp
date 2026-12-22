@@ -17,6 +17,7 @@ struct InputFlags {
     uint8_t unknown_0x00[0x3c];
     uint32_t flags;
 };
+static_assert(offsetof(InputFlags, flags) == 0x3c);
 
 struct LabelEntry {
     uint64_t unknown_0x00;
