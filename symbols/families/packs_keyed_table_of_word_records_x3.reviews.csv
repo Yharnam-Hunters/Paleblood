@@ -1,0 +1,3 @@
+address,name,date,reviewer,verdict,notes
+0x02edd860,engine_packs_keyed_table_of_word_records_x3_02edd860,2026-12-22,independent AI review session,approved,header matches disassembly; all cases pass; all mutants killed
+0x02edd960,engine_packs_keyed_table_of_word_records_x3_02edd960,2026-12-22,independent AI review session,approved,header matches disassembly; all cases pass; all mutants killed

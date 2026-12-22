@@ -4300,7 +4300,8 @@ struct mutant_pack_layout {
 };
 
 enum mutant_pack_fault { MUTANT_PACK_COUNT_ONCE, MUTANT_PACK_USED_SNAPSHOT, MUTANT_PACK_VALUES_EARLY,
-                         MUTANT_PACK_WRONG_VALUE_SLOT, MUTANT_PACK_WIDE_BYTES, MUTANT_PACK_KEYED_BY_COPY };
+                         MUTANT_PACK_WRONG_VALUE_SLOT, MUTANT_PACK_WIDE_BYTES, MUTANT_PACK_KEYED_BY_COPY,
+                         MUTANT_PACK_MAP_EARLY, MUTANT_PACK_BOOLEAN_RECORD_SLOT };
 
 typedef void (*mutant_pack_memcpy_fn)(void *, const void *, int64_t);
 typedef uint8_t **(*mutant_pack_map_entry_fn)(void *, const void *const *);
@@ -4310,10 +4311,12 @@ static void mutant_pack_append(struct mutant_pack_pool *pool, uint32_t slot, con
 {
     const uint32_t before = pool->used[slot];
     uint8_t *destination = pool->bases[slot] + before;
+    void *const early_map = pool->map;
     ((mutant_pack_memcpy_fn)rt_guest(VSP_ENGINE_MEMCPY))(destination, block, bytes);
     pool->used[slot] = fault == MUTANT_PACK_USED_SNAPSHOT ? before + (uint32_t)bytes : pool->used[slot] + (uint32_t)bytes;
     const void *key = fault == MUTANT_PACK_KEYED_BY_COPY ? (const void *)destination : block;
-    *((mutant_pack_map_entry_fn)rt_guest(VSP_POOL_MAP_ENTRY))(pool->map, &key) = destination;
+    void *const map = fault == MUTANT_PACK_MAP_EARLY ? early_map : pool->map;
+    *((mutant_pack_map_entry_fn)rt_guest(VSP_POOL_MAP_ENTRY))(map, &key) = destination;
 }
 
 static int64_t mutant_pack_bytes(uint32_t count, uint32_t per_key, enum mutant_pack_fault fault)
@@ -4326,7 +4329,8 @@ static _Bool mutant_pack(struct mutant_pack_pool *pool, const struct mutant_keye
 {
     const uint8_t group = (uint8_t)selector;
     const uint32_t key_slot = group ? MUTANT_PACK_SECOND_KEY_SLOT : MUTANT_PACK_KEY_SLOT;
-    const uint32_t record_slot = MUTANT_PACK_RECORD_SLOT + MUTANT_PACK_RECORD_SLOT_STEP * group;
+    const uint32_t record_group = fault == MUTANT_PACK_BOOLEAN_RECORD_SLOT ? group != 0 : group;
+    const uint32_t record_slot = MUTANT_PACK_RECORD_SLOT + MUTANT_PACK_RECORD_SLOT_STEP * record_group;
     _Bool records = layout.record_slots;
     if (fault == MUTANT_PACK_WRONG_VALUE_SLOT)
         records = !records;
@@ -4612,4 +4616,44 @@ void bb_mutant_list_construct_leaves_size(struct mutant_list *list)
 void bb_mutant_list_construct_wrong_alignment(struct mutant_list *list)
 {
     mutant_list_construct(list, MUTANT_LIST_WRONG_ALIGNMENT_FAULT);
+}
+
+/* Reads the pool's map pointer before the copy instead of after it. */
+_Bool bb_mutant_pack_quads_map_early(void *unused_self, struct mutant_pack_pool *pool,
+                                     const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS, MUTANT_PACK_MAP_EARLY);
+}
+
+/* Picks record slot 11 or 20 by whether the low byte is set, not by its value. */
+_Bool bb_mutant_pack_quads_boolean_record_slot(void *unused_self, struct mutant_pack_pool *pool,
+                                               const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS, MUTANT_PACK_BOOLEAN_RECORD_SLOT);
+}
+
+/* Reads the pool's map pointer before the copy instead of after it. */
+_Bool bb_mutant_pack_records_x3_map_early(void *unused_self, struct mutant_pack_pool *pool,
+                                          const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_RECORDS_X3, MUTANT_PACK_MAP_EARLY);
+}
+
+/* Reads the pool's map pointer before the copy instead of after it. */
+_Bool bb_mutant_pack_quads_x3_map_early(void *unused_self, struct mutant_pack_pool *pool,
+                                        const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS_X3, MUTANT_PACK_MAP_EARLY);
+}
+
+/* Picks record slot 11 or 20 by whether the low byte is set, not by its value. */
+_Bool bb_mutant_pack_quads_x3_boolean_record_slot(void *unused_self, struct mutant_pack_pool *pool,
+                                                  const struct mutant_keyed_table *table, uint64_t selector)
+{
+    (void)unused_self;
+    return mutant_pack(pool, table, selector, MUTANT_PACK_QUADS_X3, MUTANT_PACK_BOOLEAN_RECORD_SLOT);
 }

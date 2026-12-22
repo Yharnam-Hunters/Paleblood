@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The family packs_keyed_table_of_16_byte_records (symbols/families.csv): a keyed table packer
-// (keyed_table_pool.h) whose values are 16-byte records, one per key, copied to slot 11 (or 20), one copy per table class.
+// (keyed_table_pool.h) whose values are 16-byte records, one per key, copied to slot
+// 11 + 9 * the selector's low byte, one copy per table class.
 #include "keyed_table_pool.h"
 
 using namespace engine::keyed_tables;
