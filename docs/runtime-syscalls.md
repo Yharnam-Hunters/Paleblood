@@ -976,7 +976,13 @@ example:
 python3 tools/boot.py --display window --audio host --input host
 ```
 
-The first connected SDL gamepad is used, and the next one when it is removed. Its buttons map by
+The first connected SDL gamepad is used, and the next one when it is removed; `PB_GAMEPAD=TEXT` uses
+the first gamepad whose name contains TEXT (any case) instead, and none, keyboard only, when no name
+matches. Whenever the set of gamepads changes, pbboot prints each one's name and which one it uses
+(`input: gamepad N: NAME (used)`). A Steam Controller outside a game started by Steam is in Steam's
+desktop mode: Steam turns its buttons into keyboard keys and mouse moves, which reach the window as
+the keyboard layout below. Add pbboot (or the command that starts it) to Steam as a non-Steam game,
+or give the controller a gamepad layout in Steam, so it arrives as a gamepad. Its buttons map by
 position: south cross, east circle, west square, north triangle, start options, back and the
 touch pad click the touch pad, the shoulders L1 and R1, the stick clicks L3 and R3, the D-pad the
 D-pad. A DualShock 4 or DualSense touch pad reports up to two touches. Stick bytes are the axis'
