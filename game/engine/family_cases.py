@@ -50,6 +50,12 @@ callable, one outside and one inside its slot's storage; the wide string inline 
 and callables and member destructors that rewrite the string's capacity, a block's flags, its
 releaser and its value, which show each is read after the calls before it (with control mutants).
 
+runs_step_table_for_task and runs_step_table: the copies of two step machine runners
+(step_table.h). Their cases are step_table_family_cases.py's: direct, virtual and adjusted steps,
+a missing step first or later, states that go negative after a step (with the flag set or
+clear), a flag left set from before, a flag with only the high bit, the 128-step limit, and a
+negative state before the first step (read from the table by one runner, refused by the other).
+
 sorts_16_byte_elements_with_comparator: the copies of 0x0292d520's quicksort
 (sort_16_byte_elements_family.cpp). The cases replay the sort in Python to script every
 comparator call: one to seven elements in order, reversed, mixed, with equal and negative keys,
@@ -3333,3 +3339,9 @@ for _target in _registry_thunks.TARGETS:
     CASES[_family] = _registry_thunks.thunk_cases(_target)
     MUTANTS[_family] = ['bb_mutant_does_nothing'] + [f'bb_mutant_registry_{_target}_{kind}'
                                                      for kind in ('unadjusted', 'member_at_8', 'inverted')]
+
+
+# The step machine runners (step_table.h).
+_step_tables = _load('step_table_family_cases')
+CASES.update(_step_tables.CASES)
+MUTANTS.update(_step_tables.MUTANTS)

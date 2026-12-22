@@ -2920,6 +2920,37 @@ for target, original, parameters, arguments in REGISTRY_MEMBER_TARGETS:
                       f'{{{{\n    return {original}(object + registry_offset_{{name}}, {arguments});\n}}}}\n'),
     }
 
+# Step machine runners (symbols/families.csv; replacements in game/engine/step_table.h).
+STEP_TABLE_SHARED = (STDINT + '\nstruct StepTask {\n    char unknown_0x00[0xc];\n    int32_t status;\n};\n\n'
+                     'struct StepMachine;\ntypedef void (StepMachine::*Step)(float frame_time, StepTask *task);\n\n'
+                     'struct StepMachine {\n    const void *vtable;\n    char unknown_0x08[0x4];\n    int32_t state;\n'
+                     '    char unknown_0x10[0x8];\n    bool advanced;\n    Step *steps;\n};\n\n'
+                     'enum { max_steps_per_run = 128, status_no_step = 3 };\n\n'
+                     'static inline bool run_step(StepMachine *machine, float frame_time, StepTask *task)\n{\n'
+                     '    Step step = machine->steps[machine->state];\n    if (!step)\n        return false;\n'
+                     '    (machine->*step)(frame_time, task);\n    return machine->state >= 0;\n}\n')
+MATCHING_TEMPLATES['runs_step_table_for_task'] = {
+    'header': '// Step machine runner with a task: up to 128 steps while each sets the advanced flag; status 3 when none can run.\n',
+    'suffix': '.cpp',
+    'shared': STEP_TABLE_SHARED,
+    'single': ('extern "C" void {symbol}(StepMachine *machine, float frame_time, StepTask *task)\n{{\n'
+               '    for (int count = 0; count < max_steps_per_run; ++count) {{\n'
+               '        if (!run_step(machine, frame_time, task)) {{\n'
+               '            task->status = status_no_step;\n            return;\n        }}\n'
+               '        if (!machine->advanced)\n            return;\n        machine->advanced = false;\n    }}\n}}\n'),
+}
+MATCHING_TEMPLATES['runs_step_table'] = {
+    'header': '// Step machine runner without a task: up to 128 steps while each sets the advanced flag; false when none can run.\n',
+    'suffix': '.cpp',
+    'shared': STEP_TABLE_SHARED,
+    'single': ('extern "C" bool {symbol}(StepMachine *machine, float frame_time)\n{{\n'
+               '    for (int count = 0; count < max_steps_per_run; ++count) {{\n'
+               '        if (machine->state < 0 || !run_step(machine, frame_time, 0))\n            return false;\n'
+               '        if (!machine->advanced)\n            return true;\n        machine->advanced = false;\n    }}\n'
+               '    return true;\n}}\n'),
+}
+
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])

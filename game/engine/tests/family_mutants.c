@@ -3539,3 +3539,104 @@ void bb_mutant_throws_list_too_long(void)
 {
     ((mutant_length_error *)rt_guest(MUTANT_LENGTH_ERROR))((const char *)rt_guest(MUTANT_LIST_TOO_LONG_MESSAGE));
 }
+
+/* runs_step_table_for_task and runs_step_table (game/engine/step_table.h): wrong runners. */
+struct mutant_step_entry {
+    uintptr_t function;
+    intptr_t adjustment;
+};
+typedef void mutant_step_fn(void *machine, float frame_time, void *task);
+
+enum { MUTANT_STEP_STATE = 0xc, MUTANT_STEP_ADVANCED = 0x18, MUTANT_STEP_TABLE = 0x20, MUTANT_STEP_STATUS = 0xc };
+enum { MUTANT_MAX_STEPS = 128, MUTANT_STATUS_NO_STEP = 3 };
+
+static int32_t mutant_step_state(const uint8_t *machine)
+{
+    return *(const int32_t *)(machine + MUTANT_STEP_STATE);
+}
+
+static int mutant_run_step(uint8_t *machine, float frame_time, void *task)
+{
+    const struct mutant_step_entry *entry =
+        *(const struct mutant_step_entry **)(machine + MUTANT_STEP_TABLE) + mutant_step_state(machine);
+    if (entry->function == 0)
+        return 0;
+    uint8_t *target = machine + entry->adjustment;
+    mutant_step_fn *step = (entry->function & 1)
+        ? *(mutant_step_fn **)(*(uint8_t **)target + entry->function - 1)
+        : (mutant_step_fn *)entry->function;
+    step(target, frame_time, task);
+    return mutant_step_state(machine) >= 0;
+}
+
+/* One step, never a second. */
+void bb_mutant_step_table_runs_one_step(uint8_t *machine, float frame_time, uint8_t *task)
+{
+    if (!mutant_run_step(machine, frame_time, task))
+        *(int32_t *)(task + MUTANT_STEP_STATUS) = MUTANT_STATUS_NO_STEP;
+}
+
+/* Refuses a negative state before reading the table, as the other runner does. */
+void bb_mutant_step_table_checks_state_first(uint8_t *machine, float frame_time, uint8_t *task)
+{
+    for (int count = 0; count < MUTANT_MAX_STEPS; ++count) {
+        if (mutant_step_state(machine) < 0 || !mutant_run_step(machine, frame_time, task)) {
+            *(int32_t *)(task + MUTANT_STEP_STATUS) = MUTANT_STATUS_NO_STEP;
+            return;
+        }
+        if (!machine[MUTANT_STEP_ADVANCED])
+            return;
+        machine[MUTANT_STEP_ADVANCED] = 0;
+    }
+}
+
+/* Never clears the advanced flag. */
+void bb_mutant_step_table_keeps_flag(uint8_t *machine, float frame_time, uint8_t *task)
+{
+    for (int count = 0; count < MUTANT_MAX_STEPS; ++count) {
+        if (!mutant_run_step(machine, frame_time, task)) {
+            *(int32_t *)(task + MUTANT_STEP_STATUS) = MUTANT_STATUS_NO_STEP;
+            return;
+        }
+        if (!machine[MUTANT_STEP_ADVANCED])
+            return;
+    }
+}
+
+/* Reads the table at a negative state instead of refusing it. */
+_Bool bb_mutant_step_table_skips_state_check(uint8_t *machine, float frame_time)
+{
+    for (int count = 0; count < MUTANT_MAX_STEPS; ++count) {
+        if (!mutant_run_step(machine, frame_time, 0))
+            return 0;
+        if (!machine[MUTANT_STEP_ADVANCED])
+            return 1;
+        machine[MUTANT_STEP_ADVANCED] = 0;
+    }
+    return 1;
+}
+
+/* Reports failure when the 128 steps run out. */
+_Bool bb_mutant_step_table_limit_fails(uint8_t *machine, float frame_time)
+{
+    for (int count = 0; count < MUTANT_MAX_STEPS; ++count) {
+        if (mutant_step_state(machine) < 0 || !mutant_run_step(machine, frame_time, 0))
+            return 0;
+        if (!machine[MUTANT_STEP_ADVANCED])
+            return 1;
+        machine[MUTANT_STEP_ADVANCED] = 0;
+    }
+    return 0;
+}
+
+/* Never clears the advanced flag (the runner without a task). */
+_Bool bb_mutant_step_table_keeps_flag_plain(uint8_t *machine, float frame_time)
+{
+    for (int count = 0; count < MUTANT_MAX_STEPS; ++count) {
+        if (mutant_step_state(machine) < 0 || !mutant_run_step(machine, frame_time, 0))
+            return 0;
+        if (!machine[MUTANT_STEP_ADVANCED])
+            return 1;
+    }
+    return 1;
+}
