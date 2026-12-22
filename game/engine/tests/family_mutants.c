@@ -262,7 +262,7 @@ void bb_mutant_slot_blocks_array_once(struct mutant_slot_table *table, int keep)
     mutant_slot_blocks(table, keep, slot_blocks_once);
 }
 
-/* ---- variant property, wide string copy, pool appends, string thunk -------------------------
+/* ---- variant property, wide string copy, pool appends ----------------------------------------
    Control mutants for game/engine/variant_string_pool_families.cpp: each changes one claim (a
    rounding, a skipped reference, or a value read before or after a call instead of where the
    original reads it), so the cases whose calls change that value must catch it. */
@@ -274,9 +274,6 @@ void bb_mutant_slot_blocks_array_once(struct mutant_slot_table *table, int keep)
 #define VSP_WIDE_STRING_ASSIGN 0x02a2a310u
 #define VSP_ENGINE_MEMCPY 0x02a1a1b0u
 #define VSP_POOL_MAP_ENTRY 0x02edc8e0u
-#define VSP_MAKE_STRING 0x00671390u
-#define VSP_RELEASE_NODE 0x004f0410u
-#define VSP_ASSIGN_STRING 0x007183d0u
 
 enum {
     VSP_REPORT_LINE = 0x3e,
@@ -290,8 +287,6 @@ enum {
     VSP_ELEMENT_BYTES = 4,
     VSP_SELECTED_SLOT = 16,
     VSP_DEFAULT_SLOT = 5,
-    VSP_OBJECT_INPUT = 0x40,
-    VSP_CONTEXT_INPUT = 0x70,
 };
 
 typedef void (*vsp_fatal_error_fn)(const char *file, int32_t line, const char *format, ...);
@@ -517,184 +512,21 @@ uint8_t bb_mutant_pool_appends_second_read_early(void *unused, struct vsp_pool *
     return vsp_pool_appends(pool, pair, select, 0, 0, 1);
 }
 
-/* -- the string thunk -- */
-
-struct vsp_node {
-    uint8_t unknown_0x0[0x18];
-    int32_t references;
-};
-struct vsp_manager {
-    uint8_t unknown_0x0[0x48];
-    struct vsp_node empty;
-};
-struct vsp_vm_owner {
-    uint8_t unknown_0x0[0x218];
-    struct vsp_manager *strings;
-};
-struct vsp_vm {
-    uint8_t unknown_0x0[0x10];
-    struct vsp_vm_owner *owner;
-    uint8_t unknown_0x18[0x88];
-    uint8_t exception;
-};
-struct vsp_maker_info {
-    uint8_t unknown_0x0[0x10];
-    uint8_t *context;
-};
-struct vsp_maker_link {
-    uint8_t unknown_0x0[0x80];
-    struct vsp_maker_info *info;
-};
-struct vsp_argument_object {
-    uint8_t unknown_0x0[0x28];
-    struct vsp_maker_link *link;
-};
-struct vsp_arguments {
-    uint8_t unknown_0x0[0x10];
-    struct vsp_argument_object *object;
-};
-
-typedef void (*vsp_make_string_fn)(struct vsp_node **, void *, void *);
-typedef void (*vsp_release_node_fn)(struct vsp_node *);
-typedef void (*vsp_assign_string_fn)(void *, struct vsp_node *const *);
-
-static void vsp_drop(struct vsp_node *node)
-{
-    if (--node->references == 0)
-        ((vsp_release_node_fn)rt_guest(VSP_RELEASE_NODE))(node);
-}
-
-/* The thunk reading the exception flag before the drops, or dropping the string it held before
-   the assignment rather than the one the assignment left. */
-static void vsp_string_thunk(struct vsp_vm *vm, const struct vsp_arguments *arguments, void *result,
-                             int exception_early, int held_snapshot)
-{
-    struct vsp_argument_object *object = arguments->object;
-    struct vsp_node *empty = &vm->owner->strings->empty;
-    struct vsp_node *held = empty;
-    ++held->references;
-    uint8_t *context = object->link->info->context;
-    struct vsp_node *made = 0;
-    ((vsp_make_string_fn)rt_guest(VSP_MAKE_STRING))(&made, (uint8_t *)object + VSP_OBJECT_INPUT,
-                                                    context + VSP_CONTEXT_INPUT);
-    struct vsp_node *created = made;
-    const uint8_t early = vm->exception;
-    ++created->references;
-    vsp_drop(empty);
-    held = created;
-    vsp_drop(created);
-    if (!(exception_early ? early : vm->exception))
-        ((vsp_assign_string_fn)rt_guest(VSP_ASSIGN_STRING))(result, &held);
-    vsp_drop(held_snapshot ? created : held);
-}
-
-void bb_mutant_string_thunk_reads_exception_early(void *unused, struct vsp_vm *vm, const struct vsp_arguments *arguments,
-                                                  void *result)
-{
-    (void)unused;
-    vsp_string_thunk(vm, arguments, result, 1, 0);
-}
-
-void bb_mutant_string_thunk_drops_snapshot(void *unused, struct vsp_vm *vm, const struct vsp_arguments *arguments,
-                                           void *result)
-{
-    (void)unused;
-    vsp_string_thunk(vm, arguments, result, 0, 1);
-}
-
-/* The heap the global at 0x057e7320 points at (its slot 0x68 frees) and the owner as
-   game/engine/heap_buffer_owner_families.cpp's destructors see it: vtable, handle at +0x8, buffer
-   at +0x20. A handle with its low bit clear points at a counted object (count: the low 22 bits of
-   the dword at +0x20), which 0x027ee1e0 is told about after the count drops. */
+/* The heap the global at 0x057e7320 points at: its slot 0x68 frees. */
 #define MUTANT_GLOBAL_HEAP 0x057e7320u
-#define MUTANT_HEAP_BUFFER_OWNER_VTABLE 0x055b5be0u
-#define MUTANT_COUNTED_RELEASED 0x027ee1e0u
+/* A stored vtable pointer is past the table's two header words. */
 #define MUTANT_VTABLE_ADDRESS_POINT 0x10u
-#define MUTANT_COUNTED_COUNT_MASK 0x3fffffu
-#define MUTANT_HANDLE_TAG 1u
-#define MUTANT_FIRST_BASE 0x38u
-#define MUTANT_SECOND_BASE 0x48u
 
 struct mutant_global_heap_vtable {
     void *unknown_slots[13];
     void (*free)(void *heap, void *data);
 };
-struct mutant_heap_buffer_owner {
-    const uint8_t *vtable;
-    uint64_t handle;
-    uint8_t unknown_0x10[0x10];
-    void *buffer;
-};
-struct mutant_counted_object {
-    uint8_t unknown_0x0[0x20];
-    uint32_t state;
-};
-typedef void mutant_counted_released_fn(struct mutant_counted_object *object);
 
 static void mutant_free_to_global_heap(void *data)
 {
     void *heap = *(void **)rt_guest(MUTANT_GLOBAL_HEAP);
     (*(const struct mutant_global_heap_vtable **)heap)->free(heap, data);
 }
-
-/* What each mutant gets wrong: the handle read before the free, the vtable stored after it, the
-   whole state dword taken as the count, or the release call left out. */
-enum {
-    MUTANT_OWNER_HANDLE_SNAPSHOT = 1,
-    MUTANT_OWNER_VTABLE_LATE = 2,
-    MUTANT_OWNER_WHOLE_STATE = 4,
-    MUTANT_OWNER_NO_RELEASE = 8,
-};
-
-static void mutant_destroy_heap_buffer_owner(uint8_t *self, uint64_t base, int wrong)
-{
-    struct mutant_heap_buffer_owner *owner = (struct mutant_heap_buffer_owner *)(self - base);
-    const uint8_t *vtable = (const uint8_t *)rt_guest(MUTANT_HEAP_BUFFER_OWNER_VTABLE) + MUTANT_VTABLE_ADDRESS_POINT;
-    uint64_t handle = owner->handle;
-    if (!(wrong & MUTANT_OWNER_VTABLE_LATE))
-        owner->vtable = vtable;
-    mutant_free_to_global_heap(owner->buffer);
-    if (wrong & MUTANT_OWNER_VTABLE_LATE)
-        owner->vtable = vtable;
-    if (!(wrong & MUTANT_OWNER_HANDLE_SNAPSHOT))
-        handle = owner->handle;
-    if (!handle)
-        return;
-    if (handle & MUTANT_HANDLE_TAG) {
-        owner->handle = handle - 1;
-        return;
-    }
-    struct mutant_counted_object *object = (struct mutant_counted_object *)(uintptr_t)handle;
-    uint32_t count = (wrong & MUTANT_OWNER_WHOLE_STATE) ? object->state : object->state & MUTANT_COUNTED_COUNT_MASK;
-    if (!count)
-        return;
-    object->state -= 1;
-    if (!(wrong & MUTANT_OWNER_NO_RELEASE))
-        ((mutant_counted_released_fn *)rt_guest(MUTANT_COUNTED_RELEASED))(object);
-}
-
-/* Four wrong versions of each of the three destructor families, by the base they are entered at. */
-#define MUTANT_HEAP_BUFFER_OWNER(suffix, base)                                                       \
-    void bb_mutant_heap_buffer_owner_handle_snapshot_##suffix(uint8_t *self)                         \
-    {                                                                                                \
-        mutant_destroy_heap_buffer_owner(self, base, MUTANT_OWNER_HANDLE_SNAPSHOT);                  \
-    }                                                                                                \
-    void bb_mutant_heap_buffer_owner_vtable_late_##suffix(uint8_t *self)                             \
-    {                                                                                                \
-        mutant_destroy_heap_buffer_owner(self, base, MUTANT_OWNER_VTABLE_LATE);                      \
-    }                                                                                                \
-    void bb_mutant_heap_buffer_owner_whole_state_##suffix(uint8_t *self)                             \
-    {                                                                                                \
-        mutant_destroy_heap_buffer_owner(self, base, MUTANT_OWNER_WHOLE_STATE);                      \
-    }                                                                                                \
-    void bb_mutant_heap_buffer_owner_no_release_##suffix(uint8_t *self)                              \
-    {                                                                                                \
-        mutant_destroy_heap_buffer_owner(self, base, MUTANT_OWNER_NO_RELEASE);                       \
-    }
-
-MUTANT_HEAP_BUFFER_OWNER(directly, 0u)
-MUTANT_HEAP_BUFFER_OWNER(base_0x38, MUTANT_FIRST_BASE)
-MUTANT_HEAP_BUFFER_OWNER(base_0x48, MUTANT_SECOND_BASE)
 
 /* Frees a null pointer to the global heap whatever it is given: wrong for frees_to_global_heap. */
 void bb_mutant_global_heap_frees_null(void *data)
@@ -1231,97 +1063,6 @@ void bb_mutant_array128_reserve_as_8_byte_elements(struct mutant_resize_array *a
 void bb_mutant_array128_reserve_keeps_old_buffer(struct mutant_resize_array *array, uint64_t capacity)
 {
     mutant_resize_reserve(array, capacity, MUTANT_RESIZE_ELEMENT_16, MUTANT_RESIZE_ALIGN_8, 1);
-}
-
-/* The array resizes_heap_array_of_8_byte_elements resizes (data, count, capacity) and the heap
-   the global at 0x057e7320 points at, whose vtable reallocates (slot 0x60), frees (0x68) and
-   allocates (0x70, with an owner and a pointer to a dword). */
-#define MUTANT_ARRAY_HEAP 0x057e7320u
-#define MUTANT_HEAP_ALLOCATION_TAG 2u
-struct mutant_heap_array {
-    uint64_t *data;
-    uint64_t count;
-    uint64_t capacity;
-};
-struct mutant_heap_vtable {
-    void *unknown_slots[12];
-    void *(*reallocate)(void *heap, void *data, uint64_t size);
-    void (*free)(void *heap, void *data);
-    void *(*allocate)(void *heap, const void *owner, uint64_t size, const uint32_t *tag);
-};
-
-/* The capacity change: zero frees, any other is rounded up to a multiple of granule. */
-static void mutant_heap_array_capacity(struct mutant_heap_array *array, const void *owner, uint64_t capacity,
-                                       uint64_t granule)
-{
-    void *heap = *(void **)rt_guest(MUTANT_ARRAY_HEAP);
-    const struct mutant_heap_vtable *vtable = *(const struct mutant_heap_vtable **)heap;
-    if (capacity == 0) {
-        if (array->data) {
-            vtable->free(heap, array->data);
-            array->data = 0;
-        }
-        array->capacity = 0;
-        return;
-    }
-    capacity = (capacity + granule - 1) / granule * granule;
-    if (array->data) {
-        array->data = vtable->reallocate(heap, array->data, capacity * sizeof(uint64_t));
-    } else {
-        const uint32_t tag = MUTANT_HEAP_ALLOCATION_TAG;
-        array->data = vtable->allocate(heap, owner, capacity * sizeof(uint64_t), &tag);
-    }
-    array->capacity = capacity;
-}
-
-#define MUTANT_HEAP_GRANULE 4u
-#define MUTANT_HEAP_WRONG_GRANULE 8u
-#define MUTANT_HEAP_GROWTH_DIVISOR 4u
-#define MUTANT_HEAP_SHRINK_DIVISOR 2u
-
-/* The resize with the growth, the shrink, the granule and the owner as given. */
-static void mutant_heap_array_resize(struct mutant_heap_array *array, const void *owner, uint64_t count,
-                                     int grow_by_quarter, int shrink, uint64_t granule)
-{
-    const uint64_t capacity = array->capacity;
-    if (count < array->count) {
-        if (shrink && capacity / MUTANT_HEAP_SHRINK_DIVISOR > count)
-            mutant_heap_array_capacity(array, owner, count, granule);
-    } else if (capacity < count) {
-        const uint64_t grown = grow_by_quarter ? count + count / MUTANT_HEAP_GROWTH_DIVISOR : count;
-        if (capacity != grown)
-            mutant_heap_array_capacity(array, owner, grown, granule);
-    }
-    array->count = count;
-}
-
-/* Grows to the count itself: wrong for resizes_heap_array_of_8_byte_elements, which grows to a
-   quarter more. */
-void bb_mutant_heap_array_grows_to_count(struct mutant_heap_array *array, const void *owner, uint64_t count)
-{
-    mutant_heap_array_resize(array, owner, count, 0, 1, MUTANT_HEAP_GRANULE);
-}
-
-/* Never shrinks the buffer: wrong for resizes_heap_array_of_8_byte_elements, which shrinks it
-   below half the capacity. */
-void bb_mutant_heap_array_never_shrinks(struct mutant_heap_array *array, const void *owner, uint64_t count)
-{
-    mutant_heap_array_resize(array, owner, count, 1, 0, MUTANT_HEAP_GRANULE);
-}
-
-/* Rounds capacities up to eight elements: wrong for resizes_heap_array_of_8_byte_elements, which
-   rounds to four. */
-void bb_mutant_heap_array_rounds_to_8(struct mutant_heap_array *array, const void *owner, uint64_t count)
-{
-    mutant_heap_array_resize(array, owner, count, 1, 1, MUTANT_HEAP_WRONG_GRANULE);
-}
-
-/* Allocates for the array instead of the owner it is given: wrong for
-   resizes_heap_array_of_8_byte_elements, which passes its second argument on. */
-void bb_mutant_heap_array_allocates_for_array(struct mutant_heap_array *array, const void *owner, uint64_t count)
-{
-    (void)owner;
-    mutant_heap_array_resize(array, array, count, 1, 1, MUTANT_HEAP_GRANULE);
 }
 
 /* The handle records reallocates_array_of_24_byte_handle_records moves: 24 bytes, a handle that
@@ -2178,57 +1919,6 @@ void *bb_mutant_create_object_returns_constructor_result(void ***owner)
     if (!object)
         return 0;
     return ((void *(*)(void *, void *))rt_guest(CREATE_CONSTRUCT))(object, owner);
-}
-
-/* frees_block_at_0xa0_then_destroys_base_0x00569a90 (game/engine/block_at_0xa0_family.cpp): the
-   block at +0xa0, its data, the free slot 0x68 of the allocator the global points at. */
-#define BLOCK_GLOBAL_ALLOCATOR 0x057e7320u
-#define BLOCK_FREE_SLOT 13
-#define BLOCK_BASE_DESTROY 0x00569a90u
-
-struct mutant_block_owner {
-    uint8_t unknown_0x00[0xa0];
-    void **block;
-};
-typedef void (*block_free)(void *, void *);
-
-#define BLOCK_RIGHT 0
-#define BLOCK_ONCE 1  /* frees the block read before the first free */
-#define BLOCK_ALLOCATOR_ONCE 2  /* frees both through the allocator read before the first free */
-#define BLOCK_SKIPS_DATA 4  /* frees only the block */
-
-static void block_free_through(void **allocator, void *data)
-{
-    ((block_free)(*(void ***)allocator)[BLOCK_FREE_SLOT])(allocator, data);
-}
-
-static void block_destroy_with(struct mutant_block_owner *owner, int wrong)
-{
-    void **block = owner->block;
-    if (block) {
-        void **allocator = *(void **volatile *)rt_guest(BLOCK_GLOBAL_ALLOCATOR);
-        if (!(wrong & BLOCK_SKIPS_DATA))
-            block_free_through(allocator, block[0]);
-        if (!(wrong & BLOCK_ALLOCATOR_ONCE))
-            allocator = *(void **volatile *)rt_guest(BLOCK_GLOBAL_ALLOCATOR);
-        block_free_through(allocator, (wrong & BLOCK_ONCE) ? block : *(void **volatile *)&owner->block);
-    }
-    ((void (*)(void *))rt_guest(BLOCK_BASE_DESTROY))(owner);
-}
-
-void bb_mutant_block_at_0xa0_once(struct mutant_block_owner *owner)
-{
-    block_destroy_with(owner, BLOCK_ONCE);
-}
-
-void bb_mutant_block_at_0xa0_allocator_once(struct mutant_block_owner *owner)
-{
-    block_destroy_with(owner, BLOCK_ALLOCATOR_ONCE);
-}
-
-void bb_mutant_block_at_0xa0_skips_data(struct mutant_block_owner *owner)
-{
-    block_destroy_with(owner, BLOCK_SKIPS_DATA);
 }
 
 /* destroys_owner_of_two_objects and deletes_owner_of_two_objects
@@ -3357,45 +3047,6 @@ void *bb_mutant_reset_skipped(void *object)
     return object;
 }
 
-/* releases_value_at_0x8_with_0x005c14d0_then_clears_kind: the value at +0x8 released, then its
-   first byte (the kind) cleared. */
-#define RELEASE_VALUE 0x005c14d0u
-struct release_holder {
-    uint8_t unknown_0x00[0x8];
-    uint8_t *value;
-};
-typedef void release_value_fn(uint8_t *value);
-
-static void release_with(struct release_holder *holder, int reload, int clear_first, int clear)
-{
-    uint8_t *value = holder->value;
-    if (clear_first)
-        *value = 0;
-    ((release_value_fn *)rt_guest(RELEASE_VALUE))(value);
-    if (reload)
-        value = *(uint8_t *volatile *)&holder->value;
-    if (clear)
-        *value = 0;
-}
-
-/* Control: reads +0x8 again after the release and clears the kind of what it finds there. */
-void bb_mutant_release_value_read_again(struct release_holder *holder)
-{
-    release_with(holder, 1, 0, 1);
-}
-
-/* Clears the kind before the release. */
-void bb_mutant_release_clears_first(struct release_holder *holder)
-{
-    release_with(holder, 0, 1, 0);
-}
-
-/* Leaves the kind as it was. */
-void bb_mutant_release_keeps_kind(struct release_holder *holder)
-{
-    release_with(holder, 0, 0, 0);
-}
-
 /* equals_by_kind_and_16_bytes_at_0x10: slot 0 answers a kind (a byte); equal kinds, then memcmp
    of the 16 bytes +0x10 points at, a 32-bit answer. */
 #define EQUAL_MEMCMP 0x02fbe638u
@@ -3518,7 +3169,7 @@ uint64_t bb_mutant_resolves_then_calls_slot_0x68(const struct mutant_kind_and_in
     return mutant_resolve_then_call_slot(reference, context, MUTANT_RESOLVED_SLOT_0x68);
 }
 
-/* The hkArray clears (clears_hk_array_of_*_byte_elements): size 0, an owned buffer freed through
+/* The hkArray clear (clears_hk_array_of_8_byte_elements): size 0, an owned buffer freed through
    buf_free (slot 0x28) of the Havok heap at 0x058018b0 with capacity times the element size, then
    no buffer and capacity 0x80000000. These free with another element size, or free a buffer the
    array does not own. */
@@ -3527,8 +3178,6 @@ uint64_t bb_mutant_resolves_then_calls_slot_0x68(const struct mutant_kind_and_in
 #define MUTANT_HK_ELEMENT_4 4u
 #define MUTANT_HK_ELEMENT_8 8u
 #define MUTANT_HK_ELEMENT_16 16u
-#define MUTANT_HK_ELEMENT_32 32u
-#define MUTANT_HK_ELEMENT_64 64u
 struct mutant_hk_array {
     void *data;
     int32_t size;
@@ -3559,101 +3208,14 @@ void bb_mutant_hk_array_clear_4(struct mutant_hk_array *array)
     mutant_clear_hk_array(array, MUTANT_HK_ELEMENT_4, 1);
 }
 
-void bb_mutant_hk_array_clear_8(struct mutant_hk_array *array)
-{
-    mutant_clear_hk_array(array, MUTANT_HK_ELEMENT_8, 1);
-}
-
 void bb_mutant_hk_array_clear_16(struct mutant_hk_array *array)
 {
     mutant_clear_hk_array(array, MUTANT_HK_ELEMENT_16, 1);
 }
 
-void bb_mutant_hk_array_clear_32(struct mutant_hk_array *array)
-{
-    mutant_clear_hk_array(array, MUTANT_HK_ELEMENT_32, 1);
-}
-
-void bb_mutant_hk_array_clear_64(struct mutant_hk_array *array)
-{
-    mutant_clear_hk_array(array, MUTANT_HK_ELEMENT_64, 1);
-}
-
-void bb_mutant_hk_array_4_frees_unowned(struct mutant_hk_array *array)
-{
-    mutant_clear_hk_array(array, MUTANT_HK_ELEMENT_4, 0);
-}
-
 void bb_mutant_hk_array_8_frees_unowned(struct mutant_hk_array *array)
 {
     mutant_clear_hk_array(array, MUTANT_HK_ELEMENT_8, 0);
-}
-
-void bb_mutant_hk_array_16_frees_unowned(struct mutant_hk_array *array)
-{
-    mutant_clear_hk_array(array, MUTANT_HK_ELEMENT_16, 0);
-}
-
-void bb_mutant_hk_array_32_frees_unowned(struct mutant_hk_array *array)
-{
-    mutant_clear_hk_array(array, MUTANT_HK_ELEMENT_32, 0);
-}
-
-void bb_mutant_hk_array_64_frees_unowned(struct mutant_hk_array *array)
-{
-    mutant_clear_hk_array(array, MUTANT_HK_ELEMENT_64, 0);
-}
-
-/* calls_0x005c9770_on_member_unless_self (object, argument, sender): true when the sender is the
-   object, otherwise the dispatcher 0x005c9770 for the member at +K with the argument and the
-   sender. These dispatch even for the object itself, or test the argument instead of the
-   sender. */
-#define MUTANT_LISTENER_DISPATCH 0x005c9770u
-#define MUTANT_LISTENER_MEMBER_0x68 0x68u
-#define MUTANT_LISTENER_MEMBER_0x70 0x70u
-#define MUTANT_LISTENER_MEMBER_0x78 0x78u
-typedef uint8_t (*mutant_listener_dispatch_fn)(void *member, void *argument, void *sender);
-
-static uint8_t mutant_listener_dispatch(uint8_t *object, void *argument, void *sender, uint32_t member)
-{
-    return ((mutant_listener_dispatch_fn)rt_guest(MUTANT_LISTENER_DISPATCH))(object + member, argument, sender);
-}
-
-static uint8_t mutant_listener_tests_argument(uint8_t *object, void *argument, void *sender, uint32_t member)
-{
-    if (object == argument)
-        return 1;
-    return mutant_listener_dispatch(object, argument, sender, member);
-}
-
-uint8_t bb_mutant_listener_dispatches_self_0x68(uint8_t *object, void *argument, void *sender)
-{
-    return mutant_listener_dispatch(object, argument, sender, MUTANT_LISTENER_MEMBER_0x68);
-}
-
-uint8_t bb_mutant_listener_dispatches_self_0x70(uint8_t *object, void *argument, void *sender)
-{
-    return mutant_listener_dispatch(object, argument, sender, MUTANT_LISTENER_MEMBER_0x70);
-}
-
-uint8_t bb_mutant_listener_dispatches_self_0x78(uint8_t *object, void *argument, void *sender)
-{
-    return mutant_listener_dispatch(object, argument, sender, MUTANT_LISTENER_MEMBER_0x78);
-}
-
-uint8_t bb_mutant_listener_tests_argument_0x68(uint8_t *object, void *argument, void *sender)
-{
-    return mutant_listener_tests_argument(object, argument, sender, MUTANT_LISTENER_MEMBER_0x68);
-}
-
-uint8_t bb_mutant_listener_tests_argument_0x70(uint8_t *object, void *argument, void *sender)
-{
-    return mutant_listener_tests_argument(object, argument, sender, MUTANT_LISTENER_MEMBER_0x70);
-}
-
-uint8_t bb_mutant_listener_tests_argument_0x78(uint8_t *object, void *argument, void *sender)
-{
-    return mutant_listener_tests_argument(object, argument, sender, MUTANT_LISTENER_MEMBER_0x78);
 }
 
 /* releases_path_entry_then_deletes_it (game/engine/small_relative_families.cpp): release the

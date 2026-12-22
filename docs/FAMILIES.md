@@ -47,6 +47,9 @@ extents in `symbols/ghidra_functions.csv`. A function is a member only when:
   address after the member that a relative relocation points at: Ghidra misses functions only
   reached through a pointer, such as the `.init_array` entry that often follows a static
   initializer;
+- it lies in none of the libraries `game/library_scope.csv` marks proprietary (the licensed
+  middleware: Havok, HavokScript, Scaleform, FMOD, YEBIS and Sony's gnmx), whose functions stay
+  original code; a function's library is its range's in `symbols/source_files.csv`;
 - no relocation writes into its extent, no community patch line (`--patches`) does, it has no row
   in `symbols/functions.csv` and no source file under `game/` names its address (a declared
   original or an observe hook).
@@ -167,13 +170,10 @@ recorded evidence, and `tools/validate_functions.py` applies the same rule in CI
 | `tail_jumps_through_virtual_slot` | `48 8b 07 ff 60 {d8}` | tail-call slot K of the object's virtual table with the same arguments (`jmp [rax+K]`) |
 | `tail_jumps_through_first_virtual_slot` | `48 8b 07 ff 20` | the same for the first slot (`jmp [rax]`) |
 | `passes_flag_to_virtual_function` | `48 8b 07 48 8b 40 {d8} ba 01 00 00 00 ff e0` | tail-call slot K of the object's virtual table with the third argument 1 |
-| `passes_part_at_0xe8_to_virtual_0x68` | `48 8b 07 48 8b 40 68 48 81 c6 e8 00 00 00 ff e0` | tail-call slot 0x68 with the second argument plus 0xe8 |
-| `adjusts_base_and_passes_part_at_0xe8` | `48 8b 47 e0 48 83 c7 e0 48 8b 40 68 48 81 c6 e8 00 00 00 ff e0` | from a base 0x20 into the object: tail-call its slot 0x68 with the second argument plus 0xe8 |
 | `tail_calls_member_at_0x10` | `48 8b 7f 10 48 8b 07 48 8b 40 {d8} ff e0` | tail-call slot K of the object the pointer at +0x10 points at, with the same other arguments |
 | `passes_dword_argument_to_member_at_8` | `8b 36 48 8b 7f 08 48 8b 07 48 8b 40 {d8} ff e0` | tail-call slot K of the object the pointer at +8 points at, with the dword the second argument points at |
 | `calls_member_at_8_with_constant` | `55 48 89 e5 48 8b 7f 08 48 8b 07 be {u32} ff 50 40 5d c3` | call slot 0x40 of the object the pointer at +8 points at with a constant, and return its result |
 | `exports_member_at_0x20_and_tail_calls_it` | `48 8b 47 20 48 89 06 48 8b 7f 20 48 8b 07 ff 60 08` | store the pointer at +0x20 through the second argument, then tail-call slot 8 of that object |
-| `tail_calls_virtual_unless_null` | `48 85 ff 74 09 48 8b 07 48 8b 40 {d8} ff e0 b8 25 00 00 00 c3` | tail-call slot K of the object's virtual table; a null object returns 0x25 |
 | `tail_jumps_through_member_at_8` | `48 8b 7f 08 48 8b 07 ff 60 {d8}` | tail-call slot K of the object the pointer at +8 points at (`jmp [rax+K]`) |
 | `tail_jumps_through_member_at_0x10` | `48 8b 7f 10 48 8b 07 ff 60 {d8}` | tail-call slot K of the object the pointer at +0x10 points at (`jmp [rax+K]`) |
 | `tail_calls_member_at_8` | `48 8b 7f 08 48 8b 07 48 8b 40 {d8} ff e0` | tail-call slot K of the object the pointer at +8 points at, with the same other arguments |
@@ -185,7 +185,6 @@ recorded evidence, and `tools/validate_functions.py` applies the same rule in CI
 | `reads_first_dword` | `8b 07 c3` | getters of the 32-bit field at the start of the object |
 | `reads_float_field` | `c5 fa 10 47 {d8} c3` | getters of a float field (all of xmm0: the load clears its upper bits) |
 | `writes_float_field` | `c5 fa 11 47 {d8} c3` | setters of a float field from xmm0 |
-| `writes_double_field` | `c5 fb 11 47 {d8} c3` | setters of a double field from xmm0 |
 | `reads_signed_word_field` | `0f bf 47 {d8} c3` | getters of a signed 16-bit field, sign-extended to 32 bits |
 | `reads_signed_byte_field` | `0f be 47 {d8} c3` | getters of a signed 8-bit field, sign-extended to 32 bits |
 | `writes_qword_field` | `48 89 77 {d8} c3` | setters of a 64-bit field from the second argument |
@@ -197,7 +196,6 @@ recorded evidence, and `tools/validate_functions.py` applies the same rule in CI
 | `resets_wide_string_at_8` | 59 exact bytes | free the heap text of the wide string at +8 through its allocator and empty it |
 | `resets_wide_string_at_0x10` | 59 exact bytes | the same with the wide string at +0x10 |
 | `tail_calls_slot_0_of_nth_node_at_0x30` | 37 exact bytes | tail-call slot 0 of the nth node of the list at +0x30 (next pointers at +0x10), or return 0 |
-| `shifts_arguments_into_virtual_0x88` | 32 exact bytes | tail-call slot 0x88 with the second argument dropped, the low byte of the sixth and 0 |
 | `calls_0x78_stores_dword_at_0x20_calls_0xa8` | 46 exact bytes | call slot 0x78 with 0, store a dword at +0x20, call slot 0xa8, set the byte at +8 |
 | `flushes_pending_through_member_at_0x40` | 92 exact bytes | when the object behind +0x40 has work and is not busy, call its slots 0x18 and 0x20 and clear its count |
 | `tail_calls_0x68_of_what_0x38_returns` | 36 exact bytes | call slot 0x38, then tail-call slot 0x68 of the object it returned with the second argument |
@@ -230,7 +228,6 @@ recorded evidence, and `tools/validate_functions.py` applies the same rule in CI
 | `clears_first_qword` | `48 c7 07 00 00 00 00 c3` | constant setters: the qword field gets 0 |
 | `clears_first_dword` | `c7 07 00 00 00 00 c3` | constant setters: the dword field gets 0 |
 | `clears_first_byte` | `c6 07 00 c3` | constant setters: the byte field gets 0 |
-| `stores_one_in_first_byte` | `c6 07 01 c3` | constant setters: the byte field gets 1 |
 | `returns_first_argument` | `48 89 f8 c3` | identity functions: return the first argument |
 | `stores_constant_in_first_dword_returning_object` | `c7 07 {u32} 48 89 f8 c3` | store a constant (a type or kind tag) in the first dword and return the object |
 | `reads_dword_through_pointer_at_8` | `48 8b 47 08 8b 40 {d8} c3` | the dword K bytes into the object that the pointer at +8 points at |
@@ -292,22 +289,15 @@ recorded evidence, and `tools/validate_functions.py` applies the same rule in CI
 | `destroys_with_0x01401dc0_then_deletes` | 28 bytes, two `{rel:...}` | destroy the object with 0x01401dc0, then delete it |
 | `destroys_with_0x01640e70_then_deletes` | 28 bytes, two `{rel:...}` | destroy the object with 0x01640e70, then delete it |
 | `destroys_with_0x0139c4f0_then_deletes` | 28 bytes, two `{rel:...}` | destroy the object with 0x0139c4f0, then delete it |
-| `destroys_with_0x007164e0_then_frees` | 42 bytes, two `{rel:...}` | destroy the object with 0x007164e0, then free it through the allocator |
-| `destroys_with_0x005696e0_then_frees` | 42 bytes, two `{rel:...}` | destroy the object with 0x005696e0, then free it through the allocator |
-| `destroys_with_0x006fa840_then_frees` | 42 bytes, two `{rel:...}` | destroy the object with 0x006fa840, then free it through the allocator |
 | `destroys_with_0x0045a480_then_frees` | 42 bytes, two `{rel:...}` | destroy the object with 0x0045a480, then free it through the allocator |
 | `calls_empty_destructor_then_deletes` | 28 bytes, two `{rel:...}` | call an empty destructor, then delete the object |
 | `destroys_with_0x010ee390_then_deletes` | 28 bytes, two `{rel:...}` | destroy the object with 0x010ee390, then delete it |
 | `destroys_with_0x016ea820_then_deletes` | 28 bytes, two `{rel:...}` | destroy the object with 0x016ea820, then delete it |
 | `destroys_with_0x02afd720_then_deletes` | 28 bytes, two `{rel:...}` | destroy the object with 0x02afd720, then delete it |
 | `destroys_with_0x0274a7f0_then_deletes` | 28 bytes, two `{rel:...}` | destroy the object with 0x0274a7f0, then delete it |
-| `destroys_with_0x006fbd50_then_frees` | 42 bytes, two `{rel:...}` | destroy the object with 0x006fbd50, then free it through the allocator |
-| `releases_member_at_0xc0_then_destroys_base` | 87 bytes, three `{rel:...}` | a scaleform destructor: store the vtable, release the member at +0xc0, then destroy the base class |
-| `releases_member_at_0xc0_then_destroys_and_frees` | 109 bytes, four `{rel:...}` | the deleting twin: the same, then free the object through the allocator |
 | `sets_static_vtable_at_0x05ac59b0` | 41 bytes, three `{rel:...}` | guarded static initializer: store a vtable in the static object at 0x05ac59b0 once |
 | `sets_static_vtable_at_0x05ac59c0` | 41 bytes, three `{rel:...}` | guarded static initializer: store a vtable in the static object at 0x05ac59c0 once |
 | `sets_static_vtable_at_0x05ac59d0` | 41 bytes, three `{rel:...}` | guarded static initializer: store a vtable in the static object at 0x05ac59d0 once |
-| `stores_vtable_0x05541b90_then_releases_member_at_8` | 30 bytes, one `{rel:...}` | store a vtable in the object, then call slot 0x18 of the object at +8 if any |
 | `reallocates_array64` | relative, 251 bytes (0x0167e800's) | the copies of the engine array reallocation for 8-byte elements that `engine/array64_reserve.cpp` does not name (`engine/array_reserve.h`) |
 | `fills_3_slots_with_05ac5cac` | 121 bytes, 1 `{rel:...}` | fill a 15-entry table with 3 fixed pointers and nulls |
 | `fills_1_slot_with_05ac5e6b` | 129 bytes, 1 `{rel:...}` | fill a 15-entry table with 1 fixed pointer and nulls |
@@ -344,25 +334,8 @@ recorded evidence, and `tools/validate_functions.py` applies the same rule in CI
 | `stores_vtable_releases_tagged_string_0x38_then_destroys` | 46 bytes, three `{rel:...}` | store the vtable, release the tagged string at +0x38, then destroy the base |
 | `stores_vtable_calls_slot_0x18_clears_flag_then_destroys` | 44 bytes, two `{rel:...}` | store the vtable, call its slot +0x18, clear a flag, then destroy the base |
 | `stores_vtable_calls_slot_0x18_clears_flag_destroys_then_deletes` | 52 bytes, three `{rel:...}` | the deleting twin: the same, then delete the object |
-| `clears_hk_array_of_4_byte_elements` | 63 bytes, one `{rel:...}` | clear an hkArray of 4-byte elements and free its buffer |
 | `clears_hk_array_of_8_byte_elements` | 63 bytes, one `{rel:...}` | the same with 8-byte elements (carried from #1158) |
-| `clears_hk_array_of_16_byte_elements` | 63 bytes, one `{rel:...}` | the same with 16-byte elements (carried from #1158) |
-| `clears_hk_array_of_32_byte_elements` | 63 bytes, one `{rel:...}` | the same with 32-byte elements (carried from #1158) |
-| `clears_hk_array_of_64_byte_elements` | 63 bytes, one `{rel:...}` | the same with 64-byte elements (carried from #1158) |
 | `releases_0x18_byte_elements_at_0x18_then_empties` | 68 bytes, one `{rel:...}` | release every element of the array at +0x18, then empty it |
-| `destroys_member_0x68_then_base` | 32 bytes, two `{rel:...}` | destroy the member at +0x68, then the base |
-| `destroys_member_0x68_and_base_then_frees` | 54 bytes, three `{rel:...}` | destroy the member at +0x68, then the base, then free the object |
-| `adjusts_0x20_destroys_member_0x68_then_base` | 33 bytes, two `{rel:...}` | thunk (this = argument - 0x20): destroy the member at +0x68, then the base |
-| `adjusts_0x20_destroys_member_0x68_and_base_then_frees` | 55 bytes, three `{rel:...}` | thunk (this = argument - 0x20): destroy the member at +0x68, then the base, then free the object |
-| `adjusts_0x68_destroys_member_0x68_then_base` | 29 bytes, two `{rel:...}` | thunk (this = argument - 0x68): destroy the member at +0x68, then the base |
-| `adjusts_0x68_destroys_member_0x68_and_base_then_frees` | 51 bytes, three `{rel:...}` | thunk (this = argument - 0x68): destroy the member at +0x68, then the base, then free the object |
-| `destroys_member_0x70_releases_0x68_then_base` | 70 bytes, four `{rel:...}` | destroy the member at +0x70, store the tables, release the member at +0x68, then the base |
-| `destroys_member_0x70_releases_0x68_and_base_then_frees` | 92 bytes, five `{rel:...}` | destroy the member at +0x70, store the tables, release the member at +0x68, then the base, then free the object |
-| `adjusts_0x20_destroys_member_0x70_releases_0x68_then_base` | 74 bytes, four `{rel:...}` | thunk (this = argument - 0x20): destroy the member at +0x70, store the tables, release the member at +0x68, then the base |
-| `adjusts_0x20_destroys_member_0x70_releases_0x68_and_base_then_frees` | 96 bytes, five `{rel:...}` | thunk (this = argument - 0x20): destroy the member at +0x70, store the tables, release the member at +0x68, then the base, then free the object |
-| `adjusts_0x70_destroys_member_0x70_releases_0x68_then_base` | 71 bytes, four `{rel:...}` | thunk (this = argument - 0x70): destroy the member at +0x70, store the tables, release the member at +0x68, then the base |
-| `adjusts_0x70_destroys_member_0x70_releases_0x68_and_base_then_frees` | 93 bytes, five `{rel:...}` | thunk (this = argument - 0x70): destroy the member at +0x70, store the tables, release the member at +0x68, then the base, then free the object |
-| `thunk_minus_0x20_destroys_with_0x005696e0_then_frees` | 43 bytes, two `{rel:...}` | adjusting deleting entry: back 0x20 bytes, destroy, free through an allocator |
 | `queries_interface_0x04b2f0f0_or_0x04b2f320` | 101 bytes, four `{rel:...}` | interface query on two 16-byte keys |
 | `copies_entry_found_by_key_at_0x30` | 116 bytes, four `{rel:...}` | copy out the entry a 16-byte key finds |
 | `stores_entry_by_key_at_0x30` | 205 bytes, seven `{rel:...}` | store an entry under a 16-byte key |
@@ -378,10 +351,6 @@ recorded evidence, and `tools/validate_functions.py` applies the same rule in CI
 | `sets_property_0x3ea_or_0x3eb_from_variant` | relative, 161 bytes, two `{rel:...}` | set an int property from a variant, holding an object variant meanwhile (`engine/variant_string_pool_families.cpp`) |
 | `copies_wide_string_at_0x28_on_thread_heap` | relative, 192 bytes, seven `{rel:...}` | copy a wide string member on the thread's temporary heap (`engine/variant_string_pool_families.cpp`) |
 | `appends_blocks_to_pool_slot_5_or_16` | relative, 248 bytes, seven `{rel:...}` | append two blocks of 4-byte elements to a pool slot and map each block to its copy (`engine/variant_string_pool_families.cpp`) |
-| `assigns_created_string_unless_exception` | relative, 207 bytes, seven `{rel:...}` | a scaleform thunk: make a string and assign it to the result unless the VM raised an exception (`engine/variant_string_pool_families.cpp`) |
-| `destroys_heap_buffer_owner_directly` | relative, 100 bytes (0x006d0c30's), three `{rel:...}` | a destructor body: store the vtable (0x055b5be0's address point), free the buffer at +0x20 to the heap the global at 0x057e7320 points at (slot 0x68), then drop the handle at +0x8, read after the free (null: nothing; low bit set: step it down by one; otherwise drop the low 22-bit count at +0x20 of the object it points at and call 0x027ee1e0, unless the count is zero) |
-| `destroys_heap_buffer_owner_through_base_at_0x38` | relative, 101 bytes (0x006d7f80's), three `{rel:...}` | the same destructor body entered through a pointer to a base 0x38 bytes into the owner |
-| `destroys_heap_buffer_owner_through_base_at_0x48` | relative, 101 bytes (0x006d7ff0's), three `{rel:...}` | the same entered through a base 0x48 bytes into the owner |
 | `frees_to_global_heap` | relative, 25 bytes (0x0278b7d0's), one `{rel:...}` | free the argument to the heap the global at 0x057e7320 points at (slot 0x68, a tail jump) |
 | `destroys_with_0x010f6190_then_deletes` | relative, 28 bytes (0x02bc7e50's), two `{rel:...}` | a deleting destructor: destroy through 0x010f6190, then delete |
 | `destroys_with_0x02af2b00_then_deletes` | relative, 28 bytes (0x02af1990's), two `{rel:...}` | a deleting destructor: destroy through 0x02af2b00, then delete |
@@ -391,10 +360,6 @@ recorded evidence, and `tools/validate_functions.py` applies the same rule in CI
 | `destroys_with_0x02af9940_then_deletes` | relative, 28 bytes (0x02af89a0's), two `{rel:...}` | a deleting destructor: destroy through 0x02af9940, then delete |
 | `destroys_with_0x02afc240_then_deletes` | relative, 28 bytes (0x02afb2d0's), two `{rel:...}` | a deleting destructor: destroy through 0x02afc240, then delete |
 | `destroys_with_0x02afee40_then_deletes` | relative, 28 bytes (0x02afdea0's), two `{rel:...}` | a deleting destructor: destroy through 0x02afee40, then delete |
-| `dispatches_on_slot_match_with_member_0x68` | relative, 239 bytes, four `{rel:...}` | match a handle against two slots, then dispatch with the member at +0x68 or without a slot (`engine/scaleform_visit_dispatch.cpp`) |
-| `dispatches_on_slot_match_with_member_0x70` | relative, 239 bytes, four `{rel:...}` | the same with the member at +0x70 (`engine/scaleform_visit_dispatch.cpp`) |
-| `visits_base_pairs_and_entries_at_0x70` | relative, 225 bytes, three `{rel:...}` | visit the base, two pairs and an array of entries (+0x70, +0x88, +0xa0) (`engine/scaleform_visit_dispatch.cpp`) |
-| `visits_base_pairs_and_entries_at_0x78` | relative, 225 bytes, three `{rel:...}` | the same at +0x78, +0x90, +0xa8 (`engine/scaleform_visit_dispatch.cpp`) |
 | `stores_vtable_0x0579c8a0_releases_members_then_destroys` | relative, 355 bytes (0x01f75e50's), seven `{rel:...}` | the destructor of the class whose tables start at 0x0579c8a0: its members (a callable, a wide string, two held blocks and two destroyed out of line), then its base |
 | `stores_vtable_0x0579c8a0_releases_members_destroys_then_deletes` | relative, 363 bytes (0x01f75fc0's), eight `{rel:...}` | the deleting twin: the same, then delete the object |
 | `sorts_16_byte_elements_with_comparator` | relative, 421 bytes (0x0292d520's), three `{rel:...}` | a quicksort of 16-byte elements by a caller's comparator (pivot: a copy of the middle element) |
@@ -403,7 +368,6 @@ recorded evidence, and `tools/validate_functions.py` applies the same rule in CI
 | `reallocates_array_of_16_byte_elements` | relative, 230 bytes (0x017ec240's), five `{rel:...}` | the same for 16-byte elements |
 | `reallocates_array_of_24_byte_handle_records` | relative, 320 bytes (0x02d117e0's), seven `{rel:...}` | the same for 24-byte records of a counted handle and a dword, copy-constructed and destroyed |
 | `erases_range_of_24_byte_handle_records` | relative, 300 bytes (0x02d116a0's), three `{rel:...}` | erase a range of those records: the later ones assigned down, the rest destroyed; returns the first in the result |
-| `resizes_heap_array_of_8_byte_elements` | relative, 303 bytes (0x0279d9f0's), six `{rel:...}` (four to the heap global) | set an array's count, shrinking or growing its buffer from the heap the global at 0x057e7320 points at |
 | `frees_kind_sized_vec4_storage_through_0x05ac8288` | 119 bytes, two `{rel:...}` | free a kind-sized buffer of 16-byte elements |
 | `allocates_kind_sized_dword_storage_through_0x05ac8288` | 142 bytes, two `{rel:...}` | allocate a kind-sized buffer of four-byte elements |
 | `sets_count_and_allocates_kind_sized_dword_storage_through_0x05ac8288` | 142 bytes, two `{rel:...}` | store the count, then allocate the buffer |
@@ -419,7 +383,6 @@ recorded evidence, and `tools/validate_functions.py` applies the same rule in CI
 | `frees_kind_sized_dword_storage_through_0x05ac8288` | relative, 113 bytes (0x02eebf40's), two `{rel:...}` | free a kind-sized buffer of dword entries and elements through the sized free of the allocator 0x05ac8288 points at |
 | `deletes_work_holder` | relative, 127 bytes (0x01e640c0's), five `{rel:...}` | deleting destructor of a holder of shared work (the in-place one is in `menu/scaleform_glue.cpp`) |
 | `creates_0xe40_byte_object_with_0x020e9820` | relative, 58 bytes (0x020ea250's), one `{rel:...}` | allocate a 0xe40-byte object from the owner's allocator and construct it (0x020e9820) |
-| `frees_block_at_0xa0_then_destroys_base_0x00569a90` | relative, 69 bytes (0x02805bc0's), two `{rel:...}` | free the block at +0xa0 and its data through the global allocator, then the base destructor (0x00569a90) |
 | `destroys_owner_of_two_objects` | relative, 94 bytes (0x02eecf20's), one `{rel:...}` | destructor of an owner of two objects (+0x8, +0x10) released through their slot 0x18 |
 | `deletes_owner_of_two_objects` | relative, 121 bytes (0x02eed080's), three `{rel:...}` | the same, then the owner freed through the sized free of the allocator 0x05ac8288 points at |
 | `fills_owner_block_with_two_addresses` | relative, 128 bytes (0x01664680's), two `{rel:...}` | fill an owner's block: two fixed addresses in its first three pointers, the rest cleared, the owner at +0x78 |
@@ -446,18 +409,12 @@ recorded evidence, and `tools/validate_functions.py` applies the same rule in CI
 | `allocates_aligned_8_through_0x05ac8288` | relative, 26 bytes (0x02c85bd0's), two `{rel:...}` | allocate the size given, alignment 8, from the allocator 0x05ac8288 points at |
 | `allocates_with_alignment_through_0x05ac8288` | relative, 27 bytes (0x02c85bf0's), two `{rel:...}` | allocate the size and alignment given from the allocator 0x05ac8288 points at |
 | `resets_with_0x02c375e0_and_returns_object` | relative, 24 bytes (0x02c3c990's), one `{rel:...}` | reset the object through 0x02c375e0 and return it |
-| `releases_value_at_0x8_with_0x005c14d0_then_clears_kind` | relative, 28 bytes (0x005a6820's), one `{rel:...}` | release the value at +0x8 through 0x005c14d0, then clear its kind byte |
 | `equals_by_kind_and_16_bytes_at_0x10` | relative, 75 bytes (0x02b05be0's), one `{rel:...}` | two objects are equal when their kinds (slot 0) and the 16 bytes at their +0x10 are |
 | `destroys_second_argument_then_frees_it_to_owning_heap` | 58 bytes, one `{rel:...}` | destroy the second argument, then free it through the heap that owns it |
-| `stores_vtable_0x05541c80_releases_members_0x10_and_0x8` | 80 bytes, two `{rel:...}` | destructor: release the derived and then the base counted member |
-| `stores_vtable_0x05541c80_releases_members_then_deletes` | 81 bytes, three `{rel:...}` | the deleting twin |
-| `stores_vtable_0x05541b90_releases_member_at_8_then_deletes` | 52 bytes, two `{rel:...}` | the base class's deleting destructor |
 | `frees_string_at_0x10_through_allocator_at_0x30_then_deletes` | 44 bytes, one `{rel:...}` | free a string's heap buffer through its allocator, then delete the object |
 | `stores_minus_2_at_0x10_through_setter_then_returns_zero` | 18 bytes, one `{rel:...}` | set the dword at +0x10 to -2 through a setter, return 0 |
 | `calls_0x022dc040_then_sets_byte_0x60` | 25 bytes, one `{rel:...}` | a call, then a flag |
 | `frees_0x10_bytes_through_0x05ac8288` | 31 bytes, two `{rel:...}` | free a 0x10-byte block through the allocator a global points at |
-| `allocates_page_into_table_from_0x02795780` | 138 bytes, four `{rel:...}` and `{u32}` | allocate a page of K bytes from the table's arena into its slot, growing the table first |
-| `calls_0x005c9770_on_member_unless_self` | 22 bytes, one `{rel:...}` and `{d8}` | true when the sender (the third argument) is the object, else the listener dispatch 0x005c9770 for the member at +K (`engine/member_listener_dispatch.h`, from #1158) |
 | `returns_true` | `b0 01 c3` | functions that return the bool true (only al is written) |
 | `returns_address_of_static_0x05ac5dfc` | `48 8d 05 {rel:0x05ac5dfc} c3` | getters of one static object |
 | `tail_calls_empty_function` | `e9 {rel:0x01401600}` | forwarders to an empty function: they do nothing |

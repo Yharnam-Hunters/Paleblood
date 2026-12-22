@@ -105,13 +105,3 @@ void leaf_clears_qword_field_0x68(struct object_with_qword_at_0x68 *object)
 {
     object->field = 0;
 }
-
-enum { offset_0x7c = 0x7c };
-struct object_with_qword_at_0x7c {
-    uint8_t unknown_before_field[offset_0x7c];
-    uint64_t field;
-} __attribute__((packed));
-void leaf_clears_qword_field_0x7c(struct object_with_qword_at_0x7c *object)
-{
-    object->field = 0;
-}

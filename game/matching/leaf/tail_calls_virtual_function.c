@@ -12,12 +12,6 @@ struct object_with_virtual_table {
     const forwarded_function *virtual_table;
 };
 
-enum { slot_0x8 = 0x8 };
-uint64_t leaf_tail_calls_virtual_function_0x8(struct object_with_virtual_table *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
-{
-    return object->virtual_table[slot_0x8 / sizeof(forwarded_function)](object, second, third, fourth, fifth, sixth);
-}
-
 enum { slot_0x10 = 0x10 };
 uint64_t leaf_tail_calls_virtual_function_0x10(struct object_with_virtual_table *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
 {
@@ -64,12 +58,6 @@ enum { slot_0x48 = 0x48 };
 uint64_t leaf_tail_calls_virtual_function_0x48(struct object_with_virtual_table *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
 {
     return object->virtual_table[slot_0x48 / sizeof(forwarded_function)](object, second, third, fourth, fifth, sixth);
-}
-
-enum { slot_0x50 = 0x50 };
-uint64_t leaf_tail_calls_virtual_function_0x50(struct object_with_virtual_table *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
-{
-    return object->virtual_table[slot_0x50 / sizeof(forwarded_function)](object, second, third, fourth, fifth, sixth);
 }
 
 enum { slot_0x58 = 0x58 };

@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Four families (symbols/families.csv), each the copies of one function:
+// Three families (symbols/families.csv), each the copies of one function:
 //  - sets_property_0x3ea_or_0x3eb_from_variant: a property setter that takes a variant (a value
 //    and its type); property 0x3ea stores the variant's number at +0x168, 0x3eb at +0x16c. A
 //    variant that holds a reference-counted object is copied in and dropped again around it;
 //  - copies_wide_string_at_0x28_on_thread_heap: copy-constructs the wide string at +0x28 of the
 //    source on the calling thread's temporary heap, with its owns flag, and returns the copy;
 //  - appends_blocks_to_pool_slot_5_or_16: appends a pair's two blocks of 4-byte elements to slot
-//    5 (or 16) of a pool and records where each landed in the pool's map, keyed by the block;
-//  - assigns_created_string_unless_exception: a scaleform VM thunk that makes a string from its
-//    arguments and assigns it to the result unless the VM has raised an exception.
+//    5 (or 16) of a pool and records where each landed in the pool's map, keyed by the block.
 #include <immintrin.h>
 
 #include <cstddef>
@@ -134,81 +132,6 @@ void append_block(Pool *pool, uint32_t slot, const void *block, uint32_t count)
     *map_entry(pool->map, &key) = destination;
 }
 
-// ---- the scaleform string thunk -------------------------------------------------------------
-
-// A string node: its reference count at +0x18 (not atomic).
-struct StringNode {
-    uint8_t unknown_0x0[0x18];
-    int32_t references;
-};
-static_assert(offsetof(StringNode, references) == 0x18);
-
-// The string manager holds the empty string's node at +0x48.
-struct StringManager {
-    uint8_t unknown_0x0[0x48];
-    StringNode empty;
-};
-static_assert(offsetof(StringManager, empty) == 0x48);
-
-struct VmOwner {
-    uint8_t unknown_0x0[0x218];
-    StringManager *strings;
-};
-static_assert(offsetof(VmOwner, strings) == 0x218);
-
-struct Vm {
-    uint8_t unknown_0x0[0x10];
-    VmOwner *owner;
-    uint8_t unknown_0x18[0x88];
-    uint8_t exception;
-};
-static_assert(offsetof(Vm, owner) == 0x10 && offsetof(Vm, exception) == 0xa0);
-
-// The argument object, and the chain of objects that leads to the second input of the string
-// maker (+0x28, then +0x80, then +0x10; the input is 0x70 bytes into the last one).
-struct MakerContext;
-struct MakerInfo {
-    uint8_t unknown_0x0[0x10];
-    MakerContext *context;
-};
-static_assert(offsetof(MakerInfo, context) == 0x10);
-struct MakerLink {
-    uint8_t unknown_0x0[0x80];
-    MakerInfo *info;
-};
-static_assert(offsetof(MakerLink, info) == 0x80);
-struct ArgumentObject {
-    uint8_t unknown_0x0[0x28];
-    MakerLink *link;
-};
-static_assert(offsetof(ArgumentObject, link) == 0x28);
-struct Arguments {
-    uint8_t unknown_0x0[0x10];
-    ArgumentObject *object;
-};
-static_assert(offsetof(Arguments, object) == 0x10);
-constexpr std::ptrdiff_t object_input_offset = 0x40;
-constexpr std::ptrdiff_t context_input_offset = 0x70;
-
-struct Value;
-
-RT_ORIGINAL(0x00671390, make_string, void(StringNode **out, void *object_input, void *context_input));
-// Frees a node whose last reference went.
-RT_ORIGINAL(0x004f0410, release_node, void(StringNode *node));
-// Stores the string in the value (taking its own reference).
-RT_ORIGINAL(0x007183d0, assign_string, void(Value *value, StringNode *const *node));
-
-void drop(StringNode *node)
-{
-    if (--node->references == 0)
-        release_node(node);
-}
-
-void *input_at(void *base, std::ptrdiff_t offset)
-{
-    return static_cast<uint8_t *>(base) + offset;
-}
-
 }  // namespace
 
 // The variant is read again after the reference is taken; the reference is dropped with the
@@ -263,28 +186,4 @@ extern "C" bool bb_engine_appends_blocks_to_pool_slot_5_or_16(void *, Pool *pool
     if (second)
         append_block(pool, slot, second, count);
     return true;
-}
-
-// Holds the empty string, takes the made string over it (as an assignment: the new reference
-// first, then the old dropped), drops the maker's reference, assigns unless the VM raised an
-// exception (read after those drops), then drops the held string (read again after the assign).
-// The first argument is not used.
-extern "C" void bb_engine_assigns_created_string_unless_exception(void *, Vm *vm, const Arguments *arguments,
-                                                                  Value *result)
-{
-    ArgumentObject *const object = arguments->object;
-    StringNode *const empty = &vm->owner->strings->empty;
-    StringNode *held = empty;
-    ++held->references;
-    MakerContext *const context = object->link->info->context;
-    StringNode *made = nullptr;
-    make_string(&made, input_at(object, object_input_offset), input_at(context, context_input_offset));
-    StringNode *const created = made;
-    ++created->references;
-    drop(empty);
-    held = created;
-    drop(created);
-    if (!vm->exception)
-        assign_string(result, &held);
-    drop(held);
 }

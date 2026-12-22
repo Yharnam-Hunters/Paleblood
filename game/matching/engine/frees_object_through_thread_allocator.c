@@ -135,12 +135,6 @@ uint64_t engine_frees_object_through_thread_allocator_0x70(struct headed_object 
     return free_object(object, class_size_0x70);
 }
 
-enum { class_size_0x78 = 0x78 };
-uint64_t engine_frees_object_through_thread_allocator_0x78(struct headed_object *object)
-{
-    return free_object(object, class_size_0x78);
-}
-
 enum { class_size_0x80 = 0x80 };
 uint64_t engine_frees_object_through_thread_allocator_0x80(struct headed_object *object)
 {
@@ -193,12 +187,6 @@ enum { class_size_0xf0 = 0xf0 };
 uint64_t engine_frees_object_through_thread_allocator_0xf0(struct headed_object *object)
 {
     return free_object(object, class_size_0xf0);
-}
-
-enum { class_size_0x110 = 0x110 };
-uint64_t engine_frees_object_through_thread_allocator_0x110(struct headed_object *object)
-{
-    return free_object(object, class_size_0x110);
 }
 
 enum { class_size_0x140 = 0x140 };

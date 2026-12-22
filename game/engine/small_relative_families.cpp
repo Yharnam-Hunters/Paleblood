@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Eighteen small engine families (symbols/families.csv), each the copies of one function that reach
+// Fourteen small engine families (symbols/families.csv), each the copies of one function that reach
 // the same functions and globals (a relative shape):
 //  - destroys_and_frees_object_through_owning_heap: destroy an object (its table's second slot),
 //    then free it through the heap that owns it;
@@ -11,8 +11,7 @@
 //    a kind and an index, then call one of its table's slots;
 //  - stores_vtable_releases_tagged_string_0x38_then_destroys,
 //    stores_vtable_calls_slot_0x18_clears_flag_then_destroys and its deleting twin: destructors;
-//  - clears_hk_array_of_4_byte_elements, and of 8-, 16-, 32- and 64-byte elements: clear an
-//    hkArray and free its buffer;
+//  - clears_hk_array_of_8_byte_elements: clear an hkArray of 8-byte elements and free its buffer;
 //  - releases_0x18_byte_elements_at_0x18_then_empties: release an array's elements and empty it.
 #include <cstddef>
 #include <cstdint>
@@ -152,7 +151,7 @@ RT_GLOBAL(0x058018b0, havok_heap, engine::HkMemoryAllocator);
 template <std::size_t size> struct OpaqueElement {
     uint8_t unknown_bytes[size];
 };
-constexpr std::size_t element_size_8 = 8, element_size_16 = 16, element_size_32 = 32, element_size_64 = 64;
+constexpr std::size_t element_size_8 = 8;
 
 // Empty the array; free a buffer it owns (capacity times the element size, kept to 32 bits)
 // through the Havok heap; then no buffer, marked as not owned.
@@ -264,27 +263,7 @@ extern "C" void bb_engine_stores_vtable_calls_slot_0x18_clears_flag_destroys_the
     operator_delete(object);
 }
 
-extern "C" void bb_engine_clears_hk_array_of_4_byte_elements(engine::HkArray<uint32_t> *array)
-{
-    clear_hk_array(array);
-}
-
 extern "C" void bb_engine_clears_hk_array_of_8_byte_elements(engine::HkArray<OpaqueElement<element_size_8>> *array)
-{
-    clear_hk_array(array);
-}
-
-extern "C" void bb_engine_clears_hk_array_of_16_byte_elements(engine::HkArray<OpaqueElement<element_size_16>> *array)
-{
-    clear_hk_array(array);
-}
-
-extern "C" void bb_engine_clears_hk_array_of_32_byte_elements(engine::HkArray<OpaqueElement<element_size_32>> *array)
-{
-    clear_hk_array(array);
-}
-
-extern "C" void bb_engine_clears_hk_array_of_64_byte_elements(engine::HkArray<OpaqueElement<element_size_64>> *array)
 {
     clear_hk_array(array);
 }

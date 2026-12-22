@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Five array families (symbols/families.csv, docs/FAMILIES.md):
+// Four array families (symbols/families.csv, docs/FAMILIES.md):
 // - reallocates_array_of_8_byte_4_aligned_elements: the copies of an engine array's reallocation
 //   to a given capacity (engine/array_reserve.h) whose 8-byte elements ask for 4-byte alignment;
 //   ten more copies of the same code are the reallocations engine/array64_push_back.cpp calls;
@@ -7,12 +7,10 @@
 // - reallocates_array_of_24_byte_handle_records: the same for records of a counted handle and a
 //   dword, which are copy-constructed into the new buffer and destroyed in the old;
 // - erases_range_of_24_byte_handle_records: the copies of the erase of a range of those records
-//   (assigned down with 0x02fa7bc0, destroyed with 0x02fa7940);
-// - resizes_heap_array_of_8_byte_elements: the copies of a resize of an array of 8-byte elements
-//   (data, count, capacity) whose buffer comes from the heap the global at 0x057e7320 points at.
+//   (assigned down with 0x02fa7bc0, destroyed with 0x02fa7940).
 // Which arrays they serve is not traced here. The element types follow the code: the 8-byte
 // elements move as one qword with 4-byte alignment, the 16-byte ones as two qwords with 8-byte
-// alignment; the resized array's elements are never touched, only its buffer's size (8 per element).
+// alignment.
 #include <cstddef>
 #include <cstdint>
 
@@ -64,69 +62,6 @@ struct HandleRecordIterator {
 };
 static_assert(sizeof(HandleRecordIterator) == 0x18 && offsetof(HandleRecordIterator, record) == 0x10);
 
-// The resized array: its buffer, its element count and its capacity, in elements.
-struct HeapArray {
-    uint64_t *data;
-    uint64_t count;
-    uint64_t capacity;
-};
-static_assert(offsetof(HeapArray, count) == 0x8 && offsetof(HeapArray, capacity) == 0x10);
-
-// What the heap's allocate slot is given by address: the members store only this dword.
-struct AllocationTag {
-    uint32_t value;
-};
-constexpr uint32_t array_allocation_tag = 2;
-
-struct Heap;
-struct HeapVtable {
-    void *unknown_slots[12];
-    void *(*reallocate)(Heap *, void *data, uint64_t size);
-    void (*free)(Heap *, void *data);
-    // The second argument is the resize's own second argument (the callers pass the array).
-    void *(*allocate)(Heap *, const void *owner, uint64_t size, const AllocationTag *tag);
-};
-static_assert(offsetof(HeapVtable, reallocate) == 0x60 && offsetof(HeapVtable, free) == 0x68);
-static_assert(offsetof(HeapVtable, allocate) == 0x70);
-
-struct Heap {
-    const HeapVtable *vtable;
-};
-
-RT_GLOBAL(0x057e7320, array_heap, Heap *);
-
-// Capacities are kept in multiples of four elements.
-constexpr uint64_t capacity_granule = 4;
-// Growth past the capacity adds a quarter of the count.
-constexpr uint64_t growth_divisor = 4;
-// A smaller count shrinks the buffer only when it is under this fraction (a half) of the capacity.
-constexpr uint64_t shrink_divisor = 2;
-
-// The new capacity: none frees the buffer; any other is rounded up to the granule and the buffer
-// reallocated (or allocated when there is none), the result stored unchecked.
-void set_heap_array_capacity(HeapArray *array, const void *owner, uint64_t capacity)
-{
-    if (capacity == 0) {
-        if (array->data) {
-            Heap *heap = array_heap.get();
-            heap->vtable->free(heap, array->data);
-            array->data = nullptr;
-        }
-        array->capacity = 0;
-        return;
-    }
-    capacity = (capacity + capacity_granule - 1) & ~(capacity_granule - 1);
-    const uint64_t size = capacity * sizeof(uint64_t);
-    Heap *heap = array_heap.get();
-    if (array->data) {
-        array->data = static_cast<uint64_t *>(heap->vtable->reallocate(heap, array->data, size));
-    } else {
-        const AllocationTag tag{array_allocation_tag};
-        array->data = static_cast<uint64_t *>(heap->vtable->allocate(heap, owner, size, &tag));
-    }
-    array->capacity = capacity;
-}
-
 }  // namespace
 
 extern "C" void bb_engine_reallocates_array_of_8_byte_4_aligned_elements(Array8 *array, uint64_t capacity)
@@ -137,22 +72,6 @@ extern "C" void bb_engine_reallocates_array_of_8_byte_4_aligned_elements(Array8 
 extern "C" void bb_engine_reallocates_array_of_16_byte_elements(Array16 *array, uint64_t capacity)
 {
     engine::array_reserve(array, capacity);
-}
-
-// A smaller count shrinks the buffer to it only when that is under half the capacity; a larger
-// one past the capacity grows it to a quarter more than the count. The count is then set.
-extern "C" void bb_engine_resizes_heap_array_of_8_byte_elements(HeapArray *array, const void *owner, uint64_t count)
-{
-    const uint64_t capacity = array->capacity;
-    if (count < array->count) {
-        if (capacity / shrink_divisor > count && capacity != count)
-            set_heap_array_capacity(array, owner, count);
-    } else if (capacity < count) {
-        const uint64_t grown = count + count / growth_divisor;
-        if (capacity != grown)
-            set_heap_array_capacity(array, owner, grown);
-    }
-    array->count = count;
 }
 
 // engine/array_reserve.h's reallocation with the records copy-constructed and the old ones

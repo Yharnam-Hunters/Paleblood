@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Edge cases for four engine families (variant_string_pool_families.cpp): the variant property
-setter, the wide string copy on the thread's heap, the pool appends and the scaleform string
-thunk. game/engine/family_cases.py runs them for every member at its own address.
+"""Edge cases for three engine families (variant_string_pool_families.cpp): the variant property
+setter, the wide string copy on the thread's heap and the pool appends.
+game/engine/family_cases.py runs them for every member at its own address.
 
 Every case is synthetic: authored buffers, and stubs for the calls the members make (their
 results and what they write). Cases whose stubs change a value the member reads before or after
@@ -20,9 +20,6 @@ THREAD_HEAP_ALLOCATOR = '0x0247d7a0'
 WIDE_STRING_ASSIGN = '0x02a2a310'
 ENGINE_MEMCPY = '0x02a1a1b0'
 POOL_MAP_ENTRY = '0x02edc8e0'
-MAKE_STRING = '0x00671390'
-RELEASE_NODE = '0x004f0410'
-ASSIGN_STRING = '0x007183d0'
 
 
 def filled(seed: int, size: int) -> dict:
@@ -260,69 +257,3 @@ def pool_append_cases(address: str, value: int | None) -> list[dict]:
         c(address, 'entry_replaces_second', 33, 1, True, True, 3, entry_changes_second=True),
     ]
 
-
-# ---- assigns_created_string_unless_exception --------------------------------------------------
-
-# The VM buffer also holds the maker's context and the string manager, so that the maker (given an
-# input inside the context) and the first release (given the empty node) can reach the VM's
-# exception byte and the empty node's count.
-VM_EXCEPTION = 0xa0
-VM_CONTEXT = 0xb0
-VM_MANAGER = 0x140
-CONTEXT_INPUT = VM_CONTEXT + 0x70
-EMPTY_NODE = VM_MANAGER + 0x48
-EMPTY_COUNT = EMPTY_NODE + 0x18
-
-
-def string_thunk_case(address: str, case_id: str, seed: int, empty_count: int, created_count: int, exception: int,
-                      release_raises: bool = False, make_raises: bool = False, assign_swaps: bool = False,
-                      make_changes_empty: int | None = None) -> dict:
-    buffers = {'vm': filled(seed, 0x1c0), 'owner': filled(seed + 1, 0x220), 'arguments': filled(seed + 3, 0x20),
-               'object': filled(seed + 4, 0x50), 'link': filled(seed + 5, 0x88), 'info': filled(seed + 6, 0x18),
-               'created': filled(seed + 8, 0x20), 'other': filled(seed + 9, 0x20), 'result': filled(seed + 10, 0x20)}
-    memory = [{'addr': 'buf:vm+0x10', 'pointer': 'owner'}, {'addr': 'buf:owner+0x218', 'pointer': f'vm+{VM_MANAGER:#x}'},
-              {'addr': f'buf:vm+{EMPTY_COUNT:#x}', 'bytes': le32(empty_count)},
-              {'addr': f'buf:vm+{VM_EXCEPTION:#x}', 'bytes': f'{exception:02x}'},
-              {'addr': 'buf:arguments+0x10', 'pointer': 'object'}, {'addr': 'buf:object+0x28', 'pointer': 'link'},
-              {'addr': 'buf:link+0x80', 'pointer': 'info'}, {'addr': 'buf:info+0x10', 'pointer': f'vm+{VM_CONTEXT:#x}'},
-              {'addr': 'buf:created+0x18', 'bytes': le32(created_count)},
-              {'addr': 'buf:other+0x18', 'bytes': le32(1)}]
-    flipped = f'{exception ^ 1:02x}'
-    make = {'address': MAKE_STRING, 'argc': 3, 'ret': '0x0', 'writes': [{'arg': 0, 'pointer': 'created'}]}
-    if make_raises:
-        make['writes'].append({'arg': 2, 'offset': VM_EXCEPTION - CONTEXT_INPUT, 'bytes': flipped})
-    if make_changes_empty is not None:
-        make['writes'].append({'arg': 2, 'offset': EMPTY_COUNT - CONTEXT_INPUT, 'bytes': le32(make_changes_empty)})
-    release = {'address': RELEASE_NODE, 'argc': 1, 'ret': '0x0'}
-    first_release = dict(release)
-    if release_raises:
-        # The cases that use it release the empty node first.
-        assert empty_count == 0
-        first_release['writes'] = [{'arg': 0, 'offset': VM_EXCEPTION - EMPTY_NODE, 'bytes': flipped}]
-    assign = {'address': ASSIGN_STRING, 'argc': 2, 'argmem': [{'arg': 1, 'size': 8}], 'ret': '0x0'}
-    if assign_swaps:
-        assign['writes'] = [{'arg': 1, 'pointer': 'other'}]
-    # Room for every release a path can make (unused stubs do not count).
-    stubs = [make, first_release, release, assign, release]
-    args = {'rsi': 'buf:vm', 'rdx': 'buf:arguments', 'rcx': 'buf:result'}
-    return make_case(address, case_id, 'void', args, buffers, memory, stubs)
-
-
-def string_thunk_cases(address: str, value: int | None) -> list[dict]:
-    c = string_thunk_case
-    return [
-        c(address, 'assigned_counts_kept', 3, 4, 1, 0),
-        c(address, 'empty_released', 5, 0, 1, 0),
-        c(address, 'created_released_early', 7, 3, 0, 0),
-        c(address, 'both_released_early', 9, 0, 0, 0),
-        c(address, 'exception_skips_assign', 11, 2, 1, 1),
-        c(address, 'exception_any_bits', 13, 2, 2, 0x80),
-        c(address, 'exception_with_releases', 15, 0, 0, 1),
-        c(address, 'empty_count_negative', 17, -1, 5, 0),
-        c(address, 'release_raises_exception', 19, 0, 1, 0, release_raises=True),
-        c(address, 'release_clears_exception', 21, 0, 0, 1, release_raises=True),
-        c(address, 'maker_raises_exception', 23, 4, 1, 0, make_raises=True),
-        c(address, 'maker_changes_empty_count', 25, 4, 1, 0, make_changes_empty=0),
-        c(address, 'assign_swaps_held_string', 27, 4, 1, 0, assign_swaps=True),
-        c(address, 'assign_swaps_after_release', 29, 0, 3, 0, assign_swaps=True),
-    ]

@@ -1,5 +1,4 @@
 address,name,date,reviewer,verdict,notes
-0x00835ca0,leaf_dword_field_is_all_bits_00835ca0,2026-12-21,independent AI review session,approved,batch 9 review (ac46bbde) and re-check (7ff26815): 88/88 byte-exact (clang-3.4.2 ps4-o2); verify 352/352; mutants killed 352/352; members read from the ELF; readable
 0x0182db80,leaf_dword_field_is_all_bits_0182db80,2026-12-21,independent AI review session,approved,batch 9 review (ac46bbde) and re-check (7ff26815): 88/88 byte-exact (clang-3.4.2 ps4-o2); verify 352/352; mutants killed 352/352; members read from the ELF; readable
 0x0186f700,leaf_dword_field_is_all_bits_0186f700,2026-12-21,independent AI review session,approved,batch 9 review (ac46bbde) and re-check (7ff26815): 88/88 byte-exact (clang-3.4.2 ps4-o2); verify 352/352; mutants killed 352/352; members read from the ELF; readable
 0x018702b0,leaf_dword_field_is_all_bits_018702b0,2026-12-21,independent AI review session,approved,batch 9 review (ac46bbde) and re-check (7ff26815): 88/88 byte-exact (clang-3.4.2 ps4-o2); verify 352/352; mutants killed 352/352; members read from the ELF; readable

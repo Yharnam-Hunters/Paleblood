@@ -162,7 +162,7 @@ audio_fmod_lock_recording_buffer,edge,,298,298,0,0,a287788ea4551d0c,2026-11-29
 audio_fmod_output_close,edge,,234,234,0,0,abc2384c63f397c1,2026-12-06
 audio_fmod_output_defaults,edge,,43,43,0,0,ff2256d81343e653,2026-11-22
 audio_fmod_output_driver_count,edge,,18,18,0,0,9ac316ccda703831,2026-11-04
-audio_fmod_output_get_description,edge,,48,48,0,0,5b669e86c5e6e5b9,2026-12-02
+audio_fmod_output_get_description,edge,,48,48,0,0,46831e1cb8ad50ff,2026-12-21
 audio_fmod_output_update_port_state,edge,,177,177,0,0,f18096a0f145a8b5,2026-12-06
 audio_fmod_owner_record_position,edge,,619,619,0,0,ca3ce5ed195454f0,2026-11-29
 audio_fmod_read_backend_state,edge,,580,580,0,0,2caf5b8af0aad71e,2026-12-03

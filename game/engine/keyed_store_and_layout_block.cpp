@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Eight families (symbols/families.csv), each the copies of one function:
-//  - thunk_minus_0x20_destroys_with_0x005696e0_then_frees: an adjusting entry that moves the
-//    pointer back 0x20 bytes to the whole object, destroys it with 0x005696e0, then hands it to
-//    the free (slot 0x68) of the allocator the global 0x057e7320 points at;
+// Seven families (symbols/families.csv), each the copies of one function:
 //  - queries_interface_0x04b2f0f0_or_0x04b2f320: compare the asked 16-byte key with two keys;
 //    on either, take a reference (slot 0x8) and store the object; only the first answers 0;
 //  - copies_entry_found_by_key_at_0x30 / stores_entry_by_key_at_0x30: look a 16-byte key up in
@@ -20,19 +17,6 @@
 #include "runtime/original.h"
 
 namespace {
-
-// ---- the adjusting deleting entry -----------------------------------------------------------
-
-struct Allocator;
-using Free = uint64_t (*)(Allocator *allocator, void *object);
-struct Allocator {
-    const Free *vtable;
-};
-constexpr std::size_t free_slot = 0x68;
-constexpr std::ptrdiff_t subobject_offset = 0x20;
-
-RT_ORIGINAL(0x005696e0, destructor_005696e0, void(void *object));
-RT_GLOBAL(0x057e7320, object_allocator, Allocator *const);
 
 // ---- interface query and the keyed store ----------------------------------------------------
 
@@ -185,14 +169,6 @@ bool allocate_layout_block(LayoutObject *object)
 }
 
 }  // namespace
-
-extern "C" uint64_t bb_engine_thunk_minus_0x20_destroys_with_0x005696e0_then_frees(void *subobject)
-{
-    void *object = static_cast<uint8_t *>(subobject) - subobject_offset;
-    destructor_005696e0(object);
-    Allocator *allocator = object_allocator.get();
-    return allocator->vtable[free_slot / sizeof(Free)](allocator, object);
-}
 
 // The second key takes a reference and stores the object, yet answers no_interface, as the
 // original does.

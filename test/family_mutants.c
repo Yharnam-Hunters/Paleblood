@@ -57,15 +57,6 @@ void bb_mutant_virtual_0x28_never_deletes(uint8_t *object)
     (*(destructor *)(*(uint8_t **)object + 0x28))(object);
 }
 
-/* Slot 0x18 of the object at +8 called when there is one, but no vtable stored. */
-void bb_mutant_releases_member_at_8_only(uint8_t *object)
-{
-    typedef void (*release)(void *member);
-    uint8_t *member = *(uint8_t **)(object + 8);
-    if (member)
-        (*(release *)(*(uint8_t **)member + 0x18))(member);
-}
-
 /* Records that call virtual functions (game/leaf/virtual_records.cpp), each missing one rule. */
 typedef uint64_t (*bb_mutant_record_slot)(void *, ...);
 
@@ -170,13 +161,6 @@ uint64_t bb_mutant_calls_node_after_the_nth(uint8_t *object, uint64_t index, uin
     if (node == 0)
         return 0;
     return bb_mutant_slot(node, 0)(node, (uint64_t)0, third, fourth, fifth, sixth);
-}
-
-/* Slot 0x88 with the arguments as they came. */
-uint64_t bb_mutant_virtual_0x88_keeps_second_argument(void *object, uint64_t second, uint64_t third, uint64_t fourth,
-                                                      uint64_t fifth, uint64_t sixth)
-{
-    return bb_mutant_slot(object, 0x88)(object, second, third, fourth, fifth, sixth);
 }
 
 /* Stops and starts without storing the dword at +0x20. */
@@ -376,22 +360,7 @@ uint64_t bb_mutant_record_returns_owner(void *owner, uint64_t *record)
     return (uint64_t)(uintptr_t)owner;
 }
 
-/* Slot 0x68 of the object's virtual table (or of the whole object, from a base 0x20 into it) with
- * the second argument as it came: the part offset 0xe8 left out. */
 typedef uint64_t (*bb_mutant_forwarded)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
-
-uint64_t bb_mutant_virtual_0x68_without_part(void *object, uint64_t second, uint64_t third, uint64_t fourth,
-                                             uint64_t fifth, uint64_t sixth)
-{
-    const bb_mutant_forwarded *table = *(const bb_mutant_forwarded *const *)object;
-    return table[0x68 / 8](object, second, third, fourth, fifth, sixth);
-}
-
-uint64_t bb_mutant_base_virtual_0x68_without_part(uint8_t *base, uint64_t second, uint64_t third, uint64_t fourth,
-                                                  uint64_t fifth, uint64_t sixth)
-{
-    return bb_mutant_virtual_0x68_without_part(base - 0x20, second, third, fourth, fifth, sixth);
-}
 
 /* Tail-calls slot 8 of the object the pointer at +0x20 points at without storing that pointer
  * through the second argument first. */
@@ -524,11 +493,6 @@ void bb_mutant_clears_first_byte(uint8_t *object)
 }
 
 void bb_mutant_stores_one_in_first_byte(uint8_t *object)
-{
-    *object = 1;
-}
-
-void bb_mutant_stores_one_in_first_dword(uint32_t *object)
 {
     *object = 1;
 }

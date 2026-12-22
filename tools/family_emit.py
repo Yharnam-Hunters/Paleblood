@@ -283,13 +283,6 @@ value (slot 0x60), for the writes_*_to_sink families."""
 
 
 MATCHING_TEMPLATES = {
-    'fmod_single_output_driver_count': {
-        'header': '// Each output reports one driver and returns success.\n',
-        'shared': STDINT,
-        'single': ('uint32_t {symbol}(void *state, void *output)\n'
-                   '{{\n    const uint32_t count = 1;\n    (void)state;\n'
-                   '    __builtin_memcpy(output, &count, sizeof(count));\n    return 0;\n}}\n'),
-    },
     'increments_dword_field': {
         'header': '// DWORD increments with wrap and a zero-extended machine result. This matching\n'
                   '// view does not assert an original source-level API declaration.\n',
@@ -304,18 +297,6 @@ MATCHING_TEMPLATES = {
         'header': '// Empty functions: a lone `ret`.\n',
         'shared': '',
         'single': 'void {symbol}(void)\n{{\n}}\n',
-    },
-    'fmod_set_output_flag_bits': {
-        'header': '// Set bits 2 through 7 in the output byte and return success.\n',
-        'shared': STDINT,
-        'single': ('uint32_t {symbol}(void *state, uintptr_t second, uint8_t *flags)\n'
-                   '{{\n'
-                   '    (void)state;\n'
-                   '    (void)second;\n'
-                   '    const uint8_t output_flag_mask = 0xfc;\n'
-                   '    *flags |= output_flag_mask;\n'
-                   '    return 0;\n'
-                   '}}\n'),
     },
     'returns_zero': {
         'header': '// Zero getters: `xor eax, eax; ret`. Clearing eax is how the compiler returns a 32-bit (or\n'
@@ -461,16 +442,6 @@ MATCHING_TEMPLATES['passes_flag_to_virtual_function'] = {
     'shared': STDINT + '\n' + 'typedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\nstruct object_with_virtual_table {\n    const forwarded_function *virtual_table;\n};\n' + '\nenum { flag_argument = 1 };\n',
     'per_value': 'enum {{ slot_{name} = {value} }};\nuint64_t {symbol}(struct object_with_virtual_table *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n{{\n    (void)third;\n    return object->virtual_table[slot_{name} / sizeof(forwarded_function)](object, second, flag_argument, fourth, fifth, sixth);\n}}\n',
 }
-MATCHING_TEMPLATES['passes_part_at_0xe8_to_virtual_0x68'] = {
-    'header': '// Forwarding thunks: passes_part_at_0xe8_to_virtual_0x68.\n',
-    'shared': STDINT + '\n' + 'typedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\nstruct object_with_virtual_table {\n    const forwarded_function *virtual_table;\n};\n' + '\nenum { part_slot = 0x68, part_offset = 0xe8 };\n',
-    'single': 'uint64_t {symbol}(struct object_with_virtual_table *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n{{\n    return object->virtual_table[part_slot / sizeof(forwarded_function)](object, second + part_offset, third, fourth, fifth, sixth);\n}}\n',
-}
-MATCHING_TEMPLATES['adjusts_base_and_passes_part_at_0xe8'] = {
-    'header': '// Forwarding thunks: adjusts_base_and_passes_part_at_0xe8.\n',
-    'shared': STDINT + '\n' + 'typedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\nstruct object_with_virtual_table {\n    const forwarded_function *virtual_table;\n};\n' + '\nenum { part_slot = 0x68, part_offset = 0xe8, base_offset = 0x20 };\n',
-    'single': 'uint64_t {symbol}(struct object_with_virtual_table *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n{{\n    struct object_with_virtual_table *whole = (struct object_with_virtual_table *)((uint8_t *)object - base_offset);\n    return whole->virtual_table[part_slot / sizeof(forwarded_function)](whole, second + part_offset, third, fourth, fifth, sixth);\n}}\n',
-}
 TEMPLATES['tail_calls_member_at_0x10'] = {
     'header': '// Forwarding thunks: every member of the tail_calls_member_at_0x10 family (symbols/families.csv) is\n// `48 8b 7f 10 48 8b 07 48 8b 40 {d8} ff e0`: it tail-calls slot K of the object the pointer at +0x10 points at, with the other arguments it got.\n// One replacement per value of K.\n',
     'shared': '#include "virtual_call.h"\n\nconstexpr std::size_t member_offset = 0x10;\n',
@@ -522,17 +493,7 @@ MATCHING_TEMPLATES['exports_member_at_0x20_and_tail_calls_it'] = {
                '    return owner->member->virtual_table[exported_slot / sizeof(method)](owner->member);\n}}\n'),
 }
 
-# More forwarding thunks: null-checked, through members at 8 and 0x10, far slots and a table.
-TEMPLATES['tail_calls_virtual_unless_null'] = {
-    'header': "// Forwarding thunks: every member of the tail_calls_virtual_unless_null family (symbols/families.csv) is\n// `48 85 ff 74 09 48 8b 07 48 8b 40 {d8} ff e0 b8 25 00 00 00 c3`: it tail-calls slot K of its object's virtual table with the arguments it got, or returns 0x25 when the object is null.\n// One replacement per value of K.\n",
-    'shared': '#include "virtual_call.h"\n\n// What a null object gets back.\nconstexpr uint64_t null_object_result = 0x25;\n',
-    'per_value': 'constexpr std::size_t slot_{name} = {value};\nextern "C" uint64_t {symbol}(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n{{\n    if (object == nullptr) {{\n        return null_object_result;\n    }}\n    BB_TAIL_CALL return virtual_function<slot_{name}>(object)(object, second, third, fourth, fifth, sixth);\n}}\n',
-}
-MATCHING_TEMPLATES['tail_calls_virtual_unless_null'] = {
-    'header': '// Forwarding thunks: tail_calls_virtual_unless_null.\n',
-    'shared': STDINT + '\n' + 'typedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\nstruct object_with_virtual_table {\n    const forwarded_function *virtual_table;\n};\n' + '\nenum { null_object_result = 0x25 };\n',
-    'per_value': 'enum {{ slot_{name} = {value} }};\nuint64_t {symbol}(struct object_with_virtual_table *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n{{\n    if (object == 0) {{\n        return null_object_result;\n    }}\n    return object->virtual_table[slot_{name} / sizeof(forwarded_function)](object, second, third, fourth, fifth, sixth);\n}}\n',
-}
+# More forwarding thunks: through members at 8 and 0x10, far slots and a table.
 TEMPLATES['tail_jumps_through_member_at_8'] = {
     'header': '// Forwarding thunks: every member of the tail_jumps_through_member_at_8 family (symbols/families.csv) is\n// `48 8b 7f 08 48 8b 07 ff 60 {d8}`: it tail-calls slot K of the object the pointer at +8 points at, with the other arguments it got (`jmp [rax+K]`).\n// One replacement per value of K.\n',
     'shared': '#include "virtual_call.h"\n\nconstexpr std::size_t member_offset = 8;\n',
@@ -657,32 +618,6 @@ TEMPLATES['allocates_from_thread_allocator'] = {
 }
 
 
-# The arena page tables' page allocations: one page of K bytes into the table's slot.
-TEMPLATES['allocates_page_into_table_from_0x02795780'] = {
-    'header': ('// Every member of allocates_page_into_table_from_0x02795780 (symbols/families.csv) is a\n'
-               '// copy of the same function reaching the same arena allocate: it stores a new page of K\n'
-               '// bytes in the table\'s slot, growing the slots first. One replacement per page size K.\n'),
-    'shared': '#include "arena_page_table.h"\n',
-    'per_value': ('constexpr uint32_t page_bytes_{name} = {value};\n'
-                  'extern "C" void {symbol}(engine::arena_page_table::PageTable *table, uint64_t index)\n{{\n'
-                  '    engine::arena_page_table::add_page(table, index, page_bytes_{name});\n}}\n'),
-}
-
-
-# Listener dispatch: unless the sender (the third argument) is the object, the member at +K's
-# listeners (0x005c9770).
-TEMPLATES['calls_0x005c9770_on_member_unless_self'] = {
-    'header': ('// Every member of calls_0x005c9770_on_member_unless_self (symbols/families.csv) is a copy\n'
-               '// of the same function: unless the sender (its third argument) is the object, it dispatches\n'
-               '// to the listeners of the member at +K. One replacement per member offset K.\n'),
-    'shared': '#include "member_listener_dispatch.h"\n',
-    'per_value': ('constexpr uint32_t member_offset_{name} = {value};\n'
-                  'extern "C" bool {symbol}(void *object, void *argument, void *sender)\n{{\n'
-                  '    return engine::member_listener_dispatch::dispatch_unless_self(object, argument, sender, '
-                  'member_offset_{name});\n}}\n'),
-}
-
-
 # Constant setters (symbols/families.csv): the field K bytes into the object, or the first field,
 # gets a fixed value instead of an argument. family: (width, C constant, instruction, value).
 CONSTANT_FIELD_FAMILIES = {
@@ -697,7 +632,6 @@ CONSTANT_FIRST_FAMILIES = {
     'clears_first_qword': ('qword', '0', 'mov qword [rdi], 0; ret'),
     'clears_first_dword': ('dword', '0', 'mov dword [rdi], 0; ret'),
     'clears_first_byte': ('byte', '0', 'mov byte [rdi], 0; ret'),
-    'stores_one_in_first_byte': ('byte', '1', 'mov byte [rdi], 1; ret'),
 }
 for family, (width, constant, instruction, stored) in CONSTANT_FIELD_FAMILIES.items():
     field_type = FIELD_TYPES[width]
@@ -1183,16 +1117,6 @@ MATCHING_TEMPLATES['resets_wide_string_at_0x10'] = {
 }
 
 # More records that call virtual functions (game/leaf/virtual_records.cpp).
-MATCHING_TEMPLATES['shifts_arguments_into_virtual_0x88'] = {
-    'header': ('// Drop the second argument and tail-call slot 0x88 with the next three, the flag in the sixth (a bool, which is\n'
-               '// why it is zero-extended), and 0.\n'),
-    'shared': (STDINT + '#include <stdbool.h>\n\nstruct object;\n'
-               'typedef uint64_t (*shifted_method)(struct object *, uint64_t, uint64_t, uint64_t, bool, uint64_t);\n\n'
-               'struct object {\n    const shifted_method *virtual_table;\n};\n\nenum { shifted_slot = 0x88 };\n'),
-    'single': ('uint64_t {symbol}(struct object *object, uint64_t dropped, uint64_t first, uint64_t second, uint64_t third, bool flag)\n{{\n'
-               '    (void)dropped;\n'
-               '    return object->virtual_table[shifted_slot / sizeof(shifted_method)](object, first, second, third, flag, 0);\n}}\n'),
-}
 MATCHING_TEMPLATES['calls_0x78_stores_dword_at_0x20_calls_0xa8'] = {
     'header': '// Restart: stop through slot 0x78 (with 0), store the setting at +0x20, start through slot 0xa8, then mark it started.\n',
     'shared': (STDINT + '\nstruct restartable;\ntypedef void (*stop_method)(struct restartable *object, uint32_t argument);\n'
@@ -1253,8 +1177,6 @@ TYPED_FIELD_FAMILIES = {
                          'Getters of a float field (all of xmm0: the load clears its upper bits)'),
     'writes_float_field': ('float', 'float', 'writer', 'vmovss [rdi+K], xmm0; ret',
                           'Setters of a float field from xmm0'),
-    'writes_double_field': ('double', 'double', 'writer', 'vmovsd [rdi+K], xmm0; ret',
-                           'Setters of a double field from xmm0'),
     'reads_signed_word_field': ('int16_t', 'int16_t', 'signed', 'movsx eax, word [rdi+K]; ret',
                                'Getters of a signed 16-bit field, sign-extended to 32 bits'),
     'reads_signed_byte_field': ('int8_t', 'int8_t', 'signed', 'movsx eax, byte [rdi+K]; ret',
@@ -1388,7 +1310,7 @@ MATCHING_TEMPLATES.update((family, destroy_then_delete_template(destructor))
 GLOBAL_ALLOCATOR_FREE = (STDINT + '\nstruct allocator;\n\n'
                          'typedef uint64_t (*free_function)(struct allocator *, void *);\n\n'
                          'struct allocator {\n    const free_function *virtual_table;\n};\n\n'
-                         'enum { free_slot = 0x68 };\n\nextern struct allocator *global_allocator;\n')
+                         'enum { free_slot = 0x68 };\n\nextern struct allocator *global_heap;\n')
 
 
 def destroy_then_free_template(destructor: str) -> dict:
@@ -1398,19 +1320,12 @@ def destroy_then_free_template(destructor: str) -> dict:
         'header': f'// Deleting destructors: {destructor}, then the free (slot 0x68) of the allocator 0x057e7320 points at.\n',
         'shared': GLOBAL_ALLOCATOR_FREE + f'\nvoid {destructor}(void *object);\n',
         'single': (f'uint64_t {{symbol}}(void *object)\n{{{{\n    {destructor}(object);\n'
-                   '    struct allocator *allocator = global_allocator;\n'
+                   '    struct allocator *allocator = global_heap;\n'
                    '    return allocator->virtual_table[free_slot / sizeof(free_function)](allocator, object);\n}}\n'),
     }
 
 
-DESTROY_THEN_FREE_FAMILIES = (
-        ('destroys_with_0x007164e0_then_frees', 'destructor_007164e0'),
-        ('destroys_with_0x005696e0_then_frees', 'destructor_005696e0'),
-        ('destroys_with_0x006fa840_then_frees', 'destructor_006fa840'),
-        ('destroys_with_0x0045a480_then_frees', 'destructor_0045a480'),
-        ('destroys_with_0x006fbd50_then_frees', 'destructor_006fbd50'))
-MATCHING_TEMPLATES.update((family, destroy_then_free_template(destructor))
-                          for family, destructor in DESTROY_THEN_FREE_FAMILIES)
+MATCHING_TEMPLATES['destroys_with_0x0045a480_then_frees'] = destroy_then_free_template('destructor_0045a480')
 
 
 def fill_slots_template(address_name: str, filled: int) -> dict:
@@ -1468,94 +1383,6 @@ MATCHING_TEMPLATES.update((family, fill_distinct_slots_template(first, second)) 
     ('fills_2_slots_05ac74a5_05ac74a3', 'slot_bytes_05ac74a5', 'block_address_one'),
     ('fills_2_slots_05ac74a4_05ac74a3', 'slot_bytes_05ac74a4', 'block_address_one')))
 
-# Destructors of objects with a member at +0x68 (game/engine/member_destroying_destructors.cpp):
-# destroy_member (0x005c9010) on the member, then the base destructor 0x005696e0, reached from the
-# object or from a base ADJUSTMENT bytes into it; the _then_frees ones then free the object through
-# the global allocator.
-MEMBER_0x68_SHARED = ('void destroy_member(void *member);\nvoid destructor_005696e0(void *object);\n\n'
-                      'enum { member_offset = 0x68 };\n\n'
-                      'struct object_with_member {\n    char unknown_0x0[member_offset];\n    char member[1];\n};\n')
-
-
-def destroy_member_0x68_template(adjustment: int, frees: bool) -> dict:
-    reach = ('    struct object_with_member *object = (struct object_with_member *)((char *)base - base_offset);\n'
-             if adjustment else '    struct object_with_member *object = base;\n')
-    body = reach + '    destroy_member(object->member);\n    destructor_005696e0(object);\n'
-    if frees:
-        body += ('    struct allocator *allocator = global_allocator;\n'
-                 '    return allocator->virtual_table[free_slot / sizeof(free_function)](allocator, object);\n')
-    returns = 'uint64_t' if frees else 'void'
-    return {
-        'header': (f'// Destructors: the member at +0x68, then the base destructor 0x005696e0'
-                   + (f', from a base {hex(adjustment)} bytes in' if adjustment else '')
-                   + ('; then the global allocator\'s free' if frees else '') + '.\n'),
-        'shared': ((GLOBAL_ALLOCATOR_FREE + '\n' if frees else '') + MEMBER_0x68_SHARED
-                   + (f'\nenum {{ base_offset = {hex(adjustment)} }};\n' if adjustment else '')),
-        'single': f'{returns} {{symbol}}(void *base)\n{{{{\n' + body.replace('{', '{{').replace('}', '}}') + '}}\n',
-    }
-
-
-MEMBER_0x68_FAMILIES = (
-        ('destroys_member_0x68_then_base', 0, False),
-        ('destroys_member_0x68_and_base_then_frees', 0, True),
-        ('adjusts_0x20_destroys_member_0x68_then_base', 0x20, False),
-        ('adjusts_0x20_destroys_member_0x68_and_base_then_frees', 0x20, True),
-        ('adjusts_0x68_destroys_member_0x68_then_base', 0x68, False),
-        ('adjusts_0x68_destroys_member_0x68_and_base_then_frees', 0x68, True))
-MATCHING_TEMPLATES.update((family, destroy_member_0x68_template(adjustment, frees))
-                          for family, adjustment, frees in MEMBER_0x68_FAMILIES)
-
-# Destructors of objects with a member at +0x70 (same file): destroy the member, store the class's two tables (at +0
-# and at the secondary base at +0x20; the base class's destructor, inlined), release the member at +0x68 when set,
-# then the base destructor 0x005696e0, reached from the object or from a base ADJUSTMENT bytes into it.
-MEMBER_0x70_SHARED = ('void destroy_member(void *member);\nvoid release_member(void *member);\n'
-                      'void destructor_005696e0(void *object);\n'
-                      'extern const void *const member_0x70_class_tables[];\n\n'
-                      'enum { primary_table = 0x10, secondary_table = 0xe8 };\n\n'
-                      'struct object_with_member {\n    const void *const *vtable;\n    char unknown_0x8[0x18];\n'
-                      '    const void *const *secondary_vtable;\n    char unknown_0x28[0x40];\n    void *released;\n'
-                      '    char member[1];\n};\n\n'
-                      'static void destroy_object(struct object_with_member *object)\n{\n'
-                      '    destroy_member(object->member);\n'
-                      '    object->vtable = member_0x70_class_tables + primary_table / sizeof(void *);\n'
-                      '    object->secondary_vtable = member_0x70_class_tables + secondary_table / sizeof(void *);\n'
-                      '    if (object->released)\n        release_member(object->released);\n'
-                      '    destructor_005696e0(object);\n}\n')
-
-
-def destroy_member_0x70_template(adjustment: int, frees: bool) -> dict:
-    reach = ('    struct object_with_member *object = (struct object_with_member *)((char *)base - base_offset);\n'
-             if adjustment else '    struct object_with_member *object = base;\n')
-    body = reach + '    destroy_object(object);\n'
-    if frees:
-        body += ('    struct allocator *allocator = global_allocator;\n'
-                 '    return allocator->virtual_table[free_slot / sizeof(free_function)](allocator, object);\n')
-    returns = 'uint64_t' if frees else 'void'
-    return {
-        'header': (f'// Destructors: the member at +0x70, the class\'s tables, the member at +0x68, then the base destructor'
-                   + (f', from a base {hex(adjustment)} bytes in' if adjustment else '')
-                   + ('; then the global allocator\'s free' if frees else '') + '.\n'),
-        'shared': ((GLOBAL_ALLOCATOR_FREE + '\n' if frees else '') + MEMBER_0x70_SHARED
-                   + (f'\nenum {{ base_offset = {hex(adjustment)} }};\n' if adjustment else '')),
-        'single': f'{returns} {{symbol}}(void *base)\n{{{{\n' + body.replace('{', '{{').replace('}', '}}') + '}}\n',
-    }
-
-
-MATCHING_TEMPLATES.update((family, destroy_member_0x70_template(adjustment, frees)) for family, adjustment, frees in (
-        ('destroys_member_0x70_releases_0x68_then_base', 0, False),
-        ('destroys_member_0x70_releases_0x68_and_base_then_frees', 0, True),
-        ('adjusts_0x20_destroys_member_0x70_releases_0x68_then_base', 0x20, False),
-        ('adjusts_0x20_destroys_member_0x70_releases_0x68_and_base_then_frees', 0x20, True),
-        ('adjusts_0x70_destroys_member_0x70_releases_0x68_then_base', 0x70, False),
-        ('adjusts_0x70_destroys_member_0x70_releases_0x68_and_base_then_frees', 0x70, True)))
-MATCHING_TEMPLATES['thunk_minus_0x20_destroys_with_0x005696e0_then_frees'] = {
-    'header': '// Deleting thunk: the object 0x20 bytes before the argument, its destructor 0x005696e0, then the global allocator\'s free.\n',
-    'shared': GLOBAL_ALLOCATOR_FREE + '\nvoid destructor_005696e0(void *object);\n\nenum { subobject_offset = 0x20 };\n',
-    'single': ('uint64_t {symbol}(void *subobject)\n{{\n    char *object = (char *)subobject - subobject_offset;\n'
-               '    destructor_005696e0(object);\n    struct allocator *allocator = global_allocator;\n'
-               '    return allocator->virtual_table[free_slot / sizeof(free_function)](allocator, object);\n}}\n'),
-}
-
 
 def release_member_template(offset: int) -> dict:
     """`... mov rdi, [rbx+K]; test; je; call <release>; mov qword [rbx+K], 0`: release the member
@@ -1570,14 +1397,6 @@ def release_member_template(offset: int) -> dict:
 
 
 MATCHING_TEMPLATES['releases_member_at_0x20_through_0x01401720'] = release_member_template(0x20)
-MATCHING_TEMPLATES['calls_0x005c9770_on_member_unless_self'] = {
-    'header': '// Listener dispatch: true when the sender (third argument) is the object, else 0x005c9770 on the member at +K.\n',
-    'shared': '_Bool dispatch_to_listeners(void *listeners, void *event, void *sender);\n',
-    'per_value': ('enum {{ member_{name} = {value} }};\n'
-                  '_Bool {symbol}(char *object, void *event, void *sender)\n{{\n'
-                  '    if (object == sender)\n        return 1;\n'
-                  '    return dispatch_to_listeners(object + member_{name}, event, sender);\n}}\n'),
-}
 MATCHING_TEMPLATES['reports_fatal_error_line_0xad'] = {
     'header': '// The fatal error report 0x024b55b0 with no file, the line 0xad and the message 0x04b38390.\n',
     'shared': ('void fatal_error(const char *file, int line, const char *message, ...);\n'
@@ -1681,8 +1500,7 @@ def clear_hk_array_template(element_size: int) -> dict:
     }
 
 
-MATCHING_TEMPLATES.update((f'clears_hk_array_of_{size}_byte_elements', clear_hk_array_template(size))
-                          for size in (4, 8, 16, 32, 64))
+MATCHING_TEMPLATES['clears_hk_array_of_8_byte_elements'] = clear_hk_array_template(8)
 MATCHING_TEMPLATES['stores_minus_2_at_0x10_through_setter_then_returns_zero'] = {
     'header': '// The dword setter leaf_writes_dword_field_02a27850 with -2, then 0.\n',
     'shared': STDINT + '\nvoid leaf_writes_dword_field_02a27850(void *object, int32_t value);\n\nenum { stored_value = -2 };\n',
@@ -1891,71 +1709,7 @@ MATCHING_TEMPLATES['forwards_to_referenced_node_slot_0x28'] = {
                '    return node->virtual_table[forwarded_slot / sizeof(node_method)](node, context, argument, (uint8_t)flag);\n}}\n'),
 }
 
-# Heap buffer owners (game/engine/heap_buffer_owner_families.cpp): the destructor stores the class's
-# table (0x055b5be0, past its two header words), frees the buffer at +0x20 to the global heap
-# (0x057e7320, slot +0x68), and lets go of the handle at +8: a tagged count (low bit set) is
-# decremented in place; a counted object's 22-bit count is decremented and 0x027ee1e0 called.
-# A counted handle (heap buffer owners, member holders): 0, a tagged value (bit 0 set) that is
-# decremented in place, or a counted object whose 22-bit count at +0x20 is decremented before
-# counted_object_released is called with it. global_heap's slot 0x68 frees.
-COUNTED_HANDLE_DECLARATIONS = (STDINT + '\nstruct global_heap;\ntypedef void (*heap_free)(struct global_heap *heap, void *data);\n'
-                               'struct global_heap {\n    const heap_free *virtual_table;\n};\n\n'
-                               'extern struct global_heap *global_heap;\nenum { heap_free_slot = 0x68 };\n\n'
-                               'struct counted_object {\n    char unknown_0x0[0x20];\n    uint32_t state;\n};\n\n'
-                               '#define COUNTED_OBJECT_COUNT_MASK 0x3fffffu\nenum { handle_tag = 1 };\n'
-                               'void counted_object_released(struct counted_object *object);\n\n')
-RELEASE_HANDLE = ('static void release_handle(uint64_t *handle)\n{\n    uint64_t value = *handle;\n'
-                  '    if (value == 0)\n        return;\n    if (value & handle_tag) {\n        *handle = value - 1;\n        return;\n    }\n'
-                  '    struct counted_object *object = (struct counted_object *)value;\n'
-                  '    if ((object->state & COUNTED_OBJECT_COUNT_MASK) == 0)\n        return;\n'
-                  '    object->state -= 1;\n    counted_object_released(object);\n}\n\n')
-HEAP_BUFFER_OWNER_SHARED = (COUNTED_HANDLE_DECLARATIONS +
-                            'struct heap_buffer_owner {\n    const uint8_t *virtual_table;\n    uint64_t handle;\n'
-                            '    char unknown_0x10[0x10];\n    void *buffer;\n};\n\n'
-                            'extern const uint8_t heap_buffer_owner_vtable[];\nenum { vtable_address_point = 0x10 };\n\n'
-                            + RELEASE_HANDLE +
-                            'static void destroy_heap_buffer_owner(struct heap_buffer_owner *owner)\n{\n'
-                            '    owner->virtual_table = heap_buffer_owner_vtable + vtable_address_point;\n'
-                            '    void *buffer = owner->buffer;\n    struct global_heap *heap = global_heap;\n'
-                            '    heap->virtual_table[heap_free_slot / sizeof(heap_free)](heap, buffer);\n'
-                            '    release_handle(&owner->handle);\n}\n')
-# Member holders (game/engine/scaleform_member_release.cpp): the destructor stores the class's vtable,
-# releases the counted handle at +0xc0, then runs the base class's destructor.
-MEMBER_HOLDER_SHARED = (COUNTED_HANDLE_DECLARATIONS +
-                        'struct member_holder {\n    const uint8_t *virtual_table;\n    char unknown_0x8[0xb8];\n    uint64_t member;\n};\n\n'
-                        'extern const uint8_t member_holder_vtable[];\nenum { vtable_address_point = 0x10 };\n'
-                        'void destroy_member_holder_base(struct member_holder *holder);\n\n'
-                        + RELEASE_HANDLE +
-                        'static void destroy_member_holder(struct member_holder *holder)\n{\n'
-                        '    holder->virtual_table = member_holder_vtable + vtable_address_point;\n'
-                        '    release_handle(&holder->member);\n    destroy_member_holder_base(holder);\n}\n')
 
-
-def heap_buffer_owner_template(base_offset: int) -> dict:
-    reach = ('    struct heap_buffer_owner *owner = (struct heap_buffer_owner *)((char *)self - base_offset);\n'
-             if base_offset else '    struct heap_buffer_owner *owner = self;\n')
-    return {
-        'header': ('// Heap buffer owner destructor' + (f', reached from a base {hex(base_offset)} bytes in' if base_offset else '') + '.\n'),
-        'shared': HEAP_BUFFER_OWNER_SHARED + (f'\nenum {{ base_offset = {hex(base_offset)} }};\n' if base_offset else ''),
-        'single': 'void {symbol}(void *self)\n{{\n' + reach.replace('{', '{{').replace('}', '}}') + '    destroy_heap_buffer_owner(owner);\n}}\n',
-    }
-
-
-MATCHING_TEMPLATES['destroys_heap_buffer_owner_directly'] = heap_buffer_owner_template(0)
-MATCHING_TEMPLATES['destroys_heap_buffer_owner_through_base_at_0x38'] = heap_buffer_owner_template(0x38)
-MATCHING_TEMPLATES['destroys_heap_buffer_owner_through_base_at_0x48'] = heap_buffer_owner_template(0x48)
-MATCHING_TEMPLATES['releases_member_at_0xc0_then_destroys_base'] = {
-    'header': '// Member holder destructor: release the handle at +0xc0, then destroy the base.\n',
-    'shared': MEMBER_HOLDER_SHARED,
-    'single': 'void {symbol}(struct member_holder *holder)\n{{\n    destroy_member_holder(holder);\n}}\n',
-}
-MATCHING_TEMPLATES['releases_member_at_0xc0_then_destroys_and_frees'] = {
-    'header': '// Member holder deleting destructor: destroy it, then give it back to the global heap (slot 0x68).\n',
-    'shared': MEMBER_HOLDER_SHARED,
-    'single': ('void {symbol}(struct member_holder *holder)\n{{\n    destroy_member_holder(holder);\n'
-               '    struct global_heap *heap = global_heap;\n'
-               '    heap->virtual_table[heap_free_slot / sizeof(heap_free)](heap, holder);\n}}\n'),
-}
 MATCHING_TEMPLATES['posts_event_9_when_accepted'] = {
     'header': ('// Event handling: the base handler (0x0139c240); unless the event\'s stop bits (0x90 in the byte at +0x1b)\n'
                '// are set and when the handler accepts it (slot +0x78), post event 9 (0x0139bc30).\n'),
@@ -1998,7 +1752,6 @@ MATCHING_TEMPLATES['selects_entry_id_by_index'] = {
                '    uint32_t id = list->begin[position].id;\n    selector->id = id;\n    *selector->id_slot = id;\n'
                '    apply_selected_id(selector);\n}}\n'),
 }
-
 
 
 def static_vtable_setter_template(object_name: str) -> dict:
@@ -2064,53 +1817,6 @@ MATCHING_TEMPLATES['posts_record_event_to_delegate_at_0x8'] = {
                '    (delegate.object->*delegate.handler)(&event, delegate.context);\n    destroy_event(&event);\n}}\n'),
 }
 
-
-# The counted holder (game/engine/static_vtable_setters.cpp, release_and_free_thunks.cpp): its destructor
-# stores the class's vtable, then releases the member at +8 (slot 0x18, which takes only the member).
-COUNTED_HOLDER_SHARED = (STDINT + '\nstruct member;\ntypedef void (*release_method)(struct member *member);\n\n'
-                         'struct member {\n    const release_method *virtual_table;\n};\n\n'
-                         'struct counted_holder {\n    const uint8_t *virtual_table;\n    struct member *member;\n};\n\n'
-                         'extern const uint8_t counted_holder_vtable[];\nenum { vtable_address_point = 0x10, release_slot = 0x18 };\n\n'
-                         'static void destroy_counted_holder(struct counted_holder *holder)\n{\n'
-                         '    holder->virtual_table = counted_holder_vtable + vtable_address_point;\n'
-                         '    if (holder->member)\n'
-                         '        holder->member->virtual_table[release_slot / sizeof(release_method)](holder->member);\n}\n')
-# The derived counted holder keeps a second counted object at +0x10; its destructor releases that one
-# under its own vtable, then runs the base holder's destructor.
-DERIVED_COUNTED_HOLDER_SHARED = (STDINT + '\nstruct member;\ntypedef void (*release_method)(struct member *member);\n\n'
-                                 'struct member {\n    const release_method *virtual_table;\n};\n\n'
-                                 'struct counted_holder {\n    const uint8_t *virtual_table;\n    struct member *member;\n'
-                                 '    struct member *derived_member;\n};\n\n'
-                                 'extern const uint8_t counted_holder_vtable[];\nextern const uint8_t derived_counted_holder_vtable[];\n'
-                                 'enum { vtable_address_point = 0x10, release_slot = 0x18 };\n\n'
-                                 'static void release(struct member *member)\n{\n    if (member)\n'
-                                 '        member->virtual_table[release_slot / sizeof(release_method)](member);\n}\n\n'
-                                 'static void destroy_derived_counted_holder(struct counted_holder *holder)\n{\n'
-                                 '    holder->virtual_table = derived_counted_holder_vtable + vtable_address_point;\n'
-                                 '    release(holder->derived_member);\n'
-                                 '    holder->virtual_table = counted_holder_vtable + vtable_address_point;\n'
-                                 '    release(holder->member);\n}\n')
-MATCHING_TEMPLATES['stores_vtable_0x05541c80_releases_members_0x10_and_0x8'] = {
-    'header': '// Derived counted holder destructor: release the member at +0x10, then the base holder\'s at +8.\n',
-    'shared': DERIVED_COUNTED_HOLDER_SHARED,
-    'single': 'void {symbol}(struct counted_holder *holder)\n{{\n    destroy_derived_counted_holder(holder);\n}}\n',
-}
-MATCHING_TEMPLATES['stores_vtable_0x05541c80_releases_members_then_deletes'] = {
-    'header': '// Derived counted holder deleting destructor: destroy it, then operator delete.\n',
-    'shared': DERIVED_COUNTED_HOLDER_SHARED + '\nvoid operator_delete(void *object);\n',
-    'single': ('void {symbol}(struct counted_holder *holder)\n{{\n    destroy_derived_counted_holder(holder);\n'
-               '    operator_delete(holder);\n}}\n'),
-}
-MATCHING_TEMPLATES['stores_vtable_0x05541b90_then_releases_member_at_8'] = {
-    'header': '// Counted holder destructor: store the vtable, release the member at +8.\n',
-    'shared': COUNTED_HOLDER_SHARED,
-    'single': 'void {symbol}(struct counted_holder *holder)\n{{\n    destroy_counted_holder(holder);\n}}\n',
-}
-MATCHING_TEMPLATES['stores_vtable_0x05541b90_releases_member_at_8_then_deletes'] = {
-    'header': '// Counted holder deleting destructor: destroy it, then operator delete.\n',
-    'shared': COUNTED_HOLDER_SHARED + '\nvoid operator_delete(void *object);\n',
-    'single': 'void {symbol}(struct counted_holder *holder)\n{{\n    destroy_counted_holder(holder);\n    operator_delete(holder);\n}}\n',
-}
 
 # The empty static wide string every translation unit that includes its header initializes (symbols/families.csv;
 # replacement in game/engine/static_wide_string_family.cpp). The string is a class template's static member, so
@@ -2544,43 +2250,6 @@ MATCHING_TEMPLATES['deletes_work_holder'] = {
 }
 
 
-MATCHING_TEMPLATES['frees_block_at_0xa0_then_destroys_base_0x00569a90'] = {
-    'header': '// Free the block at +0xa0 (its data first, then the block) through the allocator 0x057e7320 points at,\n'
-              '// then run the base destructor 0x00569a90.\n',
-    'shared': (GLOBAL_ALLOCATOR_FREE + '\nstruct block {\n    void *data;\n};\n\n'
-               'struct block_owner {\n    uint8_t unknown_0x00[0xa0];\n    struct block *block;\n};\n\n'
-               'extern void destructor_00569a90(struct block_owner *owner);\n\n'
-               'static void free_through_global(void *data)\n{\n'
-               '    struct allocator *allocator = global_allocator;\n'
-               '    allocator->virtual_table[free_slot / sizeof(free_function)](allocator, data);\n}\n'),
-    'single': ('void {symbol}(struct block_owner *owner)\n{{\n'
-               '    if (owner->block) {{\n        free_through_global(owner->block->data);\n'
-               '        free_through_global(owner->block);\n    }}\n    destructor_00569a90(owner);\n}}\n'),
-}
-
-
-# A Scaleform page table (game/engine/arena_page_table.h): its slots grow from the table's arena
-# (0x02795780), doubled with the counted slots copied over or 16 new slots, then a page of K bytes
-# goes into the index's slot.
-MATCHING_TEMPLATES['allocates_page_into_table_from_0x02795780'] = {
-    'header': '// Add a page of K bytes from the arena at the index, growing the slots first when needed.\n',
-    'shared': (STDINT + '\nstruct page_table {\n    void *arena;\n    uint64_t unknown_0x8;\n'
-               '    uint64_t count;\n    uint64_t capacity;\n    void **pages;\n};\n\n'
-               'extern void *arena_allocate(void *arena, uint64_t bytes);\n'
-               'extern void *copy_bytes(void *destination, const void *source, uint64_t bytes);\n\n'
-               'enum { first_capacity = 16, growth_factor = 2 };\n'),
-    'per_value': ('enum {{ page_bytes_{name} = {value} }};\nvoid {symbol}(struct page_table *table, uint64_t index)\n{{\n'
-                  '    if (table->capacity <= index) {{\n'
-                  '        if (table->pages) {{\n'
-                  '            void **grown = arena_allocate(table->arena, table->capacity * growth_factor * sizeof(void *));\n'
-                  '            copy_bytes(grown, table->pages, table->count * sizeof(void *));\n'
-                  '            table->pages = grown;\n            table->capacity *= growth_factor;\n'
-                  '        }} else {{\n            void *arena = table->arena;\n            table->capacity = first_capacity;\n'
-                  '            table->pages = arena_allocate(arena, first_capacity * sizeof(void *));\n        }}\n    }}\n'
-                  '    table->pages[index] = arena_allocate(table->arena, page_bytes_{name});\n    table->count++;\n}}\n'),
-}
-
-
 # Thin wrappers over the allocator the global 0x05ac8288 points at: its sized free (0x02fa1c20) and
 # its aligned allocation (0x02fa1b80).
 BLOCK_ALLOCATOR_SHARED = (STDINT + '\nextern void *block_allocator;\n'
@@ -2622,7 +2291,7 @@ MATCHING_TEMPLATES['frees_to_global_heap'] = {
     'header': '// Free a block through slot 0x68 of the allocator 0x057e7320 points at.\n',
     'shared': GLOBAL_ALLOCATOR_FREE,
     'single': ('uint64_t {symbol}(void *block)\n{{\n'
-               '    struct allocator *allocator = global_allocator;\n'
+               '    struct allocator *allocator = global_heap;\n'
                '    return allocator->virtual_table[free_slot / sizeof(free_function)](allocator, block);\n}}\n'),
 }
 MATCHING_TEMPLATES['destroys_with_0x0139bf90_then_deletes'] = destroy_then_delete_template('destroy_0x0139bf90')
@@ -2790,14 +2459,6 @@ MATCHING_TEMPLATES['resets_with_0x02c375e0_and_returns_object'] = {
     'shared': STDINT + '\nextern void reset_object(void *object);\n',
     'single': 'void *{symbol}(void *object)\n{{\n    reset_object(object);\n    return object;\n}}\n',
 }
-MATCHING_TEMPLATES['releases_value_at_0x8_with_0x005c14d0_then_clears_kind'] = {
-    'header': '// Release the value +0x8 points at through 0x005c14d0, then clear its kind (its first byte).\n',
-    'shared': (STDINT + '\nstruct kinded_value {\n    uint8_t kind;\n};\n\n'
-               'struct value_holder {\n    uint8_t unknown_0x00[0x8];\n    struct kinded_value *value;\n};\n\n'
-               'extern void release_value(struct kinded_value *value);\n\nenum { released_kind = 0 };\n'),
-    'single': ('void {symbol}(struct value_holder *holder)\n{{\n    struct kinded_value *value = holder->value;\n'
-               '    release_value(value);\n    value->kind = released_kind;\n}}\n'),
-}
 MATCHING_TEMPLATES['equals_by_kind_and_16_bytes_at_0x10'] = {
     'header': ('// Two objects are equal when their slot 0 answers the same kind and the 16 bytes their +0x10 points at\n'
                '// compare equal.\n'),
@@ -2917,48 +2578,6 @@ MATCHING_TEMPLATES['stores_vtable_0x0579c8a0_releases_members_destroys_then_dele
 }
 
 
-# Scaleform dispatch (game/engine/scaleform_visit_dispatch.cpp): compare the argument's handle with the two
-# slots its value's owner chain reaches and dispatch with the member at +0x68 or +0x70 on a match.
-SLOT_DISPATCH_SHARED = (STDINT + '\nstruct handle {\n    uint8_t unknown_0x0[0x10];\n    const void *target;\n};\n\n'
-                        'struct handle_slots {\n    uint8_t unknown_0x0[0x3b0];\n    struct handle *second;\n'
-                        '    struct handle *first;\n};\n\n'
-                        'struct slot_context {\n    uint8_t unknown_0x0[0x18];\n    struct handle_slots *slots;\n};\n\n'
-                        'struct value_owner {\n    uint8_t unknown_0x0[0x28];\n    struct slot_context *context;\n};\n\n'
-                        'struct value {\n    struct value_owner *owner;\n    uint8_t kind;\n};\n\n'
-                        'enum { first_pointer_compared_kind = 7 };\n\n'
-                        'extern void resolve_handle_target(struct handle *handle);\n'
-                        'extern _Bool dispatch_without_slot(void *self, struct value *value, struct handle **handle, void *argument);\n'
-                        'extern _Bool dispatch_with_slot(void *member, void *self, struct value *value, struct handle **handle,\n'
-                        '                                void *argument, _Bool first_slot);\n\n'
-                        'static struct handle_slots *value_slots(const struct value *value)\n{\n'
-                        '    return value->owner->context->slots;\n}\n\n'
-                        'static const void *argument_target(struct handle **handle)\n{\n'
-                        '    struct handle *current = *handle;\n    const void *target = current->target;\n'
-                        '    if (!target) {\n        resolve_handle_target(current);\n        target = (*handle)->target;\n    }\n'
-                        '    return target;\n}\n\n'
-                        'static _Bool slot_matches(const struct value *value, struct handle *const *slot, struct handle **handle)\n{\n'
-                        '    if (value->kind >= first_pointer_compared_kind)\n        return *slot == *handle;\n'
-                        '    const void *target = argument_target(handle);\n    return (*slot)->target == target;\n}\n')
-
-
-def slot_dispatch_template(member_offset: int) -> dict:
-    return {
-        'header': (f"// Dispatch with the member at {member_offset:#x} when the argument's handle matches the first (+0x3b8)\n"
-                   '// or second (+0x3b0) slot, else without a slot.\n'),
-        'shared': SLOT_DISPATCH_SHARED + f'\nenum {{ dispatch_member = {member_offset:#x} }};\n',
-        'single': ('_Bool {symbol}(uint8_t *self, struct value *value, struct handle **handle, void *argument)\n{{\n'
-                   '    _Bool first_slot;\n'
-                   '    if (slot_matches(value, &value_slots(value)->first, handle))\n        first_slot = 1;\n'
-                   '    else if (slot_matches(value, &value_slots(value)->second, handle))\n        first_slot = 0;\n'
-                   '    else\n        return dispatch_without_slot(self, value, handle, argument);\n'
-                   '    return dispatch_with_slot(self + dispatch_member, self, value, handle, argument, first_slot);\n}}\n'),
-    }
-
-
-MATCHING_TEMPLATES['dispatches_on_slot_match_with_member_0x68'] = slot_dispatch_template(0x68)
-MATCHING_TEMPLATES['dispatches_on_slot_match_with_member_0x70'] = slot_dispatch_template(0x70)
-
-
 # Id selector (game/engine/virtual_method_families.cpp).
 MATCHING_TEMPLATES['syncs_selected_id_and_index'] = {
     'header': ('// After the empty base handler: when the id slot holds an id other than the selected one, select it and\n'
@@ -3030,52 +2649,6 @@ MATCHING_TEMPLATES['secondary_base_visits_children_of_list_at_0x40'] = {
     'single': ('void {symbol}(uint8_t *secondary_base)\n{{\n'
                '    visit_children((struct visitor *)((uintptr_t)secondary_base - secondary_base_offset));\n}}\n'),
 }
-
-
-# Visits (game/engine/scaleform_visit_dispatch.cpp): the base, two pairs, then every entry of the array, each visit
-# counted and a listed entry with pending bits moved to just after the visitor's current entry.
-PAIR_VISIT_SHARED = (STDINT + '\n// A list node: its two links (previous, next) and its visit state. The visitor\'s list is a sentinel node whose\n'
-                     '// previous link is the current (last) entry.\n'
-                     'enum { previous_link, next_link, link_count };\n\n'
-                     'struct visited_entry {\n    uint8_t unknown_0x0[0x8];\n    struct visited_entry *links[link_count];\n'
-                     '    uint32_t state;\n};\n\n'
-                     'struct visitor {\n    uint8_t unknown_0x0[0x58];\n    struct visited_entry *list;\n};\n\n'
-                     'struct entry_array {\n    struct visited_entry **data;\n    uint64_t count;\n};\n\n'
-                     'enum { pending_state_bits = 0x70000000, listed_state_bit = 0x08000000 };\n\n'
-                     'extern void visit_base(void *self, struct visitor *visitor);\n\n'
-                     'struct visited_pair {\n    uint8_t unknown_0x00[0x18];\n};\n\n'
-                     'extern void visit_pair(struct visited_pair *pair, struct visitor *visitor);\n\n'
-                     'static void visit_entry(struct visited_entry *entry, struct visitor *visitor)\n{\n'
-                     '    uint32_t state = entry->state + 1;\n    entry->state = state;\n'
-                     '    if (!(state & pending_state_bits))\n        return;\n    entry->state = state & ~pending_state_bits;\n'
-                     '    if (!(state & listed_state_bit))\n        return;\n'
-                     '    entry->links[next_link]->links[previous_link] = entry->links[previous_link];\n'
-                     '    entry->links[previous_link]->links[next_link] = entry->links[next_link];\n'
-                     '    entry->links[next_link] = visitor->list->links[previous_link]->links[next_link];\n'
-                     '    entry->links[previous_link] = visitor->list->links[previous_link];\n'
-                     '    visitor->list->links[previous_link]->links[next_link] = entry;\n'
-                     '    visitor->list->links[previous_link] = entry;\n}\n')
-
-
-def pair_visit_template(first_pair: int) -> dict:
-    return {
-        'header': (f'// Visit the base (0x027fd2c0), the pairs at {first_pair:#x} and {first_pair + 0x18:#x} (0x027fe500), then every\n'
-                   f'// entry of the array at {first_pair + 0x30:#x} (read again for every entry; the count once).\n'),
-        'shared': PAIR_VISIT_SHARED + (f'\nstruct visited_object {{\n    uint8_t unknown_0x00[{first_pair:#x}];\n'
-                                       '    struct visited_pair first_pair;\n    struct visited_pair second_pair;\n'
-                                       '    struct entry_array *entries;\n};\n'),
-        'single': ('void {symbol}(struct visited_object *self, struct visitor *visitor)\n{{\n'
-                   '    visit_base(self, visitor);\n    visit_pair(&self->first_pair, visitor);\n'
-                   '    visit_pair(&self->second_pair, visitor);\n    if (!self->entries)\n        return;\n'
-                   '    uint64_t count = self->entries->count;\n'
-                   '    for (uint64_t index = 0; index < count; ++index) {{\n'
-                   '        struct visited_entry *entry = self->entries->data[index];\n'
-                   '        if (entry)\n            visit_entry(entry, visitor);\n    }}\n}}\n'),
-    }
-
-
-MATCHING_TEMPLATES['visits_base_pairs_and_entries_at_0x70'] = pair_visit_template(0x70)
-MATCHING_TEMPLATES['visits_base_pairs_and_entries_at_0x78'] = pair_visit_template(0x78)
 
 
 # Release an entry from the path table at +0x68 (loading/path_hash_table.cpp); on its last use free it

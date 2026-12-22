@@ -1898,11 +1898,6 @@ address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_che
 0x023344b0,engine_initialize_static_wide_string_023344b0,clang-3.4.2,ps4-o2-sspall,100.0,,yes,yes,game/matching/engine/initialize_static_wide_string.cpp,66a895408a62d1c7,2026-12-17
 0x02336fb0,engine_initialize_static_wide_string_02336fb0,clang-3.4.2,ps4-o2-sspall,100.0,,yes,yes,game/matching/engine/initialize_static_wide_string.cpp,66a895408a62d1c7,2026-12-17
 0x02337850,engine_initialize_static_wide_string_02337850,clang-3.4.2,ps4-o2-sspall,100.0,,yes,yes,game/matching/engine/initialize_static_wide_string.cpp,66a895408a62d1c7,2026-12-17
-0x0233a000,engine_initialize_static_wide_string_0233a000,clang-3.4.2,ps4-o2-sspall,100.0,,yes,yes,game/matching/engine/initialize_static_wide_string.cpp,66a895408a62d1c7,2026-12-17
-0x0233b990,engine_initialize_static_wide_string_0233b990,clang-3.4.2,ps4-o2-sspall,100.0,,yes,yes,game/matching/engine/initialize_static_wide_string.cpp,66a895408a62d1c7,2026-12-17
-0x0233d330,engine_initialize_static_wide_string_0233d330,clang-3.4.2,ps4-o2-sspall,100.0,,yes,yes,game/matching/engine/initialize_static_wide_string.cpp,66a895408a62d1c7,2026-12-17
-0x0233d570,engine_initialize_static_wide_string_0233d570,clang-3.4.2,ps4-o2-sspall,100.0,,yes,yes,game/matching/engine/initialize_static_wide_string.cpp,66a895408a62d1c7,2026-12-17
-0x0233dfe0,engine_initialize_static_wide_string_0233dfe0,clang-3.4.2,ps4-o2-sspall,100.0,,yes,yes,game/matching/engine/initialize_static_wide_string.cpp,66a895408a62d1c7,2026-12-17
 0x0233e9c0,engine_initialize_static_wide_string_0233e9c0,clang-3.4.2,ps4-o2-sspall,100.0,,yes,yes,game/matching/engine/initialize_static_wide_string.cpp,66a895408a62d1c7,2026-12-17
 0x0233f410,engine_initialize_static_wide_string_0233f410,clang-3.4.2,ps4-o2-sspall,100.0,,yes,yes,game/matching/engine/initialize_static_wide_string.cpp,66a895408a62d1c7,2026-12-17
 0x0233fc40,engine_initialize_static_wide_string_0233fc40,clang-3.4.2,ps4-o2-sspall,100.0,,yes,yes,game/matching/engine/initialize_static_wide_string.cpp,66a895408a62d1c7,2026-12-17

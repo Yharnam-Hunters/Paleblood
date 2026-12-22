@@ -79,12 +79,6 @@ extern "C" uint64_t bb_engine_frees_object_through_thread_allocator_0x70(void *o
     return engine::thread_allocator_free::free_object(object, class_size_0x70);
 }
 
-constexpr uint32_t class_size_0x78 = 0x78u;
-extern "C" uint64_t bb_engine_frees_object_through_thread_allocator_0x78(void *object)
-{
-    return engine::thread_allocator_free::free_object(object, class_size_0x78);
-}
-
 constexpr uint32_t class_size_0x80 = 0x80u;
 extern "C" uint64_t bb_engine_frees_object_through_thread_allocator_0x80(void *object)
 {
@@ -137,12 +131,6 @@ constexpr uint32_t class_size_0xf0 = 0xf0u;
 extern "C" uint64_t bb_engine_frees_object_through_thread_allocator_0xf0(void *object)
 {
     return engine::thread_allocator_free::free_object(object, class_size_0xf0);
-}
-
-constexpr uint32_t class_size_0x110 = 0x110u;
-extern "C" uint64_t bb_engine_frees_object_through_thread_allocator_0x110(void *object)
-{
-    return engine::thread_allocator_free::free_object(object, class_size_0x110);
 }
 
 constexpr uint32_t class_size_0x140 = 0x140u;

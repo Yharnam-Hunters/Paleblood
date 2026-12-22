@@ -1,3 +1,0 @@
-address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
-0x00b680d0,leaf_stores_one_in_first_byte_00b680d0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/stores_one_in_first_byte.c,1b5a88a5137ee133,2026-12-17
-0x00d1cef0,leaf_stores_one_in_first_byte_00d1cef0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/stores_one_in_first_byte.c,1b5a88a5137ee133,2026-12-17

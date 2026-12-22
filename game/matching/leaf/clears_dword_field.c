@@ -6,16 +6,6 @@
 
 #include <stdint.h>
 
-enum { offset_0x4 = 0x4 };
-struct object_with_dword_at_0x4 {
-    uint8_t unknown_before_field[offset_0x4];
-    uint32_t field;
-} __attribute__((packed));
-void leaf_clears_dword_field_0x4(struct object_with_dword_at_0x4 *object)
-{
-    object->field = 0;
-}
-
 enum { offset_0x8 = 0x8 };
 struct object_with_dword_at_0x8 {
     uint8_t unknown_before_field[offset_0x8];
@@ -32,16 +22,6 @@ struct object_with_dword_at_0x10 {
     uint32_t field;
 } __attribute__((packed));
 void leaf_clears_dword_field_0x10(struct object_with_dword_at_0x10 *object)
-{
-    object->field = 0;
-}
-
-enum { offset_0x14 = 0x14 };
-struct object_with_dword_at_0x14 {
-    uint8_t unknown_before_field[offset_0x14];
-    uint32_t field;
-} __attribute__((packed));
-void leaf_clears_dword_field_0x14(struct object_with_dword_at_0x14 *object)
 {
     object->field = 0;
 }
@@ -96,42 +76,12 @@ void leaf_clears_dword_field_0x4c(struct object_with_dword_at_0x4c *object)
     object->field = 0;
 }
 
-enum { offset_0x50 = 0x50 };
-struct object_with_dword_at_0x50 {
-    uint8_t unknown_before_field[offset_0x50];
-    uint32_t field;
-} __attribute__((packed));
-void leaf_clears_dword_field_0x50(struct object_with_dword_at_0x50 *object)
-{
-    object->field = 0;
-}
-
-enum { offset_0x60 = 0x60 };
-struct object_with_dword_at_0x60 {
-    uint8_t unknown_before_field[offset_0x60];
-    uint32_t field;
-} __attribute__((packed));
-void leaf_clears_dword_field_0x60(struct object_with_dword_at_0x60 *object)
-{
-    object->field = 0;
-}
-
 enum { offset_0x64 = 0x64 };
 struct object_with_dword_at_0x64 {
     uint8_t unknown_before_field[offset_0x64];
     uint32_t field;
 } __attribute__((packed));
 void leaf_clears_dword_field_0x64(struct object_with_dword_at_0x64 *object)
-{
-    object->field = 0;
-}
-
-enum { offset_0x68 = 0x68 };
-struct object_with_dword_at_0x68 {
-    uint8_t unknown_before_field[offset_0x68];
-    uint32_t field;
-} __attribute__((packed));
-void leaf_clears_dword_field_0x68(struct object_with_dword_at_0x68 *object)
 {
     object->field = 0;
 }

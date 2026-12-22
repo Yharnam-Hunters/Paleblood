@@ -1,5 +1,4 @@
 address,name,date,reviewer,verdict,notes
-0x0106c9f0,leaf_reads_far_byte_field_0106c9f0,2026-12-20,independent AI review session,approved,family growth review (aa0f020f): 6/6 byte-exact (clang-3.4.2 ps4-o2); verify 18/18; mutants killed 18/18; new members disassembled against the template; readable
 0x010eaf40,leaf_reads_far_byte_field_010eaf40,2026-12-20,independent AI review session,approved,family growth review (aa0f020f): 6/6 byte-exact (clang-3.4.2 ps4-o2); verify 18/18; mutants killed 18/18; new members disassembled against the template; readable
 0x01b8fa80,leaf_reads_far_byte_field_01b8fa80,2026-12-20,independent AI review session,approved,family growth review (aa0f020f): 6/6 byte-exact (clang-3.4.2 ps4-o2); verify 18/18; mutants killed 18/18; new members disassembled against the template; readable
 0x01c157b0,leaf_reads_far_byte_field_01c157b0,2026-12-20,independent AI review session,approved,family growth review (aa0f020f): 6/6 byte-exact (clang-3.4.2 ps4-o2); verify 18/18; mutants killed 18/18; new members disassembled against the template; readable

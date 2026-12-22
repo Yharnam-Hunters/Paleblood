@@ -26,7 +26,6 @@ address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_che
 0x024c1de0,leaf_stores_constant_in_first_dword_returning_object_024c1de0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/stores_constant_in_first_dword_returning_object.c,7a9d02febb0ed35d,2026-12-20
 0x024ed0c0,leaf_stores_constant_in_first_dword_returning_object_024ed0c0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/stores_constant_in_first_dword_returning_object.c,b18a9c649864b72d,2026-12-20
 0x0259c8d0,leaf_stores_constant_in_first_dword_returning_object_0259c8d0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/stores_constant_in_first_dword_returning_object.c,5326c8d2bea81632,2026-12-20
-0x0278b4b0,leaf_stores_constant_in_first_dword_returning_object_0278b4b0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/stores_constant_in_first_dword_returning_object.c,bd7adb347d689623,2026-12-20
 0x02a3ebe0,leaf_stores_constant_in_first_dword_returning_object_02a3ebe0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/stores_constant_in_first_dword_returning_object.c,b18a9c649864b72d,2026-12-20
 0x02a3f170,leaf_stores_constant_in_first_dword_returning_object_02a3f170,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/stores_constant_in_first_dword_returning_object.c,b18a9c649864b72d,2026-12-20
 0x02b47660,leaf_stores_constant_in_first_dword_returning_object_02b47660,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/stores_constant_in_first_dword_returning_object.c,cdcbedbbaa17229e,2026-12-20

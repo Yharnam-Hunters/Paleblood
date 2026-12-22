@@ -1,9 +1,4 @@
 address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
-0x00f6f5b0,engine_stores_vtable_0x0566fa90_00f6f5b0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/stores_vtable_0x0566fa90.c,21bf8f54a05a8108,2026-12-21
-0x00f70e30,engine_stores_vtable_0x0566fa90_00f70e30,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/stores_vtable_0x0566fa90.c,21bf8f54a05a8108,2026-12-21
-0x00f70ee0,engine_stores_vtable_0x0566fa90_00f70ee0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/stores_vtable_0x0566fa90.c,21bf8f54a05a8108,2026-12-21
-0x00f70f90,engine_stores_vtable_0x0566fa90_00f70f90,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/stores_vtable_0x0566fa90.c,21bf8f54a05a8108,2026-12-21
-0x00f71040,engine_stores_vtable_0x0566fa90_00f71040,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/stores_vtable_0x0566fa90.c,21bf8f54a05a8108,2026-12-21
 0x021dbbb0,engine_stores_vtable_0x0566fa90_021dbbb0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/stores_vtable_0x0566fa90.c,21bf8f54a05a8108,2026-12-21
 0x021dbc70,engine_stores_vtable_0x0566fa90_021dbc70,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/stores_vtable_0x0566fa90.c,21bf8f54a05a8108,2026-12-21
 0x02242980,engine_stores_vtable_0x0566fa90_02242980,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/stores_vtable_0x0566fa90.c,21bf8f54a05a8108,2026-12-21

@@ -73,15 +73,3 @@ uint64_t leaf_tail_jumps_through_far_virtual_slot_0x310(struct object *object)
 {
     return object->virtual_table[slot_0x310 / sizeof(method)](object);
 }
-
-enum { slot_0x328 = 0x328 };
-uint64_t leaf_tail_jumps_through_far_virtual_slot_0x328(struct object *object)
-{
-    return object->virtual_table[slot_0x328 / sizeof(method)](object);
-}
-
-enum { slot_0x370 = 0x370 };
-uint64_t leaf_tail_jumps_through_far_virtual_slot_0x370(struct object *object)
-{
-    return object->virtual_table[slot_0x370 / sizeof(method)](object);
-}

@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Families that store a class's vtable (symbols/families.csv), each the copies of one function:
-//  - sets_static_vtable_at_*: guarded static initializers: when the guard's low byte is clear,
-//    the static object gets its class's vtable (the address points past the table's two header
-//    entries) and the guard becomes 1, stored as a qword.
-//  - stores_vtable_0x05541b90_then_releases_member_at_8: the object rdi points at gets the
-//    vtable past its header, then the object its pointer at +8 points at, if any, has its slot
-//    0x18 called.
+// sets_static_vtable_at_*, guarded static initializers: when the guard's low byte is clear, the
+// static object gets its class's vtable (the address points past the table's two header entries)
+// and the guard becomes 1, stored as a qword.
 #include <cstddef>
 #include <cstdint>
 
-#include "counted_holder.h"
 #include "runtime/original.h"
 
 namespace {
@@ -47,21 +43,6 @@ void set_static_vtable(StaticObject &object, StaticGuard &guard, const uint8_t &
     guard.value = 1;
 }
 
-// An object that holds another at +8, released through slot 0x18 of that object's table.
-using ReleaseFunction = void (*)(void *member);
-
-struct Member {
-    const ReleaseFunction *table;
-};
-
-struct OwningObject {
-    const void *vtable;
-    Member *member;
-};
-
-using engine::counted_holder::counted_holder_vtable;
-constexpr std::size_t release_slot = 0x18;
-
 }  // namespace
 
 extern "C" void bb_engine_sets_static_vtable_at_0x05ac59b0()
@@ -77,12 +58,4 @@ extern "C" void bb_engine_sets_static_vtable_at_0x05ac59c0()
 extern "C" void bb_engine_sets_static_vtable_at_0x05ac59d0()
 {
     set_static_vtable(static_object_05ac59d0.get(), static_object_05ac59d0_guard.get(), static_object_05ac59d0_vtable.get());
-}
-
-extern "C" void bb_engine_stores_vtable_0x05541b90_then_releases_member_at_8(OwningObject *object)
-{
-    object->vtable = &counted_holder_vtable.get() + vtable_header;
-    Member *member = object->member;
-    if (member != nullptr)
-        member->table[release_slot / sizeof(ReleaseFunction)](member);
 }
