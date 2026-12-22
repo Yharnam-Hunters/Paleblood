@@ -2951,6 +2951,34 @@ MATCHING_TEMPLATES['runs_step_table'] = {
 }
 
 
+# Deleting destructors through DLNew's release (game/engine/buffer_release.h).
+MATCHING_TEMPLATES['destroys_through_slot_8_then_releases_buffer'] = {
+    'header': ("// Deleting destructors: the destructor in table slot +8, then DLNew's operator delete: the thread's\n"
+               '// one-time release heap, else the heap that owns the object, else the fatal error.\n'),
+    'symbol_names': {'new_thread_state': 'new_thread_state_offset'},
+    'shared': (STDINT + '\nstruct heap;\ntypedef void (*free_method)(struct heap *heap, void *buffer);\n\n'
+               'struct heap_vtable {\n    uint8_t unknown_0x0[0x70];\n    free_method free;\n};\n\n'
+               'struct heap {\n    const struct heap_vtable *vtable;\n};\n\n'
+               'struct new_thread_state {\n    uint8_t unknown_0x00[0x10];\n    struct heap *release_heap;\n};\n\n'
+               'extern __thread struct new_thread_state new_thread_state;\n'
+               'struct heap *heap_owning(const void *buffer);\n'
+               'void fatal_error(const char *file, int32_t line, const char *format, ...);\n'
+               'extern const char new_source_file[];\nextern const char heap_not_found_message[];\n\n'
+               'enum { heap_not_found_line = 100 };\n\n'
+               'struct object;\n\nstruct object_vtable {\n    void (*unknown_slot_0)(struct object *object);\n'
+               '    void (*destroy)(struct object *object);\n};\n\n'
+               'struct object {\n    const struct object_vtable *vtable;\n};\n\n'
+               'static void release_buffer(void *buffer)\n{\n'
+               '    struct heap *heap = new_thread_state.release_heap;\n    new_thread_state.release_heap = 0;\n'
+               '    if (!heap) {\n        heap = heap_owning(buffer);\n        if (!heap)\n'
+               '            fatal_error(new_source_file, heap_not_found_line, heap_not_found_message);\n    }\n'
+               '    heap->vtable->free(heap, buffer);\n}\n\n'
+               'static void operator_delete(void *buffer)\n{\n    if (buffer)\n        release_buffer(buffer);\n}\n'),
+    'single': ('void {symbol}(struct object *object)\n{{\n    object->vtable->destroy(object);\n'
+               '    operator_delete(object);\n}}\n'),
+}
+
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])

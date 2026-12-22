@@ -3716,3 +3716,70 @@ _Bool bb_mutant_step_table_plain_reads_table_once(uint8_t *machine, float frame_
 {
     return mutant_run_plain(machine, frame_time, 0, 1);
 }
+
+/* destroys_through_slot_8_then_releases_buffer (game/engine/buffer_release.h): wrong deleting
+   destructors. */
+#define MUTANT_NEW_STATE_OFFSET 0x057e44a8u
+#define MUTANT_HEAP_OWNING 0x0247b720u
+enum { MUTANT_RELEASE_HEAP = 0x10, MUTANT_HEAP_FREE_SLOT = 0x70, MUTANT_DESTROY_SLOT = 0x8 };
+
+typedef void mutant_object_fn(void *object);
+typedef void *mutant_heap_owning_fn(const void *buffer);
+typedef void mutant_heap_free_fn(void *heap, void *buffer);
+
+static void **mutant_release_heap_slot(void)
+{
+    uint8_t *thread;
+    __asm__ volatile("movq %%gs:0, %0" : "=r"(thread));
+    return (void **)(thread + *(const int64_t *)rt_guest(MUTANT_NEW_STATE_OFFSET) + MUTANT_RELEASE_HEAP);
+}
+
+static void mutant_destroy_at(void *object, unsigned slot)
+{
+    (*(mutant_object_fn **)(*(uint8_t **)object + slot))(object);
+}
+
+static void mutant_free_to(void *heap, void *buffer)
+{
+    (*(mutant_heap_free_fn **)(*(uint8_t **)heap + MUTANT_HEAP_FREE_SLOT))(heap, buffer);
+}
+
+static void *mutant_owning_heap(void *buffer)
+{
+    return ((mutant_heap_owning_fn *)rt_guest(MUTANT_HEAP_OWNING))(buffer);
+}
+
+/* Frees to the owning heap even when the thread has a release heap. */
+void bb_mutant_release_ignores_thread_heap(void *object)
+{
+    mutant_destroy_at(object, MUTANT_DESTROY_SLOT);
+    mutant_free_to(mutant_owning_heap(object), object);
+}
+
+/* Takes the release heap before the destructor runs. */
+void bb_mutant_release_before_destroying(void *object)
+{
+    void **slot = mutant_release_heap_slot();
+    void *heap = *slot;
+    *slot = 0;
+    mutant_destroy_at(object, MUTANT_DESTROY_SLOT);
+    mutant_free_to(heap ? heap : mutant_owning_heap(object), object);
+}
+
+/* Uses the release heap but leaves it set for the next release. */
+void bb_mutant_release_keeps_thread_heap(void *object)
+{
+    mutant_destroy_at(object, MUTANT_DESTROY_SLOT);
+    void *heap = *mutant_release_heap_slot();
+    mutant_free_to(heap ? heap : mutant_owning_heap(object), object);
+}
+
+/* Calls the first slot of the table instead of the second. */
+void bb_mutant_release_destroys_through_slot_0(void *object)
+{
+    void **slot = mutant_release_heap_slot();
+    mutant_destroy_at(object, 0);
+    void *heap = *slot;
+    *slot = 0;
+    mutant_free_to(heap ? heap : mutant_owning_heap(object), object);
+}

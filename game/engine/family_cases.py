@@ -56,6 +56,12 @@ a missing step first or later, states that go negative after a step (with the fl
 clear), a flag left set from before, a flag with only the high bit, the 128-step limit, and a
 negative state before the first step (read from the table by one runner, refused by the other).
 
+destroys_through_slot_8_then_releases_buffer: the copies of a deleting destructor that calls the
+destructor in table slot +8, then DLNew's release (destroys_through_slot_8_then_releases_buffer.cpp).
+Their cases are release_buffer_family_cases.py's: the thread's release heap set or clear, no
+owning heap (the fatal error), and destructors that set or clear the release heap or rewrite
+the object's table.
+
 sorts_16_byte_elements_with_comparator: the copies of 0x0292d520's quicksort
 (sort_16_byte_elements_family.cpp). The cases replay the sort in Python to script every
 comparator call: one to seven elements in order, reversed, mixed, with equal and negative keys,
@@ -3345,3 +3351,9 @@ for _target in _registry_thunks.TARGETS:
 _step_tables = _load('step_table_family_cases')
 CASES.update(_step_tables.CASES)
 MUTANTS.update(_step_tables.MUTANTS)
+
+
+# Deleting destructors through DLNew's release (buffer_release.h).
+_release_buffer = _load('release_buffer_family_cases')
+CASES.update(_release_buffer.CASES)
+MUTANTS.update(_release_buffer.MUTANTS)
