@@ -1,0 +1,6 @@
+address,name,date,reviewer,verdict,notes
+0x01ae60f0,engine_steps_clamped_value_by_input_flags_01ae60f0,2026-12-22,independent AI review session,approved,"e16a9b95: matches 0x01ae60f0; 410/410, 20/20 mutants on 5/5; edge-verified (relocated)"
+0x01b6f010,engine_steps_clamped_value_by_input_flags_01b6f010,2026-12-22,independent AI review session,approved,"e16a9b95: matches 0x01ae60f0; 410/410, 20/20 mutants on 5/5; edge-verified (relocated)"
+0x02d9e3e0,engine_steps_clamped_value_by_input_flags_02d9e3e0,2026-12-22,independent AI review session,approved,"e16a9b95: matches 0x01ae60f0; 410/410, 20/20 mutants on 5/5; edge-verified (relocated)"
+0x02db90c0,engine_steps_clamped_value_by_input_flags_02db90c0,2026-12-22,independent AI review session,approved,"e16a9b95: matches 0x01ae60f0; 410/410, 20/20 mutants on 5/5; edge-verified (relocated)"
+0x02db9470,engine_steps_clamped_value_by_input_flags_02db9470,2026-12-22,independent AI review session,approved,"e16a9b95: matches 0x01ae60f0; 410/410, 20/20 mutants on 5/5; edge-verified (relocated)"
