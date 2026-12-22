@@ -27,7 +27,9 @@ void update_bucket(Table *table, Node *node)
     if (bucket.last.node == node) {
         if (bucket.first.node == node) {
             bucket.first.node = table->end;
-            table->buckets[index].last.node = table->end;  // both read again: the store may move them
+            // The originals read the end and the buckets again here; they only differ when the first
+            // store lands in the table itself.
+            table->buckets[index].last.node = table->end;
         } else {
             bucket.last.node = node->previous;
         }
