@@ -3,11 +3,11 @@
 // engine function. When the delegate the object holds is set, its function (an Itanium pointer to
 // member function at +0x30, with the adjustment at +0x38, bound to the object at +0x18) gets the
 // second argument and the context dword at +0x40; else slot 0x80 of the second argument gets
-// the fixed address 0x04dc0016. Both are tail calls.
+// the text "(none)" (none_text). Both are tail calls.
 #include <cstddef>
 #include <cstdint>
 
-#include "runtime/guest.h"
+#include "runtime/original.h"
 
 namespace {
 
@@ -30,7 +30,7 @@ using FallbackFunction = uint64_t (*)(void *argument, const void *address);
 
 constexpr uintptr_t virtual_flag = 1;   // the function is 1 + an offset into the object's table
 constexpr std::size_t fallback_slot = 0x80;
-constexpr uint32_t fallback_address = 0x04dc0016;
+RT_GLOBAL(0x04dc0016, none_text, const char16_t);   // u"(none)"
 
 }  // namespace
 
@@ -40,7 +40,7 @@ extern "C" uint64_t bb_engine_calls_delegate_at_0x18_else_virtual_0x80(void *own
     if (delegate->function == 0) {
         const uint8_t *table = *static_cast<uint8_t *const *>(argument);
         const auto fallback = *reinterpret_cast<const FallbackFunction *>(table + fallback_slot);
-        return fallback(argument, rt_guest(fallback_address));
+        return fallback(argument, &none_text.get());
     }
     uint8_t *object = delegate->object + delegate->adjustment;
     Handler handler;

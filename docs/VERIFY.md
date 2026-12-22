@@ -5,7 +5,7 @@ It runs the original guest function and the native replacement, natively, on the
 the GPU and without starting the game, then compares what they did.
 
 ```
-verify.py run --function frame_timing_get_monotonic_ms --captures DIR \
+verify.py run --function frame_timing_thread_random --captures DIR \
     --lib build/game/libbbgame.so
 ```
 
@@ -118,7 +118,7 @@ for their current code.
 Runtime-generated cases may also include optional provenance, without changing the schema:
 
 ```json
-"capture": {"function": "frame_timing_get_monotonic_ms", "run_id": "20261006-run2"}
+"capture": {"function": "frame_timing_thread_random", "run_id": "20261006-run2"}
 ```
 
 The function name and run ID bind the case to the hooked function and one capture process. During
@@ -167,6 +167,9 @@ reused run ID and case number cannot silently replace an existing recording.
   scripted with `ret` as the float's bit pattern (`"ret": "0x3f800000"`, for stubs and
   imports); case `args` may set `xmm0`..`xmm7` (hex bytes) for float and vector arguments; `writes` stores what the real function stored through an argument
   (`bytes`, `pointer` to a buffer, or `guest` address), like library writes.
+  `"noreturn": true` marks a call that does not come back (a throw, an abort): the case ends
+  there, its result is the writes and calls made so far with `stopped_at` naming the stub and no
+  return value or preserved registers, and a side that returns instead, or stops elsewhere, fails.
 - XMM input strings are raw little-endian hexadecimal bytes, without a `0x` prefix. Short
   values are padded with zero bytes to 16 bytes; an empty string supplies zero in every lane.
   The differential frontend rejects malformed strings and values longer than 16 bytes,
@@ -193,7 +196,9 @@ reused run ID and case number cannot silently replace an existing recording.
   the runtime's loader does, the harness rewrites the game's `mov rax, fs:[0]` to read GS; the
   case puts the pointer itself at `gs:[0]` (a `memory` entry), as a TCB holds it, and the
   thread-local variables below it.
-- `returns`: `i8`, `i32`, `i64`, `i128`, `f32`, `f64`, `vec` or `void`: which return registers count.
+- `returns`: `i8`, `i32`, `i64`, `i128`, `f32`, `f64`, `vec`, `v128` or `void`: which return registers count
+  (`vec`: xmm0 and xmm1, a vector returned in two registers; `v128`: all of xmm0 alone, one 128-bit
+  vector).
 
 ## Result and comparison
 
@@ -277,7 +282,8 @@ single-stepped, so the trace and CFG remain incomplete and cannot qualify for au
 verification. Existing scripted import and stub records remain a separate mediated-access channel
 and are not presented as instruction-level events.
 
-For example, the recorded `frame_timing_get_monotonic_ms` canary reaches guest address
+For example, the recorded `frame_timing_get_monotonic_ms` canary (FMOD code, since returned to
+the original) reached guest address
 `0x802bbfe58`, where an indirect jump enters the harness bridge for `sceKernelClockGettime`.
 That boundary explains why the trace is incomplete; it does not establish execution inside the
 host dispatcher or prove behavior beyond the recorded guest instructions.

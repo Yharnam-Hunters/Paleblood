@@ -54,7 +54,8 @@ jobs:
       - name: RT_SYSLIB unit tests (every push and pull request)
         run: ctest --test-dir build --output-on-failure --no-tests=error -R '^syslib$'
       - name: Remaining CTest suite
-        run: ctest --test-dir build --output-on-failure --no-tests=error -E '^syslib$'
+        # The tests are independent processes; run them side by side on the runner's cores.
+        run: ctest --test-dir build --output-on-failure --no-tests=error -j "$(nproc)" -E '^syslib$'
       - name: Differential harness and instruction-trace tests
         env:
           CC: ${{ matrix.cc }}

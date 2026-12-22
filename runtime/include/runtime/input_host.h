@@ -148,6 +148,11 @@ enum { RT_KEY_STICK_NONE, RT_KEY_STICK_LEFT_X, RT_KEY_STICK_LEFT_Y, RT_KEY_STICK
 extern const rt_key_binding rt_default_keys[];
 extern const int rt_default_key_count;
 
+/* Which of count gamepads to use, by name: the first whose name contains wanted (any case), or the
+   first gamepad when wanted is NULL or empty. -1 when there are none, or none matches wanted (then
+   no gamepad is used, rather than a wrong one). */
+int rt_input_pick_gamepad(const char *const *names, int count, const char *wanted);
+
 /* The sample a host gamepad (gamepad->present false: none) and the keyboard (keys indexed by USB
    HID usage, key_count entries; keys may be NULL) give together: buttons from either, a stick
    direction a key holds overriding the gamepad's stick, triggers the larger of the two. */

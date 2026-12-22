@@ -1,0 +1,8 @@
+address,name,date,reviewer,verdict,notes
+0x02e12d30,engine_visits_children_of_list_at_0x40_02e12d30,2026-12-17,independent AI review session,approved,"Byte-exact 7/7, 105 cases pass, 5/5 mutants killed; count read once, list reread per child as at 0x02e12d30; reviewer mutation caught"
+0x02e134d0,engine_visits_children_of_list_at_0x40_02e134d0,2026-12-17,independent AI review session,approved,"Byte-exact 7/7, 105 cases pass, 5/5 mutants killed; count read once, list reread per child as at 0x02e12d30; reviewer mutation caught"
+0x02e13c70,engine_visits_children_of_list_at_0x40_02e13c70,2026-12-17,independent AI review session,approved,"Byte-exact 7/7, 105 cases pass, 5/5 mutants killed; count read once, list reread per child as at 0x02e12d30; reviewer mutation caught"
+0x02e14410,engine_visits_children_of_list_at_0x40_02e14410,2026-12-17,independent AI review session,approved,"Byte-exact 7/7, 105 cases pass, 5/5 mutants killed; count read once, list reread per child as at 0x02e12d30; reviewer mutation caught"
+0x02e14bb0,engine_visits_children_of_list_at_0x40_02e14bb0,2026-12-17,independent AI review session,approved,"Byte-exact 7/7, 105 cases pass, 5/5 mutants killed; count read once, list reread per child as at 0x02e12d30; reviewer mutation caught"
+0x02e15350,engine_visits_children_of_list_at_0x40_02e15350,2026-12-17,independent AI review session,approved,"Byte-exact 7/7, 105 cases pass, 5/5 mutants killed; count read once, list reread per child as at 0x02e12d30; reviewer mutation caught"
+0x02e15af0,engine_visits_children_of_list_at_0x40_02e15af0,2026-12-17,independent AI review session,approved,"Byte-exact 7/7, 105 cases pass, 5/5 mutants killed; count read once, list reread per child as at 0x02e12d30; reviewer mutation caught"

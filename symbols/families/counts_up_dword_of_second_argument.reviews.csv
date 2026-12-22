@@ -1,0 +1,4 @@
+address,name,date,reviewer,verdict,notes
+0x013e6ad0,leaf_counts_up_dword_of_second_argument_013e6ad0,2026-12-17,independent AI review session,approved,"3/3 byte-exact; verify.py 42/42 cases, 4/4 mutants killed on all 3 members; packed field struct is the project's field getter/setter convention. check_readable ok; validate_functions ok."
+0x013e6c30,leaf_counts_up_dword_of_second_argument_013e6c30,2026-12-17,independent AI review session,approved,"3/3 byte-exact; verify.py 42/42 cases, 4/4 mutants killed on all 3 members; packed field struct is the project's field getter/setter convention. check_readable ok; validate_functions ok."
+0x02188680,leaf_counts_up_dword_of_second_argument_02188680,2026-12-17,independent AI review session,approved,"3/3 byte-exact; verify.py 42/42 cases, 4/4 mutants killed on all 3 members; packed field struct is the project's field getter/setter convention. check_readable ok; validate_functions ok."

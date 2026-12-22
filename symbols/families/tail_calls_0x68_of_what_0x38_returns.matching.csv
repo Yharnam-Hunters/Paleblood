@@ -1,0 +1,11 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x02c88590,leaf_tail_calls_0x68_of_what_0x38_returns_02c88590,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_calls_0x68_of_what_0x38_returns.c,2cd6b613917459ed,2026-12-21
+0x02c885e0,leaf_tail_calls_0x68_of_what_0x38_returns_02c885e0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_calls_0x68_of_what_0x38_returns.c,2cd6b613917459ed,2026-12-21
+0x02c88630,leaf_tail_calls_0x68_of_what_0x38_returns_02c88630,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_calls_0x68_of_what_0x38_returns.c,2cd6b613917459ed,2026-12-21
+0x02c886d0,leaf_tail_calls_0x68_of_what_0x38_returns_02c886d0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_calls_0x68_of_what_0x38_returns.c,2cd6b613917459ed,2026-12-21
+0x02c88720,leaf_tail_calls_0x68_of_what_0x38_returns_02c88720,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_calls_0x68_of_what_0x38_returns.c,2cd6b613917459ed,2026-12-21
+0x02c88770,leaf_tail_calls_0x68_of_what_0x38_returns_02c88770,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_calls_0x68_of_what_0x38_returns.c,2cd6b613917459ed,2026-12-21
+0x02efaf30,leaf_tail_calls_0x68_of_what_0x38_returns_02efaf30,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_calls_0x68_of_what_0x38_returns.c,2cd6b613917459ed,2026-12-21
+0x02efb4c0,leaf_tail_calls_0x68_of_what_0x38_returns_02efb4c0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_calls_0x68_of_what_0x38_returns.c,2cd6b613917459ed,2026-12-21
+0x02efb6d0,leaf_tail_calls_0x68_of_what_0x38_returns_02efb6d0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_calls_0x68_of_what_0x38_returns.c,2cd6b613917459ed,2026-12-21
+0x02efe040,leaf_tail_calls_0x68_of_what_0x38_returns_02efe040,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/tail_calls_0x68_of_what_0x38_returns.c,2cd6b613917459ed,2026-12-21

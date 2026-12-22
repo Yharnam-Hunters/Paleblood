@@ -78,6 +78,22 @@ def passes(name: str, directory: str, kind: str, record: bool) -> tuple[bool, st
     return ok, f"{r['passed']}/{n} passed" + (f', {held} quarantined' if held else '')
 
 
+def with_rows_changed(text: str, rows: list[list[str]], changed: set[int]) -> str:
+    """TEXT with only the CHANGED rows written again: the other lines stay byte for byte as they
+    were (csv.writer would drop the quotes of every quoted field it does not need)."""
+    lines = text.split('\n')
+    if len(rows) != len(lines) - (lines[-1] == ''):
+        out = io.StringIO()     # a field spans lines: write the table whole
+        csv.writer(out, lineterminator='\n').writerows(rows)
+        return out.getvalue()
+    for n, row in enumerate(rows):
+        if id(row) in changed:
+            out = io.StringIO()
+            csv.writer(out, lineterminator='').writerow(row)
+            lines[n] = out.getvalue()
+    return '\n'.join(lines)
+
+
 def promote_families(dry_run: bool) -> int:
     sys.path.insert(0, os.path.join(ROOT, 'tools'))
     import families as fam
@@ -159,6 +175,21 @@ def main() -> int:
     # Functions run side by side (--jobs); verify.py --record serializes its writes.
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, a.jobs)) as pool:
         results = list(pool.map(run, work))
+    # The verification rule for every reviewed function that passed, checked once: the check reads
+    # every function's sources, so one run per promotion made a batch take an hour.
+    passing = {id(row) for (row, _, _, _, reviewed), (ok_r, _, ok_e, _) in zip(work, results)
+               if reviewed and ok_r and ok_e}
+    problems_of: dict[str, list[str]] = {}
+    if passing and not a.dry_run:
+        import verification
+        # Every function is listed (quarantine rows name other functions too); each candidate's
+        # own problems count against it, the rest is tools/validate_functions.py's.
+        listed = [{'name': r[name_col], 'status': 'verified' if id(r) in passing else r[status], '_line': n + 2}
+                  for n, r in enumerate(rows[1:])]
+        problems = verification.check(ROOT, listed)
+        for row, name, *_ in work:
+            if id(row) in passing:
+                problems_of[name] = [p for p in problems if f' {name} is verified' in p]
     for (row, name, recorded, edge, reviewed), (ok_r, msg_r, ok_e, msg_e) in zip(work, results):
         if not reviewed:
             if ok_r and ok_e:
@@ -169,12 +200,7 @@ def main() -> int:
                 failed = True
             continue
         if ok_r and ok_e and not a.dry_run:
-            import verification
-            # Every function is listed (quarantine rows name other functions too), and only this
-            # one's problems count: the rest is tools/validate_functions.py's.
-            listed = [{'name': r[name_col], 'status': 'verified' if r is row else r[status], '_line': n + 2}
-                      for n, r in enumerate(rows[1:])]
-            problems = [p for p in verification.check(ROOT, listed) if f' {name} is verified' in p]
+            problems = problems_of[name]
             if problems:
                 print(f'promote: {name}: recorded {msg_r}, edge {msg_e}, but: ' + '; '.join(problems), file=sys.stderr)
                 failed = True
@@ -187,10 +213,8 @@ def main() -> int:
             print(f'promote: {name}: recorded {msg_r}, edge {msg_e}: stays edge-verified', file=sys.stderr)
             failed = True
     if changed and not a.dry_run:
-        out = io.StringIO()
-        csv.writer(out, lineterminator='\n').writerows(rows)
         with open(path, 'w', newline='') as f:
-            f.write(out.getvalue())
+            f.write(with_rows_changed(text, rows, {id(r) for r in rows if r[name_col] in changed}))
         print(f'promote: {len(changed)} verified; main regenerates progress (tools/progress_pr.py)')
     if awaiting:
         print(f'promote: {len(awaiting)} awaiting an independent review: ' + ', '.join(awaiting))

@@ -1,0 +1,13 @@
+address,name,date,reviewer,verdict,notes
+0x022ae7a0,engine_erases_subtree_resetting_callable_at_0x50_022ae7a0,2026-12-22,independent AI review session,approved,"disassembly checked; 132/132 edge cases, 8 mutants killed incl. two added on review"
+0x022ae820,engine_erases_subtree_resetting_callable_at_0x50_022ae820,2026-12-22,independent AI review session,approved,"disassembly checked; 132/132 edge cases, 8 mutants killed incl. two added on review"
+0x022ae8a0,engine_erases_subtree_resetting_callable_at_0x50_022ae8a0,2026-12-22,independent AI review session,approved,"disassembly checked; 132/132 edge cases, 8 mutants killed incl. two added on review"
+0x022aee10,engine_erases_subtree_resetting_callable_at_0x50_022aee10,2026-12-22,independent AI review session,approved,"disassembly checked; 132/132 edge cases, 8 mutants killed incl. two added on review"
+0x022aeef0,engine_erases_subtree_resetting_callable_at_0x50_022aeef0,2026-12-22,independent AI review session,approved,"disassembly checked; 132/132 edge cases, 8 mutants killed incl. two added on review"
+0x022aef70,engine_erases_subtree_resetting_callable_at_0x50_022aef70,2026-12-22,independent AI review session,approved,"disassembly checked; 132/132 edge cases, 8 mutants killed incl. two added on review"
+0x022aeff0,engine_erases_subtree_resetting_callable_at_0x50_022aeff0,2026-12-22,independent AI review session,approved,"disassembly checked; 132/132 edge cases, 8 mutants killed incl. two added on review"
+0x022af070,engine_erases_subtree_resetting_callable_at_0x50_022af070,2026-12-22,independent AI review session,approved,"disassembly checked; 132/132 edge cases, 8 mutants killed incl. two added on review"
+0x022af0f0,engine_erases_subtree_resetting_callable_at_0x50_022af0f0,2026-12-22,independent AI review session,approved,"disassembly checked; 132/132 edge cases, 8 mutants killed incl. two added on review"
+0x022af170,engine_erases_subtree_resetting_callable_at_0x50_022af170,2026-12-22,independent AI review session,approved,"disassembly checked; 132/132 edge cases, 8 mutants killed incl. two added on review"
+0x022af1f0,engine_erases_subtree_resetting_callable_at_0x50_022af1f0,2026-12-22,independent AI review session,approved,"disassembly checked; 132/132 edge cases, 8 mutants killed incl. two added on review"
+0x022af270,engine_erases_subtree_resetting_callable_at_0x50_022af270,2026-12-22,independent AI review session,approved,"disassembly checked; 132/132 edge cases, 8 mutants killed incl. two added on review"

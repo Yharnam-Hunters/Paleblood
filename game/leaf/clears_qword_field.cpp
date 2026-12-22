@@ -75,10 +75,3 @@ extern "C" void bb_leaf_clears_qword_field_0x68(ObjectWithFieldAt<offset_0x68, u
 {
     object->field = 0;
 }
-
-constexpr std::size_t offset_0x7c = 0x7cu;
-static_assert(field_is_at_offset<offset_0x7c, uint64_t>);
-extern "C" void bb_leaf_clears_qword_field_0x7c(ObjectWithFieldAt<offset_0x7c, uint64_t> *object)
-{
-    object->field = 0;
-}

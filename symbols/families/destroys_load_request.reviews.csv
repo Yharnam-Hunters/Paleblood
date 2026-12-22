@@ -1,0 +1,6 @@
+address,name,date,reviewer,verdict,notes
+0x024d8020,loading_destroys_load_request_024d8020,2026-12-22,independent AI review session,approved,destroy_request out of line; per-string allocators and empty data covered; 11 mutants killed
+0x024dca10,loading_destroys_load_request_024dca10,2026-12-22,independent AI review session,approved,destroy_request out of line; per-string allocators and empty data covered; 11 mutants killed
+0x02a6ba60,loading_destroys_load_request_02a6ba60,2026-12-22,independent AI review session,approved,destroy_request out of line; per-string allocators and empty data covered; 11 mutants killed
+0x02a6bec0,loading_destroys_load_request_02a6bec0,2026-12-22,independent AI review session,approved,destroy_request out of line; per-string allocators and empty data covered; 11 mutants killed
+0x02a6ef50,loading_destroys_load_request_02a6ef50,2026-12-22,independent AI review session,approved,destroy_request out of line; per-string allocators and empty data covered; 11 mutants killed

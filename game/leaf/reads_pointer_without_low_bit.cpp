@@ -8,27 +8,6 @@
 
 constexpr uint64_t tag_bit = 1;
 
-constexpr std::size_t offset_0x10 = 0x10u;
-static_assert(field_is_at_offset<offset_0x10, uint64_t>);
-extern "C" uint64_t bb_leaf_reads_pointer_without_low_bit_0x10(const ObjectWithFieldAt<offset_0x10, uint64_t> *object)
-{
-    return object->field & ~tag_bit;
-}
-
-constexpr std::size_t offset_0x18 = 0x18u;
-static_assert(field_is_at_offset<offset_0x18, uint64_t>);
-extern "C" uint64_t bb_leaf_reads_pointer_without_low_bit_0x18(const ObjectWithFieldAt<offset_0x18, uint64_t> *object)
-{
-    return object->field & ~tag_bit;
-}
-
-constexpr std::size_t offset_0x20 = 0x20u;
-static_assert(field_is_at_offset<offset_0x20, uint64_t>);
-extern "C" uint64_t bb_leaf_reads_pointer_without_low_bit_0x20(const ObjectWithFieldAt<offset_0x20, uint64_t> *object)
-{
-    return object->field & ~tag_bit;
-}
-
 constexpr std::size_t offset_0x30 = 0x30u;
 static_assert(field_is_at_offset<offset_0x30, uint64_t>);
 extern "C" uint64_t bb_leaf_reads_pointer_without_low_bit_0x30(const ObjectWithFieldAt<offset_0x30, uint64_t> *object)
@@ -36,23 +15,9 @@ extern "C" uint64_t bb_leaf_reads_pointer_without_low_bit_0x30(const ObjectWithF
     return object->field & ~tag_bit;
 }
 
-constexpr std::size_t offset_0x38 = 0x38u;
-static_assert(field_is_at_offset<offset_0x38, uint64_t>);
-extern "C" uint64_t bb_leaf_reads_pointer_without_low_bit_0x38(const ObjectWithFieldAt<offset_0x38, uint64_t> *object)
-{
-    return object->field & ~tag_bit;
-}
-
 constexpr std::size_t offset_0x40 = 0x40u;
 static_assert(field_is_at_offset<offset_0x40, uint64_t>);
 extern "C" uint64_t bb_leaf_reads_pointer_without_low_bit_0x40(const ObjectWithFieldAt<offset_0x40, uint64_t> *object)
-{
-    return object->field & ~tag_bit;
-}
-
-constexpr std::size_t offset_0x50 = 0x50u;
-static_assert(field_is_at_offset<offset_0x50, uint64_t>);
-extern "C" uint64_t bb_leaf_reads_pointer_without_low_bit_0x50(const ObjectWithFieldAt<offset_0x50, uint64_t> *object)
 {
     return object->field & ~tag_bit;
 }

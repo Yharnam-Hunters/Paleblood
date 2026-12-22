@@ -1,0 +1,7 @@
+address,name,date,reviewer,verdict,notes
+0x01db2d60,engine_constructs_tree_on_default_allocator_0x60_01db2d60,2026-12-22,independent AI review session,approved,disassembly checked; cases pass; all mutants killed; allocation_stops case added as suggested
+0x021fd5f0,engine_constructs_tree_on_default_allocator_0x60_021fd5f0,2026-12-22,independent AI review session,approved,disassembly checked; cases pass; all mutants killed; allocation_stops case added as suggested
+0x02b5d530,engine_constructs_tree_on_default_allocator_0x60_02b5d530,2026-12-22,independent AI review session,approved,disassembly checked; cases pass; all mutants killed; allocation_stops case added as suggested
+0x02b5d650,engine_constructs_tree_on_default_allocator_0x60_02b5d650,2026-12-22,independent AI review session,approved,disassembly checked; cases pass; all mutants killed; allocation_stops case added as suggested
+0x02da1e80,engine_constructs_tree_on_default_allocator_0x60_02da1e80,2026-12-22,independent AI review session,approved,disassembly checked; cases pass; all mutants killed; allocation_stops case added as suggested
+0x02dab6f0,engine_constructs_tree_on_default_allocator_0x60_02dab6f0,2026-12-22,independent AI review session,approved,disassembly checked; cases pass; all mutants killed; allocation_stops case added as suggested

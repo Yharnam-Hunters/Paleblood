@@ -603,8 +603,7 @@ void step_substate_register_menu(AreaBlock *block)
                                            [&](MenuKey *key) { return debug_menu_find_by_key(menu, key); });
 
     if (parent) {
-        auto *heap = reinterpret_cast<ThreadHeap *>(engine::temporary_heap::require_thread_heap());
-        engine::Allocator *allocator = &heap->allocator;
+        engine::Allocator *allocator = engine::temporary_heap::thread_allocator();
         engine::check_container_heap(allocator);
 
         engine::WideString label;

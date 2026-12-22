@@ -20,20 +20,6 @@ uint32_t leaf_reads_dword_through_pointer_at_8_0x8(const struct object_pointing_
     return object->target->field;
 }
 
-enum { offset_0x20 = 0x20 };
-struct object_with_dword_at_0x20 {
-    uint8_t unknown_before_field[offset_0x20];
-    uint32_t field;
-} __attribute__((packed));
-struct object_pointing_at_0x20 {
-    uint64_t unknown_before_pointer;
-    struct object_with_dword_at_0x20 *target;
-};
-uint32_t leaf_reads_dword_through_pointer_at_8_0x20(const struct object_pointing_at_0x20 *object)
-{
-    return object->target->field;
-}
-
 enum { offset_0x28 = 0x28 };
 struct object_with_dword_at_0x28 {
     uint8_t unknown_before_field[offset_0x28];
@@ -44,20 +30,6 @@ struct object_pointing_at_0x28 {
     struct object_with_dword_at_0x28 *target;
 };
 uint32_t leaf_reads_dword_through_pointer_at_8_0x28(const struct object_pointing_at_0x28 *object)
-{
-    return object->target->field;
-}
-
-enum { offset_0x48 = 0x48 };
-struct object_with_dword_at_0x48 {
-    uint8_t unknown_before_field[offset_0x48];
-    uint32_t field;
-} __attribute__((packed));
-struct object_pointing_at_0x48 {
-    uint64_t unknown_before_pointer;
-    struct object_with_dword_at_0x48 *target;
-};
-uint32_t leaf_reads_dword_through_pointer_at_8_0x48(const struct object_pointing_at_0x48 *object)
 {
     return object->target->field;
 }

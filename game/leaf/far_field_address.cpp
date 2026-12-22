@@ -279,6 +279,13 @@ extern "C" uint8_t *bb_leaf_far_field_address_0x178(ObjectWithFieldAt<offset_0x1
     return &object->field;
 }
 
+constexpr std::size_t offset_0x180 = 0x180u;
+static_assert(field_is_at_offset<offset_0x180, uint8_t>);
+extern "C" uint8_t *bb_leaf_far_field_address_0x180(ObjectWithFieldAt<offset_0x180, uint8_t> *object)
+{
+    return &object->field;
+}
+
 constexpr std::size_t offset_0x188 = 0x188u;
 static_assert(field_is_at_offset<offset_0x188, uint8_t>);
 extern "C" uint8_t *bb_leaf_far_field_address_0x188(ObjectWithFieldAt<offset_0x188, uint8_t> *object)
@@ -373,20 +380,6 @@ extern "C" uint8_t *bb_leaf_far_field_address_0x258(ObjectWithFieldAt<offset_0x2
 constexpr std::size_t offset_0x2a0 = 0x2a0u;
 static_assert(field_is_at_offset<offset_0x2a0, uint8_t>);
 extern "C" uint8_t *bb_leaf_far_field_address_0x2a0(ObjectWithFieldAt<offset_0x2a0, uint8_t> *object)
-{
-    return &object->field;
-}
-
-constexpr std::size_t offset_0x2a8 = 0x2a8u;
-static_assert(field_is_at_offset<offset_0x2a8, uint8_t>);
-extern "C" uint8_t *bb_leaf_far_field_address_0x2a8(ObjectWithFieldAt<offset_0x2a8, uint8_t> *object)
-{
-    return &object->field;
-}
-
-constexpr std::size_t offset_0x2c0 = 0x2c0u;
-static_assert(field_is_at_offset<offset_0x2c0, uint8_t>);
-extern "C" uint8_t *bb_leaf_far_field_address_0x2c0(ObjectWithFieldAt<offset_0x2c0, uint8_t> *object)
 {
     return &object->field;
 }
@@ -503,13 +496,6 @@ extern "C" uint8_t *bb_leaf_far_field_address_0xa98(ObjectWithFieldAt<offset_0xa
     return &object->field;
 }
 
-constexpr std::size_t offset_0xd68 = 0xd68u;
-static_assert(field_is_at_offset<offset_0xd68, uint8_t>);
-extern "C" uint8_t *bb_leaf_far_field_address_0xd68(ObjectWithFieldAt<offset_0xd68, uint8_t> *object)
-{
-    return &object->field;
-}
-
 constexpr std::size_t offset_0xdf0 = 0xdf0u;
 static_assert(field_is_at_offset<offset_0xdf0, uint8_t>);
 extern "C" uint8_t *bb_leaf_far_field_address_0xdf0(ObjectWithFieldAt<offset_0xdf0, uint8_t> *object)
@@ -538,37 +524,9 @@ extern "C" uint8_t *bb_leaf_far_field_address_0xe50(ObjectWithFieldAt<offset_0xe
     return &object->field;
 }
 
-constexpr std::size_t offset_0xf40 = 0xf40u;
-static_assert(field_is_at_offset<offset_0xf40, uint8_t>);
-extern "C" uint8_t *bb_leaf_far_field_address_0xf40(ObjectWithFieldAt<offset_0xf40, uint8_t> *object)
-{
-    return &object->field;
-}
-
 constexpr std::size_t offset_0xfb0 = 0xfb0u;
 static_assert(field_is_at_offset<offset_0xfb0, uint8_t>);
 extern "C" uint8_t *bb_leaf_far_field_address_0xfb0(ObjectWithFieldAt<offset_0xfb0, uint8_t> *object)
-{
-    return &object->field;
-}
-
-constexpr std::size_t offset_0xfe8 = 0xfe8u;
-static_assert(field_is_at_offset<offset_0xfe8, uint8_t>);
-extern "C" uint8_t *bb_leaf_far_field_address_0xfe8(ObjectWithFieldAt<offset_0xfe8, uint8_t> *object)
-{
-    return &object->field;
-}
-
-constexpr std::size_t offset_0xff0 = 0xff0u;
-static_assert(field_is_at_offset<offset_0xff0, uint8_t>);
-extern "C" uint8_t *bb_leaf_far_field_address_0xff0(ObjectWithFieldAt<offset_0xff0, uint8_t> *object)
-{
-    return &object->field;
-}
-
-constexpr std::size_t offset_0x1168 = 0x1168u;
-static_assert(field_is_at_offset<offset_0x1168, uint8_t>);
-extern "C" uint8_t *bb_leaf_far_field_address_0x1168(ObjectWithFieldAt<offset_0x1168, uint8_t> *object)
 {
     return &object->field;
 }
@@ -611,27 +569,6 @@ extern "C" uint8_t *bb_leaf_far_field_address_0x2bb8(ObjectWithFieldAt<offset_0x
 constexpr std::size_t offset_0x14010 = 0x14010u;
 static_assert(field_is_at_offset<offset_0x14010, uint8_t>);
 extern "C" uint8_t *bb_leaf_far_field_address_0x14010(ObjectWithFieldAt<offset_0x14010, uint8_t> *object)
-{
-    return &object->field;
-}
-
-constexpr std::size_t offset_0x2ca38 = 0x2ca38u;
-static_assert(field_is_at_offset<offset_0x2ca38, uint8_t>);
-extern "C" uint8_t *bb_leaf_far_field_address_0x2ca38(ObjectWithFieldAt<offset_0x2ca38, uint8_t> *object)
-{
-    return &object->field;
-}
-
-constexpr std::size_t offset_0x2cb18 = 0x2cb18u;
-static_assert(field_is_at_offset<offset_0x2cb18, uint8_t>);
-extern "C" uint8_t *bb_leaf_far_field_address_0x2cb18(ObjectWithFieldAt<offset_0x2cb18, uint8_t> *object)
-{
-    return &object->field;
-}
-
-constexpr std::size_t offset_0x2ccd8 = 0x2ccd8u;
-static_assert(field_is_at_offset<offset_0x2ccd8, uint8_t>);
-extern "C" uint8_t *bb_leaf_far_field_address_0x2ccd8(ObjectWithFieldAt<offset_0x2ccd8, uint8_t> *object)
 {
     return &object->field;
 }

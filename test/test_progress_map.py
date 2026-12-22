@@ -30,6 +30,7 @@ def synthetic_tree(root: str) -> None:
     write(root, 'symbols/source_files.csv', 'address,last,functions,bytes,library,file,evidence,confidence\n'
           '0x00400000,0x00401000,2,4000,engine,,range,low\n'
           '0x00402000,0x00403000,2,2500,havok,Common/a.cpp,direct,high\n')
+    write(root, 'game/library_scope.csv', 'library,scope,notes\nengine,engine,\nhavok,proprietary,\n')
     write(root, 'symbols/functions.csv', 'address,size,name,system,status,notes\n'
           '0x00401000,3000,sys_big,sys,verified,\n'
           '0x00403000,500,sys_small,sys,replaced,\n'
@@ -76,15 +77,26 @@ class Synthetic(unittest.TestCase):
         for name, svg in out.items():
             ET.fromstring(svg)  # well-formed XML
             self.assertLess(len(svg.encode()), 200_000, name)
-        self.assertIn('Functions verified: 16.67% (1/6)', out[progress_map.MAP])
-        self.assertIn('functions verified: 16.67% (1)', out['badge-verified.svg'])
+        # the headline counts the engine's scope (the engine and unattributed code), not Havok
+        self.assertIn('Engine and game code verified: 25.00% (1/4 functions)', out[progress_map.MAP])
+        self.assertIn('All functions: 16.67% verified (1/6)', out[progress_map.MAP])
+        self.assertIn('engine functions verified: 25.00% (1)', out['badge-verified.svg'])
         self.assertIn('+1 functions', out['badge-week.svg'])
 
     def test_every_block_has_a_tooltip(self):
         tree = ET.fromstring(progress_map.render_all(self.root)[progress_map.MAP])
         titles = [t.text for t in tree.iter(f'{SVG}title')]
-        for name in ('Engine', 'Havok', 'not attributed to a library'):
+        for name in ('Engine', 'Havok', 'Library not identified yet'):
             self.assertTrue(any(name in t for t in titles), name)
+
+    def test_proprietary_libraries_are_muted_and_the_engine_is_split_by_area(self):
+        svg = progress_map.render_all(self.root)[progress_map.MAP]
+        self.assertIn('Havok: 0/2 functions verified (0.00%), 1 replaced; 2.5 KB of code. Licensed middleware: '
+                      'stays original', svg)
+        self.assertIn('fill="url(#kept)"', svg)
+        self.assertIn('Engine, source file unknown', svg)
+        blocks = progress_map.library_totals(self.root, progress_map.status_rows(self.root), areas=True)
+        self.assertEqual(set(blocks), {'engine:', 'havok', ''})
 
     def test_no_text_leaves_the_canvas_without_the_names_table(self):
         for text, left, right in text_extents(progress_map.render_all(self.root)[progress_map.MAP]):
@@ -134,9 +146,11 @@ class Text(unittest.TestCase):
         with tempfile.TemporaryDirectory() as empty:
             names = progress_map.Names(empty)
         self.assertEqual(names.name('sce-gnmx'), 'Sce Gnmx')
-        self.assertEqual(names.short(''), 'Unattributed')
+        self.assertEqual(names.short(''), 'Library unknown')
+        self.assertEqual(names.name('engine:Dir/Sub'), 'Engine: Dir/Sub')
+        self.assertEqual(names.short('engine:'), 'Source file unknown')
         groups = names.groups(['engine', 'havok', ''])
-        self.assertEqual([g[0] for g in groups], ['Libraries', 'Code not attributed to a library yet'])
+        self.assertEqual([g[0] for g in groups], ['Libraries', 'Library not identified yet (counted as engine)'])
 
 
 class Layout(unittest.TestCase):
@@ -156,14 +170,19 @@ class Layout(unittest.TestCase):
             self.assertAlmostEqual(a / sum(inner), s / sum(sizes), places=6)
         self.assertAlmostEqual(regions[-1][1] + regions[-1][3], 560, places=6)
 
-    def test_cell_counts_round_but_never_hide_replaced_bytes(self):
-        lib = {'bytes': 10_000, 'verified_bytes': 1, 'replaced_bytes': 2}
+    def test_a_small_stacked_group_keeps_a_minimum_height(self):
+        regions = progress_map.group_regions([700, 300, 1], 0, 0, 976, 560, 22, 10, 40)
+        self.assertAlmostEqual(regions[2][3] - 22, 40, places=6)
+        self.assertAlmostEqual(regions[-1][1] + regions[-1][3], 560, places=6)
+
+    def test_cell_counts_round_but_never_hide_replaced_functions(self):
+        lib = {'functions': 10_000, 'verified': 1, 'replaced': 2}
         self.assertEqual(progress_map.cell_counts(lib, 100), (1, 0))
-        lib = {'bytes': 10_000, 'verified_bytes': 0, 'replaced_bytes': 2}
+        lib = {'functions': 10_000, 'verified': 0, 'replaced': 2}
         self.assertEqual(progress_map.cell_counts(lib, 100), (0, 1))
-        lib = {'bytes': 10_000, 'verified_bytes': 2500, 'replaced_bytes': 5000}
+        lib = {'functions': 10_000, 'verified': 2500, 'replaced': 5000}
         self.assertEqual(progress_map.cell_counts(lib, 100), (25, 25))
-        lib = {'bytes': 10_000, 'verified_bytes': 10_000, 'replaced_bytes': 10_000}
+        lib = {'functions': 10_000, 'verified': 10_000, 'replaced': 10_000}
         self.assertEqual(progress_map.cell_counts(lib, 100), (100, 0))
 
     def test_cell_runs_cover_exactly_the_cells(self):

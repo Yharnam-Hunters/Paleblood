@@ -327,16 +327,6 @@ uint64_t leaf_reads_far_qword_field_0x1a0(const struct object_with_qword_at_0x1a
     return object->field;
 }
 
-enum { offset_0x1a8 = 0x1a8 };
-struct object_with_qword_at_0x1a8 {
-    uint8_t unknown_before_field[offset_0x1a8];
-    uint64_t field;
-} __attribute__((packed));
-uint64_t leaf_reads_far_qword_field_0x1a8(const struct object_with_qword_at_0x1a8 *object)
-{
-    return object->field;
-}
-
 enum { offset_0x1b0 = 0x1b0 };
 struct object_with_qword_at_0x1b0 {
     uint8_t unknown_before_field[offset_0x1b0];
@@ -417,16 +407,6 @@ uint64_t leaf_reads_far_qword_field_0x200(const struct object_with_qword_at_0x20
     return object->field;
 }
 
-enum { offset_0x205 = 0x205 };
-struct object_with_qword_at_0x205 {
-    uint8_t unknown_before_field[offset_0x205];
-    uint64_t field;
-} __attribute__((packed));
-uint64_t leaf_reads_far_qword_field_0x205(const struct object_with_qword_at_0x205 *object)
-{
-    return object->field;
-}
-
 enum { offset_0x208 = 0x208 };
 struct object_with_qword_at_0x208 {
     uint8_t unknown_before_field[offset_0x208];
@@ -477,66 +457,6 @@ uint64_t leaf_reads_far_qword_field_0x248(const struct object_with_qword_at_0x24
     return object->field;
 }
 
-enum { offset_0x260 = 0x260 };
-struct object_with_qword_at_0x260 {
-    uint8_t unknown_before_field[offset_0x260];
-    uint64_t field;
-} __attribute__((packed));
-uint64_t leaf_reads_far_qword_field_0x260(const struct object_with_qword_at_0x260 *object)
-{
-    return object->field;
-}
-
-enum { offset_0x268 = 0x268 };
-struct object_with_qword_at_0x268 {
-    uint8_t unknown_before_field[offset_0x268];
-    uint64_t field;
-} __attribute__((packed));
-uint64_t leaf_reads_far_qword_field_0x268(const struct object_with_qword_at_0x268 *object)
-{
-    return object->field;
-}
-
-enum { offset_0x270 = 0x270 };
-struct object_with_qword_at_0x270 {
-    uint8_t unknown_before_field[offset_0x270];
-    uint64_t field;
-} __attribute__((packed));
-uint64_t leaf_reads_far_qword_field_0x270(const struct object_with_qword_at_0x270 *object)
-{
-    return object->field;
-}
-
-enum { offset_0x278 = 0x278 };
-struct object_with_qword_at_0x278 {
-    uint8_t unknown_before_field[offset_0x278];
-    uint64_t field;
-} __attribute__((packed));
-uint64_t leaf_reads_far_qword_field_0x278(const struct object_with_qword_at_0x278 *object)
-{
-    return object->field;
-}
-
-enum { offset_0x280 = 0x280 };
-struct object_with_qword_at_0x280 {
-    uint8_t unknown_before_field[offset_0x280];
-    uint64_t field;
-} __attribute__((packed));
-uint64_t leaf_reads_far_qword_field_0x280(const struct object_with_qword_at_0x280 *object)
-{
-    return object->field;
-}
-
-enum { offset_0x288 = 0x288 };
-struct object_with_qword_at_0x288 {
-    uint8_t unknown_before_field[offset_0x288];
-    uint64_t field;
-} __attribute__((packed));
-uint64_t leaf_reads_far_qword_field_0x288(const struct object_with_qword_at_0x288 *object)
-{
-    return object->field;
-}
-
 enum { offset_0x2b0 = 0x2b0 };
 struct object_with_qword_at_0x2b0 {
     uint8_t unknown_before_field[offset_0x2b0];
@@ -563,36 +483,6 @@ struct object_with_qword_at_0x308 {
     uint64_t field;
 } __attribute__((packed));
 uint64_t leaf_reads_far_qword_field_0x308(const struct object_with_qword_at_0x308 *object)
-{
-    return object->field;
-}
-
-enum { offset_0x350 = 0x350 };
-struct object_with_qword_at_0x350 {
-    uint8_t unknown_before_field[offset_0x350];
-    uint64_t field;
-} __attribute__((packed));
-uint64_t leaf_reads_far_qword_field_0x350(const struct object_with_qword_at_0x350 *object)
-{
-    return object->field;
-}
-
-enum { offset_0x358 = 0x358 };
-struct object_with_qword_at_0x358 {
-    uint8_t unknown_before_field[offset_0x358];
-    uint64_t field;
-} __attribute__((packed));
-uint64_t leaf_reads_far_qword_field_0x358(const struct object_with_qword_at_0x358 *object)
-{
-    return object->field;
-}
-
-enum { offset_0x360 = 0x360 };
-struct object_with_qword_at_0x360 {
-    uint8_t unknown_before_field[offset_0x360];
-    uint64_t field;
-} __attribute__((packed));
-uint64_t leaf_reads_far_qword_field_0x360(const struct object_with_qword_at_0x360 *object)
 {
     return object->field;
 }
@@ -927,26 +817,6 @@ uint64_t leaf_reads_far_qword_field_0xae8(const struct object_with_qword_at_0xae
     return object->field;
 }
 
-enum { offset_0xb48 = 0xb48 };
-struct object_with_qword_at_0xb48 {
-    uint8_t unknown_before_field[offset_0xb48];
-    uint64_t field;
-} __attribute__((packed));
-uint64_t leaf_reads_far_qword_field_0xb48(const struct object_with_qword_at_0xb48 *object)
-{
-    return object->field;
-}
-
-enum { offset_0xb50 = 0xb50 };
-struct object_with_qword_at_0xb50 {
-    uint8_t unknown_before_field[offset_0xb50];
-    uint64_t field;
-} __attribute__((packed));
-uint64_t leaf_reads_far_qword_field_0xb50(const struct object_with_qword_at_0xb50 *object)
-{
-    return object->field;
-}
-
 enum { offset_0xdf0 = 0xdf0 };
 struct object_with_qword_at_0xdf0 {
     uint8_t unknown_before_field[offset_0xdf0];
@@ -987,32 +857,12 @@ uint64_t leaf_reads_far_qword_field_0x1820(const struct object_with_qword_at_0x1
     return object->field;
 }
 
-enum { offset_0x23f8 = 0x23f8 };
-struct object_with_qword_at_0x23f8 {
-    uint8_t unknown_before_field[offset_0x23f8];
-    uint64_t field;
-} __attribute__((packed));
-uint64_t leaf_reads_far_qword_field_0x23f8(const struct object_with_qword_at_0x23f8 *object)
-{
-    return object->field;
-}
-
 enum { offset_0x35f8 = 0x35f8 };
 struct object_with_qword_at_0x35f8 {
     uint8_t unknown_before_field[offset_0x35f8];
     uint64_t field;
 } __attribute__((packed));
 uint64_t leaf_reads_far_qword_field_0x35f8(const struct object_with_qword_at_0x35f8 *object)
-{
-    return object->field;
-}
-
-enum { offset_0x7dc8 = 0x7dc8 };
-struct object_with_qword_at_0x7dc8 {
-    uint8_t unknown_before_field[offset_0x7dc8];
-    uint64_t field;
-} __attribute__((packed));
-uint64_t leaf_reads_far_qword_field_0x7dc8(const struct object_with_qword_at_0x7dc8 *object)
 {
     return object->field;
 }
@@ -1043,16 +893,6 @@ struct object_with_qword_at_0xdc20 {
     uint64_t field;
 } __attribute__((packed));
 uint64_t leaf_reads_far_qword_field_0xdc20(const struct object_with_qword_at_0xdc20 *object)
-{
-    return object->field;
-}
-
-enum { offset_0x2ccd0 = 0x2ccd0 };
-struct object_with_qword_at_0x2ccd0 {
-    uint8_t unknown_before_field[offset_0x2ccd0];
-    uint64_t field;
-} __attribute__((packed));
-uint64_t leaf_reads_far_qword_field_0x2ccd0(const struct object_with_qword_at_0x2ccd0 *object)
 {
     return object->field;
 }

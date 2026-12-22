@@ -6,13 +6,6 @@
 
 #include "object_field.h"
 
-constexpr std::size_t offset_0xbe = 0xbeu;
-static_assert(field_is_at_offset<offset_0xbe, uint16_t>);
-extern "C" void bb_leaf_writes_far_word_field_0xbe(ObjectWithFieldAt<offset_0xbe, uint16_t> *object, uint16_t value)
-{
-    object->field = value;
-}
-
 constexpr std::size_t offset_0x114 = 0x114u;
 static_assert(field_is_at_offset<offset_0x114, uint16_t>);
 extern "C" void bb_leaf_writes_far_word_field_0x114(ObjectWithFieldAt<offset_0x114, uint16_t> *object, uint16_t value)

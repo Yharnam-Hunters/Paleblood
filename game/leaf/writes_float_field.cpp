@@ -6,13 +6,6 @@
 
 #include "object_field.h"
 
-constexpr std::size_t offset_0x4 = 0x4u;
-static_assert(field_is_at_offset<offset_0x4, float>);
-extern "C" void bb_leaf_writes_float_field_0x4(ObjectWithFieldAt<offset_0x4, float> *object, float value)
-{
-    object->field = value;
-}
-
 constexpr std::size_t offset_0x8 = 0x8u;
 static_assert(field_is_at_offset<offset_0x8, float>);
 extern "C" void bb_leaf_writes_float_field_0x8(ObjectWithFieldAt<offset_0x8, float> *object, float value)
@@ -100,13 +93,6 @@ extern "C" void bb_leaf_writes_float_field_0x34(ObjectWithFieldAt<offset_0x34, f
 constexpr std::size_t offset_0x38 = 0x38u;
 static_assert(field_is_at_offset<offset_0x38, float>);
 extern "C" void bb_leaf_writes_float_field_0x38(ObjectWithFieldAt<offset_0x38, float> *object, float value)
-{
-    object->field = value;
-}
-
-constexpr std::size_t offset_0x3c = 0x3cu;
-static_assert(field_is_at_offset<offset_0x3c, float>);
-extern "C" void bb_leaf_writes_float_field_0x3c(ObjectWithFieldAt<offset_0x3c, float> *object, float value)
 {
     object->field = value;
 }

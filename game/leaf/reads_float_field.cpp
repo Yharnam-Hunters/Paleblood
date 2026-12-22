@@ -97,37 +97,9 @@ extern "C" float bb_leaf_reads_float_field_0x38(const ObjectWithFieldAt<offset_0
     return object->field;
 }
 
-constexpr std::size_t offset_0x3c = 0x3cu;
-static_assert(field_is_at_offset<offset_0x3c, float>);
-extern "C" float bb_leaf_reads_float_field_0x3c(const ObjectWithFieldAt<offset_0x3c, float> *object)
-{
-    return object->field;
-}
-
-constexpr std::size_t offset_0x40 = 0x40u;
-static_assert(field_is_at_offset<offset_0x40, float>);
-extern "C" float bb_leaf_reads_float_field_0x40(const ObjectWithFieldAt<offset_0x40, float> *object)
-{
-    return object->field;
-}
-
 constexpr std::size_t offset_0x4c = 0x4cu;
 static_assert(field_is_at_offset<offset_0x4c, float>);
 extern "C" float bb_leaf_reads_float_field_0x4c(const ObjectWithFieldAt<offset_0x4c, float> *object)
-{
-    return object->field;
-}
-
-constexpr std::size_t offset_0x54 = 0x54u;
-static_assert(field_is_at_offset<offset_0x54, float>);
-extern "C" float bb_leaf_reads_float_field_0x54(const ObjectWithFieldAt<offset_0x54, float> *object)
-{
-    return object->field;
-}
-
-constexpr std::size_t offset_0x5c = 0x5cu;
-static_assert(field_is_at_offset<offset_0x5c, float>);
-extern "C" float bb_leaf_reads_float_field_0x5c(const ObjectWithFieldAt<offset_0x5c, float> *object)
 {
     return object->field;
 }

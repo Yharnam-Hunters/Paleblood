@@ -14,11 +14,6 @@ pointers that are buffers, null or all bits; sizes 0, 1, 8, odd, large and all b
 resets_with_0x02c375e0_and_returns_object: an object, null and a large value, with 0x02c375e0
 answering something else than the object (the object itself is returned).
 
-releases_value_at_0x8_with_0x005c14d0_then_clears_kind: a holder whose +0x8 points at a value
-with kinds 0, 5, 9, 12 and 0xff (the release sees the kind before it is cleared), and releases
-that move or clear the holder's +0x8 or rewrite the kind (the value is read once, before the
-release, and its kind cleared after).
-
 equals_by_kind_and_16_bytes_at_0x10: two objects whose slot 0 answers kinds that are equal,
 differ, or differ only above the low byte; memcmp answers 0, 1, -1 and values whose low 32 bits
 are 0; one object passed twice; and kind calls that replace the second object's table or either
@@ -30,7 +25,6 @@ ALLOCATOR_GLOBAL = 0x05ac8288
 ALLOCATE = '0x02fa1b80'
 SIZED_FREE = '0x02fa1c20'
 RESET = '0x02c375e0'
-RELEASE = '0x005c14d0'
 KIND_FIRST = '0x00500600'   # what the first object's slot 0 points at
 KIND_SECOND = '0x00500620'  # the second object's slot 0
 KIND_OTHER = '0x00500640'   # the slot 0 of a table a kind call installs
@@ -40,8 +34,6 @@ FIXED_SIZE = 8
 KEY = 0x10
 KEY_SIZE = 16
 SECOND = 0x40  # where the second object lives in the block
-VALUE_FIELD = 0x8
-HOLDER = 0x20  # where the holder lives in the block that also holds the value
 
 
 def _pattern(size: int, seed: int) -> str:
@@ -126,37 +118,6 @@ def reset_cases(address: str, value: int | None) -> list[dict]:
              'buffers': {'object': {'size': 0x20, 'bytes': _pattern(0x20, 7)}}, 'memory': [], 'imports': [],
              'stubs': [{'address': RESET, 'argc': 1, 'ret': ret}]}
             for cid, obj, ret in rows]
-
-
-# releases_value_at_0x8_with_0x005c14d0_then_clears_kind: the value at block+0 and the holder at
-# block+0x20, so the release (given the value) can rewrite the holder's +0x8 through its argument.
-def _release_case(address: str, cid: str, kind: int, change: str | None = None) -> dict:
-    stub = {'address': RELEASE, 'argc': 1, 'ret': '0x5a5a5a5a5a5a5a5a',
-            'argmem': [{'arg': 0, 'offset': 0, 'size': 0x10}]}
-    field = HOLDER + VALUE_FIELD
-    if change == 'move':
-        stub['writes'] = [{'arg': 0, 'offset': field, 'pointer': 'other'}]
-    elif change == 'clear':
-        stub['writes'] = [{'arg': 0, 'offset': field, 'bytes': _qword(0)}]
-    elif change == 'kind':
-        stub['writes'] = [{'arg': 0, 'offset': 0, 'bytes': '07'}]
-    elif change == 'move_and_kind':
-        stub['writes'] = [{'arg': 0, 'offset': field, 'pointer': 'other'}, {'arg': 0, 'offset': 1, 'bytes': 'a5a5'}]
-    return {'schema': 1, 'address': address, 'id': cid, 'returns': 'void', 'args': {'rdi': f'buf:block+{HOLDER:#x}'},
-            'buffers': {'block': {'size': 0x40, 'bytes': _pattern(0x40, 9)},
-                        'other': {'size': 0x10, 'bytes': _pattern(0x10, 11)}},
-            'memory': [{'addr': 'buf:block+0x0', 'bytes': f'{kind:02x}'},
-                       {'addr': f'buf:block+{field:#x}', 'pointer': 'block'}],
-            'imports': [], 'stubs': [stub]}
-
-
-def release_cases(address: str, value: int | None) -> list[dict]:
-    return [_release_case(address, 'kind_0', 0), _release_case(address, 'kind_5', 5),
-            _release_case(address, 'kind_9', 9), _release_case(address, 'kind_12', 12),
-            _release_case(address, 'kind_all_bits', 0xff), _release_case(address, 'release_moves_value', 9, 'move'),
-            _release_case(address, 'release_clears_holder', 6, 'clear'),
-            _release_case(address, 'release_rewrites_kind', 10, 'kind'),
-            _release_case(address, 'release_moves_and_rewrites', 8, 'move_and_kind')]
 
 
 # equals_by_kind_and_16_bytes_at_0x10: the two objects share one block (first at FIRST, second at

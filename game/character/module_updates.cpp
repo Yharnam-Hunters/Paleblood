@@ -25,6 +25,7 @@
 #include "../engine/scalar.h"
 #include "../engine/temporary_heap.h"
 #include "../engine/wide_string.h"
+#include "../engine/wide_string_format.h"
 #include "../frame_timing/frame_time.h"
 #include "anim_events.h"
 #include "runtime/original.h"
@@ -275,14 +276,7 @@ static_assert(offsetof(AiDisplayModule, first_marker) == 0x18 && offsetof(AiDisp
 static_assert(offsetof(AiDisplayModule, character) == 0x30);
 constexpr int32_t no_display_mode = 0;
 
-// The thread's heap (thread-local): its allocator is an object at +0x28.
-struct ThreadHeap {
-    uint8_t unknown_0x00[0x28];
-    engine::Allocator allocator;
-};
-static_assert(offsetof(ThreadHeap, allocator) == 0x28);
-
-RT_ORIGINAL(0x02b62d00, wide_string_format, void(engine::WideString *, const char16_t *format, ...));
+using engine::wide_string_format;
 RT_ORIGINAL(0x01e19f60, fire_named_event, void(AnimEvents *, const char16_t *name));
 RT_GLOBAL(0x04d92c54, event_name_format, const char16_t);
 RT_GLOBAL(0x0552838c, refill_per_second, const int32_t);
@@ -290,12 +284,7 @@ RT_ORIGINAL(0x01cd9390, ai_display_ready, bool(AiDisplayModule *));
 RT_ORIGINAL(0x016334b0, ai_debug_set_position, void(AiDisplayModule *, Position *, Position *, int32_t mode));
 RT_ORIGINAL(0x0221ff70, point_at_markers, void(MarkerObject *, const Marker *from, const Marker *to));
 
-engine::Allocator *thread_allocator()
-{
-    auto &slot = engine::temporary_heap::thread_heap();
-    if (!slot) engine::temporary_heap::create_for_thread();
-    return &reinterpret_cast<ThreadHeap *>(engine::temporary_heap::thread_heap())->allocator;
-}
+using engine::temporary_heap::thread_allocator;
 
 bool event_suppressed(const ChrIns *chr, const ChrModules *modules)
 {

@@ -1,0 +1,13 @@
+library,scope,notes
+engine,engine,"FromSoftware's engine and game code: the completion target"
+zlib,open-source,matched as whole blocks from the credited upstream source
+libpng,open-source,matched as whole blocks from the credited upstream source
+libjpeg,open-source,matched as whole blocks from the credited upstream source
+pcre,open-source,matched as whole blocks from the credited upstream source
+expat,open-source,matched as whole blocks from the credited upstream source
+havok,proprietary,"licensed middleware: stays original code (CONTRIBUTING.md, What is in scope)"
+havokscript,proprietary,"licensed middleware: stays original code (CONTRIBUTING.md, What is in scope)"
+scaleform,proprietary,"licensed middleware: stays original code (CONTRIBUTING.md, What is in scope)"
+fmod,proprietary,"licensed middleware: stays original code (CONTRIBUTING.md, What is in scope)"
+yebis,proprietary,"licensed middleware: stays original code (CONTRIBUTING.md, What is in scope)"
+sce-gnmx,proprietary,"Sony SDK library: stays original code (CONTRIBUTING.md, What is in scope)"

@@ -70,7 +70,7 @@ using FreeBlock = void(void *block);
 RT_GLOBAL(0x056c45d0, free_block, FreeBlock *const);
 
 // destroys_with_0x0139bf90_then_deletes
-RT_ORIGINAL(0x0139bf90, destroy_object, void(void *));
+RT_ORIGINAL(0x0139bf90, destroy_0x0139bf90, void(void *));
 RT_ORIGINAL(0x02fbe588, operator_delete, void(void *));
 
 // clears_0x28_and_passes_0x18_to_0x027286b0
@@ -112,7 +112,7 @@ extern "C" void bb_engine_adopts_buffer_at_0x10_after_slot_0x78(BufferHolder *ho
 
 extern "C" void bb_engine_destroys_with_0x0139bf90_then_deletes(void *object)
 {
-    destroy_object(object);
+    destroy_0x0139bf90(object);
     operator_delete(object);
 }
 
