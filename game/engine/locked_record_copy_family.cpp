@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// copies_0x90_byte_record_at_0x38_under_lock_at_0x20 (symbols/families.csv): the copies of one
-// setter. The object holds a lock at +0x20 (an object with a vtable) and a 0x90-byte record at
-// +0x38. The setter calls the lock's slot 0x18 with -1, copies the record its argument points at,
-// then calls slot 0x28 through the vtable read again. The slots are named lock and unlock from this
-// use only; the record's layout (two 64-byte members and a vector) is in the matching source,
-// game/matching/engine/copies_0x90_byte_record_at_0x38_under_lock_at_0x20.c.
+// copies_0x90_byte_record_at_0x38_under_lock_at_0x20 and fills_row_of_6x6_floats_at_0x38_under_lock_at_0x20
+// (symbols/families.csv): the copies of two setters of one class. The object holds a lock at +0x20
+// (an object with a vtable) and a 0x90-byte record at +0x38: a table of 6 rows of 6 floats, as the
+// row fill shows. Each setter calls the lock's slot 0x18 with -1, changes the record, then calls
+// slot 0x28 through the vtable read again. The slots are named lock and unlock from this use only.
+// The copy setter copies the record its argument points at; the fill setter stores one float in
+// every column of one row.
 #include <cstddef>
 #include <cstdint>
 
@@ -24,9 +25,13 @@ struct Lock {
     const LockVtable *vtable;
 };
 
+constexpr uint32_t table_rows = 6;
+constexpr uint32_t table_columns = 6;
+
 struct Record {
-    uint8_t unknown_0x00[0x90];
+    float values[table_rows * table_columns];
 };
+static_assert(sizeof(Record) == 0x90);
 
 struct LockedRecord {
     uint8_t unknown_0x00[0x20];
@@ -44,5 +49,15 @@ extern "C" void bb_engine_copies_0x90_byte_record_at_0x38_under_lock_at_0x20(Loc
 {
     object->lock.vtable->lock(&object->lock, lock_argument);
     object->record = *source;
+    object->lock.vtable->unlock(&object->lock);
+}
+
+// The row's first index is computed in 32 bits, as the original does.
+extern "C" void bb_engine_fills_row_of_6x6_floats_at_0x38_under_lock_at_0x20(LockedRecord *object, uint32_t row, float value)
+{
+    object->lock.vtable->lock(&object->lock, lock_argument);
+    const uint32_t first = row * table_columns;
+    for (uint32_t column = 0; column < table_columns; column++)
+        object->record.values[first + column] = value;
     object->lock.vtable->unlock(&object->lock);
 }
