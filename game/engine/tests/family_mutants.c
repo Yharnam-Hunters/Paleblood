@@ -3872,3 +3872,363 @@ void bb_mutant_callable_tree_allocator_early(uint8_t *tree, uint8_t *node)
 {
     mutant_tree_erase(tree, node, MUTANT_TREE_ALLOCATOR_EARLY);
 }
+
+
+/* Keyed table writers (game/engine/keyed_table_writer.h). */
+struct mutant_offset_writer {
+    uint8_t swap_bytes;
+    uint8_t unknown_0x01[0x7];
+    uint8_t *base;
+    uint64_t *relocations;
+    uint32_t relocation_count;
+};
+
+struct mutant_keyed_table {
+    uint8_t unknown_0x00[0x8];
+    uint8_t *keys;
+    uint8_t *values;
+    int32_t key_count;
+};
+
+struct mutant_keyed_layout {
+    int value_words;
+    int values_per_key;
+    int extra_values;
+};
+
+enum mutant_keyed_fault { MUTANT_KEYED_NONE, MUTANT_KEYED_COUNT_ONCE, MUTANT_KEYED_VALUE_COUNT_LATE,
+                          MUTANT_KEYED_FLAG_ONCE, MUTANT_KEYED_NO_POINTER_SWAP, MUTANT_KEYED_RELOCATES_TARGET };
+
+enum { MUTANT_KEYED_WORD_BYTES = 4 };
+
+static void mutant_keyed_reverse_word(void *word)
+{
+    uint32_t value;
+    __builtin_memcpy(&value, word, sizeof value);
+    value = __builtin_bswap32(value);
+    __builtin_memcpy(word, &value, sizeof value);
+}
+
+static _Bool mutant_keyed_swapping(const struct mutant_offset_writer *writer, enum mutant_keyed_fault fault,
+                                   _Bool swap_at_start)
+{
+    return fault == MUTANT_KEYED_FLAG_ONCE ? swap_at_start : writer->swap_bytes != 0;
+}
+
+static void mutant_keyed_relocate(struct mutant_offset_writer *writer, uint8_t **field, enum mutant_keyed_fault fault,
+                                  _Bool swap_at_start)
+{
+    uint8_t *base = writer->base;
+    uint64_t recorded = (uint64_t)((uint8_t *)field - base);
+    if (fault == MUTANT_KEYED_RELOCATES_TARGET)
+        recorded = (uint64_t)(*field - base);
+    *field = (uint8_t *)(uintptr_t)(*field - base);
+    writer->relocations[writer->relocation_count++] = recorded;
+    if (fault != MUTANT_KEYED_NO_POINTER_SWAP && mutant_keyed_swapping(writer, fault, swap_at_start)) {
+        uint64_t value;
+        __builtin_memcpy(&value, field, sizeof value);
+        value = __builtin_bswap64(value);
+        __builtin_memcpy(field, &value, sizeof value);
+    }
+}
+
+static _Bool mutant_keyed_write(struct mutant_offset_writer *writer, struct mutant_keyed_table *table,
+                                struct mutant_keyed_layout layout, enum mutant_keyed_fault fault)
+{
+    const _Bool swap_at_start = writer->swap_bytes != 0;
+    uint8_t *keys = table->keys;
+    if (keys)
+        mutant_keyed_relocate(writer, &table->keys, fault, swap_at_start);
+    const int32_t first_count = table->key_count;
+    for (int i = 0; i < (fault == MUTANT_KEYED_COUNT_ONCE ? first_count : table->key_count); ++i) {
+        if (mutant_keyed_swapping(writer, fault, swap_at_start))
+            mutant_keyed_reverse_word(keys + i * MUTANT_KEYED_WORD_BYTES);
+    }
+    int value_count = table->key_count * layout.values_per_key + layout.extra_values;
+    uint8_t *values = table->values;
+    if (values)
+        mutant_keyed_relocate(writer, &table->values, fault, swap_at_start);
+    if (fault == MUTANT_KEYED_VALUE_COUNT_LATE) {
+        /* Read through memory: the relocation, a uint64_t store, may have written the count. */
+        int32_t late_count;
+        __builtin_memcpy(&late_count, &table->key_count, sizeof late_count);
+        value_count = late_count * layout.values_per_key + layout.extra_values;
+    }
+    for (int i = 0; i < value_count; ++i) {
+        if (!mutant_keyed_swapping(writer, fault, swap_at_start))
+            continue;
+        for (int word = 0; word < layout.value_words; ++word)
+            mutant_keyed_reverse_word(values + (i * layout.value_words + word) * MUTANT_KEYED_WORD_BYTES);
+    }
+    if (mutant_keyed_swapping(writer, fault, swap_at_start))
+        mutant_keyed_reverse_word(&table->key_count);
+    return 1;
+}
+
+static const struct mutant_keyed_layout MUTANT_KEYED_WORDS = { 1, 1, 0 };
+
+/* Reads the key count once instead of after every key. */
+_Bool bb_mutant_keyed_words_count_once(void *unused_self, struct mutant_offset_writer *writer,
+                                       struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_WORDS, MUTANT_KEYED_COUNT_ONCE);
+}
+
+/* Takes the value count after relocating the values pointer. */
+_Bool bb_mutant_keyed_words_value_count_late(void *unused_self, struct mutant_offset_writer *writer,
+                                             struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_WORDS, MUTANT_KEYED_VALUE_COUNT_LATE);
+}
+
+/* Reads the byte-order flag once, at the start. */
+_Bool bb_mutant_keyed_words_flag_once(void *unused_self, struct mutant_offset_writer *writer,
+                                      struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_WORDS, MUTANT_KEYED_FLAG_ONCE);
+}
+
+/* Leaves the relocated pointers in the native byte order. */
+_Bool bb_mutant_keyed_words_no_pointer_swap(void *unused_self, struct mutant_offset_writer *writer,
+                                            struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_WORDS, MUTANT_KEYED_NO_POINTER_SWAP);
+}
+
+/* Records the pointer target's offset instead of the pointer's own. */
+_Bool bb_mutant_keyed_words_relocates_target(void *unused_self, struct mutant_offset_writer *writer,
+                                             struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_WORDS, MUTANT_KEYED_RELOCATES_TARGET);
+}
+
+static const struct mutant_keyed_layout MUTANT_KEYED_RECORDS = { 1, 1, 0 };
+
+/* Reads the key count once instead of after every key. */
+_Bool bb_mutant_keyed_records_count_once(void *unused_self, struct mutant_offset_writer *writer,
+                                         struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS, MUTANT_KEYED_COUNT_ONCE);
+}
+
+/* Takes the value count after relocating the values pointer. */
+_Bool bb_mutant_keyed_records_value_count_late(void *unused_self, struct mutant_offset_writer *writer,
+                                               struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS, MUTANT_KEYED_VALUE_COUNT_LATE);
+}
+
+/* Reads the byte-order flag once, at the start. */
+_Bool bb_mutant_keyed_records_flag_once(void *unused_self, struct mutant_offset_writer *writer,
+                                        struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS, MUTANT_KEYED_FLAG_ONCE);
+}
+
+/* Leaves the relocated pointers in the native byte order. */
+_Bool bb_mutant_keyed_records_no_pointer_swap(void *unused_self, struct mutant_offset_writer *writer,
+                                              struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS, MUTANT_KEYED_NO_POINTER_SWAP);
+}
+
+/* Records the pointer target's offset instead of the pointer's own. */
+_Bool bb_mutant_keyed_records_relocates_target(void *unused_self, struct mutant_offset_writer *writer,
+                                               struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS, MUTANT_KEYED_RELOCATES_TARGET);
+}
+
+static const struct mutant_keyed_layout MUTANT_KEYED_RECORDS_X3 = { 1, 3, 0 };
+
+/* Reads the key count once instead of after every key. */
+_Bool bb_mutant_keyed_records_x3_count_once(void *unused_self, struct mutant_offset_writer *writer,
+                                            struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS_X3, MUTANT_KEYED_COUNT_ONCE);
+}
+
+/* Takes the value count after relocating the values pointer. */
+_Bool bb_mutant_keyed_records_x3_value_count_late(void *unused_self, struct mutant_offset_writer *writer,
+                                                  struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS_X3, MUTANT_KEYED_VALUE_COUNT_LATE);
+}
+
+/* Reads the byte-order flag once, at the start. */
+_Bool bb_mutant_keyed_records_x3_flag_once(void *unused_self, struct mutant_offset_writer *writer,
+                                           struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS_X3, MUTANT_KEYED_FLAG_ONCE);
+}
+
+/* Leaves the relocated pointers in the native byte order. */
+_Bool bb_mutant_keyed_records_x3_no_pointer_swap(void *unused_self, struct mutant_offset_writer *writer,
+                                                 struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS_X3, MUTANT_KEYED_NO_POINTER_SWAP);
+}
+
+/* Records the pointer target's offset instead of the pointer's own. */
+_Bool bb_mutant_keyed_records_x3_relocates_target(void *unused_self, struct mutant_offset_writer *writer,
+                                                  struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS_X3, MUTANT_KEYED_RELOCATES_TARGET);
+}
+
+static const struct mutant_keyed_layout MUTANT_KEYED_RECORDS_X3_PLUS_2 = { 1, 3, 2 };
+
+/* Reads the key count once instead of after every key. */
+_Bool bb_mutant_keyed_records_x3_plus_2_count_once(void *unused_self, struct mutant_offset_writer *writer,
+                                                   struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS_X3_PLUS_2, MUTANT_KEYED_COUNT_ONCE);
+}
+
+/* Takes the value count after relocating the values pointer. */
+_Bool bb_mutant_keyed_records_x3_plus_2_value_count_late(void *unused_self, struct mutant_offset_writer *writer,
+                                                         struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS_X3_PLUS_2, MUTANT_KEYED_VALUE_COUNT_LATE);
+}
+
+/* Reads the byte-order flag once, at the start. */
+_Bool bb_mutant_keyed_records_x3_plus_2_flag_once(void *unused_self, struct mutant_offset_writer *writer,
+                                                  struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS_X3_PLUS_2, MUTANT_KEYED_FLAG_ONCE);
+}
+
+/* Leaves the relocated pointers in the native byte order. */
+_Bool bb_mutant_keyed_records_x3_plus_2_no_pointer_swap(void *unused_self, struct mutant_offset_writer *writer,
+                                                        struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS_X3_PLUS_2, MUTANT_KEYED_NO_POINTER_SWAP);
+}
+
+/* Records the pointer target's offset instead of the pointer's own. */
+_Bool bb_mutant_keyed_records_x3_plus_2_relocates_target(void *unused_self, struct mutant_offset_writer *writer,
+                                                         struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS_X3_PLUS_2, MUTANT_KEYED_RELOCATES_TARGET);
+}
+
+static const struct mutant_keyed_layout MUTANT_KEYED_QUADS = { 4, 1, 0 };
+
+/* Reads the key count once instead of after every key. */
+_Bool bb_mutant_keyed_quads_count_once(void *unused_self, struct mutant_offset_writer *writer,
+                                       struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_QUADS, MUTANT_KEYED_COUNT_ONCE);
+}
+
+/* Takes the value count after relocating the values pointer. */
+_Bool bb_mutant_keyed_quads_value_count_late(void *unused_self, struct mutant_offset_writer *writer,
+                                             struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_QUADS, MUTANT_KEYED_VALUE_COUNT_LATE);
+}
+
+/* Reads the byte-order flag once, at the start. */
+_Bool bb_mutant_keyed_quads_flag_once(void *unused_self, struct mutant_offset_writer *writer,
+                                      struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_QUADS, MUTANT_KEYED_FLAG_ONCE);
+}
+
+/* Leaves the relocated pointers in the native byte order. */
+_Bool bb_mutant_keyed_quads_no_pointer_swap(void *unused_self, struct mutant_offset_writer *writer,
+                                            struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_QUADS, MUTANT_KEYED_NO_POINTER_SWAP);
+}
+
+/* Records the pointer target's offset instead of the pointer's own. */
+_Bool bb_mutant_keyed_quads_relocates_target(void *unused_self, struct mutant_offset_writer *writer,
+                                             struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_QUADS, MUTANT_KEYED_RELOCATES_TARGET);
+}
+
+static const struct mutant_keyed_layout MUTANT_KEYED_OCTETS = { 8, 1, 0 };
+
+/* Reads the key count once instead of after every key. */
+_Bool bb_mutant_keyed_octets_count_once(void *unused_self, struct mutant_offset_writer *writer,
+                                        struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_OCTETS, MUTANT_KEYED_COUNT_ONCE);
+}
+
+/* Takes the value count after relocating the values pointer. */
+_Bool bb_mutant_keyed_octets_value_count_late(void *unused_self, struct mutant_offset_writer *writer,
+                                              struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_OCTETS, MUTANT_KEYED_VALUE_COUNT_LATE);
+}
+
+/* Reads the byte-order flag once, at the start. */
+_Bool bb_mutant_keyed_octets_flag_once(void *unused_self, struct mutant_offset_writer *writer,
+                                       struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_OCTETS, MUTANT_KEYED_FLAG_ONCE);
+}
+
+/* Leaves the relocated pointers in the native byte order. */
+_Bool bb_mutant_keyed_octets_no_pointer_swap(void *unused_self, struct mutant_offset_writer *writer,
+                                             struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_OCTETS, MUTANT_KEYED_NO_POINTER_SWAP);
+}
+
+/* Records the pointer target's offset instead of the pointer's own. */
+_Bool bb_mutant_keyed_octets_relocates_target(void *unused_self, struct mutant_offset_writer *writer,
+                                              struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_OCTETS, MUTANT_KEYED_RELOCATES_TARGET);
+}
+
+/* One value per key instead of three. */
+_Bool bb_mutant_keyed_records_x3_one_per_key(void *unused_self, struct mutant_offset_writer *writer,
+                                             struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS, MUTANT_KEYED_NONE);
+}
+
+/* Three values per key without the two extra values. */
+_Bool bb_mutant_keyed_records_x3_plus_2_no_extra(void *unused_self, struct mutant_offset_writer *writer,
+                                                 struct mutant_keyed_table *table)
+{
+    (void)unused_self;
+    return mutant_keyed_write(writer, table, MUTANT_KEYED_RECORDS_X3, MUTANT_KEYED_NONE);
+}

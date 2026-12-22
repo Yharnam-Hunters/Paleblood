@@ -3005,6 +3005,28 @@ MATCHING_TEMPLATES['erases_subtree_resetting_callable_at_0x50'] = {
 }
 
 
+# Keyed table writers (game/engine/keyed_table_writer.h): pointers to offsets, optional byte swap.
+KEYED_TABLE_SHARED = STDINT + '\nstruct OffsetWriter {\n    bool swap_bytes;\n    char *base;\n    uint64_t *relocations;\n    uint32_t relocation_count;\n};\n\nstatic inline void reverse_word(void *word)\n{\n    uint32_t value;\n    __builtin_memcpy(&value, word, sizeof value);\n    value = __builtin_bswap32(value);\n    __builtin_memcpy(word, &value, sizeof value);\n}\n\nenum { bits_per_word = 32 };\n\nstatic inline uint64_t reverse_quad_word(uint64_t value)\n{\n    return __builtin_bswap32(static_cast<uint32_t>(value >> bits_per_word)) | static_cast<uint64_t>(__builtin_bswap32(static_cast<uint32_t>(value))) << bits_per_word;\n}\n\nstatic inline void swap_word(OffsetWriter *writer, void *word)\n{\n    if (writer->swap_bytes)\n        reverse_word(word);\n}\n\ntemplate <class T> static inline void relocate(OffsetWriter *writer, T **field)\n{\n    char *const base = writer->base;\n    const uint64_t field_offset = reinterpret_cast<char *>(field) - base;\n    *field = reinterpret_cast<T *>(reinterpret_cast<char *>(*field) - base);\n    writer->relocations[writer->relocation_count++] = field_offset;\n    if (writer->swap_bytes) {\n        uint64_t value;\n        __builtin_memcpy(&value, field, sizeof value);\n        value = reverse_quad_word(value);\n        __builtin_memcpy(field, &value, sizeof value);\n    }\n}\n\nenum { quad_record_words = 4, octet_record_words = 8 };\n\nstruct WordRecord { uint32_t word; };\nstruct QuadRecord { uint32_t words[quad_record_words]; };\nstruct OctetRecord { uint32_t words[octet_record_words]; };\n\nstatic inline void swap_value(OffsetWriter *writer, uint32_t *value) { swap_word(writer, value); }\n\ntemplate <class Record> static inline void swap_value(OffsetWriter *writer, Record *record)\n{\n    if (!writer->swap_bytes)\n        return;\n    for (uint32_t &word : record->words)\n        reverse_word(&word);\n}\n\nstatic inline void swap_value(OffsetWriter *writer, WordRecord *record)\n{\n    if (writer->swap_bytes)\n        reverse_word(&record->word);\n}\n\ntemplate <class Value> struct KeyedTable {\n    char unknown_0x00[0x8];\n    uint32_t *keys;\n    Value *values;\n    int32_t key_count;\n};\n\ntemplate <class Value>\nstatic inline bool write_keyed_table(OffsetWriter *writer, KeyedTable<Value> *table, int values_per_key, int extra_values)\n{\n    uint32_t *keys = table->keys;\n    if (keys)\n        relocate(writer, &table->keys);\n    for (int i = 0; i < table->key_count; ++i)\n        swap_word(writer, &keys[i]);\n    const int value_count = table->key_count * values_per_key + extra_values;\n    Value *values = table->values;\n    if (values)\n        relocate(writer, &table->values);\n    for (int i = 0; i < value_count; ++i)\n        swap_value(writer, &values[i]);\n    swap_word(writer, &table->key_count);\n    return true;\n}\n'
+KEYED_TABLE_VALUES = (
+    ('serializes_keyed_table_of_words', 'uint32_t', 1, 0, 'words, one per key'),
+    ('serializes_keyed_table_of_word_records', 'WordRecord', 1, 0, 'one-word records, one per key'),
+    ('serializes_keyed_table_of_word_records_x3', 'WordRecord', 3, 0, 'one-word records, three per key'),
+    ('serializes_keyed_table_of_word_records_x3_plus_2', 'WordRecord', 3, 2, 'one-word records, three per key and two more'),
+    ('serializes_keyed_table_of_16_byte_records', 'QuadRecord', 1, 0, 'records of four words, one per key'),
+    ('serializes_keyed_table_of_32_byte_records', 'OctetRecord', 1, 0, 'records of eight words, one per key'),
+)
+for family, value, per_key, extra, what in KEYED_TABLE_VALUES:
+    MATCHING_TEMPLATES[family] = {
+        'header': ('// Keyed table writer: the keys and values pointers become offsets from the writer\'s base (each\n'
+                   f'// recorded as a relocation) and every word is byte-swapped when the writer asks; values are {what}.\n'),
+        'suffix': '.cpp',
+        'shared': KEYED_TABLE_SHARED,
+        'single': (f'enum {{{{ values_per_key = {per_key}, extra_values = {extra} }}}};\n\n'
+                   'extern "C" bool {symbol}(void *unused_self, OffsetWriter *writer, '
+                   f'KeyedTable<{value}> *table)\n{{{{\n'
+                   '    return write_keyed_table(writer, table, values_per_key, extra_values);\n}}\n'),
+    }
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])

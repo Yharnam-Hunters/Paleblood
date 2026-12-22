@@ -68,6 +68,11 @@ callable_tree_family_cases.py's: a five-node tree erased from several nodes, cal
 the node's own space, inside it or in buffers of their own, and deletes and frees that rewrite the
 node's left child.
 
+serializes_keyed_table_of_*: the copies of the keyed table writers, one family per value layout
+(keyed_table_writer.h). Their cases are keyed_table_family_cases.py's: both byte orders, null
+pointers, zero and negative counts, a moved base, and keys, values or relocations that overlap the
+count or the writer's byte-order flag.
+
 sorts_16_byte_elements_with_comparator: the copies of 0x0292d520's quicksort
 (sort_16_byte_elements_family.cpp). The cases replay the sort in Python to script every
 comparator call: one to seven elements in order, reversed, mixed, with equal and negative keys,
@@ -3369,3 +3374,8 @@ MUTANTS.update(_release_buffer.MUTANTS)
 _callable_tree = _load('callable_tree_family_cases')
 CASES.update(_callable_tree.CASES)
 MUTANTS.update(_callable_tree.MUTANTS)
+
+# Keyed table writers (keyed_table_writer.h).
+_keyed_table = _load('keyed_table_family_cases')
+CASES.update(_keyed_table.CASES)
+MUTANTS.update(_keyed_table.MUTANTS)
