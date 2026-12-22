@@ -2979,6 +2979,32 @@ MATCHING_TEMPLATES['destroys_through_slot_8_then_releases_buffer'] = {
 }
 
 
+# Tree erases whose nodes hold a callable (game/engine/erases_subtree_resetting_callable_at_0x50.cpp).
+MATCHING_TEMPLATES['erases_subtree_resetting_callable_at_0x50'] = {
+    'header': ('// Tree erase: free every node below this one, right subtree first (recursively), then the node: delete\n'
+               '// the callable at +0x50 (slot 0x20, told whether it lies outside the space at +0x30), clear it, and give\n'
+               '// the node back to the tree\'s allocator (slot 0x70).\n'),
+    'shared': (STDINT + '\nstruct callable;\ntypedef void (*delete_method)(struct callable *callable, _Bool deallocate);\n\n'
+               'struct callable_vtable {\n    uint8_t unknown_0x0[0x20];\n    delete_method delete_this;\n};\n\n'
+               'struct callable {\n    const struct callable_vtable *vtable;\n};\n\n'
+               'struct allocator;\ntypedef void (*free_method)(struct allocator *allocator, void *block);\n\n'
+               'struct allocator_vtable {\n    uint8_t unknown_0x0[0x70];\n    free_method free;\n};\n\n'
+               'struct allocator {\n    const struct allocator_vtable *vtable;\n};\n\n'
+               'enum { callable_space_size = 0x20 };\n\n'
+               'struct tree_node {\n    struct tree_node *left;\n    struct tree_node *parent;\n    struct tree_node *right;\n'
+               '    uint8_t color;\n    uint8_t is_nil;\n    uint8_t unknown_0x1a[0x16];\n'
+               '    uint8_t callable_space[callable_space_size];\n    struct callable *callable;\n};\n\n'
+               'struct tree {\n    uint8_t unknown_0x0[0x18];\n    struct allocator *allocator;\n};\n\n'
+               'static void callable_reset(struct tree_node *node)\n{\n    if (node->callable) {\n'
+               '        node->callable->vtable->delete_this(node->callable, (void *)node->callable != (void *)node->callable_space);\n'
+               '        node->callable = 0;\n    }\n}\n'),
+    'single': ('void {symbol}(struct tree *tree, struct tree_node *node)\n{{\n'
+               '    while (!node->is_nil) {{\n        {symbol}(tree, node->right);\n        struct tree_node *left = node->left;\n'
+               '        callable_reset(node);\n        tree->allocator->vtable->free(tree->allocator, node);\n'
+               '        node = left;\n    }}\n}}\n'),
+}
+
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])

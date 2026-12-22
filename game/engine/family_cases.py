@@ -62,6 +62,12 @@ Their cases are release_buffer_family_cases.py's: the thread's release heap set 
 owning heap (the fatal error), and destructors that set or clear the release heap or rewrite
 the object's table.
 
+erases_subtree_resetting_callable_at_0x50: the copies of a red-black tree erase whose nodes hold
+a callable at +0x50 (erases_subtree_resetting_callable_at_0x50.cpp). Their cases are
+callable_tree_family_cases.py's: a five-node tree erased from several nodes, callables absent, in
+the node's own space, inside it or in buffers of their own, and deletes and frees that rewrite the
+node's left child.
+
 sorts_16_byte_elements_with_comparator: the copies of 0x0292d520's quicksort
 (sort_16_byte_elements_family.cpp). The cases replay the sort in Python to script every
 comparator call: one to seven elements in order, reversed, mixed, with equal and negative keys,
@@ -3357,3 +3363,9 @@ MUTANTS.update(_step_tables.MUTANTS)
 _release_buffer = _load('release_buffer_family_cases')
 CASES.update(_release_buffer.CASES)
 MUTANTS.update(_release_buffer.MUTANTS)
+
+
+# Tree erases whose nodes hold a callable (erases_subtree_resetting_callable_at_0x50.cpp).
+_callable_tree = _load('callable_tree_family_cases')
+CASES.update(_callable_tree.CASES)
+MUTANTS.update(_callable_tree.MUTANTS)
