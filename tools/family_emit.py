@@ -1181,6 +1181,13 @@ TYPED_FIELD_FAMILIES = {
                                'Getters of a signed 16-bit field, sign-extended to 32 bits'),
     'reads_signed_byte_field': ('int8_t', 'int8_t', 'signed', 'movsx eax, byte [rdi+K]; ret',
                                'Getters of a signed 8-bit field, sign-extended to 32 bits'),
+    # A load into al alone (no zero extension) is the compiler's body for returning a one-byte
+    # field as a one-byte value: bool getters, the is_/has_ flags of their callers.
+    'reads_bool_field': ('bool', 'bool', 'reader', 'mov al, [rdi+K]; ret',
+                         'Getters of a bool field (only al is written; the rest of rax keeps the caller\'s)'),
+    'reads_far_bool_field': ('bool', 'bool', 'reader', 'mov al, [rdi+K]; ret',
+                             'Getters of a bool field 0x80 bytes or more into the object (a 32-bit displacement K;\n'
+                             '// only al is written)'),
 }
 TYPED_BODIES = {
     'reader': ('{type}', 'const ', '', 'return object->field;'),
@@ -1215,6 +1222,9 @@ for family, (cpp_type, c_type, kind, instruction, what) in TYPED_FIELD_FAMILIES.
                       + f'{returns} {{symbol}}({const}struct object_with_{c_type}_at_{{name}} *object'
                       f'{parameter})\n{{{{\n    {statement}\n}}}}\n'),
     }
+
+for family in ('reads_bool_field', 'reads_far_bool_field'):
+    MATCHING_TEMPLATES[family]['shared'] = '#include <stdbool.h>\n' + STDINT
 
 # Deleting destructors (symbols/families.csv; replacements in game/engine/deleting_destructors.cpp).
 # Their callees are the names the replacement declares with RT_ORIGINAL; tools/match.py resolves

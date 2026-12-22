@@ -514,6 +514,15 @@ def signed_field_cases(address: str, value: int | None) -> list[dict]:
     return out
 
 
+def bool_field_cases(address: str, value: int | None, room: int = 0) -> list[dict]:
+    """A bool getter (`mov al, [rdi+K]`): the objects of field_cases, compared on al alone (the
+    rest of rax keeps the seeded caller's value)."""
+    out = field_cases(address, value, room)
+    for case in out:
+        case['returns'] = 'i8'
+    return out
+
+
 CASES = {
     'increments_dword_field': increment_cases,
     'counts_up_dword_of_second_argument': second_argument_counter_cases,
@@ -545,6 +554,7 @@ CASES = {
     'writes_float_field': float_setter_cases,
     'reads_signed_word_field': signed_field_cases,
     'reads_signed_byte_field': signed_field_cases,
+    'reads_bool_field': bool_field_cases,
     'writes_qword_field': setter_cases,
     'writes_wide_string_at_0x28_to_sink': lambda address, value: sink_cases(address, 'writes_wide_string_at_0x28_to_sink'),
     'writes_wide_string_through_0x20_to_sink': lambda address, value: sink_cases(address, 'writes_wide_string_through_0x20_to_sink'),
@@ -638,6 +648,7 @@ MUTANTS = {
                            'bb_mutant_zeroes_xmm0_and_xmm1'],
     'reads_signed_word_field': ['bb_mutant_does_nothing', 'bb_mutant_returns_first_argument'],
     'reads_signed_byte_field': ['bb_mutant_does_nothing', 'bb_mutant_returns_first_argument'],
+    'reads_bool_field': ['bb_mutant_does_nothing', 'bb_mutant_returns_first_argument'],
     # Setters: for the four {d8} families the neighbouring offset's replacement stores at the wrong
     # place; store-then-clear-eax shows a setter must leave rax.
     'writes_qword_field': ['bb_mutant_does_nothing', 'bb_mutant_writes_first_argument', 'bb_mutant_returns_zero'],
@@ -1071,6 +1082,7 @@ FAR_FIELD_FAMILIES = {
     'writes_far_dword_field': 'writes_dword_field',
     'writes_far_word_field': 'writes_word_field',
     'writes_far_byte_field': 'writes_byte_field',
+    'reads_far_bool_field': 'reads_bool_field',
 }
 
 

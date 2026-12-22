@@ -285,3 +285,5 @@ forwards_to_registry_member_with_0x013880a0,engine,48 83 c7 {d8} e9 {rel:0x01388
 forwards_to_registry_member_with_0x01387c10,engine,48 83 c7 {d8} e9 {rel:0x01387c10},i8,85,765,"thunk: the registry member K bytes in (K 0x10 or 0x18), then 0x01387c10 on it: call slot 0x20 of the entry under a name"
 forwards_to_registry_member_with_0x01387f00,engine,48 83 c7 {d8} e9 {rel:0x01387f00},i8,85,765,"thunk: the registry member K bytes in (K 0x10 or 0x18), then 0x01387f00 on it: remove and delete the entry under a name"
 forwards_to_registry_member_with_0x01387f90,engine,48 83 c7 {d8} e9 {rel:0x01387f90},i8,85,765,"thunk: the registry member K bytes in (K 0x10 or 0x18), then 0x01387f90 on it: remove and delete an entry"
+reads_bool_field,leaf,8a 47 {d8} c3,i8,137,548,"bool field getter: mov al, [rdi+K]; ret, only al is written (rax's upper bytes keep the caller's)"
+reads_far_bool_field,leaf,8a 87 {d32} c3,i8,80,560,"bool field getter with a 32-bit displacement: mov al, [rdi+K]; ret, offset 0x80 or more; negative offsets excluded; only al is written"
