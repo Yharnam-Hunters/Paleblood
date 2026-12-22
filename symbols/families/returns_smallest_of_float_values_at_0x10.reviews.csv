@@ -1,0 +1,9 @@
+address,name,date,reviewer,verdict,notes
+0x02e84990,engine_returns_smallest_of_float_values_at_0x10_02e84990,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02eebca0,engine_returns_smallest_of_float_values_at_0x10_02eebca0,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02eec600,engine_returns_smallest_of_float_values_at_0x10_02eec600,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02ef3fe0,engine_returns_smallest_of_float_values_at_0x10_02ef3fe0,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02f079b0,engine_returns_smallest_of_float_values_at_0x10_02f079b0,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02f083d0,engine_returns_smallest_of_float_values_at_0x10_02f083d0,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02f08bc0,engine_returns_smallest_of_float_values_at_0x10_02f08bc0,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02f09370,engine_returns_smallest_of_float_values_at_0x10_02f09370,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"

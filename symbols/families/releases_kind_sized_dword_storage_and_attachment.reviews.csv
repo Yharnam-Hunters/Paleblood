@@ -1,7 +1,7 @@
 address,name,date,reviewer,verdict,notes
-0x02eef9b0,engine_releases_kind_sized_dword_storage_and_attachment_02eef9b0,2026-12-22,independent AI review session,approved,"matches 0x02eef9b0; early allocator read and clear-before-destroy covered; 276/276, 16/16 on 6/6"
-0x02ef0d20,engine_releases_kind_sized_dword_storage_and_attachment_02ef0d20,2026-12-22,independent AI review session,approved,"matches 0x02eef9b0; early allocator read and clear-before-destroy covered; 276/276, 16/16 on 6/6"
-0x02ef42b0,engine_releases_kind_sized_dword_storage_and_attachment_02ef42b0,2026-12-22,independent AI review session,approved,"matches 0x02eef9b0; early allocator read and clear-before-destroy covered; 276/276, 16/16 on 6/6"
-0x02ef4e60,engine_releases_kind_sized_dword_storage_and_attachment_02ef4e60,2026-12-22,independent AI review session,approved,"matches 0x02eef9b0; early allocator read and clear-before-destroy covered; 276/276, 16/16 on 6/6"
-0x02ef6410,engine_releases_kind_sized_dword_storage_and_attachment_02ef6410,2026-12-22,independent AI review session,approved,"matches 0x02eef9b0; early allocator read and clear-before-destroy covered; 276/276, 16/16 on 6/6"
-0x02ef8160,engine_releases_kind_sized_dword_storage_and_attachment_02ef8160,2026-12-22,independent AI review session,approved,"matches 0x02eef9b0; early allocator read and clear-before-destroy covered; 276/276, 16/16 on 6/6"
+0x02eef9b0,engine_releases_kind_sized_dword_storage_and_attachment_02eef9b0,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02ef0d20,engine_releases_kind_sized_dword_storage_and_attachment_02ef0d20,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02ef42b0,engine_releases_kind_sized_dword_storage_and_attachment_02ef42b0,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02ef4e60,engine_releases_kind_sized_dword_storage_and_attachment_02ef4e60,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02ef6410,engine_releases_kind_sized_dword_storage_and_attachment_02ef6410,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02ef8160,engine_releases_kind_sized_dword_storage_and_attachment_02ef8160,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
