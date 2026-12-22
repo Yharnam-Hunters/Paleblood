@@ -18,7 +18,7 @@ so the numbers read honestly.
 | `symbols/families/<family>.csv` | one row per member: address, size, extent (the member plus its NOP padding), shape parameter, status |
 | `symbols/families/<family>.verification.csv` | one row per member in the `symbols/verification.csv` format: the latest `verify.py family --record` |
 | `symbols/families/<family>.matching.csv` | one row per member in the `symbols/matching.csv` format: the latest `match.py family --record` ([MATCHING.md](MATCHING.md), "Families") |
-| `symbols/families/<family>.reviews.csv` | one row per reviewed member in the `symbols/reviews.csv` format (a family's rows would overflow `symbols/reviews.csv`) |
+| `symbols/families/<family>.reviews.csv` | one row per reviewed member in the `symbols/reviews.csv` format (a family's rows would overflow `symbols/reviews.csv`); a newer review replaces the member's row (`tools/families.py` `write_reviews`), and git keeps the earlier ones |
 
 Members are not in `symbols/functions.csv` or `game/hooks.csv`, which keeps every table under the
 repository's 2 MB file limit. A member is named `<system>_<family>_<address>` (for example

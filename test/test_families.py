@@ -559,6 +559,23 @@ class Matching(unittest.TestCase):
                   [['0x00403000', 'leaf_returns_zero_00403000', '2026-11-12', 'x', 'approved', '']])
         self.assertTrue(any('0x00403000 is not a member' in e for e in self.errors()))
 
+    def test_a_member_has_one_review_row(self):
+        path = os.path.join(self.d, 'symbols', 'families', 'returns_zero.reviews.csv')
+        write_csv(path, validate_functions.REVIEW_HEADER,
+                  [[a, fam.member_name(self.family, a), '2026-11-12', 'independent AI review session', 'approved',
+                    'family review'] for a in self.MEMBERS + self.MEMBERS[:1]])
+        self.assertTrue(any(f'a second row for {self.MEMBERS[0]}' in e for e in self.errors()))
+
+    def test_write_reviews_replaces_a_members_row(self):
+        self.reviews('changes requested', 'approved')
+        fam.write_reviews(self.d, 'returns_zero', [
+            {'address': self.MEMBERS[0], 'name': fam.member_name(self.family, self.MEMBERS[0]), 'date': '2026-11-13',
+             'reviewer': 'independent AI review session', 'verdict': 'approved', 'notes': 're-review'}])
+        rows = fam.read_table(fam.reviews_path(self.d, 'returns_zero'), fam.REVIEW_HEADER)
+        self.assertEqual([(r['address'], r['verdict'], r['notes']) for r in rows],
+                         [(self.MEMBERS[0], 'approved', 're-review'), (self.MEMBERS[1], 'approved', 'family review')])
+        self.assertEqual(self.errors(), [])
+
     def promoted(self) -> list[str]:
         old = promote.ROOT
         promote.ROOT = self.d

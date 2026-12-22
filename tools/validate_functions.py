@@ -170,7 +170,7 @@ def validate(root: str) -> int:
     return 1 if errs else 0
 
 
-REVIEW_HEADER = ['address', 'name', 'date', 'reviewer', 'verdict', 'notes']
+REVIEW_HEADER = fam.REVIEW_HEADER
 EXTERN_C = re.compile(r'extern "C"\s+([\w ]+?)\s*(\*?)\s*\b(bb_\w+)\s*\(')
 FIELD_LIMIT = {'u8': 0xff, 'd8': 0x7f, 'u32': 0xffffffff, 'd32': 0x7fffffff}
 
@@ -223,7 +223,8 @@ def family_evidence(root: str, family: dict, members: list[dict]) -> dict[str, s
 
 def read_family_reviews(root: str, family: dict, members: list[dict]) -> tuple[dict, list[str]]:
     """symbols/families/<family>.reviews.csv: one symbols/reviews.csv-style row per reviewed member
-    (a family's reviews would overflow reviews.csv). Returns address -> latest row, and errors."""
+    (a family's reviews would overflow reviews.csv; a newer review replaces the member's row, see
+    tools/families.py write_reviews). Returns address -> row, and errors."""
     path = os.path.join(root, fam.MEMBERS_DIR, f"{family['family']}.reviews.csv")
     rel = f"symbols/families/{family['family']}.reviews.csv"
     if not os.path.isfile(path):
@@ -247,7 +248,10 @@ def read_family_reviews(root: str, family: dict, members: list[dict]) -> tuple[d
             errs.append(f"{rel}:{n}: verdict must be 'approved' or 'changes requested'")
         if not r['reviewer'].strip():
             errs.append(f'{rel}:{n}: reviewer is empty')
-        out[r['address']] = r       # the latest row for an address counts
+        if r['address'] in out:
+            errs.append(f"{rel}:{n}: a second row for {r['address']}: a newer review replaces the member's "
+                        'row (tools/families.py write_reviews)')
+        out[r['address']] = r
     return out, errs
 
 
