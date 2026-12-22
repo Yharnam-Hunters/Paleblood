@@ -3,6 +3,7 @@
    (game/engine/family_cases.py MUTANTS), built into libbbfamily_mutants beside the generic ones
    (test/family_mutants.c), whose bbgame_init records the image these reach through rt_guest. */
 #include <stdint.h>
+#include <xmmintrin.h>
 
 #include "runtime/guest.h"
 
@@ -5052,4 +5053,414 @@ void bb_mutant_tree_0x30_construct_stores_late(struct mutant_tree_container *tre
 void bb_mutant_tree_0x60_construct_stores_late(struct mutant_tree_container *tree)
 {
     mutant_tree_construct(tree, MUTANT_TREE_CONSTRUCT_LARGE_NODE, MUTANT_TREE_CONSTRUCT_STORES_LATE);
+}
+
+/* The step counters of the eight-step machines (game/engine/counts_step_of_8_step_machine.cpp), on the
+   list constructor's default heap helpers above. */
+#define MUTANT_STEP8_WIDE_FORMAT 0x02a295d0u
+#define MUTANT_STEP8_DEBUG_MESSAGE 0x01385b10u
+#define MUTANT_STEP8_MESSAGE_FORMAT 0x04dc0d20u
+
+enum { MUTANT_STEP8_STEPS = 8, MUTANT_STEP8_WRONG_STEPS = 9, MUTANT_STEP8_MESSAGE_ID = 0x59682f01,
+       MUTANT_STEP8_INLINE_CAPACITY = 8 };
+
+enum mutant_step8_fault { MUTANT_STEP8_LIMIT_9, MUTANT_STEP8_SIGNED_STEP, MUTANT_STEP8_COUNTS_WHEN_QUIET,
+                          MUTANT_STEP8_SKIPS_HEAP_CHECK, MUTANT_STEP8_KEEPS_TEXT, MUTANT_STEP8_FREES_WITH_DEFAULT_HEAP };
+
+struct mutant_step8_heap;
+struct mutant_step8_heap_vtable {
+    uint8_t unknown_0x00[0x70];
+    void (*free)(struct mutant_step8_heap *heap, void *block);
+};
+struct mutant_step8_heap {
+    const struct mutant_step8_heap_vtable *vtable;
+};
+
+struct mutant_step8_string {
+    uint64_t unknown_0x00;
+    union {
+        uint16_t inline_text[MUTANT_STEP8_INLINE_CAPACITY];
+        uint16_t *heap_text;
+    } text;
+    uint64_t size;
+    uint64_t capacity;
+    struct mutant_step8_heap *heap;
+    uint8_t owns;
+};
+
+struct mutant_step_machine {
+    uint8_t unknown_0x00[0x58];
+    uint32_t step;
+    uint32_t steps_counted;
+};
+
+typedef void (*mutant_step8_format_fn)(struct mutant_step8_string *out, const uint16_t *format, ...);
+typedef void (*mutant_step8_message_fn)(uint32_t id, const uint16_t *format, ...);
+
+static void mutant_step8_report(enum mutant_step8_fault fault)
+{
+    struct mutant_list_allocator **global = (struct mutant_list_allocator **)rt_guest(MUTANT_LIST_DEFAULT_ALLOCATOR);
+    if (!*global)
+        *global = ((mutant_list_create_fn)rt_guest(MUTANT_LIST_CREATE_ALLOCATOR))();
+    struct mutant_list_allocator *allocator = *global;
+    if (fault != MUTANT_STEP8_SKIPS_HEAP_CHECK)
+        mutant_list_check_heap(allocator);
+    struct mutant_step8_string message;
+    message.unknown_0x00 = 0;
+    message.heap = (struct mutant_step8_heap *)allocator;
+    message.capacity = MUTANT_STEP8_INLINE_CAPACITY - 1;
+    message.size = 0;
+    message.text.inline_text[0] = 0;
+    message.owns = 1;
+    ((mutant_step8_format_fn)rt_guest(MUTANT_STEP8_WIDE_FORMAT))(&message,
+                                                                 (const uint16_t *)rt_guest(MUTANT_STEP8_MESSAGE_FORMAT));
+    const _Bool on_heap = message.capacity >= MUTANT_STEP8_INLINE_CAPACITY;
+    ((mutant_step8_message_fn)rt_guest(MUTANT_STEP8_DEBUG_MESSAGE))(
+        MUTANT_STEP8_MESSAGE_ID, on_heap ? message.text.heap_text : message.text.inline_text);
+    if (on_heap && fault != MUTANT_STEP8_KEEPS_TEXT) {
+        struct mutant_step8_heap *heap = fault == MUTANT_STEP8_FREES_WITH_DEFAULT_HEAP
+                                             ? (struct mutant_step8_heap *)allocator : message.heap;
+        heap->vtable->free(heap, message.text.heap_text);
+    }
+}
+
+static void mutant_step8_count(struct mutant_step_machine *machine, enum mutant_step8_fault fault)
+{
+    _Bool quiet;
+    if (fault == MUTANT_STEP8_LIMIT_9)
+        quiet = machine->step + 1 < MUTANT_STEP8_WRONG_STEPS;
+    else if (fault == MUTANT_STEP8_SIGNED_STEP)
+        quiet = (int32_t)machine->step + 1 < MUTANT_STEP8_STEPS;
+    else
+        quiet = machine->step + 1 < MUTANT_STEP8_STEPS;
+    if (fault != MUTANT_STEP8_COUNTS_WHEN_QUIET || quiet)
+        ++machine->steps_counted;
+    if (!quiet)
+        mutant_step8_report(fault);
+}
+
+/* Takes nine steps as the limit. */
+void bb_mutant_step8_limit_9(struct mutant_step_machine *machine)
+{
+    mutant_step8_count(machine, MUTANT_STEP8_LIMIT_9);
+}
+
+/* Compares the step after the current one as signed. */
+void bb_mutant_step8_signed_step(struct mutant_step_machine *machine)
+{
+    mutant_step8_count(machine, MUTANT_STEP8_SIGNED_STEP);
+}
+
+/* Counts the step only when it does not report. */
+void bb_mutant_step8_counts_when_quiet(struct mutant_step_machine *machine)
+{
+    mutant_step8_count(machine, MUTANT_STEP8_COUNTS_WHEN_QUIET);
+}
+
+/* Builds the message without checking the heap. */
+void bb_mutant_step8_skips_heap_check(struct mutant_step_machine *machine)
+{
+    mutant_step8_count(machine, MUTANT_STEP8_SKIPS_HEAP_CHECK);
+}
+
+/* Leaves a heap text unfreed. */
+void bb_mutant_step8_keeps_text(struct mutant_step_machine *machine)
+{
+    mutant_step8_count(machine, MUTANT_STEP8_KEEPS_TEXT);
+}
+
+/* Frees the text with the default heap instead of the string's own allocator. */
+void bb_mutant_step8_frees_with_default_heap(struct mutant_step_machine *machine)
+{
+    mutant_step8_count(machine, MUTANT_STEP8_FREES_WITH_DEFAULT_HEAP);
+}
+
+/* The fixed-callable factories (game/engine/makes_ref_object_from_fixed_callable.cpp). */
+#define MUTANT_FIXED_CALLABLE_VTABLE 0x05745d50u
+#define MUTANT_FIXED_CALLABLE_MAKE 0x01d5db60u
+
+enum { MUTANT_FIXED_CALLABLE_SPACE = 0x20, MUTANT_FIXED_CALLABLE_MODE = 2, MUTANT_FIXED_CALLABLE_WRONG_MODE = 1,
+       MUTANT_FIXED_CALLABLE_UNREF_LINE = 0x3e };
+
+enum mutant_fixed_callable_fault { MUTANT_FIXED_CALLABLE_KEEPS_CALLABLE, MUTANT_FIXED_CALLABLE_HEAP_NOT_DEALLOCATED,
+                                   MUTANT_FIXED_CALLABLE_NO_REFERENCE_TAKEN, MUTANT_FIXED_CALLABLE_NO_REFERENCE_DROPPED,
+                                   MUTANT_FIXED_CALLABLE_MODE_1, MUTANT_FIXED_CALLABLE_DESTROYS_AT_ZERO,
+                                   MUTANT_FIXED_CALLABLE_NOT_CONNECTED, MUTANT_FIXED_CALLABLE_DESTROYS_CALLABLE_LATE };
+
+struct mutant_callable_impl;
+struct mutant_callable_impl_vtable {
+    uint8_t unknown_0x00[0x20];
+    void (*delete_this)(struct mutant_callable_impl *impl, _Bool deallocate);
+};
+struct mutant_callable_impl {
+    const struct mutant_callable_impl_vtable *vtable;
+};
+struct mutant_callable {
+    union {
+        uint8_t space[MUTANT_FIXED_CALLABLE_SPACE];
+        struct mutant_callable_impl inline_impl;
+    } storage;
+    struct mutant_callable_impl *impl;
+};
+
+struct mutant_ref_object;
+struct mutant_ref_object_vtable {
+    void (*destroy)(struct mutant_ref_object *object);
+};
+struct mutant_ref_object {
+    const struct mutant_ref_object_vtable *vtable;
+    int32_t references;
+};
+
+typedef void (*mutant_fixed_callable_make_fn)(struct mutant_ref_object **out, struct mutant_callable *callable, int32_t mode);
+typedef void (*mutant_fixed_callable_fatal_fn)(const char *file, int32_t line, const char *format, ...);
+
+static void mutant_fixed_callable_destroy(struct mutant_callable *callable, enum mutant_fixed_callable_fault fault)
+{
+    if (callable->impl && fault != MUTANT_FIXED_CALLABLE_KEEPS_CALLABLE) {
+        const _Bool on_heap = (void *)callable->impl != (void *)callable->storage.space;
+        callable->impl->vtable->delete_this(callable->impl, on_heap && fault != MUTANT_FIXED_CALLABLE_HEAP_NOT_DEALLOCATED);
+        callable->impl = 0;
+    }
+}
+
+static struct mutant_ref_object **mutant_fixed_callable(struct mutant_ref_object **out,
+                                                        enum mutant_fixed_callable_fault fault)
+{
+    struct mutant_callable callable;
+    callable.storage.inline_impl.vtable = (const struct mutant_callable_impl_vtable *)rt_guest(MUTANT_FIXED_CALLABLE_VTABLE);
+    callable.impl = fault == MUTANT_FIXED_CALLABLE_NOT_CONNECTED ? 0 : &callable.storage.inline_impl;
+    struct mutant_ref_object *made;
+    ((mutant_fixed_callable_make_fn)rt_guest(MUTANT_FIXED_CALLABLE_MAKE))(
+        &made, &callable, fault == MUTANT_FIXED_CALLABLE_MODE_1 ? MUTANT_FIXED_CALLABLE_WRONG_MODE : MUTANT_FIXED_CALLABLE_MODE);
+    if (fault != MUTANT_FIXED_CALLABLE_DESTROYS_CALLABLE_LATE)
+        mutant_fixed_callable_destroy(&callable, fault);
+    *out = made;
+    if (made) {
+        if (fault != MUTANT_FIXED_CALLABLE_NO_REFERENCE_TAKEN)
+            __atomic_fetch_add(&made->references, 1, __ATOMIC_SEQ_CST);
+        if (fault != MUTANT_FIXED_CALLABLE_NO_REFERENCE_DROPPED) {
+            const int32_t before = __atomic_fetch_sub(&made->references, 1, __ATOMIC_SEQ_CST);
+            const int32_t last = fault == MUTANT_FIXED_CALLABLE_DESTROYS_AT_ZERO ? 0 : 1;
+            if (before == last)
+                made->vtable->destroy(made);
+            else if (before <= 0)
+                ((mutant_fixed_callable_fatal_fn)rt_guest(VSP_FATAL_ERROR))(0, MUTANT_FIXED_CALLABLE_UNREF_LINE,
+                                                                            (const char *)rt_guest(VSP_INVALID_UNREF_MESSAGE));
+        }
+    }
+    if (fault == MUTANT_FIXED_CALLABLE_DESTROYS_CALLABLE_LATE)
+        mutant_fixed_callable_destroy(&callable, fault);
+    return out;
+}
+
+/* Leaves the callable undestroyed. */
+struct mutant_ref_object **bb_mutant_fixed_callable_keeps_callable(struct mutant_ref_object **out)
+{
+    return mutant_fixed_callable(out, MUTANT_FIXED_CALLABLE_KEEPS_CALLABLE);
+}
+
+/* Destroys a callable on the heap without deallocating it. */
+struct mutant_ref_object **bb_mutant_fixed_callable_heap_not_deallocated(struct mutant_ref_object **out)
+{
+    return mutant_fixed_callable(out, MUTANT_FIXED_CALLABLE_HEAP_NOT_DEALLOCATED);
+}
+
+/* Copies the result out without taking a reference. */
+struct mutant_ref_object **bb_mutant_fixed_callable_no_reference_taken(struct mutant_ref_object **out)
+{
+    return mutant_fixed_callable(out, MUTANT_FIXED_CALLABLE_NO_REFERENCE_TAKEN);
+}
+
+/* Keeps the temporary's reference. */
+struct mutant_ref_object **bb_mutant_fixed_callable_no_reference_dropped(struct mutant_ref_object **out)
+{
+    return mutant_fixed_callable(out, MUTANT_FIXED_CALLABLE_NO_REFERENCE_DROPPED);
+}
+
+/* Passes mode 1 to the maker. */
+struct mutant_ref_object **bb_mutant_fixed_callable_mode_1(struct mutant_ref_object **out)
+{
+    return mutant_fixed_callable(out, MUTANT_FIXED_CALLABLE_MODE_1);
+}
+
+/* Destroys the object when the count was 0 before the drop instead of 1. */
+struct mutant_ref_object **bb_mutant_fixed_callable_destroys_at_zero(struct mutant_ref_object **out)
+{
+    return mutant_fixed_callable(out, MUTANT_FIXED_CALLABLE_DESTROYS_AT_ZERO);
+}
+
+/* Never points the callable at its implementation. */
+struct mutant_ref_object **bb_mutant_fixed_callable_not_connected(struct mutant_ref_object **out)
+{
+    return mutant_fixed_callable(out, MUTANT_FIXED_CALLABLE_NOT_CONNECTED);
+}
+
+/* Destroys the callable after the result's references are settled. */
+struct mutant_ref_object **bb_mutant_fixed_callable_destroys_callable_late(struct mutant_ref_object **out)
+{
+    return mutant_fixed_callable(out, MUTANT_FIXED_CALLABLE_DESTROYS_CALLABLE_LATE);
+}
+
+/* The greatest and least vectors of a vector array (game/engine/vector_array_bound_families.cpp). */
+enum { MUTANT_BOUND_KIND_SLOT_QUERY = 0, MUTANT_BOUND_STORED_KIND = 6, MUTANT_BOUND_KIND_VARIANT = 1,
+       MUTANT_BOUND_PER_ENTRY = 3, MUTANT_BOUND_ALL_LANES = 0xf, MUTANT_BOUND_XYZ_LANES = 0x7 };
+
+enum mutant_bound_fault { MUTANT_BOUND_ANY_LANE, MUTANT_BOUND_OR_EQUAL, MUTANT_BOUND_IGNORES_STORED,
+                          MUTANT_BOUND_OTHER_STORED, MUTANT_BOUND_KIND_6_ONLY, MUTANT_BOUND_SKIPS_LAST,
+                          MUTANT_BOUND_THREE_LANES, MUTANT_BOUND_UNORDERED_REPLACES, MUTANT_BOUND_AGAINST_FIRST };
+
+struct mutant_bound_object;
+struct mutant_bound_object_vtable {
+    uint8_t unknown_0x00[0x88];
+    int32_t (*kind)(struct mutant_bound_object *object, int32_t query);
+};
+struct mutant_bound_object {
+    const struct mutant_bound_object_vtable *vtable;
+    uint8_t unknown_0x08[0x8];
+    const __m128 *vectors;
+    int32_t count;
+};
+
+/* Whether `candidate` replaces `current`: below it (least) or above it (greatest) in all lanes. */
+static _Bool mutant_bound_replaces(__m128 current, __m128 candidate, _Bool greatest, enum mutant_bound_fault fault)
+{
+    const __m128 low = greatest ? current : candidate, high = greatest ? candidate : current;
+    __m128 below = _mm_cmplt_ps(low, high);
+    if (fault == MUTANT_BOUND_OR_EQUAL)
+        below = _mm_cmple_ps(low, high);
+    else if (fault == MUTANT_BOUND_UNORDERED_REPLACES)
+        below = _mm_cmpnle_ps(high, low);
+    const int mask = _mm_movemask_ps(below);
+    if (fault == MUTANT_BOUND_ANY_LANE)
+        return mask != 0;
+    if (fault == MUTANT_BOUND_THREE_LANES)
+        return (mask & MUTANT_BOUND_XYZ_LANES) == MUTANT_BOUND_XYZ_LANES;
+    return mask == MUTANT_BOUND_ALL_LANES;
+}
+
+static __m128 mutant_bound(struct mutant_bound_object *object, _Bool greatest, enum mutant_bound_fault fault)
+{
+    const uint32_t kind = (uint32_t)object->vtable->kind(object, MUTANT_BOUND_KIND_SLOT_QUERY);
+    const _Bool stored = fault == MUTANT_BOUND_KIND_6_ONLY ? kind == MUTANT_BOUND_STORED_KIND
+                                                           : (kind & ~(uint32_t)MUTANT_BOUND_KIND_VARIANT) == MUTANT_BOUND_STORED_KIND;
+    if (stored && fault != MUTANT_BOUND_IGNORES_STORED) {
+        const _Bool upper = greatest != (fault == MUTANT_BOUND_OTHER_STORED);
+        return object->vectors[MUTANT_BOUND_PER_ENTRY * object->count + (upper ? 1 : 0)];
+    }
+    __m128 current = object->vectors[0];
+    const int32_t last = fault == MUTANT_BOUND_SKIPS_LAST ? object->count - 1 : object->count;
+    for (int32_t i = 1; i < last; ++i)
+        if (mutant_bound_replaces(fault == MUTANT_BOUND_AGAINST_FIRST ? object->vectors[0] : current, object->vectors[i],
+                                  greatest, fault))
+            current = object->vectors[i];
+    return current;
+}
+
+/* Takes a vector beyond the current one in any lane. */
+__m128 bb_mutant_greatest_vector_any_lane(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 1, MUTANT_BOUND_ANY_LANE);
+}
+
+/* Takes a vector beyond or equal in all lanes. */
+__m128 bb_mutant_greatest_vector_or_equal(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 1, MUTANT_BOUND_OR_EQUAL);
+}
+
+/* Scans even when the object stores its bounds. */
+__m128 bb_mutant_greatest_vector_ignores_stored(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 1, MUTANT_BOUND_IGNORES_STORED);
+}
+
+/* Returns the other stored bound. */
+__m128 bb_mutant_greatest_vector_other_stored(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 1, MUTANT_BOUND_OTHER_STORED);
+}
+
+/* Takes only kind 6 as storing its bounds. */
+__m128 bb_mutant_greatest_vector_kind_6_only(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 1, MUTANT_BOUND_KIND_6_ONLY);
+}
+
+/* Leaves the last vector out of the scan. */
+__m128 bb_mutant_greatest_vector_skips_last(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 1, MUTANT_BOUND_SKIPS_LAST);
+}
+
+/* Takes a vector beyond the current one in any lane. */
+__m128 bb_mutant_least_vector_any_lane(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 0, MUTANT_BOUND_ANY_LANE);
+}
+
+/* Takes a vector beyond or equal in all lanes. */
+__m128 bb_mutant_least_vector_or_equal(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 0, MUTANT_BOUND_OR_EQUAL);
+}
+
+/* Scans even when the object stores its bounds. */
+__m128 bb_mutant_least_vector_ignores_stored(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 0, MUTANT_BOUND_IGNORES_STORED);
+}
+
+/* Returns the other stored bound. */
+__m128 bb_mutant_least_vector_other_stored(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 0, MUTANT_BOUND_OTHER_STORED);
+}
+
+/* Takes only kind 6 as storing its bounds. */
+__m128 bb_mutant_least_vector_kind_6_only(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 0, MUTANT_BOUND_KIND_6_ONLY);
+}
+
+/* Leaves the last vector out of the scan. */
+__m128 bb_mutant_least_vector_skips_last(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 0, MUTANT_BOUND_SKIPS_LAST);
+}
+
+/* Compares only the x, y and z lanes. */
+__m128 bb_mutant_greatest_vector_three_lanes(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 1, MUTANT_BOUND_THREE_LANES);
+}
+
+/* Lets an unordered (NaN) lane count as beyond. */
+__m128 bb_mutant_greatest_vector_unordered_replaces(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 1, MUTANT_BOUND_UNORDERED_REPLACES);
+}
+
+/* Compares each vector with the first instead of the current one. */
+__m128 bb_mutant_greatest_vector_against_first(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 1, MUTANT_BOUND_AGAINST_FIRST);
+}
+
+/* Compares only the x, y and z lanes. */
+__m128 bb_mutant_least_vector_three_lanes(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 0, MUTANT_BOUND_THREE_LANES);
+}
+
+/* Lets an unordered (NaN) lane count as beyond. */
+__m128 bb_mutant_least_vector_unordered_replaces(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 0, MUTANT_BOUND_UNORDERED_REPLACES);
+}
+
+/* Compares each vector with the first instead of the current one. */
+__m128 bb_mutant_least_vector_against_first(struct mutant_bound_object *object)
+{
+    return mutant_bound(object, 0, MUTANT_BOUND_AGAINST_FIRST);
 }

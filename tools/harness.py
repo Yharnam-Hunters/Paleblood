@@ -726,6 +726,7 @@ class Run:
                'f32': {'xmm0': xmm0[:4].hex()},
                'f64': {'xmm0': xmm0[:8].hex()},
                'vec': {'xmm0': xmm0.hex(), 'xmm1': xmm1.hex()},
+               'v128': {'xmm0': xmm0.hex()},
                'void': {}}.get(returns)
         if ret is None:
             raise BadInput(f'unknown returns type {returns}')

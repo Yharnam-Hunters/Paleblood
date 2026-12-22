@@ -113,6 +113,20 @@ element types and of a range erase from an array of the last (array_resize_famil
 16-byte 4-aligned one in reallocates_array_of_16_byte_4_aligned_elements.cpp). Their cases are
 array_resize_family_cases.py's, at each member's own address.
 
+counts_step_of_8_step_machine: the copies of an eight-step machine's step counter
+(counts_step_of_8_step_machine.cpp). Their cases are step_machine_family_cases.py's: the dungeon
+gate's step counter cases at each member's own address, around the limit of 8.
+
+makes_ref_object_from_fixed_callable: the copies of a factory of a reference-counted object made
+from a fixed callable (makes_ref_object_from_fixed_callable.cpp). Their cases are
+fixed_callable_family_cases.py's: the object's count around the last reference and past it, no
+object, and a callable emptied or moved to the heap by the maker.
+
+returns_greatest_vector_of_array and returns_least_vector_of_array: the copies of an object's
+greatest and least vector (vector_array_bound_families.cpp). Their cases are
+vector_array_bound_family_cases.py's: stored bounds by kind, and scans over vectors beyond the
+current one in all lanes, some, equal, NaN, signed zeros and infinities.
+
 The kind-sized storage families (game/engine/kind_sized_storage.cpp) run every kind and count rule
 (kinds 4 and 6 with and without the ignored low bit, other kinds, a second answer that differs from
 the first, empty, negative and wrapping counts), kind calls that change the count, the vtable or
@@ -3419,3 +3433,18 @@ MUTANTS.update(_list_construct.MUTANTS)
 _resource_layout = _load('resource_layout_family_cases')
 CASES.update(_resource_layout.CASES)
 MUTANTS.update(_resource_layout.MUTANTS)
+
+# The eight-step machines' step counter (counts_step_of_8_step_machine.cpp).
+_step_machine = _load('step_machine_family_cases')
+CASES.update(_step_machine.CASES)
+MUTANTS.update(_step_machine.MUTANTS)
+
+# The fixed-callable factories (makes_ref_object_from_fixed_callable.cpp).
+_fixed_callable = _load('fixed_callable_family_cases')
+CASES.update(_fixed_callable.CASES)
+MUTANTS.update(_fixed_callable.MUTANTS)
+
+# The greatest and least vectors of a vector array (vector_array_bound_families.cpp).
+_vector_bound = _load('vector_array_bound_family_cases')
+CASES.update(_vector_bound.CASES)
+MUTANTS.update(_vector_bound.MUTANTS)
