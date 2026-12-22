@@ -62,8 +62,10 @@ NAMES_TABLE = os.path.join('game', 'progress_map.csv')
 SCOPE_TABLE = os.path.join('game', 'library_scope.csv')
 AREA_SEPARATOR = ':'  # map keys of the engine's source areas: library:area, e.g. engine:Dir/Sub
 OTHER_GROUP = ('Libraries', 'Libraries')
-UNATTRIBUTED = {'library': '', 'group': 'Code not attributed to a library yet', 'group_short': 'Unattributed',
-                'name': 'Code not attributed to a library yet', 'short': 'Unattributed'}
+# Code no library claims yet: counted with the engine in the progress numbers (tools/progress.py).
+UNATTRIBUTED = {'library': '', 'group': 'Library not identified yet (counted as engine)',
+                'group_short': 'Library unknown',
+                'name': 'Library not identified yet (counted as engine)', 'short': 'Library unknown'}
 
 
 # ---------------------------------------------------------------- data
@@ -88,8 +90,8 @@ class Names:
             parent, area = lib.split(AREA_SEPARATOR, 1)
             base = self.row(parent)
             if not area:
-                return {**base, 'library': lib, 'name': f"{base['short']}: source file not identified yet",
-                        'short': 'Source file not identified yet'}
+                return {**base, 'library': lib, 'name': f"{base['short']}, source file unknown",
+                        'short': 'Source file unknown'}
             return {**base, 'library': lib, 'name': f"{base['short']}: {area}", 'short': area}
         if not lib:
             return UNATTRIBUTED

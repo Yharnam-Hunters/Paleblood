@@ -77,10 +77,10 @@ Then pass `--objdiff objdiff/target/release/objdiff-cli`, or set `BB_OBJDIFF`.
 ## Running
 
 ```
-tools/match.py run engine_string_length --source game/matching/engine/string.c
-tools/match.py run engine_string_length --diff        # side by side, while tuning
-tools/match.py run engine_string_length --record      # write the row
-tools/match.py all                                    # re-run every recorded row
+tools/match.py run frame_timing_task_run_all_01388c60 --source game/matching/frame_timing/wrappers.c
+tools/match.py run frame_timing_task_run_all_01388c60 --diff     # side by side, while tuning
+tools/match.py run frame_timing_task_run_all_01388c60 --record   # write the row
+tools/match.py all                                               # re-run every recorded row
 ```
 
 `run` compiles the source, cuts the function out of your dump (its address and size come from
@@ -141,8 +141,8 @@ Exit codes: 0 byte-exact, 1 not byte-exact, 3 bad input.
   `tools/check_readable.py` checks them like any other game source.
 - **Language:** C (gnu99), or C++11 in a `.cpp` file. Clang 3.4 knows nothing newer. C++
   functions are declared `extern "C"` so their names are not mangled.
-- **Names:** the C function has the `symbols/functions.csv` name (`engine_string_length`, not
-  `bb_engine_string_length`). Calls to other game functions and uses of game globals are plain
+- **Names:** the C function has the `symbols/functions.csv` name (`frame_timing_task_run_all_01388c60`,
+  not `bb_frame_timing_task_run_all_01388c60`). Calls to other game functions and uses of game globals are plain
   `extern` declarations with the repository's name for them (`symbols/functions.csv`, a family
   member's name such as `leaf_reads_byte_field_013e9eb0`, or the replacement's `RT_ORIGINAL` /
   `RT_GLOBAL`), and system calls use the library's own name

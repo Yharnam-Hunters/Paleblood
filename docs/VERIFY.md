@@ -5,7 +5,7 @@ It runs the original guest function and the native replacement, natively, on the
 the GPU and without starting the game, then compares what they did.
 
 ```
-verify.py run --function frame_timing_get_monotonic_ms --captures DIR \
+verify.py run --function frame_timing_thread_random --captures DIR \
     --lib build/game/libbbgame.so
 ```
 
@@ -118,7 +118,7 @@ for their current code.
 Runtime-generated cases may also include optional provenance, without changing the schema:
 
 ```json
-"capture": {"function": "frame_timing_get_monotonic_ms", "run_id": "20261006-run2"}
+"capture": {"function": "frame_timing_thread_random", "run_id": "20261006-run2"}
 ```
 
 The function name and run ID bind the case to the hooked function and one capture process. During
@@ -280,7 +280,8 @@ single-stepped, so the trace and CFG remain incomplete and cannot qualify for au
 verification. Existing scripted import and stub records remain a separate mediated-access channel
 and are not presented as instruction-level events.
 
-For example, the recorded `frame_timing_get_monotonic_ms` canary reaches guest address
+For example, the recorded `frame_timing_get_monotonic_ms` canary (FMOD code, since returned to
+the original) reached guest address
 `0x802bbfe58`, where an indirect jump enters the harness bridge for `sceKernelClockGettime`.
 That boundary explains why the trace is incomplete; it does not establish execution inside the
 host dispatcher or prove behavior beyond the recorded guest instructions.

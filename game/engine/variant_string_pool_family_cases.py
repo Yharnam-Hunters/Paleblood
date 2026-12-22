@@ -256,4 +256,3 @@ def pool_append_cases(address: str, value: int | None) -> list[dict]:
         c(address, 'entry_sets_second', 31, 0, True, False, 3, entry_changes_second=True),
         c(address, 'entry_replaces_second', 33, 1, True, True, 3, entry_changes_second=True),
     ]
-
