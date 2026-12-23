@@ -627,10 +627,8 @@ CONSTANT_FIELD_FAMILIES = {
     'clears_dword_field': ('dword', '0', 'mov dword [rdi+K], 0; ret', '0'),
     'stores_one_in_dword_field': ('dword', '1', 'mov dword [rdi+K], 1; ret', '1'),
     'stores_all_bits_in_dword_field': ('dword', 'UINT32_MAX', 'mov dword [rdi+K], -1; ret', 'all bits set (-1, often "none")'),
-    'stores_one_in_far_byte_field': ('byte', '1', 'mov byte [rdi+K], 1; ret` with a 32-bit displacement `K',
-                                     '1 (a flag set to true)'),
-    'clears_far_byte_field': ('byte', '0', 'mov byte [rdi+K], 0; ret` with a 32-bit displacement `K',
-                              '0 (a flag set to false)'),
+    'stores_one_in_far_byte_field': ('byte', '1', 'mov byte [rdi+K], 1; ret', '1 (K: 0x80 or more)'),
+    'clears_far_byte_field': ('byte', '0', 'mov byte [rdi+K], 0; ret', '0 (K: 0x80 or more)'),
 }
 CONSTANT_FIRST_FAMILIES = {
     'clears_first_qword': ('qword', '0', 'mov qword [rdi], 0; ret'),
@@ -702,7 +700,8 @@ for far, (near, shape) in FAR_MEMBER_SLOT_FAMILIES.items():
     MATCHING_TEMPLATES[far] = {**MATCHING_TEMPLATES[near], 'header': (
         MATCHING_TEMPLATES[near]['header'].replace(near, far, 1))}
 MATCHING_TEMPLATES['tail_calls_far_slot_of_member_at_8'] = {
-    'header': '// Forwarding thunks: tail_calls_far_slot_of_member_at_8.\n',
+    'header': ('// Forwarding thunks: tail_calls_far_slot_of_member_at_8, `48 8b 7f 08 48 8b 07 48 8b 80 {{d32}} ff e0`:\n'
+               '// slot K (0x80 or more) of the virtual table of the object the pointer at +8 points at.\n'),
     'shared': (STDINT + '\ntypedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\n'
                'struct object_with_virtual_table {\n    const forwarded_function *virtual_table;\n};\n\n'
                'struct owner {\n    uint8_t unknown_0x0[0x8];\n    struct object_with_virtual_table *member;\n};\n'),
