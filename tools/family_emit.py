@@ -3836,6 +3836,94 @@ MATCHING_TEMPLATES['rekeys_entry_in_sorted_list_at_0x30'] = {
                '    }}\n}}\n'),
 }
 
+
+# Batch 29: more delegate calls (game/leaf/delegate_calls.cpp).
+MATCHING_TEMPLATES['calls_delegate_with_qword_at_0x20'] = {
+    'header': '// Delegate calls: when the delegate at +8 is bound, call it with the qword at +0x20.\n',
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t context',
+                                   '    char unknown_0x0[0x8];\n    Delegate delegate;\n    uint64_t context;\n'),
+    'single': ('extern "C" void {symbol}(const Record *record)\n{{\n'
+               '    if (bound(record->delegate))\n'
+               '        (record->delegate.object->*record->delegate.handler)(record->context);\n}}\n'),
+}
+MATCHING_TEMPLATES['forwards_to_bound_delegate_at_8'] = {
+    'header': '// Delegate calls: when the delegate at +8 is bound, tail-call it with the other arguments.\n',
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t second, uint64_t third', '    char unknown_0x0[0x8];\n    Delegate delegate;\n'),
+    'single': ('extern "C" void {symbol}(const Record *record, uint64_t second, uint64_t third)\n{{\n'
+               '    if (bound(record->delegate))\n'
+               '        (record->delegate.object->*record->delegate.handler)(second, third);\n}}\n'),
+}
+MATCHING_TEMPLATES['forwards_to_flagged_delegate_at_0x10'] = {
+    'header': '// Delegate calls: when the flag 0x40 at +0xb is set, tail-call the delegate at +0x10 with the other arguments.\n',
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t second, uint64_t third',
+                                   '    char unknown_0x0[0xb];\n    uint8_t flags;\n    char unknown_0xc[0x4];\n    Delegate delegate;\n')
+              + '\nenum { record_call_flag = 0x40 };\n',
+    'single': ('extern "C" void {symbol}(const Record *record, uint64_t second, uint64_t third)\n{{\n'
+               '    if (record->flags & record_call_flag)\n'
+               '        (record->delegate.object->*record->delegate.handler)(second, third);\n}}\n'),
+}
+MATCHING_TEMPLATES['forwards_to_delegate_at_8'] = {
+    'header': ('// Delegate calls: tail-call the delegate at +8 with the other arguments. The target is held in rcx, so the\n'
+               '// handler takes at most two arguments besides its object.\n'),
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t second, uint64_t third', '    char unknown_0x0[0x8];\n    Delegate delegate;\n', returns='uint64_t'),
+    'single': ('extern "C" uint64_t {symbol}(const Record *record, uint64_t second, uint64_t third)\n{{\n'
+               '    return (record->delegate.object->*record->delegate.handler)(second, third);\n}}\n'),
+}
+MATCHING_TEMPLATES['returns_delegate_at_0x18_with_dword_at_0x40_or_zero'] = {
+    'header': ('// Delegate calls: when the delegate at +0x18 has a handler, return what it gives for the second argument and\n'
+               '// the dword at +0x40; 0 without a handler.\n'),
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t value, uint32_t context',
+                                   '    char unknown_0x0[0x18];\n    Delegate delegate;\n    char unknown_0x30[0x10];\n    uint32_t context;\n',
+                                   returns='uint64_t'),
+    'single': ('extern "C" uint64_t {symbol}(const Record *record, uint64_t value)\n{{\n'
+               '    if (!record->delegate.handler)\n        return 0;\n'
+               '    return (record->delegate.object->*record->delegate.handler)(value, record->context);\n}}\n'),
+}
+MATCHING_TEMPLATES['calls_delegate_at_0x18_with_qword_at_0x40'] = {
+    'header': '// Delegate calls: when the delegate at +0x18 has a handler, call it with the second argument and the qword at +0x40.\n',
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t value, uint64_t context',
+                                   '    char unknown_0x0[0x18];\n    Delegate delegate;\n    char unknown_0x30[0x10];\n    uint64_t context;\n'),
+    'single': ('extern "C" void {symbol}(const Record *record, uint64_t value)\n{{\n'
+               '    if (record->delegate.handler)\n'
+               '        (record->delegate.object->*record->delegate.handler)(value, record->context);\n}}\n'),
+}
+MATCHING_TEMPLATES['calls_delegate_at_0x18_with_dwords_at_0x40_and_0x44'] = {
+    'header': ('// Delegate calls: when the delegate at +0x18 has a handler, call it with the second argument and the dwords\n'
+               '// at +0x40 and +0x44.\n'),
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t value, uint32_t first, uint32_t second',
+                                   '    char unknown_0x0[0x18];\n    Delegate delegate;\n    char unknown_0x30[0x10];\n'
+                                   '    uint32_t first;\n    uint32_t second;\n'),
+    'single': ('extern "C" void {symbol}(const Record *record, uint64_t value)\n{{\n'
+               '    if (record->delegate.handler)\n'
+               '        (record->delegate.object->*record->delegate.handler)(value, record->first, record->second);\n}}\n'),
+}
+MATCHING_TEMPLATES['forwards_bool_fourth_to_delegate_at_0x10'] = {
+    'header': ('// Delegate calls: tail-call the delegate at +0x10 with the other arguments, the fourth a bool. The target is\n'
+               '// held in r8, so the handler takes three arguments besides its object.\n'),
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t second, uint64_t third, bool fourth', '    char unknown_0x0[0x10];\n    Delegate delegate;\n',
+                                   returns='uint64_t'),
+    'single': ('extern "C" uint64_t {symbol}(const Record *record, uint64_t second, uint64_t third, bool fourth)\n{{\n'
+               '    return (record->delegate.object->*record->delegate.handler)(second, third, fourth);\n}}\n'),
+}
+MATCHING_TEMPLATES['forwards_three_arguments_to_delegate_at_0x10'] = {
+    'header': ('// Delegate calls: tail-call the delegate at +0x10 with the other arguments. The target is held in r8, so the\n'
+               '// handler takes three arguments besides its object.\n'),
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t second, uint64_t third, uint64_t fourth', '    char unknown_0x0[0x10];\n    Delegate delegate;\n',
+                                   returns='uint64_t'),
+    'single': ('extern "C" uint64_t {symbol}(const Record *record, uint64_t second, uint64_t third, uint64_t fourth)\n{{\n'
+               '    return (record->delegate.object->*record->delegate.handler)(second, third, fourth);\n}}\n'),
+}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('family')

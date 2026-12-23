@@ -1132,6 +1132,17 @@ DELEGATE_LAYOUTS = {
     'forwards_to_delegate_at_0x18': {'object': 24, 'method': 32, 'passes': ('second', 'third'), 'compare': [0, 1, 2, 4, 5]},
     'forwards_to_delegate_at_0x20': {'object': 32, 'method': 40, 'passes': ('second', 'third'), 'compare': [0, 1, 2, 4, 5]},
     'calls_delegate_at_0x50_when_argument_flagged': {'object': 80, 'method': 88, 'value': 104, 'guard': ('argument_flag', 61, 16), 'passes': ('value', 'third'), 'compare': [0, 1, 4, 5]},
+    # Batch 29 (game/leaf/delegate_calls.cpp). result_or_zero: a guard exit returns 0, so every path
+    # compares rax.
+    'calls_delegate_with_qword_at_0x20': {'object': 8, 'method': 16, 'value': 32, 'guard': 'method_object', 'passes': ('value', 'third'), 'compare': [0, 1, 4, 5]},
+    'forwards_to_bound_delegate_at_8': {'object': 8, 'method': 16, 'guard': 'method_object', 'passes': ('second', 'third'), 'compare': [0, 1, 2, 4, 5]},
+    'forwards_to_flagged_delegate_at_0x10': {'object': 16, 'method': 24, 'guard': ('record_flag', 11, 64), 'passes': ('second', 'third'), 'compare': [0, 1, 2, 4, 5]},
+    'forwards_to_delegate_at_8': {'object': 8, 'method': 16, 'passes': ('second', 'third'), 'compare': [0, 1, 2, 4, 5]},
+    'returns_delegate_at_0x18_with_dword_at_0x40_or_zero': {'object': 24, 'method': 32, 'value': 64, 'guard': 'method', 'result_or_zero': True, 'passes': ('second', 'value'), 'compare': [0, 1, 2, 4, 5]},
+    'calls_delegate_at_0x18_with_qword_at_0x40': {'object': 24, 'method': 32, 'value': 64, 'guard': 'method', 'passes': ('second', 'value'), 'compare': [0, 1, 2, 4, 5]},
+    'calls_delegate_at_0x18_with_dwords_at_0x40_and_0x44': {'object': 24, 'method': 32, 'value': 64, 'guard': 'method', 'passes': ('second', 'value', 'value'), 'compare': [0, 1, 2, 3, 5]},
+    'forwards_bool_fourth_to_delegate_at_0x10': {'object': 16, 'method': 24, 'passes': ('second', 'third', 'fourth'), 'compare': [0, 1, 2, 3, 5]},
+    'forwards_three_arguments_to_delegate_at_0x10': {'object': 16, 'method': 24, 'passes': ('second', 'third', 'fourth'), 'compare': [0, 1, 2, 3, 5]},
 }
 
 
@@ -1178,7 +1189,8 @@ def delegate_case(address: str, family: str, case_id: str, seed: int, path: str)
     stub's rax on (i64)."""
     layout = DELEGATE_LAYOUTS[family]
     calls = path in ('virtual', 'direct')
-    case = base_case(address, case_id, 'i64' if calls and 'guard' not in layout else 'void')
+    returns_result = (calls and 'guard' not in layout) or layout.get('result_or_zero', False)
+    case = base_case(address, case_id, 'i64' if returns_result else 'void')
     record = bytearray.fromhex(probe_bytes(seed, DELEGATE_RECORD_SIZE))
     obj, method = layout['object'], layout['method']
     record[obj:obj + 8] = bytes(8)
@@ -1962,4 +1974,42 @@ MUTANTS.update({
     # (verify adds the neighbouring K too).
     'requests_level_at_most_k_on_flagged_event': ['bb_mutant_does_nothing', 'bb_mutant_requests_level_signed',
                                                   'bb_mutant_requests_level_ignoring_handled'],
+})
+
+
+# Batch 29 delegate calls.
+def bool_fourth_delegate_cases(address: str, value: int | None) -> list[dict]:
+    """delegate_cases, plus fourth arguments whose low byte is 0x80, 0xff and 0 under nonzero upper
+    bits: the stubs compare rcx whole, so only a zero extension of cl passes."""
+    out = delegate_cases(address, 'forwards_bool_fourth_to_delegate_at_0x10')
+    for case_id, fourth in BOOL_THIRD_ARGUMENTS:
+        case = copy.deepcopy(out[0])
+        case['id'] = case_id
+        case['args']['rcx'] = hex(fourth)
+        out.append(case)
+    return out
+
+
+BATCH_29_DELEGATES = ('calls_delegate_with_qword_at_0x20', 'forwards_to_bound_delegate_at_8',
+                      'forwards_to_flagged_delegate_at_0x10', 'forwards_to_delegate_at_8',
+                      'returns_delegate_at_0x18_with_dword_at_0x40_or_zero', 'calls_delegate_at_0x18_with_qword_at_0x40',
+                      'calls_delegate_at_0x18_with_dwords_at_0x40_and_0x44', 'forwards_three_arguments_to_delegate_at_0x10')
+for family in BATCH_29_DELEGATES:
+    CASES[family] = (lambda name: lambda address, value: delegate_cases(address, name))(family)
+CASES['forwards_bool_fourth_to_delegate_at_0x10'] = bool_fourth_delegate_cases
+
+MUTANTS.update({
+    # The called-directly mutants skip the virtual dispatch at the family's own offsets (the
+    # virtual cases tell them apart). On a plain forwarder that mutant jumps to the slot offset
+    # itself and faults, so the forwarders get one that dispatches correctly but passes 0 as the
+    # second argument.
+    'calls_delegate_with_qword_at_0x20': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_delegate_0x8_0x10_called_directly'],
+    'forwards_to_bound_delegate_at_8': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_delegate_0x8_0x10_without_second'],
+    'forwards_to_flagged_delegate_at_0x10': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_delegate_0x10_0x18_without_second'],
+    'forwards_to_delegate_at_8': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_delegate_0x8_0x10_without_second'],
+    'returns_delegate_at_0x18_with_dword_at_0x40_or_zero': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_delegate_0x18_0x20_called_directly'],
+    'calls_delegate_at_0x18_with_qword_at_0x40': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_delegate_0x18_0x20_called_directly'],
+    'calls_delegate_at_0x18_with_dwords_at_0x40_and_0x44': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_delegate_0x18_0x20_called_directly'],
+    'forwards_bool_fourth_to_delegate_at_0x10': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_delegate_0x10_0x18_called_directly'],
+    'forwards_three_arguments_to_delegate_at_0x10': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_delegate_0x10_0x18_without_second'],
 })

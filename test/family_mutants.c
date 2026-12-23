@@ -627,3 +627,24 @@ void bb_mutant_requests_level_ignoring_handled(uint8_t *owner, const uint8_t *ev
     if (owner[0x68] && (event[0x3d] & 0x10) && *(uint32_t *)(owner + 0xc4) <= 3)
         owner[0xc0] = 1;
 }
+
+/* A delegate forwarder that dispatches the method as the original does (a virtual method through
+   the target's table) but passes 0 instead of its second argument; a method or object not set
+   returns 0 without a call. */
+#define BB_MUTANT_DELEGATE_WITHOUT_SECOND(name, object_at, method_at) \
+    uint64_t name(uint8_t *record, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, \
+                  uint64_t sixth) \
+    { \
+        uint8_t *object = *(uint8_t **)(record + (object_at)); \
+        const uint64_t *method = (const uint64_t *)(record + (method_at)); \
+        (void)second; \
+        if (method[0] == 0 || object == 0) \
+            return 0; \
+        uint8_t *target = object + method[1]; \
+        bb_mutant_delegate_function function = (method[0] & 1) \
+            ? *(const bb_mutant_delegate_function *)(*(uint8_t **)target + method[0] - 1) \
+            : (bb_mutant_delegate_function)method[0]; \
+        return function(target, 0, third, fourth, fifth, sixth); \
+    }
+BB_MUTANT_DELEGATE_WITHOUT_SECOND(bb_mutant_delegate_0x8_0x10_without_second, 0x8, 0x10)
+BB_MUTANT_DELEGATE_WITHOUT_SECOND(bb_mutant_delegate_0x10_0x18_without_second, 0x10, 0x18)
