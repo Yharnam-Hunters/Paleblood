@@ -648,3 +648,197 @@ void bb_mutant_requests_level_ignoring_handled(uint8_t *owner, const uint8_t *ev
     }
 BB_MUTANT_DELEGATE_WITHOUT_SECOND(bb_mutant_delegate_0x8_0x10_without_second, 0x8, 0x10)
 BB_MUTANT_DELEGATE_WITHOUT_SECOND(bb_mutant_delegate_0x10_0x18_without_second, 0x10, 0x18)
+
+/* Batch 30. stores_pointer_flagged_count_and_last_index: the record at rdi is a pointer, a
+   capacity with bit 31 set and the count less one. */
+void bb_mutant_stores_capacity_without_flag(uint8_t *record, void *pointer, uint32_t capacity, int32_t count)
+{
+    *(void **)record = pointer;
+    *(uint32_t *)(record + 8) = capacity;
+    *(int32_t *)(record + 0xc) = count - 1;
+}
+
+void bb_mutant_stores_count_as_last_index(uint8_t *record, void *pointer, uint32_t capacity, int32_t count)
+{
+    *(void **)record = pointer;
+    *(uint32_t *)(record + 8) = capacity | 0x80000000u;
+    *(int32_t *)(record + 0xc) = count;
+}
+
+/* resets_pending_state_unless_kept: 0x1c cleared; unless kept, the byte at 8 set and 0x20 cleared. */
+void bb_mutant_resets_pending_always(uint8_t *state, uint8_t keep)
+{
+    (void)keep;
+    *(uint32_t *)(state + 0x1c) = 0;
+    state[8] = 1;
+    *(uint32_t *)(state + 0x20) = 0;
+}
+
+void bb_mutant_resets_pending_when_kept(uint8_t *state, uint8_t keep)
+{
+    *(uint32_t *)(state + 0x1c) = 0;
+    if (keep) {
+        state[8] = 1;
+        *(uint32_t *)(state + 0x20) = 0;
+    }
+}
+
+void bb_mutant_resets_pending_keeping_second(uint8_t *state, uint8_t keep)
+{
+    *(uint32_t *)(state + 0x1c) = 0;
+    if (!keep)
+        state[8] = 1;
+}
+
+/* masked_dword_through_pointer_at_0x10_or_fallback: one rule wrong each. */
+uint32_t bb_mutant_masked_word_unmasked(const uint8_t *owner)
+{
+    const uint8_t *source = *(const uint8_t *const *)(owner + 0x10);
+    return source ? **(const uint32_t *const *)(source + 0x100) : *(const uint32_t *)(owner + 0xc);
+}
+
+uint32_t bb_mutant_masked_word_24_bits(const uint8_t *owner)
+{
+    const uint8_t *source = *(const uint8_t *const *)(owner + 0x10);
+    return source ? **(const uint32_t *const *)(source + 0x100) & 0xffffff : *(const uint32_t *)(owner + 0xc);
+}
+
+uint32_t bb_mutant_masked_word_fallback_at_8(const uint8_t *owner)
+{
+    const uint8_t *source = *(const uint8_t *const *)(owner + 0x10);
+    return source ? **(const uint32_t *const *)(source + 0x100) & 0x7fffff : *(const uint32_t *)(owner + 8);
+}
+
+/* The size_of_*_list_at_0x10 families: entries at +0x10, a signed count at +0x18. */
+static int32_t bb_mutant_list_count(const uint8_t *list)
+{
+    return *(const int32_t *)(list + 0x18);
+}
+
+static const uint32_t *bb_mutant_list_entries(const uint8_t *list)
+{
+    return *(const uint32_t *const *)(list + 0x10);
+}
+
+uint32_t bb_mutant_list_size_seven_per_entry(const uint8_t *list)
+{
+    int32_t count = bb_mutant_list_count(list);
+    if (count <= 1)
+        return bb_mutant_list_entries(list)[0] == 0 ? 0 : 4;
+    return (uint32_t)count * 7 + 4;
+}
+
+uint32_t bb_mutant_list_size_single_always_four(const uint8_t *list)
+{
+    int32_t count = bb_mutant_list_count(list);
+    return count <= 1 ? 4 : (uint32_t)count * 8 + 4;
+}
+
+uint32_t bb_mutant_list_size_unsigned_count(const uint8_t *list)
+{
+    uint32_t count = (uint32_t)bb_mutant_list_count(list);
+    if (count <= 1)
+        return bb_mutant_list_entries(list)[0] == 0 ? 0 : 4;
+    return count * 8 + 4;
+}
+
+/* The float lists' entry tested as bits (so -0.0 counts as set). */
+uint32_t bb_mutant_float_list_size_testing_bits(const uint8_t *list)
+{
+    int32_t count = bb_mutant_list_count(list);
+    if (count <= 1)
+        return bb_mutant_list_entries(list)[0] == 0 ? 0 : 4;
+    return (uint32_t)count * 8 + 4;
+}
+
+/* The float lists with a NaN entry taken as zero. */
+static uint32_t bb_mutant_float_size_nan_as_zero(const uint8_t *list, uint32_t index)
+{
+    int32_t count = bb_mutant_list_count(list);
+    if (count <= 1) {
+        float entry = (*(const float *const *)(list + 0x10))[index];
+        return (entry < 0.0f || entry > 0.0f) ? 4 : 0;
+    }
+    return (uint32_t)count * 8 + 4;
+}
+
+uint32_t bb_mutant_float_list_size_nan_as_zero(const uint8_t *list)
+{
+    return bb_mutant_float_size_nan_as_zero(list, 0);
+}
+
+uint32_t bb_mutant_indexed_list_size_nan_as_zero(const uint8_t *list, uint32_t index)
+{
+    return bb_mutant_float_size_nan_as_zero(list, index);
+}
+
+/* size_from_member_at_0x28_slot_0x48: the object at +0x28, its slot 0x48 called with 0. */
+typedef uint32_t (*bb_mutant_size_method)(void *object, uint32_t value);
+
+static uint32_t bb_mutant_member_size(const uint8_t *owner, uint32_t passed, uint32_t without, int add_always)
+{
+    void *sized = *(void *const *)(owner + 0x28);
+    if (!sized)
+        return without;
+    uint32_t size = (*(bb_mutant_size_method const *const *)sized)[0x48 / sizeof(bb_mutant_size_method)](sized, passed);
+    return (size || add_always) ? size + 4 : 0;
+}
+
+uint32_t bb_mutant_member_size_zero_without_object(const uint8_t *owner)
+{
+    return bb_mutant_member_size(owner, 0, 0, 0);
+}
+
+uint32_t bb_mutant_member_size_adding_four_always(const uint8_t *owner)
+{
+    return bb_mutant_member_size(owner, 0, 8, 1);
+}
+
+uint32_t bb_mutant_member_size_passing_one(const uint8_t *owner)
+{
+    return bb_mutant_member_size(owner, 1, 8, 0);
+}
+
+/* forwards_to_member_at_0x20_or_returns_error: the first slot of the object at +0x20. */
+typedef uint64_t (*bb_mutant_forwarded)(void *object, uint64_t second, uint64_t third, uint64_t fourth,
+                                        uint64_t fifth, uint64_t sixth);
+
+static uint64_t bb_mutant_forward_at_0x20(const uint8_t *owner, unsigned slot, uint64_t without, uint64_t second,
+                                          uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
+{
+    void *target = *(void *const *)(owner + 0x20);
+    if (!target)
+        return without;
+    return (*(bb_mutant_forwarded const *const *)target)[slot](target, second, third, fourth, fifth, sixth);
+}
+
+uint64_t bb_mutant_forward_at_0x20_zero_without_target(const uint8_t *owner, uint64_t second, uint64_t third,
+                                                       uint64_t fourth, uint64_t fifth, uint64_t sixth)
+{
+    return bb_mutant_forward_at_0x20(owner, 0, 0, second, third, fourth, fifth, sixth);
+}
+
+uint64_t bb_mutant_forward_at_0x20_second_slot(const uint8_t *owner, uint64_t second, uint64_t third,
+                                               uint64_t fourth, uint64_t fifth, uint64_t sixth)
+{
+    return bb_mutant_forward_at_0x20(owner, 1, 0x80000004u, second, third, fourth, fifth, sixth);
+}
+
+/* forwards_dword_to_second_argument_slot_0x48: slot 0x48 of the second argument. */
+typedef uint64_t (*bb_mutant_dword_method)(void *object, uint64_t value);
+
+uint64_t bb_mutant_dword_forward_whole_register(void *self, void *target, uint64_t value)
+{
+    (void)self;
+    if (!target)
+        return 0;
+    return (*(bb_mutant_dword_method const *const *)target)[0x48 / sizeof(bb_mutant_dword_method)](target, value);
+}
+
+uint64_t bb_mutant_dword_forward_error_without_target(void *self, void *target, uint32_t value)
+{
+    (void)self;
+    if (!target)
+        return 0x80000004u;
+    return (*(bb_mutant_dword_method const *const *)target)[0x48 / sizeof(bb_mutant_dword_method)](target, value);
+}
