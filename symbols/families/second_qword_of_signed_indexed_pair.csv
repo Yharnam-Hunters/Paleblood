@@ -1,5 +1,5 @@
 address,size,extent,value,status
-0x028c7b20,16,16,,edge-verified
-0x028cbbf0,16,16,,edge-verified
-0x028ccab0,16,16,,edge-verified
-0x02a04070,16,16,,edge-verified
+0x028c7b20,16,16,,verified
+0x028cbbf0,16,16,,verified
+0x028ccab0,16,16,,verified
+0x02a04070,16,16,,verified

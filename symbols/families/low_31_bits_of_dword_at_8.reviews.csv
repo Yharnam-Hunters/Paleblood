@@ -1,0 +1,9 @@
+address,name,date,reviewer,verdict,notes
+0x028c8210,leaf_low_31_bits_of_dword_at_8_028c8210,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x028cc230,leaf_low_31_bits_of_dword_at_8_028cc230,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x028cd0d0,leaf_low_31_bits_of_dword_at_8_028cd0d0,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x028fb380,leaf_low_31_bits_of_dword_at_8_028fb380,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x028fed00,leaf_low_31_bits_of_dword_at_8_028fed00,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x02a04760,leaf_low_31_bits_of_dword_at_8_02a04760,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x02a05b70,leaf_low_31_bits_of_dword_at_8_02a05b70,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x02a08f50,leaf_low_31_bits_of_dword_at_8_02a08f50,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"

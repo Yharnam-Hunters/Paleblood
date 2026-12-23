@@ -2475,7 +2475,8 @@ def nothing_pending_cases(address: str, value: int | None) -> list[dict]:
     """Something pending at 0x28 (distinct bytes) or nothing, with a state that counts up or wraps."""
     return [record_case(address, 'pending', 3, 'void'),
             record_case(address, 'advances', 7, 'void', {0x28: qword(0), 0xc: dword(5)}),
-            record_case(address, 'advances_wrapping', 11, 'void', {0x28: qword(0), 0xc: dword(0xffffffff)})]
+            record_case(address, 'advances_wrapping', 11, 'void', {0x28: qword(0), 0xc: dword(0xffffffff)}),
+            record_case(address, 'pending_upper_half', 13, 'void', {0x28: qword(0x100000000)})]
 
 
 def dword_entry_copy_cases(address: str, value: int | None) -> list[dict]:
