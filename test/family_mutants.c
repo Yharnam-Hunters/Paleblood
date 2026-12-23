@@ -496,3 +496,11 @@ void bb_mutant_stores_one_in_first_byte(uint8_t *object)
 {
     *object = 1;
 }
+
+/* The dword 8 bytes into the record at +8 without the byte swap (and 0 for a null record), for
+   reads_big_endian_dword_through_member_at_8. */
+uint32_t bb_mutant_reads_record_at_8_little_endian(const uint32_t *const *object)
+{
+    const uint32_t *record = object[1];
+    return record ? record[2] : 0;
+}
