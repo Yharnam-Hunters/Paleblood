@@ -3233,6 +3233,19 @@ MATCHING_TEMPLATES['fills_row_of_6x6_floats_at_0x38_under_lock_at_0x20'] = {
                '    object->lock.vtable->unlock(&object->lock);\n}}\n'),
 }
 
+MATCHING_TEMPLATES['copies_floats_into_row_of_6x6_at_0x38_under_lock_at_0x20'] = {
+    'header': ('// Row copy under a lock: call the object at +0x20 through slot 0x18 with -1, copy a count of\n'
+               '// floats from an array into the 6x6 float table at +0x38 from the start of one row on, then tail\n'
+               '// call the same object\'s slot 0x28. The slots are named lock and unlock from this use only.\n'),
+    'shared': MATCHING_TEMPLATES['fills_row_of_6x6_floats_at_0x38_under_lock_at_0x20']['shared'],
+    'single': ('void {symbol}(struct locked_table *object, uint32_t row, uint32_t count, const float *values)\n{{\n'
+               '    object->lock.vtable->lock(&object->lock, lock_argument);\n'
+               '    const uint32_t first = row * table_columns;\n'
+               '    for (uint32_t column = 0; column < count; column++)\n'
+               '        object->values[first + column] = values[column];\n'
+               '    object->lock.vtable->unlock(&object->lock);\n}}\n'),
+}
+
 MATCHING_TEMPLATES['steps_clamped_value_by_input_flags'] = {
     'header': ('// Value stepper: from an input\'s flags (+0x3c), restore the value its pointer (+0x50) points at to\n'
                '// the default, or step it up or down by the step (times 100 and 10 when the fast flags say so),\n'
