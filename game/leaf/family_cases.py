@@ -2942,3 +2942,201 @@ MUTANTS.update({
     'forwards_part_at_8_to_slot_0x20_of_object_at_0x38_of_second': ['bb_mutant_returns_zero', 'bb_mutant_part_at_0',
                                                                     'bb_mutant_part_slot_0x28'],
 })
+
+
+# Batch 35: indexed and nullable reads, vector copies, field copies and stores, and small tests.
+def vector_returning(case: dict) -> dict:
+    """CASE comparing all of xmm0 and xmm1 (both enter seeded), as well as rax."""
+    case['returns'] = 'vec'
+    case['args'].update({'xmm0': XMM0_SEED, 'xmm1': XMM1_SEED})
+    return case
+
+
+def vector_field_cases(address: str, value: int | None) -> list[dict]:
+    """An object of distinct bytes from two seeds; all of xmm0 compared."""
+    return [vector_returning(record_case(address, case_id, seed, 'vec')) for case_id, seed in (('vector_a', 3), ('vector_b', 101))]
+
+
+FLOAT_ARRAY_START = 0x20   # the array pointer starts this far into its buffer, so index -2 stays inside
+
+
+def float_index_cases(address: str, value: int | None) -> list[dict]:
+    """Indexes 0, 3 and -2 (a signed index reaches before the pointer) under nonzero upper bits of
+    rsi, into floats of distinct bytes; all of xmm0 compared."""
+    out = []
+    for n, index in enumerate(PAIR_INDEXES):
+        case = record_case(address, f'index_{index & 0xffffffff:x}', 3 + 13 * n, 'vec', None,
+                           {'rsi': 0xdeadbeef00000000 | (index & 0xffffffff)})
+        case['buffers']['values'] = {'size': PROBE_SIZE, 'bytes': probe_bytes(50 + n)}
+        case['memory'].append({'addr': 'buf:object+0x28', 'pointer': f'values+0x{FLOAT_ARRAY_START:x}'})
+        out.append(vector_returning(case))
+    return out
+
+
+MERGED_BITS = (0, 0xffffffff, 0x030003c0, 0x12345678)
+
+
+def merged_bits_cases(address: str, value: int | None) -> list[dict]:
+    """No new bits, all bits, exactly the bits the mask clears, and mixed bits, into dwords of
+    distinct bytes (and one of every bit set)."""
+    out = [record_case(address, f'bits_{n}', 3 + 7 * n, 'void', None, {'rsi': 0xa5a5a5a500000000 | bits})
+           for n, bits in enumerate(MERGED_BITS)]
+    out.append(record_case(address, 'all_set', 41, 'void', {0x8: dword(0xffffffff)}, {'rsi': 0}))
+    return out
+
+
+def source_buffer_cases(returns: str, register: str = 'rsi'):
+    def cases(address: str, value: int | None) -> list[dict]:
+        """REGISTER pointing at a source of distinct bytes, the object distinct too, from two seeds."""
+        out = []
+        for case_id, seed in (('source_a', 3), ('source_b', 101)):
+            case = record_case(address, case_id, seed, returns, None, {register: 'buf:source'})
+            case['buffers']['source'] = {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 1)}
+            out.append(case)
+        return out
+    return cases
+
+
+def third_argument_cases(address: str, value: int | None) -> list[dict]:
+    """The third argument points at a source of distinct bytes and the second at another one (it
+    must not be read)."""
+    out = source_buffer_cases('void', 'rdx')(address, value)
+    for case in out:
+        case['buffers']['unused'] = {'size': PROBE_SIZE, 'bytes': probe_bytes(77)}
+        case['args']['rsi'] = 'buf:unused'
+    return out
+
+
+KIND_VALUES = (0, 1, 2, 3, 0x80000000, 0xffffffff, 0x100000002)
+
+
+def kind_at_8_cases(address: str, value: int | None) -> list[dict]:
+    """Kinds 0 to 3, bit 31, all bits, and a kind of 2 with a set bit above the dword (only the
+    32-bit field counts), each with a value whose upper half is set (only esi counts)."""
+    return [record_case(address, f'kind_{n}', 3 + 7 * n, 'i32', {0x8: qword(kind)}, {'rsi': 0xfeedface00000000 | (0x1234 + n)})
+            for n, kind in enumerate(KIND_VALUES)]
+
+
+def destination_cases(address: str, value: int | None) -> list[dict]:
+    """The pointer at 8 aimed at a destination of distinct bytes, from two seeds."""
+    return [target_case(address, case_id, seed, 'void', 0x8, PROBE_SIZE, {}) for case_id, seed in (('target_a', 3), ('target_b', 101))]
+
+
+def through_0x18_cases(address: str, value: int | None) -> list[dict]:
+    """The pointer at 0x18 aimed 8 bytes into a target of distinct bytes, from two seeds."""
+    out = []
+    for case_id, seed in (('target_a', 3), ('target_b', 101)):
+        case = target_case(address, case_id, seed, 'i64', 0x18, PROBE_SIZE, {})
+        case['memory'][-1]['pointer'] = 'target+0x8'
+        out.append(case)
+    return out
+
+
+ENTRY_COUNTS = (0, 1, 5, 0x0fffffff, 0x10000000, 0xffffffff)
+
+
+def entry_count_cases(address: str, value: int | None) -> list[dict]:
+    """Counts 0, 1 and 5, and ones whose size wraps the 32 bits."""
+    return [record_case(address, f'count_{n}', 3 + 7 * n, 'i32', {0xc: dword(count)}) for n, count in enumerate(ENTRY_COUNTS)]
+
+
+QWORD_DIFFER_VALUES = ((5, 5), (4, 5), (0, 1 << 63), (1, 1 | 1 << 32), (0x123456789abcdef0, 0x123456789abcdef0))
+
+
+def qwords_differ_cases(address: str, value: int | None) -> list[dict]:
+    """Equal, differing in the lowest bit, the highest bit and only in the upper half."""
+    return [record_case(address, f'pair_{n}', 3 + n, 'i8', {0x10: qword(first), 0x18: qword(second)})
+            for n, (first, second) in enumerate(QWORD_DIFFER_VALUES)]
+
+
+def held_function_cases(address: str, value: int | None) -> list[dict]:
+    """A stub at 8 that compares two arguments (the second and third as they came), from two seeds."""
+    out = []
+    for case_id, seed in (('function_a', 3), ('function_b', 101)):
+        stub = record_stub(0, 0)
+        case = record_case(address, case_id, seed, 'i64', None, {'rsi': 'buf:first'})
+        case['buffers']['first'] = {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 1)}
+        case['memory'].append({'addr': 'buf:object+0x8', 'guest': stub})
+        case['stubs'].append({'address': stub, 'argc': 2, 'ret': seed << 32 | 0x77})
+        seeded_arguments(case, seed)
+        out.append(case)
+    return out
+
+
+PACK_CHOICES = (('clear', 0, 0), ('flag', 1, 0), ('high', 0, 0xf), ('both', 1, 0x12345678), ('upper_flag_bits', 0xffffff00, 0xffffffff),
+                ('upper_bits_set', 0xabcdef01, 0x3))
+
+
+def pack_cases(address: str, value: int | None) -> list[dict]:
+    """Each flag (in a register with and without upper bits) with high values whose bits above
+    the four that fit are set; the old dword distinct, so keeping any of it shows."""
+    return [record_case(address, case_id, 3 + 7 * n, 'void', None, {'rsi': flag, 'rdx': high})
+            for n, (case_id, flag, high) in enumerate(PACK_CHOICES)]
+
+
+def nullable_object_cases(address: str, value: int | None) -> list[dict]:
+    """No object (rdi 0, rax seeded), and objects of distinct bytes from two seeds."""
+    none = base_case(address, 'no_object', 'i32')
+    none['args'] = {'rdi': '0x0', 'rax': hex(RAX_SEED)}
+    return [none, record_case(address, 'object_a', 3, 'i32'), record_case(address, 'object_b', 101, 'i32')]
+
+
+CASES.update({
+    'first_qword_of_signed_indexed_pair': indexed_pair_cases('i64'),
+    'returns_vector_at_0x10': vector_field_cases,
+    'float_at_signed_index_of_array_at_0x28': float_index_cases,
+    'merges_bits_into_dword_at_8_under_mask': merged_bits_cases,
+    'copies_qword_and_dword_to_8_and_0x10': source_buffer_cases('void'),
+    'copies_vector_returning_destination': source_buffer_cases('i64'),
+    'copies_qword_at_0x18_of_second_to_0x10_returning_self': source_buffer_cases('i64'),
+    'stores_dword_from_third_argument_at_8': third_argument_cases,
+    'second_argument_when_kind_at_8_is_two_or_minus_one': kind_at_8_cases,
+    'second_argument_when_kind_at_8_below_two_or_minus_one': kind_at_8_cases,
+    'stores_vector_at_0x10_through_pointer_at_8': destination_cases,
+    'stores_word_at_0x10_through_pointer_at_8': destination_cases,
+    'reads_qword_through_pointer_at_0x18': through_0x18_cases,
+    'count_at_0xc_times_16_plus_16': entry_count_cases,
+    'qwords_at_0x10_and_0x18_differ': qwords_differ_cases,
+    'tail_calls_function_at_8_with_second_and_third': held_function_cases,
+    'packs_flag_and_high_nibble_into_dword': pack_cases,
+    'stores_minus_one_in_first_dword': seeded_record_cases('void'),
+    'dword_at_0x2c_of_nullable_object': nullable_object_cases,
+})
+
+MUTANTS.update({
+    'first_qword_of_signed_indexed_pair': ['bb_mutant_returns_zero', 'bb_mutant_second_qword_of_signed_pair',
+                                           'bb_mutant_first_qword_at_8_byte_stride'],
+    'returns_vector_at_0x10': ['bb_mutant_vector_at_0x0', 'bb_mutant_vector_at_0x10_low_half', 'bb_mutant_vector_at_0x20'],
+    'float_at_signed_index_of_array_at_0x28': ['bb_mutant_float_next_index', 'bb_mutant_float_double_stride',
+                                               'bb_mutant_float_first_entry'],
+    'merges_bits_into_dword_at_8_under_mask': ['bb_mutant_does_nothing', 'bb_mutant_merges_bits_without_mask',
+                                               'bb_mutant_merges_bits_replacing', 'bb_mutant_merges_bits_under_other_mask'],
+    'copies_qword_and_dword_to_8_and_0x10': ['bb_mutant_does_nothing', 'bb_mutant_copies_dword_as_qword',
+                                             'bb_mutant_copies_qword_only'],
+    'copies_vector_returning_destination': ['bb_mutant_returns_zero', 'bb_mutant_copies_vector_low_half',
+                                            'bb_mutant_copies_vector_returning_source'],
+    'copies_qword_at_0x18_of_second_to_0x10_returning_self': ['bb_mutant_returns_zero', 'bb_mutant_copies_second_qword_at_0x10',
+                                                              'bb_mutant_copies_second_qword_low_half'],
+    'stores_dword_from_third_argument_at_8': ['bb_mutant_does_nothing', 'bb_mutant_stores_dword_from_second',
+                                              'bb_mutant_stores_qword_from_third'],
+    'second_argument_when_kind_at_8_is_two_or_minus_one': ['bb_mutant_returns_zero', 'bb_mutant_kind_two_or_zero',
+                                                           'bb_mutant_kind_below_two_or_minus_one'],
+    'second_argument_when_kind_at_8_below_two_or_minus_one': ['bb_mutant_returns_zero', 'bb_mutant_kind_below_two_signed',
+                                                              'bb_mutant_kind_at_most_two_or_minus_one'],
+    'stores_vector_at_0x10_through_pointer_at_8': ['bb_mutant_does_nothing', 'bb_mutant_stores_vector_low_half',
+                                                   'bb_mutant_stores_vector_from_0x20'],
+    'stores_word_at_0x10_through_pointer_at_8': ['bb_mutant_does_nothing', 'bb_mutant_stores_word_as_dword',
+                                                 'bb_mutant_stores_word_as_byte'],
+    'reads_qword_through_pointer_at_0x18': ['bb_mutant_returns_zero', 'bb_mutant_returns_pointer_at_0x18',
+                                            'bb_mutant_reads_low_half_through_0x18'],
+    'count_at_0xc_times_16_plus_16': ['bb_mutant_returns_zero', 'bb_mutant_count_times_16', 'bb_mutant_count_times_8_plus_16'],
+    'qwords_at_0x10_and_0x18_differ': ['bb_mutant_returns_zero', 'bb_mutant_low_dwords_differ', 'bb_mutant_qwords_at_0x10_equal'],
+    'tail_calls_function_at_8_with_second_and_third': ['bb_mutant_returns_zero', 'bb_mutant_calls_held_with_object',
+                                                       'bb_mutant_calls_held_swapped'],
+    'packs_flag_and_high_nibble_into_dword': ['bb_mutant_does_nothing', 'bb_mutant_packs_whole_flag',
+                                              'bb_mutant_packs_into_old_bits', 'bb_mutant_packs_high_at_24'],
+    'stores_minus_one_in_first_dword': ['bb_mutant_does_nothing', 'bb_mutant_stores_minus_one_qword',
+                                        'bb_mutant_stores_minus_one_word'],
+    'dword_at_0x2c_of_nullable_object': ['bb_mutant_returns_zero', 'bb_mutant_nullable_0x2c_minus_one',
+                                         'bb_mutant_nullable_0x2c_word'],
+})

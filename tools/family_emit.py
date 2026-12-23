@@ -4447,6 +4447,120 @@ MATCHING_TEMPLATES['claims_empty_pointer_slot'] = {
                '    slot->pointer = pointer;\n    return true;\n}}\n'),
 }
 
+# Batch 35: indexed and nullable reads, vector copies, field copies and stores, and small tests.
+
+MATCHING_TEMPLATES['first_qword_of_signed_indexed_pair'] = _batch_32_template(
+    '// The first half of the pair at a signed index.',
+    INDEXED_PAIR_SHARED,
+    'uint64_t {symbol}(const struct array_of_pairs *array, int32_t index)\n{{\n    return array->pairs[index].first;\n}}\n')
+
+VECTOR4_SHARED = '\n#define VECTOR4_BYTES 16\ntypedef float vector4 __attribute__((vector_size(VECTOR4_BYTES)));\n'
+
+MATCHING_TEMPLATES['returns_vector_at_0x10'] = _batch_32_template(
+    '// The vector at 0x10.',
+    VECTOR4_SHARED + '\nstruct vector_at_0x10 {\n    uint8_t unknown_0x0[0x10];\n    vector4 value;\n};\n',
+    'vector4 {symbol}(const struct vector_at_0x10 *object)\n{{\n    return object->value;\n}}\n')
+
+MATCHING_TEMPLATES['stores_vector_at_0x10_through_pointer_at_8'] = _batch_32_template(
+    '// Store the vector at 0x10 where the pointer at 8 points.',
+    VECTOR4_SHARED + '\nstruct vector_and_destination {\n    uint8_t unknown_0x0[0x8];\n    vector4 *destination;\n'
+    '    vector4 value;\n};\n',
+    'void {symbol}(const struct vector_and_destination *object)\n{{\n    vector4 *destination = object->destination;\n'
+    '    *destination = object->value;\n}}\n')
+
+MATCHING_TEMPLATES['copies_vector_returning_destination'] = _batch_32_template(
+    '// Copy the vector at the second argument to the first; return the first.',
+    VECTOR4_SHARED,
+    'vector4 *{symbol}(vector4 *destination, const vector4 *source)\n{{\n    *destination = *source;\n    return destination;\n}}\n')
+
+MATCHING_TEMPLATES['merges_bits_into_dword_at_8_under_mask'] = _batch_32_template(
+    '// Keep the bits of the dword at 8 under the mask and or the new bits in.',
+    '\n#define KEPT_BITS 0xfcfffc3fu\n\nstruct merged_bits {\n    uint8_t unknown_0x0[0x8];\n    uint32_t bits;\n};\n',
+    'void {symbol}(struct merged_bits *object, uint32_t bits)\n{{\n    object->bits = (object->bits & KEPT_BITS) | bits;\n}}\n')
+
+MATCHING_TEMPLATES['copies_qword_and_dword_to_8_and_0x10'] = _batch_32_template(
+    '// Copy a qword and the dword after it into the object at 8 and 0x10.',
+    '\nstruct qword_and_dword {\n    uint64_t qword;\n    uint32_t dword;\n};\n\n'
+    'struct copied_qword_and_dword {\n    uint8_t unknown_0x0[0x8];\n    uint64_t qword;\n    uint32_t dword;\n};\n',
+    'void {symbol}(struct copied_qword_and_dword *object, const struct qword_and_dword *source)\n{{\n'
+    '    object->dword = source->dword;\n    object->qword = source->qword;\n}}\n')
+
+KIND_AT_8_SHARED = ('\n#define NO_VALUE (-1)\n#define CHOSEN_KIND 2u\n\nstruct kind_at_8 {\n    uint8_t unknown_0x0[0x8];\n'
+                    '    uint32_t kind;\n};\n')
+MATCHING_TEMPLATES['second_argument_when_kind_at_8_is_two_or_minus_one'] = _batch_32_template(
+    '// The value when the kind at 8 is 2; else -1.',
+    KIND_AT_8_SHARED,
+    'int32_t {symbol}(const struct kind_at_8 *object, int32_t value)\n{{\n'
+    '    return object->kind == CHOSEN_KIND ? value : NO_VALUE;\n}}\n')
+MATCHING_TEMPLATES['second_argument_when_kind_at_8_below_two_or_minus_one'] = _batch_32_template(
+    '// The value when the kind at 8 is below 2; else -1.',
+    KIND_AT_8_SHARED,
+    'int32_t {symbol}(const struct kind_at_8 *object, int32_t value)\n{{\n'
+    '    return object->kind < CHOSEN_KIND ? value : NO_VALUE;\n}}\n')
+
+MATCHING_TEMPLATES['reads_qword_through_pointer_at_0x18'] = _batch_32_template(
+    '// The qword the pointer at 0x18 points at.',
+    '\nstruct qword_pointer_at_0x18 {\n    uint8_t unknown_0x0[0x18];\n    const uint64_t *value;\n};\n',
+    'uint64_t {symbol}(const struct qword_pointer_at_0x18 *object)\n{{\n    return *object->value;\n}}\n')
+
+MATCHING_TEMPLATES['count_at_0xc_times_16_plus_16'] = _batch_32_template(
+    '// 16 bytes per counted entry plus 16 (a guess: a header and its entries).',
+    '\n#define ENTRY_BYTES 16u\n#define HEADER_BYTES 16u\n\nstruct counted_entries {\n    uint8_t unknown_0x0[0xc];\n'
+    '    uint32_t count;\n};\n',
+    'uint32_t {symbol}(const struct counted_entries *object)\n{{\n    return object->count * ENTRY_BYTES + HEADER_BYTES;\n}}\n')
+
+MATCHING_TEMPLATES['float_at_signed_index_of_array_at_0x28'] = _batch_32_template(
+    '// The float at a signed index of the array the pointer at 0x28 points at.',
+    '\nstruct float_array_at_0x28 {\n    uint8_t unknown_0x0[0x28];\n    const float *values;\n};\n',
+    'float {symbol}(const struct float_array_at_0x28 *object, int32_t index)\n{{\n    return object->values[index];\n}}\n')
+
+MATCHING_TEMPLATES['stores_dword_from_third_argument_at_8'] = _batch_32_template(
+    '// Store the dword the third argument points at, at 8; the second argument is unused.',
+    '\nstruct dword_at_8 {\n    uint8_t unknown_0x0[0x8];\n    uint32_t value;\n};\n',
+    'void {symbol}(struct dword_at_8 *object, const void *unused, const uint32_t *value)\n{{\n'
+    '    (void)unused;\n    object->value = *value;\n}}\n')
+
+MATCHING_TEMPLATES['stores_word_at_0x10_through_pointer_at_8'] = _batch_32_template(
+    '// Store the 16-bit value at 0x10 where the pointer at 8 points.',
+    '\nstruct word_and_destination {\n    uint8_t unknown_0x0[0x8];\n    uint16_t *destination;\n    uint16_t value;\n};\n',
+    'void {symbol}(const struct word_and_destination *object)\n{{\n    *object->destination = object->value;\n}}\n')
+
+MATCHING_TEMPLATES['qwords_at_0x10_and_0x18_differ'] = _batch_32_template(
+    '// Whether the qwords at 0x10 and 0x18 differ.',
+    '\nstruct two_qwords_at_0x10 {\n    uint8_t unknown_0x0[0x10];\n    uint64_t first;\n    uint64_t second;\n};\n',
+    'bool {symbol}(const struct two_qwords_at_0x10 *object)\n{{\n    return object->first != object->second;\n}}\n',
+    booleans=True)
+
+MATCHING_TEMPLATES['tail_calls_function_at_8_with_second_and_third'] = _batch_32_template(
+    '// Tail-call the function held at 8 with the second and third arguments.',
+    '\ntypedef uint64_t (*held_function)(void *first, uint64_t second);\n\n'
+    'struct function_at_8 {\n    uint8_t unknown_0x0[0x8];\n    held_function function;\n};\n',
+    'uint64_t {symbol}(const struct function_at_8 *object, void *first, uint64_t second)\n{{\n'
+    '    return object->function(first, second);\n}}\n')
+
+MATCHING_TEMPLATES['copies_qword_at_0x18_of_second_to_0x10_returning_self'] = _batch_32_template(
+    '// Copy the second argument\'s qword at 0x18 to 0x10; return the object.',
+    '\nstruct qword_at_0x18 {\n    uint8_t unknown_0x0[0x18];\n    uint64_t value;\n};\n\n'
+    'struct qword_at_0x10 {\n    uint8_t unknown_0x0[0x10];\n    uint64_t value;\n};\n',
+    'struct qword_at_0x10 *{symbol}(struct qword_at_0x10 *object, const struct qword_at_0x18 *source)\n{{\n'
+    '    object->value = source->value;\n    return object;\n}}\n')
+
+MATCHING_TEMPLATES['packs_flag_and_high_nibble_into_dword'] = _batch_32_template(
+    '// Store the flag in bit 0 and the high value from bit 28 up.',
+    '\n#define HIGH_SHIFT 28\n',
+    'void {symbol}(uint32_t *packed, bool flag, uint32_t high)\n{{\n    *packed = flag | (high << HIGH_SHIFT);\n}}\n',
+    booleans=True)
+
+MATCHING_TEMPLATES['stores_minus_one_in_first_dword'] = _batch_32_template(
+    '// Store -1 in the dword at 0.',
+    '\n#define ALL_BITS (-1)\n',
+    'void {symbol}(int32_t *value)\n{{\n    *value = ALL_BITS;\n}}\n')
+
+MATCHING_TEMPLATES['dword_at_0x2c_of_nullable_object'] = _batch_32_template(
+    '// The dword at 0x2c, or 0 without an object.',
+    '\nstruct dword_at_0x2c {\n    uint8_t unknown_0x0[0x2c];\n    uint32_t value;\n};\n',
+    'uint32_t {symbol}(const struct dword_at_0x2c *object)\n{{\n    return object ? object->value : 0;\n}}\n')
+
 
 
 def main() -> int:
