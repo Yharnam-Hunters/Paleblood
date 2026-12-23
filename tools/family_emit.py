@@ -3923,6 +3923,85 @@ MATCHING_TEMPLATES['forwards_three_arguments_to_delegate_at_0x10'] = {
                '    return (record->delegate.object->*record->delegate.handler)(second, third, fourth);\n}}\n'),
 }
 
+# Batch 30: records, list sizes and guarded calls.
+
+MATCHING_TEMPLATES['stores_pointer_flagged_count_and_last_index'] = {
+    'header': '// Store a pointer, the third argument with bit 31 set and the fourth less one.\n',
+    'shared': (STDINT + '\n#define CAPACITY_FLAG 0x80000000u\n\nstruct pointer_flagged_count {\n    void *pointer;\n'
+               '    uint32_t flagged_capacity;\n    int32_t last_index;\n};\n'),
+    'single': ('void {symbol}(struct pointer_flagged_count *record, void *pointer, uint32_t capacity, int32_t count)\n{{\n'
+               '    record->pointer = pointer;\n    record->flagged_capacity = capacity | CAPACITY_FLAG;\n'
+               '    record->last_index = count - 1;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['forwards_to_member_at_0x20_or_returns_error'] = {
+    'header': '// Tail-call the first slot of the object at +0x20, or return 0x80000004 without one.\n',
+    'shared': (STDINT + '\n#define ERROR_NO_TARGET 0x80000004u\n\n'
+               'typedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\n'
+               'struct forward_target {\n    const forwarded_function *virtual_table;\n};\n\n'
+               'struct owner_of_forward_target {\n    uint8_t unknown_0x0[0x20];\n    struct forward_target *target;\n};\n'),
+    'single': ('uint64_t {symbol}(struct owner_of_forward_target *owner, uint64_t second, uint64_t third, uint64_t fourth,\n'
+               '    uint64_t fifth, uint64_t sixth)\n{{\n    struct forward_target *target = owner->target;\n'
+               '    if (!target)\n        return ERROR_NO_TARGET;\n'
+               '    return target->virtual_table[0](target, second, third, fourth, fifth, sixth);\n}}\n'),
+}
+
+MATCHING_TEMPLATES['forwards_dword_to_second_argument_slot_0x48'] = {
+    'header': '// Tail-call slot 0x48 of the second argument with the 32-bit third, or return 0 without one.\n',
+    'shared': (STDINT + '\nenum { dword_method_slot = 0x48 };\n\nstruct target;\n'
+               'typedef uint64_t (*dword_method)(struct target *, uint32_t);\n\n'
+               'struct target {\n    const dword_method *virtual_table;\n};\n'),
+    'single': ('uint64_t {symbol}(void *self, struct target *target, uint32_t value)\n{{\n    (void)self;\n'
+               '    if (!target)\n        return 0;\n'
+               '    return target->virtual_table[dword_method_slot / sizeof(dword_method)](target, value);\n}}\n'),
+}
+
+MATCHING_TEMPLATES['resets_pending_state_unless_kept'] = {
+    'header': '// Clear the field at 0x1c; unless kept, raise the flag at 8 and clear the field at 0x20.\n',
+    'shared': ('#include <stdbool.h>\n' + STDINT + '\nstruct pending_state {\n    uint8_t unknown_0x0[0x8];\n'
+               '    bool pending;\n    uint8_t unknown_0x9[0x13];\n    uint32_t first_value;\n    uint32_t second_value;\n};\n'),
+    'single': ('void {symbol}(struct pending_state *state, bool keep)\n{{\n    state->first_value = 0;\n'
+               '    if (!keep) {{\n        state->pending = true;\n        state->second_value = 0;\n    }}\n}}\n'),
+}
+
+MATCHING_TEMPLATES['masked_dword_through_pointer_at_0x10_or_fallback'] = {
+    'header': '// The low 23 bits of the word the object at +0x10 points at, or the fallback at 0xc.\n',
+    'shared': (STDINT + '\n#define LOW_23_BITS 0x7fffff\n\nstruct masked_word_source {\n    uint8_t unknown_0x0[0x100];\n'
+               '    const uint32_t *word;\n};\n\nstruct masked_word_owner {\n    uint8_t unknown_0x0[0xc];\n'
+               '    uint32_t fallback;\n    const struct masked_word_source *source;\n};\n'),
+    'single': ('uint32_t {symbol}(const struct masked_word_owner *owner)\n{{\n    if (owner->source)\n'
+               '        return *owner->source->word & LOW_23_BITS;\n    return owner->fallback;\n}}\n'),
+}
+
+LIST_SIZE_SHARED = (STDINT + '\n#define LIST_HEADER_BYTES 4\n#define BYTES_PER_ENTRY 8\n\n'
+                    'struct {entry}_list {{\n    uint8_t unknown_0x0[0x10];\n    const {entry_type} *entries;\n    int32_t count;\n}};\n')
+for family, entry, entry_type, index_parameter, index in (
+        ('size_of_dword_list_at_0x10', 'dword', 'uint32_t', '', '0'),
+        ('size_of_float_list_at_0x10', 'float', 'float', '', '0'),
+        ('size_of_indexed_float_list_at_0x10', 'float', 'float', ', uint32_t index', 'index')):
+    MATCHING_TEMPLATES[family] = {
+        'header': '// 8 bytes per entry plus 4, or for one entry or none 0 when the tested entry is zero, else 4.\n',
+        'shared': LIST_SIZE_SHARED.format(entry=entry, entry_type=entry_type),
+        'single': (f'uint32_t {{symbol}}(const struct {entry}_list *list{index_parameter})\n{{{{\n'
+                   '    if (list->count <= 1) {{\n'
+                   f'        const {entry_type} *entries = list->entries;\n'
+                   f'        return entries[{index}] == 0 ? 0 : LIST_HEADER_BYTES;\n    }}}}\n'
+                   '    return list->count * BYTES_PER_ENTRY + LIST_HEADER_BYTES;\n}}\n'),
+    }
+
+MATCHING_TEMPLATES['size_from_member_at_0x28_slot_0x48'] = {
+    'header': '// 8 without the object at +0x28; else its slot 0x48 with 0, plus 4 unless that is 0.\n',
+    'shared': (STDINT + '\n#define SIZE_WITHOUT_OBJECT 8\n#define ANSWER_EXTRA_BYTES 4\nenum { size_slot = 0x48 };\n\n'
+               'struct sized;\ntypedef uint32_t (*size_method)(struct sized *, uint32_t);\n\n'
+               'struct sized {\n    const size_method *virtual_table;\n};\n\n'
+               'struct owner_of_sized {\n    uint8_t unknown_0x0[0x28];\n    struct sized *sized;\n};\n'),
+    'single': ('uint32_t {symbol}(const struct owner_of_sized *owner)\n{{\n    struct sized *sized = owner->sized;\n'
+               '    if (!sized)\n        return SIZE_WITHOUT_OBJECT;\n'
+               '    uint32_t size = sized->virtual_table[size_slot / sizeof(size_method)](sized, 0);\n'
+               '    return size ? size + ANSWER_EXTRA_BYTES : 0;\n}}\n'),
+}
+
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])

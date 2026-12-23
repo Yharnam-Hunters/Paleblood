@@ -2013,3 +2013,164 @@ MUTANTS.update({
     'forwards_bool_fourth_to_delegate_at_0x10': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_delegate_0x10_0x18_called_directly'],
     'forwards_three_arguments_to_delegate_at_0x10': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_delegate_0x10_0x18_without_second'],
 })
+
+
+# Batch 30: records, list sizes and guarded calls.
+def pointer_flagged_count_cases(address: str, value: int | None) -> list[dict]:
+    """A record of distinct bytes filled from a pointer, a capacity (bit 31 clear, set already, and
+    under nonzero upper register bits) and a count (5, 0 wrapping to all bits set, and the lowest
+    32-bit value wrapping to the highest)."""
+    out = []
+    for case_id, seed, pointer, capacity, count in (
+            ('capacity_low', 3, 0x1122334455667788, 0xdeadbeef00000010, 0xcafef00d00000005),
+            ('capacity_flag_set', 101, 0x0123456789abcdef, 0xffffffff80000003, 0x0000000100000000),
+            ('count_lowest', 57, 0, 0x000000007fffffff, 0x0000000080000000)):
+        case = base_case(address, case_id, 'void')
+        case['buffers'] = {'object': {'size': PROBE_SIZE, 'bytes': probe_bytes(seed)}}
+        case['args'] = {'rdi': 'buf:object+0x8', 'rsi': hex(pointer), 'rdx': hex(capacity), 'rcx': hex(count),
+                        'rax': hex(RAX_SEED)}
+        out.append(case)
+    return out
+
+
+def pending_state_cases(address: str, value: int | None) -> list[dict]:
+    """An object of distinct bytes reset with keep false and true, each under nonzero upper bits of
+    rsi (a bool is its low byte)."""
+    out = []
+    for case_id, seed, keep in (('reset', 3, 0xa5a5a5a5a5a5a500), ('kept', 101, 0x5a5a5a5a5a5a5a01),
+                                ('reset_b', 57, 0x0000000100000000)):
+        case = base_case(address, case_id, 'void')
+        case['buffers'] = {'object': {'size': PROBE_SIZE, 'bytes': probe_bytes(seed)}}
+        case['args'] = {'rdi': 'buf:object', 'rsi': hex(keep), 'rax': hex(RAX_SEED)}
+        out.append(case)
+    return out
+
+
+MASKED_SOURCE_SIZE = 0x110
+
+
+def masked_word_cases(address: str, value: int | None) -> list[dict]:
+    """The word the object at +0x10 points at through its +0x100: all bits set, distinct bytes, and
+    no object at +0x10 (the fallback at 0xc of an object of distinct bytes)."""
+    out = []
+    for case_id, seed, word in (('all_bits', 3, 'ffffffff'), ('distinct', 101, None), ('no_source', 57, None)):
+        case = base_case(address, case_id, 'i32')
+        case['buffers'] = {'object': {'size': PROBE_SIZE, 'bytes': probe_bytes(seed)},
+                           'source': {'size': MASKED_SOURCE_SIZE, 'bytes': object_bytes(seed + 1, MASKED_SOURCE_SIZE)},
+                           'word': {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 2)}}
+        if case_id == 'no_source':
+            case['memory'] = [{'addr': 'buf:object+0x10', 'bytes': '00' * 8}]
+        else:
+            case['memory'] = [{'addr': 'buf:object+0x10', 'pointer': 'source'},
+                              {'addr': 'buf:source+0x100', 'pointer': 'word+0x4'}]
+            if word is not None:
+                case['memory'].append({'addr': 'buf:word+0x4', 'bytes': word})
+        case['args'] = {'rdi': 'buf:object', 'rax': hex(RAX_SEED)}
+        out.append(case)
+    return out
+
+
+LIST_COUNTS = (2, 5, 0x20000000, 0x7fffffff)          # above 1: 8 bytes per entry plus 4, wrapping
+SMALL_LIST_COUNTS = (1, 0, -1, -0x80000000)          # 1 or less: the tested entry decides
+DWORD_ENTRIES = ('00000000', '00000080', '01000000')
+FLOAT_ENTRIES = ('00000000', '00000080', '0000c07f', '0000803f', '01000000')  # 0.0, -0.0, NaN, 1.0, denormal
+TESTED_INDEX = 3
+
+
+def list_size_cases(address: str, entries: tuple[str, ...], indexed: bool) -> list[dict]:
+    """A list of distinct bytes at +0x10 of an object of distinct bytes, with each count above 1
+    and, for each count of 1 or less, each tested ENTRIES value. The indexed family tests entry 3
+    (rsi under nonzero upper bits), and the first entry holds a different value, so testing the
+    wrong entry shows."""
+    out = []
+    tested = TESTED_INDEX if indexed else 0
+    choices = [(count, entries[0]) for count in LIST_COUNTS]
+    choices += [(count, entry) for count in SMALL_LIST_COUNTS for entry in entries]
+    for n, (count, entry) in enumerate(choices):
+        case = base_case(address, f'count_{count & 0xffffffff:x}_entry_{entry}', 'i32')
+        case['buffers'] = {'object': {'size': PROBE_SIZE, 'bytes': probe_bytes(3 + n)},
+                           'entries': {'size': PROBE_SIZE, 'bytes': probe_bytes(101 + n)}}
+        case['memory'] = [{'addr': 'buf:object+0x10', 'pointer': 'entries'},
+                          {'addr': 'buf:object+0x18', 'bytes': (count & 0xffffffff).to_bytes(4, 'little').hex()},
+                          {'addr': f'buf:entries+0x{4 * tested:x}', 'bytes': entry}]
+        if indexed:
+            other = entries[1] if entry == entries[0] else entries[0]
+            case['memory'].append({'addr': 'buf:entries+0x0', 'bytes': other})
+        case['args'] = {'rdi': 'buf:object', 'rsi': hex(0xdeadbeef00000000 | tested), 'rax': hex(RAX_SEED)}
+        out.append(case)
+    return out
+
+
+SIZE_ANSWERS = (('answer_zero', 0), ('answer_wraps_to_zero', 0xfffffffc), ('answer_all_bits', 0xffffffff))
+
+
+def size_from_member_cases(address: str, value: int | None) -> list[dict]:
+    """Slot 0x48 of the object at +0x28 (a stub checking that it gets that object and 0): its
+    default answer (upper bits set), 0, two answers that wrap when 4 is added, and no object."""
+    out = forward_pair(address, 0x48, member=0x28, argc=2)
+    answer_stub = stub_address(1, 0x48 // 8)
+    for case_id, answer in SIZE_ANSWERS:
+        case = copy.deepcopy(out[0])
+        case['id'] = case_id
+        for stub in case['stubs']:
+            if stub['address'] == answer_stub:
+                stub['ret'] = 0x5a5a5a5a00000000 | answer
+        out.append(case)
+    out.append(null_member_case(out[0], 0x28))
+    for case in out:
+        case['returns'] = 'i32'
+    return out
+
+
+def forward_or_error_cases(address: str, value: int | None) -> list[dict]:
+    """The first slot of the object at +0x20 with the six arguments, and no object there."""
+    out = forward_pair(address, 0, member=0x20)
+    return out + [null_member_case(out[0], 0x20)]
+
+
+def dword_to_second_argument_cases(address: str, value: int | None) -> list[dict]:
+    """Slot 0x48 of the object in rsi (its own table of stubs, which check the object and a
+    zero-extended edx: rdx enters with upper bits set), rdi a probe buffer; and rsi null."""
+    out = []
+    for case in forward_pair(address, 0x48, argc=2):
+        case['args'].update({'rdi': 'buf:probe+0x8', 'rsi': 'buf:object+0x0'})
+        out.append(case)
+    null = copy.deepcopy(out[0])
+    null['id'] = 'no_target'
+    null['args']['rsi'] = '0x0'
+    return out + [null]
+
+
+CASES.update({
+    'stores_pointer_flagged_count_and_last_index': pointer_flagged_count_cases,
+    'resets_pending_state_unless_kept': pending_state_cases,
+    'masked_dword_through_pointer_at_0x10_or_fallback': masked_word_cases,
+    'size_of_dword_list_at_0x10': lambda address, value: list_size_cases(address, DWORD_ENTRIES, False),
+    'size_of_float_list_at_0x10': lambda address, value: list_size_cases(address, FLOAT_ENTRIES, False),
+    'size_of_indexed_float_list_at_0x10': lambda address, value: list_size_cases(address, FLOAT_ENTRIES, True),
+    'size_from_member_at_0x28_slot_0x48': size_from_member_cases,
+    'forwards_to_member_at_0x20_or_returns_error': forward_or_error_cases,
+    'forwards_dword_to_second_argument_slot_0x48': dword_to_second_argument_cases,
+})
+
+MUTANTS.update({
+    'stores_pointer_flagged_count_and_last_index': ['bb_mutant_does_nothing', 'bb_mutant_stores_capacity_without_flag',
+                                                    'bb_mutant_stores_count_as_last_index'],
+    'resets_pending_state_unless_kept': ['bb_mutant_does_nothing', 'bb_mutant_resets_pending_always',
+                                         'bb_mutant_resets_pending_when_kept', 'bb_mutant_resets_pending_keeping_second'],
+    'masked_dword_through_pointer_at_0x10_or_fallback': ['bb_mutant_returns_zero', 'bb_mutant_masked_word_unmasked',
+                                                         'bb_mutant_masked_word_24_bits', 'bb_mutant_masked_word_fallback_at_8'],
+    'size_of_dword_list_at_0x10': ['bb_mutant_returns_zero', 'bb_mutant_list_size_seven_per_entry',
+                                   'bb_mutant_list_size_single_always_four', 'bb_mutant_list_size_unsigned_count'],
+    'size_of_float_list_at_0x10': ['bb_mutant_returns_zero', 'bb_mutant_list_size_seven_per_entry',
+                                   'bb_mutant_float_list_size_testing_bits', 'bb_mutant_float_list_size_nan_as_zero'],
+    'size_of_indexed_float_list_at_0x10': ['bb_mutant_returns_zero', 'bb_mutant_list_size_seven_per_entry',
+                                           'bb_mutant_float_list_size_testing_bits', 'bb_mutant_indexed_list_size_nan_as_zero',
+                                           'bb_mutant_indexed_list_size_testing_first'],
+    'size_from_member_at_0x28_slot_0x48': ['bb_mutant_returns_zero', 'bb_mutant_member_size_zero_without_object',
+                                           'bb_mutant_member_size_adding_four_always', 'bb_mutant_member_size_passing_one'],
+    'forwards_to_member_at_0x20_or_returns_error': ['bb_mutant_returns_zero', 'bb_mutant_forward_at_0x20_zero_without_target',
+                                                    'bb_mutant_forward_at_0x20_second_slot'],
+    'forwards_dword_to_second_argument_slot_0x48': ['bb_mutant_returns_zero', 'bb_mutant_dword_forward_whole_register',
+                                                    'bb_mutant_dword_forward_error_without_target'],
+})
