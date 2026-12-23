@@ -504,3 +504,60 @@ uint32_t bb_mutant_reads_record_at_8_little_endian(const uint32_t *const *object
     const uint32_t *record = object[1];
     return record ? record[2] : 0;
 }
+
+/* resets_pointer_count_and_index with the two dwords swapped: the index first. */
+void bb_mutant_resets_with_index_first(uint32_t *record)
+{
+    record[0] = 0;
+    record[1] = 0;
+    record[2] = UINT32_MAX;
+    record[3] = 0;
+}
+
+/* clears_three_qwords one store short. */
+void bb_mutant_clears_two_qwords(uint64_t *object)
+{
+    object[1] = 0;
+    object[0] = 0;
+}
+
+/* copies_two_vectors_from_pointer_at_0x10 reading both vectors before storing: wrong only when
+   the result overlaps the source's second vector. */
+uint64_t *bb_mutant_copies_two_vectors_reading_both_first(uint64_t *result, const uint64_t *const *owner)
+{
+    const uint64_t *pair = owner[2];
+    uint64_t copy[4];
+    for (int i = 0; i < 4; i++)
+        copy[i] = pair[i];
+    for (int i = 0; i < 4; i++)
+        result[i] = copy[i];
+    return result;
+}
+
+/* copies_two_vectors_from_pointer_at_0x10 without the second vector. */
+uint64_t *bb_mutant_copies_first_vector_only(uint64_t *result, const uint64_t *const *owner)
+{
+    result[0] = owner[2][0];
+    result[1] = owner[2][1];
+    return result;
+}
+
+/* element_address_in_array_at_first_field with the index zero-extended (8-byte elements). */
+uint8_t *bb_mutant_indexes_unsigned_8_byte_elements(uint8_t *const *array, uint32_t index)
+{
+    return array[0] + (uint64_t)index * 8;
+}
+
+/* The dword 8 bytes into the record at +8 byte-swapped (and 0 for a null record), for
+   null_checked_dword_through_member_at_8. */
+uint32_t bb_mutant_reads_record_at_8_byte_swapped(const uint32_t *const *object)
+{
+    const uint32_t *record = object[1];
+    return record ? __builtin_bswap32(record[2]) : 0;
+}
+
+/* Slot 0x28 of the object's own table with rdx as it came (no zero extension of dl). */
+__attribute__((naked)) void bb_mutant_passes_whole_third_to_slot_0x28(void)
+{
+    __asm__("movq (%rdi), %rax\n\tjmpq *0x28(%rax)");
+}

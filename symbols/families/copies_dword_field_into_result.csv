@@ -1,0 +1,11 @@
+address,size,extent,value,status
+0x017d7fe0,9,16,0x8,edge-verified
+0x01cc1410,9,16,0x78,edge-verified
+0x01ec4dc0,9,16,0x4,edge-verified
+0x020ff150,9,16,0x14,edge-verified
+0x02106460,9,16,0xc,edge-verified
+0x02106480,9,16,0x10,edge-verified
+0x02227610,9,16,0x30,edge-verified
+0x023dda80,9,16,0x48,edge-verified
+0x023dda90,9,16,0x4c,edge-verified
+0x02be39f0,9,16,0x4,edge-verified

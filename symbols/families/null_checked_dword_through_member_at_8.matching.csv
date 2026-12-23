@@ -1,0 +1,11 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x01e8d470,leaf_null_checked_dword_through_member_at_8_01e8d470,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/null_checked_dword_through_member_at_8.c,1b24bf764556c86c,2026-12-22
+0x01e8d480,leaf_null_checked_dword_through_member_at_8_01e8d480,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/null_checked_dword_through_member_at_8.c,1301034e0cdc5fe6,2026-12-22
+0x01e940c0,leaf_null_checked_dword_through_member_at_8_01e940c0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/null_checked_dword_through_member_at_8.c,f794b884bf13eef1,2026-12-22
+0x0223b010,leaf_null_checked_dword_through_member_at_8_0223b010,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/null_checked_dword_through_member_at_8.c,5f4de76f6d04addc,2026-12-22
+0x02316930,leaf_null_checked_dword_through_member_at_8_02316930,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/null_checked_dword_through_member_at_8.c,5f4de76f6d04addc,2026-12-22
+0x02316940,leaf_null_checked_dword_through_member_at_8_02316940,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/null_checked_dword_through_member_at_8.c,a9d84063197ae932,2026-12-22
+0x02316d90,leaf_null_checked_dword_through_member_at_8_02316d90,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/null_checked_dword_through_member_at_8.c,f04cce246107c703,2026-12-22
+0x0231e080,leaf_null_checked_dword_through_member_at_8_0231e080,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/null_checked_dword_through_member_at_8.c,5f4de76f6d04addc,2026-12-22
+0x0231f990,leaf_null_checked_dword_through_member_at_8_0231f990,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/null_checked_dword_through_member_at_8.c,5f4de76f6d04addc,2026-12-22
+0x024df5f0,leaf_null_checked_dword_through_member_at_8_024df5f0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/null_checked_dword_through_member_at_8.c,5f4de76f6d04addc,2026-12-22

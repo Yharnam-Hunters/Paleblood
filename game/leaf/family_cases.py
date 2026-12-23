@@ -1674,3 +1674,184 @@ MUTANTS.update({
     'qword_field_is_set': ['bb_mutant_returns_zero', 'bb_mutant_returns_one', 'bb_mutant_does_nothing'],
     'dword_field_is_one': ['bb_mutant_returns_zero', 'bb_mutant_returns_one', 'bb_mutant_does_nothing'],
 })
+
+
+# Families from batch 28.
+def holder_chain_cases(address: str, value: int | None) -> list[dict]:
+    """Slot VALUE of the object held (the first field) by the holder the pointer at +0x40 points
+    at: the object's own table and the held object's table are different stub sets, so the wrong
+    level makes a different call; then a null holder and a null held object (0, no call)."""
+    out = []
+    for case_id, seed in (('objects_a', 7), ('objects_b', 151)):
+        case = forward_case(address, case_id, seed, value)
+        case['buffers']['object'] = {'size': HOLDER_OBJECT_SIZE, 'bytes': object_bytes(seed, HOLDER_OBJECT_SIZE)}
+        case['buffers'].update({'holder': {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 2)},
+                                'held': {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 3)},
+                                'held_table': {'size': 8 * TABLE_SLOTS}})
+        case['memory'] += [{'addr': f'buf:object+0x{HOLDER_OFFSET:x}', 'pointer': 'holder'},
+                           {'addr': 'buf:holder+0x0', 'pointer': 'held'},
+                           {'addr': 'buf:held+0x0', 'pointer': 'held_table'}]
+        for i in range(TABLE_SLOTS):
+            case['memory'].append({'addr': f'buf:held_table+0x{8 * i:x}', 'guest': stub_address(1, i)})
+            case['stubs'].append({'address': stub_address(1, i), 'argc': FORWARDED_ARGUMENTS, 'argf32': [0],
+                                  'ret': (seed << 32 | 1 << 8 | i) & WORD_MASK})
+        out.append(case)
+    no_holder = copy.deepcopy(out[0])
+    no_holder['id'] = 'null_holder'
+    no_holder['memory'] = [m for m in no_holder['memory'] if m['addr'] != f'buf:object+0x{HOLDER_OFFSET:x}']
+    no_holder['memory'].append({'addr': f'buf:object+0x{HOLDER_OFFSET:x}', 'bytes': '00' * 8})
+    no_held = copy.deepcopy(out[1])
+    no_held['id'] = 'null_held_object'
+    no_held['memory'] = [m for m in no_held['memory'] if m['addr'] != 'buf:holder+0x0']
+    no_held['memory'].append({'addr': 'buf:holder+0x0', 'bytes': '00' * 8})
+    return out + [no_holder, no_held]
+
+
+HOLDER_OFFSET = 0x40
+HOLDER_OBJECT_SIZE = 0x50
+
+
+def vector_pair_copy_cases(address: str, value: int | None) -> list[dict]:
+    """The two vectors the pointer at +0x10 of rsi points at, copied into rdi's buffer: separate
+    buffers (two seeds), the result 16 bytes into the source (the first store overwrites the
+    second vector before it is read, so the second result vector is the first source vector),
+    and the result on the source itself. rax must be rdi."""
+    out = []
+    for case_id, seed, result in (('separate_a', 5, 'buf:result+0x0'), ('separate_b', 97, 'buf:result+0x10'),
+                                  ('result_overlaps_second', 43, 'buf:pair+0x10'),
+                                  ('result_is_source', 71, 'buf:pair+0x0')):
+        case = base_case(address, case_id, 'i64')
+        case['buffers'] = {'owner': {'size': PROBE_SIZE, 'bytes': probe_bytes(seed)},
+                           'pair': {'size': PAIR_BUFFER_SIZE, 'bytes': probe_bytes(seed + 1, PAIR_BUFFER_SIZE)},
+                           'result': {'size': PAIR_BUFFER_SIZE, 'bytes': probe_bytes(seed + 2, PAIR_BUFFER_SIZE)}}
+        case['memory'] = [{'addr': 'buf:owner+0x10', 'pointer': 'pair'}]
+        case['args'] = {'rdi': result, 'rsi': 'buf:owner+0x0', 'rax': hex(RAX_SEED)}
+        out.append(case)
+    return out
+
+
+PAIR_BUFFER_SIZE = 0x40   # two vectors and room for a result 16 bytes in
+
+
+ELEMENT_INDEXES = (0, 1, 7, 0xffffffff, 0x7fffffff, 0x80000000, 0x12345678)
+ARRAY_BASE = 0x0000123456789ab0
+
+
+def element_address_cases(address: str, value: int | None) -> list[dict]:
+    """Element addresses for signed 32-bit indexes (0, 1, 7, -1, the extremes, a large one) with
+    garbage in the upper half of rsi, so a zero extension, a 64-bit index or another element size
+    gives another address. The array pointer is a constant (it is not dereferenced)."""
+    out = []
+    for index in ELEMENT_INDEXES:
+        pattern = bytearray.fromhex(probe_bytes(19))
+        pattern[0:8] = ARRAY_BASE.to_bytes(8, 'little')
+        case = base_case(address, f'index_{index:08x}', 'i64')
+        case['buffers'] = {'array': {'size': PROBE_SIZE, 'bytes': pattern.hex()}}
+        case['args'] = {'rdi': 'buf:array+0x0', 'rsi': hex(0xa5a5c3c3 << 32 | index), 'rax': hex(RAX_SEED)}
+        out.append(case)
+    return out
+
+
+COUNTED_VALUES = (0, 1, 0xff, 0xffff, 0x7fffffff, 0xffffffff, 0x12345678)
+
+
+def counter_field_cases(address: str, value: int | None, room: int = 0) -> list[dict]:
+    """A 32-bit counter at offset VALUE counted up by one (wrapping), in objects of distinct bytes
+    from two starts: a count of another width or at another offset changes other bytes. rax is
+    seeded (the counter leaves it)."""
+    offset = value or 0
+    size = object_size(max(offset, room))
+    out = []
+    for start, seed in ((0, 11), (SHIFTED_START, 73)):
+        for count in COUNTED_VALUES:
+            pattern = bytearray.fromhex(object_bytes(seed, size))
+            pattern[start + offset:start + offset + 4] = count.to_bytes(4, 'little')
+            case = base_case(address, f'count_{count:08x}_at_{start:x}', 'i64')
+            case['buffers'] = {'object': {'size': size, 'bytes': pattern.hex()}}
+            case['args'] = {'rdi': f'buf:object+0x{start:x}', 'rax': hex(RAX_SEED)}
+            out.append(case)
+    return out
+
+
+def result_dword_cases(address: str, value: int | None) -> list[dict]:
+    """The dword at offset VALUE of rsi's object stored through rdi (four bytes into a result
+    buffer of distinct bytes, so a wider store shows) and rdi returned; objects of distinct bytes
+    from two starts."""
+    size = object_size(value or 0)
+    out = []
+    for case_id, seed, start in (('object_a', 3, 0), ('object_b', 101, 0), ('object_shifted', 57, SHIFTED_START)):
+        case = base_case(address, case_id, 'i64')
+        case['buffers'] = {'object': {'size': size, 'bytes': object_bytes(seed, size)},
+                           'result': {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 1)}}
+        case['args'] = {'rdi': 'buf:result+0x4', 'rsi': f'buf:object+0x{start:x}', 'rax': hex(RAX_SEED)}
+        out.append(case)
+    return out
+
+
+def member_record_dword_cases(address: str, value: int | None) -> list[dict]:
+    """The dword VALUE bytes into the record at +8, or 0 for a null record: the records of
+    big_endian_member_cases (whose distinct bytes also tell a byte-swapped read apart)."""
+    return big_endian_member_cases(address, value)
+
+
+VECTOR_SIZE = 16
+
+
+def vector_setter_cases(address: str, value: int | None, room: int = 0) -> list[dict]:
+    """The 16-byte vector rsi points at stored at offset VALUE of rdi's object: objects of distinct
+    bytes from two 16-byte aligned starts and sources of distinct bytes, so a narrower store or
+    one at another offset leaves other bytes. rax is seeded (the setter leaves it)."""
+    offset = value or 0
+    size = object_size(max(offset, room))
+    out = []
+    for case_id, seed, start in (('object_a', 23, 0), ('object_b', 131, 0), ('object_shifted', 67, SHIFTED_START)):
+        case = base_case(address, case_id, 'i64')
+        case['buffers'] = {'object': {'size': size, 'bytes': object_bytes(seed, size)},
+                           'source': {'size': 2 * VECTOR_SIZE, 'bytes': probe_bytes(seed + 1, 2 * VECTOR_SIZE)}}
+        case['args'] = {'rdi': f'buf:object+0x{start:x}', 'rsi': f'buf:source+0x{start and VECTOR_SIZE:x}',
+                        'rax': hex(RAX_SEED)}
+        out.append(case)
+    return out
+
+
+CASES.update({
+    'null_checked_call_through_holder_at_0x40': holder_chain_cases,
+    'resets_pointer_count_and_index': constant_setter_cases,
+    'clears_three_qwords': constant_setter_cases,
+    'copies_two_vectors_from_pointer_at_0x10': vector_pair_copy_cases,
+    'element_address_in_array_at_first_field': element_address_cases,
+    'counts_up_dword_field': counter_field_cases,
+    'counts_up_far_dword_field': far_field_cases('counts_up_far_dword_field', counter_field_cases),
+    'copies_dword_field_into_result': result_dword_cases,
+    'null_checked_dword_through_member_at_8': member_record_dword_cases,
+    'writes_vector_field': vector_setter_cases,
+    'writes_far_vector_field': far_field_cases('writes_far_vector_field', vector_setter_cases),
+    'passes_zero_to_member_at_8_slot': member_at_8_slot_cases,
+    'passes_bool_to_virtual_slot': own_slot_cases,
+})
+
+MUTANTS.update({
+    # The parameterized families also get the neighbouring value's replacement (tools/family_verify.py).
+    'null_checked_call_through_holder_at_0x40': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
+    'resets_pointer_count_and_index': ['bb_mutant_does_nothing', 'bb_mutant_clears_first_qword',
+                                       'bb_mutant_resets_with_index_first'],
+    'clears_three_qwords': ['bb_mutant_does_nothing', 'bb_mutant_clears_first_qword', 'bb_mutant_clears_two_qwords'],
+    'copies_two_vectors_from_pointer_at_0x10': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero',
+                                                'bb_mutant_copies_two_vectors_reading_both_first',
+                                                'bb_mutant_copies_first_vector_only'],
+    'element_address_in_array_at_first_field': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero',
+                                                'bb_mutant_indexes_unsigned_8_byte_elements'],
+    'counts_up_dword_field': ['bb_mutant_does_nothing', 'bb_mutant_writes_first_argument', 'bb_mutant_returns_zero'],
+    'counts_up_far_dword_field': ['bb_mutant_does_nothing', 'bb_mutant_writes_first_argument', 'bb_mutant_returns_zero'],
+    'copies_dword_field_into_result': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero',
+                                       'bb_mutant_writes_first_argument'],
+    # The byte-swapped read is at offset 8: for the members at 8 it checks the byte order alone.
+    'null_checked_dword_through_member_at_8': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero',
+                                               'bb_mutant_reads_record_at_8_byte_swapped'],
+    'writes_vector_field': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_writes_first_argument'],
+    'writes_far_vector_field': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_writes_first_argument'],
+    'passes_zero_to_member_at_8_slot': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
+    # Slot 0x28 with rdx passed whole: for the members at 0x28 it checks the zero extension alone.
+    'passes_bool_to_virtual_slot': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero',
+                                    'bb_mutant_passes_whole_third_to_slot_0x28'],
+})

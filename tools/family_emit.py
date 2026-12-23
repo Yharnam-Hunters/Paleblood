@@ -782,6 +782,203 @@ MATCHING_TEMPLATES['reads_big_endian_dword_through_member_at_8'] = {
 }
 
 
+# Batch 28: holder chains, small record initializers, array element addresses, counters, vector
+# copies and thunks that change one argument.
+TEMPLATES['null_checked_call_through_holder_at_0x40'] = {
+    'header': ('// Forwarding thunks: every member of the null_checked_call_through_holder_at_0x40 family\n'
+               '// (symbols/families.csv) reads the holder at +0x40 and the object it holds (its first field),\n'
+               '// returns 0 when either is null, and otherwise tail-calls slot K of that object\'s virtual table\n'
+               '// with the other arguments it got. One replacement per value of K.\n'),
+    'shared': ('#include "virtual_call.h"\n\nconstexpr std::size_t holder_offset = 0x40;\n'
+               'constexpr std::size_t held_object_offset = 0;\n'),
+    'per_value': ('constexpr std::size_t slot_{name} = {value};\n'
+                  'extern "C" uint64_t {symbol}(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n'
+                  '{{\n    void *holder = member_at<holder_offset>(object);\n    if (holder == nullptr)\n        return 0;\n'
+                  '    void *held = member_at<held_object_offset>(holder);\n    if (held == nullptr)\n        return 0;\n'
+                  '    BB_TAIL_CALL return virtual_function<slot_{name}>(held)(held, second, third, fourth, fifth, sixth);\n}}\n'),
+}
+MATCHING_TEMPLATES['null_checked_call_through_holder_at_0x40'] = {
+    'header': '// Forwarding thunks through the object held at +0x40, 0 when the holder or the object is null.\n',
+    'shared': (STDINT + '\ntypedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\n'
+               'struct object_with_virtual_table {\n    const forwarded_function *virtual_table;\n};\n\n'
+               'struct holder {\n    struct object_with_virtual_table *held;\n};\n\n'
+               'struct owner {\n    uint8_t unknown_0x0[0x40];\n    struct holder *holder;\n};\n'),
+    'per_value': ('enum {{ slot_{name} = {value} }};\n'
+                  'uint64_t {symbol}(const struct owner *owner, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n'
+                  '{{\n    struct holder *holder = owner->holder;\n    if (!holder)\n        return 0;\n'
+                  '    struct object_with_virtual_table *held = holder->held;\n    if (!held)\n        return 0;\n'
+                  '    return held->virtual_table[slot_{name} / sizeof(forwarded_function)](held, second, third, fourth, fifth, sixth);\n}}\n'),
+}
+
+MATCHING_TEMPLATES['resets_pointer_count_and_index'] = {
+    'header': '// Reset a record to a null pointer, a zero count and no index (all bits set).\n',
+    'shared': STDINT + '\nstruct pointer_count_index {\n    void *pointer;\n    uint32_t count;\n    uint32_t index;\n};\n',
+    'single': ('void {symbol}(struct pointer_count_index *record)\n{{\n'
+               '    record->pointer = 0;\n    record->count = 0;\n    record->index = UINT32_MAX;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['clears_three_qwords'] = {
+    'header': '// Clear the first three 64-bit fields, last first.\n',
+    'shared': STDINT + '\nstruct three_qwords {\n    uint64_t first;\n    uint64_t second;\n    uint64_t third;\n};\n',
+    'single': ('void {symbol}(struct three_qwords *object)\n{{\n'
+               '    object->third = 0;\n    object->second = 0;\n    object->first = 0;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['copies_two_vectors_from_pointer_at_0x10'] = {
+    'header': '// Copy the two vectors the pointer at +0x10 points at into the result, one vector at a time.\n',
+    'shared': (STDINT + '\n#define VECTOR4_BYTES 16\ntypedef float vector4 __attribute__((vector_size(VECTOR4_BYTES)));\n\n'
+               'struct vector_pair {\n    vector4 first;\n    vector4 second;\n};\n\n'
+               'struct owner_of_vector_pair {\n    uint8_t unknown_0x0[0x10];\n    const struct vector_pair *pair;\n};\n'),
+    'single': ('struct vector_pair *{symbol}(struct vector_pair *result, const struct owner_of_vector_pair *owner)\n{{\n'
+               '    const struct vector_pair *pair = owner->pair;\n    result->first = pair->first;\n'
+               '    result->second = pair->second;\n    return result;\n}}\n'),
+}
+
+TEMPLATES['element_address_in_array_at_first_field'] = {
+    'header': ('// Every member of element_address_in_array_at_first_field (symbols/families.csv) is\n'
+               '// `movsxd rax, esi; shl rax, K; add rax, [rdi]; ret`: the address of element `index` (signed\n'
+               '// 32-bit) of the array the first field points at, elements of 2^K bytes. One replacement per K.\n'),
+    'shared': '#include <cstddef>\n#include <cstdint>\n\nstruct ArrayAtFirstField {\n    uint8_t *elements;\n};\n',
+    'per_value': ('constexpr std::ptrdiff_t element_size_{name} = std::ptrdiff_t{{1}} << {value};\n'
+                  'extern "C" uint8_t *{symbol}(const ArrayAtFirstField *array, int32_t index)\n{{\n'
+                  '    return array->elements + index * element_size_{name};\n}}\n'),
+}
+MATCHING_TEMPLATES['element_address_in_array_at_first_field'] = {
+    'header': '// Address of a signed-indexed element of 2^K bytes in the array the first field points at.\n',
+    'shared': STDINT,
+    'per_value': ('enum {{ element_shift_{name} = {value} }};\n'
+                  'struct element_{name} {{\n    uint8_t bytes[1 << element_shift_{name}];\n}};\n'
+                  'struct array_of_element_{name} {{\n    struct element_{name} *elements;\n}};\n'
+                  'struct element_{name} *{symbol}(const struct array_of_element_{name} *array, int32_t index)\n{{\n'
+                  '    return &array->elements[index];\n}}\n'),
+}
+
+for family, width_word in (('counts_up_dword_field', '8-bit'), ('counts_up_far_dword_field', '32-bit')):
+    TEMPLATES[family] = {
+        'header': (f'// Counters: every member of the {family} family (symbols/families.csv) is\n'
+                   f'// `inc dword [rdi+K]; ret` with an {width_word} displacement K: the 32-bit field K bytes\n'
+                   '// into the object counts up by one (wrapping). rax is left as it was. One replacement per K.\n'),
+        'shared': '#include "object_field.h"\n',
+        'per_value': ('constexpr std::size_t offset_{name} = {value};\n'
+                      'static_assert(field_is_at_offset<offset_{name}, uint32_t>);\n'
+                      'extern "C" void {symbol}(ObjectWithFieldAt<offset_{name}, uint32_t> *object)\n'
+                      '{{\n    object->field++;\n}}\n'),
+    }
+    MATCHING_TEMPLATES[family] = {
+        'header': f'// Counters: `inc dword [rdi+K]; ret` ({width_word} K). One function per offset K.\n',
+        'shared': STDINT,
+        'per_value': (field_struct('dword')
+                      + 'void {symbol}(struct object_with_dword_at_{name} *object)\n{{\n    object->field++;\n}}\n'),
+    }
+
+TEMPLATES['copies_dword_field_into_result'] = {
+    'header': ('// Every member of copies_dword_field_into_result (symbols/families.csv) is\n'
+               '// `mov eax, [rsi+K]; mov [rdi], eax; mov rax, rdi; ret`: a 32-bit value returned through the\n'
+               '// result pointer (a class the ABI returns in memory), copied from the field K bytes into the\n'
+               '// second argument. One replacement per offset K.\n'),
+    'shared': '#include "object_field.h"\n',
+    'per_value': ('constexpr std::size_t offset_{name} = {value};\n'
+                  'static_assert(field_is_at_offset<offset_{name}, uint32_t>);\n'
+                  'extern "C" uint32_t *{symbol}(uint32_t *result, const ObjectWithFieldAt<offset_{name}, uint32_t> *object)\n'
+                  '{{\n    *result = object->field;\n    return result;\n}}\n'),
+}
+MATCHING_TEMPLATES['copies_dword_field_into_result'] = {
+    'header': '// Copy the 32-bit field at K of the second argument into the result and return the result.\n',
+    'shared': STDINT,
+    'per_value': (field_struct('dword')
+                  + 'uint32_t *{symbol}(uint32_t *result, const struct object_with_dword_at_{name} *object)\n'
+                    '{{\n    *result = object->field;\n    return result;\n}}\n'),
+}
+
+TEMPLATES['null_checked_dword_through_member_at_8'] = {
+    'header': ('// Every member of null_checked_dword_through_member_at_8 (symbols/families.csv) returns the\n'
+               '// 32-bit field K bytes into the record the pointer at +8 points at, or 0 when that pointer is\n'
+               '// null. One replacement per offset K.\n'),
+    'shared': '#include "object_field.h"\n#include "virtual_call.h"\n\nconstexpr std::size_t record_offset = 8;\n',
+    'per_value': ('constexpr std::size_t offset_{name} = {value};\n'
+                  'using RecordWithFieldAt_{name} = ObjectWithFieldAt<offset_{name}, uint32_t>;\n'
+                  'static_assert(field_is_at_offset<offset_{name}, uint32_t>);\n'
+                  'extern "C" uint32_t {symbol}(const void *object)\n{{\n'
+                  '    const auto *record = static_cast<const RecordWithFieldAt_{name} *>(member_at<record_offset>(object));\n'
+                  '    return record == nullptr ? 0 : record->field;\n}}\n'),
+}
+MATCHING_TEMPLATES['null_checked_dword_through_member_at_8'] = {
+    'header': '// The 32-bit field at K of the record at +8, 0 for a null record. One function per offset K.\n',
+    'shared': STDINT,
+    'per_value': ('enum {{ offset_{name} = {value} }};\n'
+                  'struct record_with_dword_at_{name} {{\n    uint8_t unknown_before_field[offset_{name}];\n'
+                  '    uint32_t value;\n}} __attribute__((packed));\n'
+                  'struct owner_of_record_{name} {{\n    uint8_t unknown_0x0[0x8];\n'
+                  '    const struct record_with_dword_at_{name} *record;\n}};\n'
+                  'uint32_t {symbol}(const struct owner_of_record_{name} *owner)\n{{\n'
+                  '    return owner->record ? owner->record->value : 0;\n}}\n'),
+}
+
+for family, width_word in (('writes_vector_field', '8-bit'), ('writes_far_vector_field', '32-bit')):
+    TEMPLATES[family] = {
+        'header': (f'// Vector setters: every member of the {family} family (symbols/families.csv) is\n'
+                   f'// `vmovaps xmm0, [rsi]; vmovaps [rdi+K], xmm0; ret` with an {width_word} displacement K: the\n'
+                   '// 16-byte aligned vector K bytes into the object gets the one the second argument points at.\n'
+                   '// rax is left as it was. One replacement per offset K.\n'),
+        'shared': ('#include <cstddef>\n#include <cstdint>\n\nstruct alignas(16) Vector4 {\n    float lanes[4];\n};\n\n'
+                   'template <std::size_t Offset>\nstruct ObjectWithVectorAt {\n'
+                   '    static_assert(Offset % alignof(Vector4) == 0, "the vector field is 16-byte aligned");\n'
+                   '    uint8_t unknown_before_field[Offset];\n    Vector4 field;\n};\n'),
+        'per_value': ('constexpr std::size_t offset_{name} = {value};\n'
+                      'static_assert(offsetof(ObjectWithVectorAt<offset_{name}>, field) == offset_{name});\n'
+                      'extern "C" void {symbol}(ObjectWithVectorAt<offset_{name}> *object, const Vector4 *value)\n'
+                      '{{\n    object->field = *value;\n}}\n'),
+    }
+    MATCHING_TEMPLATES[family] = {
+        'header': f'// Vector setters: `vmovaps [rdi+K], xmm0` from [rsi] ({width_word} K). One function per offset K.\n',
+        'shared': STDINT + '\n#define VECTOR4_BYTES 16\ntypedef float vector4 __attribute__((vector_size(VECTOR4_BYTES)));\n',
+        'per_value': ('enum {{ offset_{name} = {value} }};\n'
+                      'struct object_with_vector_at_{name} {{\n    uint8_t unknown_before_field[offset_{name}];\n'
+                      '    vector4 field;\n}};\n'
+                      'void {symbol}(struct object_with_vector_at_{name} *object, const vector4 *value)\n'
+                      '{{\n    object->field = *value;\n}}\n'),
+    }
+
+TEMPLATES['passes_zero_to_member_at_8_slot'] = {
+    'header': ('// Forwarding thunks: every member of the passes_zero_to_member_at_8_slot family\n'
+               '// (symbols/families.csv) is `48 8b 7f 08 48 8b 07 48 8b 40 {d8} 31 f6 ff e0`: it tail-calls slot\n'
+               '// K of the object the pointer at +8 points at with 0 as the second argument and the other\n'
+               '// arguments it got. One replacement per value of K.\n'),
+    'shared': '#include "virtual_call.h"\n\nconstexpr std::size_t member_offset = 8;\n',
+    'per_value': ('constexpr std::size_t slot_{name} = {value};\n'
+                  'extern "C" uint64_t {symbol}(void *object, uint64_t, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n'
+                  '{{\n    void *member = member_at<member_offset>(object);\n'
+                  '    BB_TAIL_CALL return virtual_function<slot_{name}>(member)(member, 0, third, fourth, fifth, sixth);\n}}\n'),
+}
+MATCHING_TEMPLATES['passes_zero_to_member_at_8_slot'] = {
+    'header': '// Forwarding thunks: slot K of the member at +8, its second argument 0.\n',
+    'shared': (STDINT + '\nstruct object;\ntypedef uint64_t (*method)(struct object *, uint64_t);\n\n'
+               'struct object {\n    const method *virtual_table;\n};\n\n'
+               'struct owner {\n    uint8_t unknown_0x0[0x8];\n    struct object *member;\n};\n'),
+    'per_value': ('enum {{ slot_{name} = {value} }};\nuint64_t {symbol}(const struct owner *owner)\n{{\n'
+                  '    return owner->member->virtual_table[slot_{name} / sizeof(method)](owner->member, 0);\n}}\n'),
+}
+
+TEMPLATES['passes_bool_to_virtual_slot'] = {
+    'header': ('// Forwarding thunks: every member of the passes_bool_to_virtual_slot family (symbols/families.csv)\n'
+               '// is `48 8b 07 48 8b 40 {d8} 0f b6 d2 ff e0`: it tail-calls slot K of its object\'s virtual table\n'
+               '// with the low byte of its third argument (a bool) zero-extended and the other arguments it got.\n'
+               '// One replacement per value of K.\n'),
+    'shared': '#include "virtual_call.h"\n',
+    'per_value': ('constexpr std::size_t slot_{name} = {value};\n'
+                  'extern "C" uint64_t {symbol}(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n'
+                  '{{\n    const uint64_t flag = static_cast<uint8_t>(third);\n'
+                  '    BB_TAIL_CALL return virtual_function<slot_{name}>(object)(object, second, flag, fourth, fifth, sixth);\n}}\n'),
+}
+MATCHING_TEMPLATES['passes_bool_to_virtual_slot'] = {
+    'header': '// Forwarding thunks: slot K of the object\'s own table with a bool third argument.\n',
+    'shared': (STDINT + '\nstruct object;\ntypedef uint64_t (*method)(struct object *, uint64_t, _Bool);\n\n'
+               'struct object {\n    const method *virtual_table;\n};\n'),
+    'per_value': ('enum {{ slot_{name} = {value} }};\nuint64_t {symbol}(struct object *object, uint64_t second, _Bool flag)\n{{\n'
+                  '    return object->virtual_table[slot_{name} / sizeof(method)](object, second, flag);\n}}\n'),
+}
+
+
 def matching_suffix(family: str) -> str:
     """A matching source is C unless its template says 'suffix': '.cpp' (C++11, for a family whose
     original uses a C++ construct such as a pointer to member function)."""

@@ -359,3 +359,16 @@ tail_jumps_through_far_slot_of_member_at_8,leaf,48 8b 7f 08 48 8b 07 ff a0 {d32}
 null_checked_far_virtual_slot_call,leaf,48 85 ff 74 0c 48 8b 07 48 8b 80 {d32} ff e0 c3,void,25,450,"forwarding thunk: unless the object is null, slot K (a 32-bit offset) of its virtual table with the arguments it got; a null object returns at once"
 null_checked_jump_through_member_at_0x10,leaf,48 8b 7f 10 48 85 ff 74 06 48 8b 07 ff 60 {d8} 31 c0 c3,i64,23,414,"forwarding thunk: jmp [slot K] of the object the pointer at rdi+0x10 points at, which becomes the first argument; 0 when that pointer is null"
 reads_big_endian_dword_through_member_at_8,leaf,48 8b 47 08 48 85 c0 74 06 0f 38 f0 40 {d8} c3 31 c0 c3,i32,21,378,"big-endian getter: movbe eax, [record+K] of the record the pointer at rdi+8 points at; 0 when that pointer is null"
+null_checked_call_through_holder_at_0x40,leaf,48 8b 47 40 48 85 c0 74 11 48 8b 38 48 85 ff 74 09 48 8b 07 48 8b 40 {d8} ff e0 31 c0 c3,i64,29,841,forwarding thunk: slot K of the object held (first field) by the holder at rdi+0x40; 0 when the holder or the object is null
+resets_pointer_count_and_index,leaf,48 c7 07 00 00 00 00 48 b8 00 00 00 00 ff ff ff ff 48 89 47 08 c3,void,12,264,"record reset: null pointer at 0, zero dword at 8, all-bits dword at 0xc (one 64-bit store); leaves rax"
+clears_three_qwords,leaf,48 c7 47 10 00 00 00 00 48 c7 47 08 00 00 00 00 48 c7 07 00 00 00 00 c3,void,7,168,"stores 0 in the qwords at 0x10, 8 and 0, in that order; leaves rax"
+copies_two_vectors_from_pointer_at_0x10,leaf,48 8b 46 10 c5 f8 28 00 c5 f8 29 07 c5 f8 28 40 10 c5 f8 29 47 10 48 89 f8 c3,i64,8,208,"returns in memory a copy of the two vectors the pointer at rsi+0x10 points at, one vector at a time; returns rdi"
+element_address_in_array_at_first_field,leaf,48 63 c6 48 c1 e0 {u8} 48 03 07 c3,i64,16,176,"element address: movsxd rax, esi; shl rax, K; add rax, [rdi]; ret (elements of 2^K bytes, signed 32-bit index)"
+counts_up_dword_field,leaf,ff 47 {d8} c3,void,15,60,32-bit field counter: inc dword [rdi+K]; ret; leaves rax
+counts_up_far_dword_field,leaf,ff 87 {d32} c3,void,4,28,"32-bit field counter with a 32-bit displacement: inc dword [rdi+K]; ret, offset 0x80 or more; negative offsets excluded"
+copies_dword_field_into_result,leaf,8b 46 {d8} 89 07 48 89 f8 c3,i64,10,90,"returns in memory the dword at rsi+K: mov eax, [rsi+K]; mov [rdi], eax; mov rax, rdi; ret"
+null_checked_dword_through_member_at_8,leaf,48 8b 4f 08 31 c0 48 85 c9 74 03 8b 41 {d8} c3,i32,10,150,"dword getter through the record the pointer at rdi+8 points at, field K; 0 when that pointer is null"
+writes_vector_field,leaf,c5 f8 28 06 c5 f8 29 47 {d8} c3,void,10,100,"vector field setter: vmovaps xmm0, [rsi]; vmovaps [rdi+K], xmm0; ret; leaves rax"
+writes_far_vector_field,leaf,c5 f8 28 06 c5 f8 29 87 {d32} c3,void,11,143,"vector field setter with a 32-bit displacement: vmovaps xmm0, [rsi]; vmovaps [rdi+K], xmm0; ret, offset 0x80 or more"
+passes_zero_to_member_at_8_slot,leaf,48 8b 7f 08 48 8b 07 48 8b 40 {d8} 31 f6 ff e0,i64,10,150,"forwarding thunk: slot K of the object the pointer at rdi+8 points at, with 0 as its second argument"
+passes_bool_to_virtual_slot,leaf,48 8b 07 48 8b 40 {d8} 0f b6 d2 ff e0,i64,13,156,"forwarding thunk: slot K of the own virtual table with the third argument as a bool (movzx edx, dl)"
