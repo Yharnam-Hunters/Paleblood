@@ -627,6 +627,10 @@ CONSTANT_FIELD_FAMILIES = {
     'clears_dword_field': ('dword', '0', 'mov dword [rdi+K], 0; ret', '0'),
     'stores_one_in_dword_field': ('dword', '1', 'mov dword [rdi+K], 1; ret', '1'),
     'stores_all_bits_in_dword_field': ('dword', 'UINT32_MAX', 'mov dword [rdi+K], -1; ret', 'all bits set (-1, often "none")'),
+    'stores_one_in_far_byte_field': ('byte', '1', 'mov byte [rdi+K], 1; ret` with a 32-bit displacement `K',
+                                     '1 (a flag set to true)'),
+    'clears_far_byte_field': ('byte', '0', 'mov byte [rdi+K], 0; ret` with a 32-bit displacement `K',
+                              '0 (a flag set to false)'),
 }
 CONSTANT_FIRST_FAMILIES = {
     'clears_first_qword': ('qword', '0', 'mov qword [rdi], 0; ret'),
@@ -1189,6 +1193,12 @@ TYPED_FIELD_FAMILIES = {
     'reads_far_bool_field': ('bool', 'bool', 'reader', 'mov al, [rdi+K]; ret',
                              'Getters of a bool field 0x80 bytes or more into the object (a 32-bit displacement K;\n'
                              '// only al is written)'),
+    'reads_far_float_field': ('float', 'float', 'reader', 'vmovss xmm0, [rdi+K]; ret',
+                              'Getters of a float field 0x80 bytes or more into the object (a 32-bit displacement K;\n'
+                              '// the load clears the upper bits of xmm0)'),
+    'writes_far_float_field': ('float', 'float', 'writer', 'vmovss [rdi+K], xmm0; ret',
+                               'Setters of a float field from xmm0, 0x80 bytes or more into the object (a 32-bit\n'
+                               '// displacement K)'),
 }
 TYPED_BODIES = {
     'reader': ('{type}', 'const ', '', 'return object->field;'),
@@ -2928,6 +2938,31 @@ MATCHING_TEMPLATES['dword_field_is_all_bits'] = {
               '// 0xffffffff. One function per offset K.\n',
     'shared': STDINT,
     'per_value': dword_field_test('UINT32_MAX'),
+}
+MATCHING_TEMPLATES['qword_field_is_set'] = {
+    'header': '// Nonzero tests: `cmp qword [rdi+K], 0; setne al; ret`, whether the 64-bit field at K is set\n'
+              '// (not zero, often a non-null pointer). One function per offset K.\n',
+    'shared': STDINT,
+    'per_value': (field_struct('qword')
+                  + '_Bool {symbol}(const struct object_with_qword_at_{name} *object)\n'
+                    '{{\n    return object->field != 0;\n}}\n'),
+}
+TEMPLATES['qword_field_is_set'] = {
+    'header': '''\
+// Nonzero tests: every member of the qword_field_is_set family (symbols/families.csv) is
+// `cmp qword [rdi+K], 0; setne al; ret`, whether the 64-bit field K bytes into the object is set
+// (not zero; often a pointer that is not null). The result is a bool in al; the family's cases
+// compare al alone. One replacement per offset K.
+''',
+    'shared': '#include "object_field.h"\n',
+    'per_value': '''\
+constexpr std::size_t offset_{name} = {value};
+static_assert(field_is_at_offset<offset_{name}, uint64_t>);
+extern "C" bool {symbol}(const ObjectWithFieldAt<offset_{name}, uint64_t> *object)
+{{
+    return object->field != 0;
+}}
+''',
 }
 MATCHING_TEMPLATES['dword_field_is_one'] = {
     'header': '// Equals-one tests: `cmp dword [rdi+K], 1; sete al; ret`. One function per offset K.\n',
