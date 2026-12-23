@@ -109,6 +109,8 @@ table; equal outer ids (the first in order is taken).
 erases_node_from_chained_hash_table: the copies of one erase of a node from the same chained hash
 table (hash_table_erase_family.cpp). Its cases build tables as the lookup's do and erase each
 node and the end; the bucket iterators' unset leading words are listed as unset_stack_copies.
+erases_node_from_chained_hash_table_by_iterator takes the node in an iterator passed by value on
+the stack: the same cases, with the node in the iterator's last word after two distinct words.
 
 finds_wide_string_key_in_tree: the copies of one find in a tree keyed by wide strings
 (wide_key_tree_find_family.cpp). Its cases are wide_key_tree_find_family_cases.py's: real trees,
@@ -257,6 +259,8 @@ that records the global's object and the zero.
 contains_key_in_list_at_0x30 (keyed_list_contains_family.cpp): its cases are
 keyed_list_contains_family_cases.py's: lists of 0 to 6 nodes with the key at the head, inside, at
 the tail, twice or missing, decoys beside every field, and key arguments with upper bits set.
+rekeys_entry_in_sorted_list_at_0x30 (the same file): the same module's re-key cases, on
+well-linked ascending lists with unused nodes, the old key moved to every kind of place.
 """
 from __future__ import annotations
 
@@ -2554,6 +2558,26 @@ MUTANTS.update(_tree_find.MUTANTS)
 CASES['erases_node_from_chained_hash_table'] = hash_erase_cases
 MUTANTS['erases_node_from_chained_hash_table'] = ['bb_mutant_does_nothing'] + [
     f'bb_mutant_hash_erase_{fault}' for fault in (
+        'keeps_buckets', 'empties_first_only', 'last_to_next', 'first_to_previous', 'unlinks_end', 'keeps_size',
+        'decrements_before_free', 'returns_node', 'reads_next_after_free', 'without_fold', 'without_seed',
+        'checks_first_before_last')]
+
+
+# erases_node_from_chained_hash_table_by_iterator: the same erase with the node in an iterator
+# passed by value (stack words 0 and 1 its unused leading words, word 2 the node).
+ERASE_ITERATOR_LEADING = ('0x5e5e5e5e5e5e5e5e', '0x6d6d6d6d6d6d6d6d')
+
+
+def hash_erase_by_iterator_cases(address: str, value: int | None) -> list[dict]:
+    out = hash_erase_cases(address, value)
+    for case in out:
+        case['stack'] = [*ERASE_ITERATOR_LEADING, case['args'].pop('rdx')]
+    return out
+
+
+CASES['erases_node_from_chained_hash_table_by_iterator'] = hash_erase_by_iterator_cases
+MUTANTS['erases_node_from_chained_hash_table_by_iterator'] = ['bb_mutant_does_nothing'] + [
+    f'bb_mutant_hash_erase_by_iterator_{fault}' for fault in (
         'keeps_buckets', 'empties_first_only', 'last_to_next', 'first_to_previous', 'unlinks_end', 'keeps_size',
         'decrements_before_free', 'returns_node', 'reads_next_after_free', 'without_fold', 'without_seed',
         'checks_first_before_last')]

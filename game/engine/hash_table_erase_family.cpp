@@ -8,7 +8,8 @@
 // and the size drops by one. The iterator the caller passes is pointed at the node after the
 // erased one (read before the unlink) and returned. The originals copy the bucket iterators'
 // unused leading words from iterators they never set; nothing reads them, and this leaves them as
-// they were.
+// they were. erases_node_from_chained_hash_table_by_iterator is the same erase taking the node in
+// an iterator passed by value (on the stack).
 #include <cstdint>
 
 #include "chained_hash_table.h"
@@ -52,4 +53,10 @@ extern "C" NodeIterator *bb_engine_erases_node_from_chained_hash_table(NodeItera
     }
     out->node = next;
     return out;
+}
+
+extern "C" NodeIterator *bb_engine_erases_node_from_chained_hash_table_by_iterator(NodeIterator *out, Table *table,
+                                                                                  NodeIterator where)
+{
+    return bb_engine_erases_node_from_chained_hash_table(out, table, where.node);
 }

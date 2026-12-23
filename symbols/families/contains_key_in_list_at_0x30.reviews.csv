@@ -1,17 +1,17 @@
 address,name,date,reviewer,verdict,notes
-0x02d1b590,engine_contains_key_in_list_at_0x30_02d1b590,2026-12-22,independent AI review session,approved,edge cases and 9 mutants on every member; no byte match (unrotated loop)
-0x02d1d4a0,engine_contains_key_in_list_at_0x30_02d1d4a0,2026-12-22,independent AI review session,approved,edge cases and 9 mutants on every member; no byte match (unrotated loop)
-0x02d1e150,engine_contains_key_in_list_at_0x30_02d1e150,2026-12-22,independent AI review session,approved,edge cases and 9 mutants on every member; no byte match (unrotated loop)
-0x02d1ee10,engine_contains_key_in_list_at_0x30_02d1ee10,2026-12-22,independent AI review session,approved,edge cases and 9 mutants on every member; no byte match (unrotated loop)
-0x02d1fb10,engine_contains_key_in_list_at_0x30_02d1fb10,2026-12-22,independent AI review session,approved,edge cases and 9 mutants on every member; no byte match (unrotated loop)
-0x02d20680,engine_contains_key_in_list_at_0x30_02d20680,2026-12-22,independent AI review session,approved,edge cases and 9 mutants on every member; no byte match (unrotated loop)
-0x02d21190,engine_contains_key_in_list_at_0x30_02d21190,2026-12-22,independent AI review session,approved,edge cases and 9 mutants on every member; no byte match (unrotated loop)
-0x02d21cf0,engine_contains_key_in_list_at_0x30_02d21cf0,2026-12-22,independent AI review session,approved,edge cases and 9 mutants on every member; no byte match (unrotated loop)
-0x02d22930,engine_contains_key_in_list_at_0x30_02d22930,2026-12-22,independent AI review session,approved,edge cases and 9 mutants on every member; no byte match (unrotated loop)
-0x02d234e0,engine_contains_key_in_list_at_0x30_02d234e0,2026-12-22,independent AI review session,approved,edge cases and 9 mutants on every member; no byte match (unrotated loop)
-0x02d24040,engine_contains_key_in_list_at_0x30_02d24040,2026-12-22,independent AI review session,approved,edge cases and 9 mutants on every member; no byte match (unrotated loop)
-0x02d24b80,engine_contains_key_in_list_at_0x30_02d24b80,2026-12-22,independent AI review session,approved,edge cases and 9 mutants on every member; no byte match (unrotated loop)
-0x02d256c0,engine_contains_key_in_list_at_0x30_02d256c0,2026-12-22,independent AI review session,approved,edge cases and 9 mutants on every member; no byte match (unrotated loop)
-0x02d261f0,engine_contains_key_in_list_at_0x30_02d261f0,2026-12-22,independent AI review session,approved,edge cases and 9 mutants on every member; no byte match (unrotated loop)
-0x02d26d50,engine_contains_key_in_list_at_0x30_02d26d50,2026-12-22,independent AI review session,approved,edge cases and 9 mutants on every member; no byte match (unrotated loop)
-0x02d27880,engine_contains_key_in_list_at_0x30_02d27880,2026-12-22,independent AI review session,approved,edge cases and 9 mutants on every member; no byte match (unrotated loop)
+0x02d1b590,engine_contains_key_in_list_at_0x30_02d1b590,2026-12-22,independent AI review session,approved,"re-record: now calls holds_key (same loop); 208/208, all mutants killed"
+0x02d1d4a0,engine_contains_key_in_list_at_0x30_02d1d4a0,2026-12-22,independent AI review session,approved,"re-record: now calls holds_key (same loop); 208/208, all mutants killed"
+0x02d1e150,engine_contains_key_in_list_at_0x30_02d1e150,2026-12-22,independent AI review session,approved,"re-record: now calls holds_key (same loop); 208/208, all mutants killed"
+0x02d1ee10,engine_contains_key_in_list_at_0x30_02d1ee10,2026-12-22,independent AI review session,approved,"re-record: now calls holds_key (same loop); 208/208, all mutants killed"
+0x02d1fb10,engine_contains_key_in_list_at_0x30_02d1fb10,2026-12-22,independent AI review session,approved,"re-record: now calls holds_key (same loop); 208/208, all mutants killed"
+0x02d20680,engine_contains_key_in_list_at_0x30_02d20680,2026-12-22,independent AI review session,approved,"re-record: now calls holds_key (same loop); 208/208, all mutants killed"
+0x02d21190,engine_contains_key_in_list_at_0x30_02d21190,2026-12-22,independent AI review session,approved,"re-record: now calls holds_key (same loop); 208/208, all mutants killed"
+0x02d21cf0,engine_contains_key_in_list_at_0x30_02d21cf0,2026-12-22,independent AI review session,approved,"re-record: now calls holds_key (same loop); 208/208, all mutants killed"
+0x02d22930,engine_contains_key_in_list_at_0x30_02d22930,2026-12-22,independent AI review session,approved,"re-record: now calls holds_key (same loop); 208/208, all mutants killed"
+0x02d234e0,engine_contains_key_in_list_at_0x30_02d234e0,2026-12-22,independent AI review session,approved,"re-record: now calls holds_key (same loop); 208/208, all mutants killed"
+0x02d24040,engine_contains_key_in_list_at_0x30_02d24040,2026-12-22,independent AI review session,approved,"re-record: now calls holds_key (same loop); 208/208, all mutants killed"
+0x02d24b80,engine_contains_key_in_list_at_0x30_02d24b80,2026-12-22,independent AI review session,approved,"re-record: now calls holds_key (same loop); 208/208, all mutants killed"
+0x02d256c0,engine_contains_key_in_list_at_0x30_02d256c0,2026-12-22,independent AI review session,approved,"re-record: now calls holds_key (same loop); 208/208, all mutants killed"
+0x02d261f0,engine_contains_key_in_list_at_0x30_02d261f0,2026-12-22,independent AI review session,approved,"re-record: now calls holds_key (same loop); 208/208, all mutants killed"
+0x02d26d50,engine_contains_key_in_list_at_0x30_02d26d50,2026-12-22,independent AI review session,approved,"re-record: now calls holds_key (same loop); 208/208, all mutants killed"
+0x02d27880,engine_contains_key_in_list_at_0x30_02d27880,2026-12-22,independent AI review session,approved,"re-record: now calls holds_key (same loop); 208/208, all mutants killed"
