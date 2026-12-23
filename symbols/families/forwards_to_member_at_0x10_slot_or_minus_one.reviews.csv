@@ -1,0 +1,7 @@
+address,name,date,reviewer,verdict,notes
+0x02183ec0,leaf_forwards_to_member_at_0x10_slot_or_minus_one_02183ec0,2026-12-22,independent AI review session,approved,"batch 33: byte-exact, edge cases cover every path, all mutants killed, readable"
+0x02184440,leaf_forwards_to_member_at_0x10_slot_or_minus_one_02184440,2026-12-22,independent AI review session,approved,"batch 33: byte-exact, edge cases cover every path, all mutants killed, readable"
+0x024fb630,leaf_forwards_to_member_at_0x10_slot_or_minus_one_024fb630,2026-12-22,independent AI review session,approved,"batch 33: byte-exact, edge cases cover every path, all mutants killed, readable"
+0x02663de0,leaf_forwards_to_member_at_0x10_slot_or_minus_one_02663de0,2026-12-22,independent AI review session,approved,"batch 33: byte-exact, edge cases cover every path, all mutants killed, readable"
+0x02a33600,leaf_forwards_to_member_at_0x10_slot_or_minus_one_02a33600,2026-12-22,independent AI review session,approved,"batch 33: byte-exact, edge cases cover every path, all mutants killed, readable"
+0x02c45be0,leaf_forwards_to_member_at_0x10_slot_or_minus_one_02c45be0,2026-12-22,independent AI review session,approved,"batch 33: byte-exact, edge cases cover every path, all mutants killed, readable"
