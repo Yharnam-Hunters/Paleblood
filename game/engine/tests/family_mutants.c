@@ -6263,6 +6263,33 @@ MUTANT_HASH_ERASE(without_fold, MUTANT_HASH_ERASE_WITHOUT_FOLD)
 MUTANT_HASH_ERASE(without_seed, MUTANT_HASH_ERASE_WITHOUT_SEED)
 MUTANT_HASH_ERASE(checks_first_before_last, MUTANT_HASH_ERASE_CHECKS_FIRST_BEFORE_LAST)
 
+/* erases_node_from_chained_hash_table_by_iterator: the same erase with the node in an iterator
+   passed by value; each mutant gets the same rule wrong as its twin above. */
+struct mutant_hash_iterator {
+    uint8_t unknown_0x00[HASH_ITERATOR_NODE];
+    uint8_t *node;
+};
+
+#define MUTANT_HASH_ERASE_BY_ITERATOR(name, fault)                                                    \
+    uint8_t *bb_mutant_hash_erase_by_iterator_##name(uint8_t **out, uint8_t *table,                   \
+                                                     struct mutant_hash_iterator where)               \
+    {                                                                                                 \
+        return hash_erase(out, table, where.node, fault);                                             \
+    }
+
+MUTANT_HASH_ERASE_BY_ITERATOR(keeps_buckets, MUTANT_HASH_ERASE_KEEPS_BUCKETS)
+MUTANT_HASH_ERASE_BY_ITERATOR(empties_first_only, MUTANT_HASH_ERASE_EMPTIES_FIRST_ONLY)
+MUTANT_HASH_ERASE_BY_ITERATOR(last_to_next, MUTANT_HASH_ERASE_LAST_TO_NEXT)
+MUTANT_HASH_ERASE_BY_ITERATOR(first_to_previous, MUTANT_HASH_ERASE_FIRST_TO_PREVIOUS)
+MUTANT_HASH_ERASE_BY_ITERATOR(unlinks_end, MUTANT_HASH_ERASE_UNLINKS_END)
+MUTANT_HASH_ERASE_BY_ITERATOR(keeps_size, MUTANT_HASH_ERASE_KEEPS_SIZE)
+MUTANT_HASH_ERASE_BY_ITERATOR(decrements_before_free, MUTANT_HASH_ERASE_DECREMENTS_BEFORE_FREE)
+MUTANT_HASH_ERASE_BY_ITERATOR(returns_node, MUTANT_HASH_ERASE_RETURNS_NODE)
+MUTANT_HASH_ERASE_BY_ITERATOR(reads_next_after_free, MUTANT_HASH_ERASE_READS_NEXT_AFTER_FREE)
+MUTANT_HASH_ERASE_BY_ITERATOR(without_fold, MUTANT_HASH_ERASE_WITHOUT_FOLD)
+MUTANT_HASH_ERASE_BY_ITERATOR(without_seed, MUTANT_HASH_ERASE_WITHOUT_SEED)
+MUTANT_HASH_ERASE_BY_ITERATOR(checks_first_before_last, MUTANT_HASH_ERASE_CHECKS_FIRST_BEFORE_LAST)
+
 /* finds_wide_string_key_in_tree (wide_key_tree_find_family.cpp): the tree's head at +0x8 (its
    parent the root); a node's left (+0x0), right (+0x10), nil mark (+0x19) and key (+0x20); a wide
    string's text (+0x8, on the heap from capacity 8), size (+0x18) and capacity (+0x20). Keys
