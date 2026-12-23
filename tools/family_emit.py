@@ -4090,6 +4090,123 @@ MATCHING_TEMPLATES['passes_zero_to_0x88_of_what_0x38_returns'] = {
 }
 
 
+# Batch 32: small records, flags and indexed pairs.
+
+def _batch_32_template(header, shared, single, booleans=False):
+    return {'header': header + '\n', 'shared': ('#include <stdbool.h>\n' if booleans else '') + STDINT + shared,
+            'single': single}
+
+
+MATCHING_TEMPLATES['sizes_list_at_0x18_counting_calls'] = _batch_32_template(
+    '// Count the call, then give the list size: 8 bytes per entry plus 4.',
+    '\n#define LIST_HEADER_BYTES 4\n#define BYTES_PER_ENTRY 8\n\nstruct counted_list {\n    uint8_t unknown_0x0[0x18];\n'
+    '    int32_t count;\n};\n',
+    'uint32_t {symbol}(const struct counted_list *list, uint32_t *calls)\n{{\n    ++*calls;\n'
+    '    return list->count * BYTES_PER_ENTRY + LIST_HEADER_BYTES;\n}}\n')
+
+MATCHING_TEMPLATES['stores_two_words_and_dword_returning_true'] = _batch_32_template(
+    '// Store two 16-bit values and a 32-bit value, the 32-bit one first; report success.',
+    '\nstruct two_words_and_dword {\n    uint8_t unknown_0x0[0x8];\n    uint16_t first;\n    uint16_t second;\n'
+    '    uint32_t third;\n};\n',
+    'bool {symbol}(struct two_words_and_dword *record, uint16_t first, uint16_t second, uint32_t third)\n{{\n'
+    '    record->third = third;\n    record->first = first;\n    record->second = second;\n    return true;\n}}\n',
+    booleans=True)
+
+MATCHING_TEMPLATES['stores_minus_two_at_0x10_returning_zero'] = _batch_32_template(
+    '// Store -2 in the field at 0x10 and return 0.',
+    '\n#define STORED_VALUE (-2)\n\nstruct minus_two_record {\n    uint8_t unknown_0x0[0x10];\n    int32_t value;\n};\n',
+    'int32_t {symbol}(struct minus_two_record *record)\n{{\n    record->value = STORED_VALUE;\n    return 0;\n}}\n')
+
+MATCHING_TEMPLATES['next_31_bit_value_after_dword_at_0xc'] = _batch_32_template(
+    '// The field at 0xc plus one, kept to its low 31 bits.',
+    '\n#define LOW_31_BITS 0x7fffffffu\n\nstruct value_at_0xc {\n    uint8_t unknown_0x0[0xc];\n    uint32_t value;\n};\n',
+    'uint32_t {symbol}(const struct value_at_0xc *record)\n{{\n    return (record->value + 1) & LOW_31_BITS;\n}}\n')
+
+MATCHING_TEMPLATES['qword_at_0x98_above_one'] = _batch_32_template(
+    '// Whether the 64-bit field at 0x98 is above 1.',
+    '\nstruct qword_at_0x98 {\n    uint8_t unknown_0x0[0x98];\n    uint64_t value;\n};\n',
+    'bool {symbol}(const struct qword_at_0x98 *record)\n{{\n    return record->value > 1;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['low_31_bits_of_dword_at_8'] = _batch_32_template(
+    '// The field at 8 without its top bit.',
+    '\n#define LOW_31_BITS 0x7fffffffu\n\nstruct dword_at_8 {\n    uint8_t unknown_0x0[0x8];\n    uint32_t value;\n};\n',
+    'uint32_t {symbol}(const struct dword_at_8 *record)\n{{\n    return record->value & LOW_31_BITS;\n}}\n')
+
+MATCHING_TEMPLATES['qwords_at_0x18_and_0x30_differ'] = _batch_32_template(
+    '// Whether the 64-bit fields at 0x18 and 0x30 differ.',
+    '\nstruct two_qwords {\n    uint8_t unknown_0x0[0x18];\n    uint64_t first;\n    uint8_t unknown_0x20[0x10];\n'
+    '    uint64_t second;\n};\n',
+    'bool {symbol}(const struct two_qwords *record)\n{{\n    return record->first != record->second;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['is_zero_or_power_of_two'] = _batch_32_template(
+    '// 1 when the value has at most one bit set (clearing its lowest set bit leaves nothing).',
+    '\n',
+    'int {symbol}(uint32_t value)\n{{\n    return (value & (value - 1)) == 0;\n}}\n')
+
+MATCHING_TEMPLATES['stores_qwords_at_8_and_0x10_returning_true'] = _batch_32_template(
+    '// Store two 64-bit values at 8 and 0x10; report success.',
+    '\nstruct two_stored_qwords {\n    uint8_t unknown_0x0[0x8];\n    uint64_t first;\n    uint64_t second;\n};\n',
+    'bool {symbol}(struct two_stored_qwords *record, uint64_t first, uint64_t second)\n{{\n'
+    '    record->first = first;\n    record->second = second;\n    return true;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['clears_qword_and_dword_outputs'] = _batch_32_template(
+    '// Clear a 64-bit and a 32-bit output.',
+    '\n',
+    'void {symbol}(const void *self, uint64_t *first, uint32_t *second)\n{{\n    (void)self;\n'
+    '    *first = 0;\n    *second = 0;\n}}\n')
+
+MATCHING_TEMPLATES['stores_two_at_8_and_clears_first_returning_self'] = _batch_32_template(
+    '// Store 2 in the field at 8 and 0 in the first; return the record.',
+    '\n#define STORED_AT_8 2\n\nstruct two_and_zero {\n    uint32_t first;\n    uint8_t unknown_0x4[0x4];\n'
+    '    uint32_t at_8;\n};\n',
+    'struct two_and_zero *{symbol}(struct two_and_zero *record)\n{{\n    record->at_8 = STORED_AT_8;\n'
+    '    record->first = 0;\n    return record;\n}}\n')
+
+MATCHING_TEMPLATES['clears_dword_at_0x28_and_qword_at_0x30'] = _batch_32_template(
+    '// Clear the 32-bit field at 0x28 and the 64-bit field at 0x30.',
+    '\nstruct dword_and_qword {\n    uint8_t unknown_0x0[0x28];\n    uint32_t dword;\n    uint8_t unknown_0x2c[0x4];\n'
+    '    uint64_t qword;\n};\n',
+    'void {symbol}(struct dword_and_qword *record)\n{{\n    record->dword = 0;\n    record->qword = 0;\n}}\n')
+
+MATCHING_TEMPLATES['copies_qword_0x38_of_pointer_at_0x50_to_0xb8'] = _batch_32_template(
+    '// Copy the 64-bit field at 0x38 of the object at 0x50 into the field at 0xb8.',
+    '\nstruct copy_source {\n    uint8_t unknown_0x0[0x38];\n    uint64_t value;\n};\n\nstruct copy_owner {\n'
+    '    uint8_t unknown_0x0[0x50];\n    const struct copy_source *source;\n    uint8_t unknown_0x58[0x60];\n'
+    '    uint64_t value;\n};\n',
+    'void {symbol}(struct copy_owner *owner)\n{{\n    owner->value = owner->source->value;\n}}\n')
+
+INDEXED_PAIR_SHARED = ('\nstruct qword_pair {\n    uint64_t first;\n    uint64_t second;\n};\n\n'
+                       'struct array_of_pairs {\n    struct qword_pair *pairs;\n};\n')
+MATCHING_TEMPLATES['second_qword_of_signed_indexed_pair'] = _batch_32_template(
+    '// The second half of the pair at a signed index.',
+    INDEXED_PAIR_SHARED,
+    'uint64_t {symbol}(const struct array_of_pairs *array, int32_t index)\n{{\n    return array->pairs[index].second;\n}}\n')
+MATCHING_TEMPLATES['sets_second_qword_of_signed_indexed_pair'] = _batch_32_template(
+    '// Set the second half of the pair at a signed index.',
+    INDEXED_PAIR_SHARED,
+    'void {symbol}(struct array_of_pairs *array, int32_t index, uint64_t value)\n{{\n'
+    '    array->pairs[index].second = value;\n}}\n')
+
+MATCHING_TEMPLATES['advances_state_when_nothing_pending'] = _batch_32_template(
+    '// With nothing pending at 0x28, count the state up and mark it.',
+    '\nstruct pending_advance {\n    uint8_t unknown_0x0[0xc];\n    uint32_t state;\n    uint8_t unknown_0x10[0x8];\n'
+    '    bool advanced;\n    uint8_t unknown_0x19[0xf];\n    void *pending;\n};\n',
+    'void {symbol}(struct pending_advance *state)\n{{\n    if (!state->pending) {{\n        state->state++;\n'
+    '        state->advanced = true;\n    }}\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['copies_entry_in_dword_array_at_0x18'] = _batch_32_template(
+    '// With an array at 0x18, copy one 32-bit entry over another.',
+    '\nstruct owner_of_dword_array {\n    uint8_t unknown_0x0[0x18];\n    uint32_t *entries;\n};\n',
+    'void {symbol}(struct owner_of_dword_array *owner, uint32_t to, uint32_t from)\n{{\n'
+    '    uint32_t *entries = owner->entries;\n    if (entries)\n        entries[to] = entries[from];\n}}\n')
+
+MATCHING_TEMPLATES['dword_pairs_equal'] = _batch_32_template(
+    '// Whether two pairs of 32-bit values are equal.',
+    '\nstruct dword_pair {\n    int32_t first;\n    int32_t second;\n};\n',
+    'bool {symbol}(const struct dword_pair *left, const struct dword_pair *right)\n{{\n'
+    '    return left->first == right->first && left->second == right->second;\n}}\n', booleans=True)
+
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])

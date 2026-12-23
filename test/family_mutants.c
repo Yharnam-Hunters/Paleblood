@@ -1041,3 +1041,219 @@ uint64_t bb_mutant_chained_0x88_on_object_itself(void *object)
     bb_mutant_slot(object, 0x38)(object);
     return bb_mutant_slot(object, 0x88)(object, (uint64_t)0);
 }
+
+/* Batch 32: small records, flags and indexed pairs, each with one rule wrong. */
+uint32_t bb_mutant_sized_list_without_count(const uint8_t *list, uint32_t *calls)
+{
+    (void)calls;
+    return *(const uint32_t *)(list + 0x18) * 8 + 4;
+}
+
+uint32_t bb_mutant_sized_list_seven_per_entry(const uint8_t *list, uint32_t *calls)
+{
+    ++*calls;
+    return *(const uint32_t *)(list + 0x18) * 7 + 4;
+}
+
+uint8_t bb_mutant_two_words_swapped(uint8_t *record, uint16_t first, uint16_t second, uint32_t third)
+{
+    *(uint32_t *)(record + 0xc) = third;
+    *(uint16_t *)(record + 0x8) = second;
+    *(uint16_t *)(record + 0xa) = first;
+    return 1;
+}
+
+uint8_t bb_mutant_two_words_dword_as_word(uint8_t *record, uint16_t first, uint16_t second, uint32_t third)
+{
+    *(uint16_t *)(record + 0xc) = (uint16_t)third;
+    *(uint16_t *)(record + 0x8) = first;
+    *(uint16_t *)(record + 0xa) = second;
+    return 1;
+}
+
+int32_t bb_mutant_stores_minus_one_at_0x10(uint8_t *record)
+{
+    *(int32_t *)(record + 0x10) = -1;
+    return 0;
+}
+
+int32_t bb_mutant_stores_minus_two_at_0x14(uint8_t *record)
+{
+    *(int32_t *)(record + 0x14) = -2;
+    return 0;
+}
+
+uint32_t bb_mutant_next_value_unmasked(const uint8_t *record)
+{
+    return *(const uint32_t *)(record + 0xc) + 1;
+}
+
+uint32_t bb_mutant_next_value_masked_before_increment(const uint8_t *record)
+{
+    return (*(const uint32_t *)(record + 0xc) & 0x7fffffff) + 1;
+}
+
+uint8_t bb_mutant_qword_above_one_signed(const uint8_t *record)
+{
+    return *(const int64_t *)(record + 0x98) > 1;
+}
+
+uint8_t bb_mutant_qword_above_zero(const uint8_t *record)
+{
+    return *(const uint64_t *)(record + 0x98) > 0;
+}
+
+uint32_t bb_mutant_dword_at_8_unmasked(const uint8_t *record)
+{
+    return *(const uint32_t *)(record + 8);
+}
+
+uint32_t bb_mutant_low_31_bits_of_dword_at_0xc(const uint8_t *record)
+{
+    return *(const uint32_t *)(record + 0xc) & 0x7fffffff;
+}
+
+uint8_t bb_mutant_qwords_low_halves_differ(const uint8_t *record)
+{
+    return *(const uint32_t *)(record + 0x18) != *(const uint32_t *)(record + 0x30);
+}
+
+uint8_t bb_mutant_qwords_equal(const uint8_t *record)
+{
+    return *(const uint64_t *)(record + 0x18) == *(const uint64_t *)(record + 0x30);
+}
+
+int32_t bb_mutant_power_of_two_excluding_zero(uint32_t value)
+{
+    return value != 0 && (value & (value - 1)) == 0;
+}
+
+int32_t bb_mutant_power_of_two_of_whole_register(uint64_t value)
+{
+    return (value & (value - 1)) == 0;
+}
+
+uint8_t bb_mutant_two_qwords_swapped(uint8_t *record, uint64_t first, uint64_t second)
+{
+    *(uint64_t *)(record + 8) = second;
+    *(uint64_t *)(record + 0x10) = first;
+    return 1;
+}
+
+uint8_t bb_mutant_two_qwords_first_only(uint8_t *record, uint64_t first, uint64_t second)
+{
+    (void)second;
+    *(uint64_t *)(record + 8) = first;
+    return 1;
+}
+
+void bb_mutant_clears_two_qword_outputs(void *self, uint64_t *first, uint64_t *second)
+{
+    (void)self;
+    *first = 0;
+    *second = 0;
+}
+
+void bb_mutant_clears_two_dword_outputs(void *self, uint32_t *first, uint32_t *second)
+{
+    (void)self;
+    *first = 0;
+    *second = 0;
+}
+
+uint8_t *bb_mutant_stores_two_at_8_returning_self(uint8_t *record)
+{
+    *(uint32_t *)(record + 8) = 2;
+    return record;
+}
+
+uint8_t *bb_mutant_stores_two_and_zero_returning_null(uint8_t *record)
+{
+    *(uint32_t *)(record + 8) = 2;
+    *(uint32_t *)record = 0;
+    return 0;
+}
+
+void bb_mutant_clears_qwords_at_0x28_and_0x30(uint8_t *record)
+{
+    *(uint64_t *)(record + 0x28) = 0;
+    *(uint64_t *)(record + 0x30) = 0;
+}
+
+void bb_mutant_clears_dword_at_0x28_only(uint8_t *record)
+{
+    *(uint32_t *)(record + 0x28) = 0;
+}
+
+void bb_mutant_copies_qword_0x30_of_pointer_at_0x50(uint8_t *owner)
+{
+    *(uint64_t *)(owner + 0xb8) = *(const uint64_t *)(*(const uint8_t *const *)(owner + 0x50) + 0x30);
+}
+
+void bb_mutant_copies_dword_0x38_of_pointer_at_0x50(uint8_t *owner)
+{
+    *(uint32_t *)(owner + 0xb8) = *(const uint32_t *)(*(const uint8_t *const *)(owner + 0x50) + 0x38);
+}
+
+uint64_t bb_mutant_first_qword_of_signed_indexed_pair(const uint64_t *const *array, int32_t index)
+{
+    return (*array)[2 * (int64_t)index];
+}
+
+uint64_t bb_mutant_second_qword_at_8_byte_stride(const uint64_t *const *array, int32_t index)
+{
+    return (*array)[(int64_t)index + 1];
+}
+
+void bb_mutant_sets_first_qword_of_signed_indexed_pair(uint64_t *const *array, int32_t index, uint64_t value)
+{
+    (*array)[2 * (int64_t)index] = value;
+}
+
+void bb_mutant_sets_second_qword_at_8_byte_stride(uint64_t *const *array, int32_t index, uint64_t value)
+{
+    (*array)[(int64_t)index + 1] = value;
+}
+
+void bb_mutant_advances_pending_without_mark(uint8_t *state)
+{
+    if (*(void **)(state + 0x28) == 0)
+        *(uint32_t *)(state + 0xc) += 1;
+}
+
+void bb_mutant_advances_pending_always(uint8_t *state)
+{
+    *(uint32_t *)(state + 0xc) += 1;
+    state[0x18] = 1;
+}
+
+void bb_mutant_copies_entry_backwards(uint8_t *owner, uint32_t to, uint32_t from)
+{
+    uint32_t *entries = *(uint32_t **)(owner + 0x18);
+    if (entries)
+        entries[from] = entries[to];
+}
+
+void bb_mutant_copies_entry_as_word(uint8_t *owner, uint32_t to, uint32_t from)
+{
+    uint32_t *entries = *(uint32_t **)(owner + 0x18);
+    if (entries)
+        *(uint16_t *)&entries[to] = (uint16_t)entries[from];
+}
+
+void bb_mutant_copies_entry_to_next(uint8_t *owner, uint32_t to, uint32_t from)
+{
+    uint32_t *entries = *(uint32_t **)(owner + 0x18);
+    if (entries)
+        entries[to + 1] = entries[from];
+}
+
+uint8_t bb_mutant_dword_pairs_first_equal(const int32_t *left, const int32_t *right)
+{
+    return left[0] == right[0];
+}
+
+uint8_t bb_mutant_dword_pairs_second_equal(const int32_t *left, const int32_t *right)
+{
+    return left[1] == right[1];
+}

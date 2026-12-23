@@ -1,0 +1,5 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x02a9fee0,leaf_clears_dword_at_0x28_and_qword_at_0x30_02a9fee0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_dword_at_0x28_and_qword_at_0x30.c,b15a2450c561f871,2026-12-22
+0x02aa0490,leaf_clears_dword_at_0x28_and_qword_at_0x30_02aa0490,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_dword_at_0x28_and_qword_at_0x30.c,b15a2450c561f871,2026-12-22
+0x02aa0ab0,leaf_clears_dword_at_0x28_and_qword_at_0x30_02aa0ab0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_dword_at_0x28_and_qword_at_0x30.c,b15a2450c561f871,2026-12-22
+0x02aa16e0,leaf_clears_dword_at_0x28_and_qword_at_0x30_02aa16e0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_dword_at_0x28_and_qword_at_0x30.c,b15a2450c561f871,2026-12-22
