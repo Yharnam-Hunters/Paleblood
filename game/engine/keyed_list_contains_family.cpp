@@ -11,7 +11,8 @@
 // cleared, given the new key and linked back in before the first used node with a greater key
 // (after the last node when there is none). The walk starts again from the head as it was read
 // first, and the head itself is never rewritten, as in the originals: re-keying the first node
-// leaves the list's head on it.
+// leaves the list's head on it, linked to itself and cut off from the rest. Both keys are looked
+// for in one walk, as the originals do (on such a list neither walk ends).
 #include <cstddef>
 #include <cstdint>
 
@@ -39,6 +40,21 @@ bool holds_key(const KeyedNode *head, uint32_t key)
     for (const KeyedNode *node = head; node; node = node->next)
         if (node->key == key) return true;
     return false;
+}
+
+struct KeysHeld {
+    bool old_key;
+    bool new_key;
+};
+
+KeysHeld holds_keys(const KeyedNode *head, uint32_t old_key, uint32_t new_key)
+{
+    KeysHeld held{false, false};
+    for (const KeyedNode *node = head; node; node = node->next) {
+        if (node->key == old_key) held.old_key = true;
+        if (node->key == new_key) held.new_key = true;
+    }
+    return held;
 }
 
 KeyedNode *find_used(KeyedNode *head, uint32_t key)
@@ -85,7 +101,8 @@ extern "C" bool bb_engine_contains_key_in_list_at_0x30(const KeyedList *list, ui
 extern "C" void bb_engine_rekeys_entry_in_sorted_list_at_0x30(KeyedList *list, uint32_t old_key, uint32_t new_key)
 {
     KeyedNode *const head = list->head;
-    if (holds_key(head, new_key) || !holds_key(head, old_key)) return;
+    const KeysHeld held = holds_keys(head, old_key, new_key);
+    if (held.new_key || !held.old_key) return;
     KeyedNode *node = find_used(head, old_key);
     if (!node) return;
     unlink(node);

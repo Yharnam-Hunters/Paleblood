@@ -7396,6 +7396,7 @@ enum mutant_rekey_fault {
     MUTANT_REKEY_INSERTS_AFTER_GREATER,
     MUTANT_REKEY_UPDATES_HEAD,
     MUTANT_REKEY_SKIPS_TAIL_LINK,
+    MUTANT_REKEY_APPENDS_AFTER_LAST_USED,
 };
 
 static _Bool mutant_rekey_greater(uint32_t key, uint32_t new_key, enum mutant_rekey_fault fault)
@@ -7449,6 +7450,15 @@ static void mutant_rekey(struct mutant_keyed_list *list, uint32_t old_key, uint3
             node->next = at;
             return;
         }
+        if (fault == MUTANT_REKEY_APPENDS_AFTER_LAST_USED && at->key != MUTANT_REKEY_UNUSED && at->next
+            && at->next->key == MUTANT_REKEY_UNUSED && !at->next->next) {
+            /* Links after the last used node instead of after a trailing unused one. */
+            node->next = at->next;
+            at->next->previous = node;
+            at->next = node;
+            node->previous = at;
+            return;
+        }
         if (!at->next) {
             at->next = node;
             if (fault != MUTANT_REKEY_SKIPS_TAIL_LINK)
@@ -7473,6 +7483,7 @@ MUTANT_REKEY(leaves_next_previous, MUTANT_REKEY_LEAVES_NEXT_PREVIOUS)
 MUTANT_REKEY(inserts_after_greater, MUTANT_REKEY_INSERTS_AFTER_GREATER)
 MUTANT_REKEY(updates_head, MUTANT_REKEY_UPDATES_HEAD)
 MUTANT_REKEY(skips_tail_link, MUTANT_REKEY_SKIPS_TAIL_LINK)
+MUTANT_REKEY(appends_after_last_used, MUTANT_REKEY_APPENDS_AFTER_LAST_USED)
 
 /* passes_object_at_0x05962fd8_and_zero_to_0x01b74690: 0x01b74690 with the object the global
    0x05962fd8 points at and 0. */

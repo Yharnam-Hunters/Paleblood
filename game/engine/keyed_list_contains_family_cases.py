@@ -9,7 +9,8 @@ missing, keys differing only in their high bits, and a key argument whose upper 
 
 Re-key cases for rekeys_entry_in_sorted_list_at_0x30: well-linked lists (the first node's previous
 null) of 0 to 6 nodes in ascending key order, unused nodes (key all ones) among them. The old key at
-the head, inside or at the tail, moved forward, backward, to the end or in place; the new key
+the head, inside or at the tail, moved forward, backward, in place or to the end (after a trailing
+unused node too); the new key
 already present (nothing changes), the old one missing or only on an unused node, old and new
 equal, keys with the top bit set (the order is unsigned) and key arguments with upper bits set.
 """
@@ -104,7 +105,9 @@ def rekey_cases(address: str, value: int | None) -> list[dict]:
             case('unused_skipped_in_find', [10, UNUSED, 20, 30], 20, 25, 16),
             case('old_only_on_unused', [10, UNUSED, 30], UNUSED, 20, 17),
             case('unused_skipped_in_insert', [10, UNUSED, 20, UNUSED, 40], 40, 15, 18),
-            case('unused_at_end', [10, 20, UNUSED], 10, 25, 19),
+            case('head_with_unused_at_end', [10, 20, UNUSED], 10, 25, 19),
+            case('append_after_trailing_unused', [5, 10, 20, UNUSED], 10, 25, 24),
+            case('new_key_all_ones_with_unused', [10, UNUSED, 20], 10, UNUSED, 25),
             case('unsigned_order', [5, 0x7fffffff, 0x80000000, 0x90000000], 5, 0x80000001, 20),
             case('new_key_all_ones', keys, 20, UNUSED, 21),
             case('argument_upper_bits', keys, 20, 45, 22, high=0xdeadbeef),
@@ -119,4 +122,5 @@ MUTANTS = {'contains_key_in_list_at_0x30': [
     'bb_mutant_list_contains_head_at_0x38', 'bb_mutant_list_contains_key_at_0x1c', 'bb_mutant_list_contains_low_16_bits'],
     'rekeys_entry_in_sorted_list_at_0x30': ['bb_mutant_does_nothing'] + [f'bb_mutant_list_rekey_{fault}' for fault in (
         'ignores_new_key', 'finds_unused', 'inserts_before_unused', 'signed_order', 'keeps_links', 'leaves_next_previous',
-        'inserts_after_greater', 'updates_head', 'skips_tail_link')]}
+        'inserts_after_greater', 'updates_head', 'skips_tail_link',
+        'appends_after_last_used')]}
