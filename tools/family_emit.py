@@ -4002,6 +4002,94 @@ MATCHING_TEMPLATES['size_from_member_at_0x28_slot_0x48'] = {
 }
 
 
+# Batch 31: armed pair, state advance, size report, versioned reads and chained virtual calls.
+
+MATCHING_TEMPLATES['marks_hit_when_armed_pair_matches'] = {
+    'header': '// When armed and both keys match, mark the hit and return true.\n',
+    'shared': ('#include <stdbool.h>\n' + STDINT + '\nstruct armed_pair {\n    uint8_t unknown_0x0[0x10];\n'
+               '    int32_t second_key;\n    int32_t first_key;\n    bool hit;\n    uint8_t armed;\n};\n'),
+    'single': ('bool {symbol}(struct armed_pair *pair, int32_t first_key, int32_t second_key)\n{{\n'
+               '    if (pair->armed != 0 && pair->first_key == first_key && pair->second_key == second_key) {{\n'
+               '        pair->hit = true;\n        return true;\n    }}\n    return false;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['advances_state_unless_blocked'] = {
+    'header': '// Blocked: the state becomes 8; else, with nothing pending at 0x28, the state counts up and is marked.\n',
+    'shared': ('#include <stdbool.h>\n' + STDINT + '\n#define BLOCKED_STATE 8\n\nstruct advancing_state {\n'
+               '    uint8_t unknown_0x0[0xc];\n    uint32_t state;\n    uint8_t unknown_0x10[0x8];\n    bool advanced;\n'
+               '    uint8_t unknown_0x19[0xf];\n    void *pending;\n    uint8_t unknown_0x30[0x10];\n    uint8_t blocked;\n};\n'),
+    'single': ('void {symbol}(struct advancing_state *state)\n{{\n    if (state->blocked != 0) {{\n'
+               '        state->state = BLOCKED_STATE;\n        return;\n    }}\n    if (!state->pending) {{\n'
+               '        state->state++;\n        state->advanced = true;\n    }}\n}}\n'),
+}
+
+MATCHING_TEMPLATES['reports_size_or_clears_dword_output'] = {
+    'header': '// No output: report its size (4) and return true. Kind 1 with room: clear the output dword. Else false.\n',
+    'shared': ('#include <stdbool.h>\n' + STDINT + '\n#define DWORD_OUTPUT_SIZE 4\nenum { dword_output_kind = 1 };\n'),
+    'single': ('bool {symbol}(void *self, const void *key, int32_t kind, uint32_t *output, uint64_t *size)\n{{\n'
+               '    (void)self;\n    (void)key;\n    if (output) {{\n        if (kind != dword_output_kind)\n            return false;\n'
+               '        if (*size < DWORD_OUTPUT_SIZE)\n            return false;\n        *output = 0;\n        return false;\n    }}\n'
+               '    *size = DWORD_OUTPUT_SIZE;\n    return true;\n}}\n'),
+}
+
+VERSIONED_SHARED = (STDINT + '\nenum { layout_version_3 = 3 };\n\nstruct layout_version {\n    uint32_t version;\n};\n\n'
+                    'struct versioned_context {\n    uint8_t unknown_0x0[0x88];\n    const struct layout_version *layout;\n};\n')
+
+MATCHING_TEMPLATES['versioned_qword_at_0x70_or_0xb8'] = {
+    'header': '// The qword of the data at +0x10 in its version 3 layout (0xb8) or its earlier one (0x70).\n',
+    'shared': (VERSIONED_SHARED + '\nstruct data_before_version_3 {\n    uint8_t unknown_0x0[0x70];\n    uint64_t value;\n};\n\n'
+               'struct data_from_version_3 {\n    uint8_t unknown_0x0[0xb8];\n    uint64_t value;\n};\n\n'
+               'struct versioned_data_owner {\n    uint8_t unknown_0x0[0x8];\n    const struct versioned_context *context;\n'
+               '    union {\n        const struct data_before_version_3 *data_before_version_3;\n'
+               '        const struct data_from_version_3 *data_from_version_3;\n    };\n};\n'),
+    'single': ('uint64_t {symbol}(const struct versioned_data_owner *owner)\n{{\n'
+               '    if (owner->context->layout->version >= layout_version_3)\n'
+               '        return owner->data_from_version_3->value;\n    return owner->data_before_version_3->value;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['versioned_qword_from_pair_at_0x10'] = {
+    'header': '// 0 without the pair at +0x10; else its second qword from version 3 on, its first before.\n',
+    'shared': (VERSIONED_SHARED + '\nstruct versioned_pair {\n    uint64_t before_version_3;\n    uint64_t from_version_3;\n};\n\n'
+               'struct versioned_pair_owner {\n    uint8_t unknown_0x0[0x8];\n    const struct versioned_context *context;\n'
+               '    const struct versioned_pair *pair;\n};\n'),
+    'single': ('uint64_t {symbol}(const struct versioned_pair_owner *owner)\n{{\n'
+               '    const struct versioned_pair *pair = owner->pair;\n    if (!pair)\n        return 0;\n'
+               '    if (owner->context->layout->version >= layout_version_3)\n        return pair->from_version_3;\n'
+               '    return pair->before_version_3;\n}}\n'),
+}
+
+CHAINED_SHARED = (STDINT + '\nstruct inner;\ntypedef uint64_t (*inner_method)(struct inner *inner, uint64_t argument);\n\n'
+                  'struct inner {\n    const inner_method *virtual_table;\n};\n\n'
+                  'struct outer;\ntypedef struct inner *(*outer_method)(struct outer *outer);\n\n'
+                  'struct outer {\n    const outer_method *virtual_table;\n};\n\nenum { inner_slot = 0x38 };\n')
+
+MATCHING_TEMPLATES['tail_calls_far_slot_of_what_0x38_returns'] = {
+    'header': '// Ask the object (slot 0x38) for an inner object, then tail-call the inner object\'s slot K with the argument.\n',
+    'shared': CHAINED_SHARED,
+    'per_value': ('enum {{ slot_{name} = {value} }};\nuint64_t {symbol}(struct outer *outer, uint64_t argument)\n{{\n'
+                  '    struct inner *inner = outer->virtual_table[inner_slot / sizeof(outer_method)](outer);\n'
+                  '    return inner->virtual_table[slot_{name} / sizeof(inner_method)](inner, argument);\n}}\n'),
+}
+TEMPLATES['tail_calls_far_slot_of_what_0x38_returns'] = {
+    'header': ('// Chained virtual calls: every member of the tail_calls_far_slot_of_what_0x38_returns family\n'
+               '// (symbols/families.csv) asks its object (slot 0x38, no other argument) for an inner object and\n'
+               '// tail-calls slot K (a 32-bit offset) of that object with its second argument. One replacement per K.\n'),
+    'shared': ('#include "virtual_call.h"\n\nnamespace {\nconstexpr std::size_t inner_slot = 0x38;\n'
+               'using InnerQuery = void *(*)(void *object);\nusing InnerMethod = uint64_t (*)(void *inner, uint64_t argument);\n}\n'),
+    'per_value': ('constexpr std::size_t slot_{name} = {value};\nextern "C" uint64_t {symbol}(void *object, uint64_t argument)\n{{\n'
+                  '    void *inner = virtual_function<inner_slot, InnerQuery>(object)(object);\n'
+                  '    return virtual_function<slot_{name}, InnerMethod>(inner)(inner, argument);\n}}\n'),
+}
+
+MATCHING_TEMPLATES['passes_zero_to_0x88_of_what_0x38_returns'] = {
+    'header': '// Ask the object (slot 0x38) for an inner object, then tail-call the inner object\'s slot 0x88 with 0.\n',
+    'shared': CHAINED_SHARED + '\nenum { call_slot = 0x88 };\n',
+    'single': ('uint64_t {symbol}(struct outer *outer)\n{{\n'
+               '    struct inner *inner = outer->virtual_table[inner_slot / sizeof(outer_method)](outer);\n'
+               '    return inner->virtual_table[call_slot / sizeof(inner_method)](inner, 0);\n}}\n'),
+}
+
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])

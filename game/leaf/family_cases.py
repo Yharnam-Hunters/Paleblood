@@ -2173,3 +2173,162 @@ MUTANTS.update({
     'forwards_dword_to_second_argument_slot_0x48': ['bb_mutant_returns_zero', 'bb_mutant_dword_forward_whole_register',
                                                     'bb_mutant_dword_forward_error_without_target'],
 })
+
+
+# Batch 31: armed pair, state advance, size report, versioned reads and chained virtual calls.
+ARMED_PAIR_CHOICES = (
+    # case id, armed byte, first key at 0x14, second key at 0x10, first argument, second argument
+    ('match', 0x01, 0x11223344, 0x55667788, 0xdeadbeef11223344, 0xcafef00d55667788),
+    ('match_armed_high', 0x80, 0x80000001, 0xffffffff, 0x0000000180000001, 0x00000000ffffffff),
+    ('not_armed', 0x00, 0x11223344, 0x55667788, 0x11223344, 0x55667788),
+    ('first_key_differs', 0x01, 0x11223344, 0x55667788, 0x11223345, 0x55667788),
+    ('second_key_differs', 0x01, 0x11223344, 0x55667788, 0x11223344, 0xd5667788),
+    ('keys_swapped', 0x01, 0x11223344, 0x55667788, 0x55667788, 0x11223344),
+)
+
+
+def armed_pair_cases(address: str, value: int | None) -> list[dict]:
+    """An armed (any nonzero byte at 0x19) or unarmed record whose keys match the arguments (under
+    nonzero upper register bits), or differ in one key, or come swapped."""
+    out = []
+    for n, (case_id, armed, first, second, first_argument, second_argument) in enumerate(ARMED_PAIR_CHOICES):
+        case = base_case(address, case_id, 'i8')
+        case['buffers'] = {'object': {'size': PROBE_SIZE, 'bytes': probe_bytes(3 + 17 * n)}}
+        case['memory'] = [{'addr': 'buf:object+0x10', 'bytes': second.to_bytes(4, 'little').hex()},
+                          {'addr': 'buf:object+0x14', 'bytes': first.to_bytes(4, 'little').hex()},
+                          {'addr': 'buf:object+0x19', 'bytes': f'{armed:02x}'}]
+        case['args'] = {'rdi': 'buf:object', 'rsi': hex(first_argument), 'rdx': hex(second_argument),
+                        'rax': hex(RAX_SEED)}
+        out.append(case)
+    return out
+
+
+ADVANCING_STATE_SIZE = 0x50   # room for the blocked byte at 0x40
+ADVANCE_CHOICES = (('blocked', 0x01, True, 5), ('blocked_high', 0x80, False, 5), ('pending', 0x00, True, 5),
+                   ('advances', 0x00, False, 5), ('advances_wrapping', 0x00, False, 0xffffffff))
+
+
+def advance_cases(address: str, value: int | None) -> list[dict]:
+    """A record of distinct bytes, blocked (any nonzero byte at 0x40) or not, with something
+    pending at 0x28 or not, and a state that counts up or wraps."""
+    out = []
+    for n, (case_id, blocked, pending, state) in enumerate(ADVANCE_CHOICES):
+        case = base_case(address, case_id, 'void')
+        case['buffers'] = {'object': {'size': ADVANCING_STATE_SIZE, 'bytes': probe_bytes(5 + 23 * n, ADVANCING_STATE_SIZE)}}
+        case['memory'] = [{'addr': 'buf:object+0xc', 'bytes': state.to_bytes(4, 'little').hex()},
+                          {'addr': 'buf:object+0x40', 'bytes': f'{blocked:02x}'}]
+        if not pending:
+            case['memory'].append({'addr': 'buf:object+0x28', 'bytes': '00' * 8})
+        case['args'] = {'rdi': 'buf:object', 'rax': hex(RAX_SEED)}
+        out.append(case)
+    return out
+
+
+SIZE_REPORT_CHOICES = (
+    # case id, output given, kind (rdx), size at r8
+    ('no_output', False, 1, 0x1122334455667788),
+    ('kind_1_room', True, 1, 4),
+    ('kind_1_short', True, 1, 3),
+    ('kind_1_huge', True, 1, 0x8000000000000000),
+    ('kind_1_upper_bits', True, 0xdeadbeef00000001, 0x10),
+    ('kind_2', True, 2, 0x10),
+    ('kind_minus_1', True, 0xffffffff, 0x10),
+)
+
+
+def size_report_cases(address: str, value: int | None) -> list[dict]:
+    """The query with no output (the size buffer of distinct bytes gets 4), and with an output of
+    distinct bytes for kind 1 with exactly enough room, too little, a size with bit 63 set (an
+    unsigned compare clears) and kind 1 under nonzero upper bits; and other kinds."""
+    out = []
+    for n, (case_id, output, kind, size) in enumerate(SIZE_REPORT_CHOICES):
+        case = base_case(address, case_id, 'i8')
+        case['buffers'] = {'self': {'size': PROBE_SIZE, 'bytes': probe_bytes(7 + n)},
+                           'output': {'size': PROBE_SIZE, 'bytes': probe_bytes(61 + n)},
+                           'size': {'size': PROBE_SIZE, 'bytes': probe_bytes(113 + n)}}
+        case['memory'] = [{'addr': 'buf:size+0x8', 'bytes': size.to_bytes(8, 'little').hex()}]
+        case['args'] = {'rdi': 'buf:self', 'rsi': 'buf:self+0x20', 'rdx': hex(kind),
+                        'rcx': 'buf:output+0x4' if output else '0x0', 'r8': 'buf:size+0x8', 'rax': hex(RAX_SEED)}
+        out.append(case)
+    return out
+
+
+LAYOUT_VERSIONS = (2, 3, 4, 0, 0x80000000, 0xffffffff)
+VERSIONED_DATA_SIZE = 0xc8
+
+
+def versioned_case(address: str, case_id: str, seed: int, version: int) -> dict:
+    """An owner of distinct bytes with its context at +8 (whose +0x88 points at the layout
+    version) and its data at +0x10, all buffers of distinct bytes."""
+    case = base_case(address, case_id, 'i64')
+    case['buffers'] = {'owner': {'size': PROBE_SIZE, 'bytes': probe_bytes(seed)},
+                       'context': {'size': 0xa0, 'bytes': probe_bytes(seed + 1, 0xa0)},
+                       'layout': {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 2)},
+                       'data': {'size': VERSIONED_DATA_SIZE, 'bytes': probe_bytes(seed + 3, VERSIONED_DATA_SIZE)}}
+    case['memory'] = [{'addr': 'buf:owner+0x8', 'pointer': 'context'},
+                      {'addr': 'buf:context+0x88', 'pointer': 'layout+0x4'},
+                      {'addr': 'buf:layout+0x4', 'bytes': version.to_bytes(4, 'little').hex()},
+                      {'addr': 'buf:owner+0x10', 'pointer': 'data'}]
+    case['args'] = {'rdi': 'buf:owner', 'rax': hex(RAX_SEED)}
+    return case
+
+
+def versioned_cases(address: str, value: int | None) -> list[dict]:
+    """Each layout version (below 3, 3, above, and with bit 31 set, where a signed compare
+    differs)."""
+    return [versioned_case(address, f'version_{version:x}', 9 + 13 * n, version)
+            for n, version in enumerate(LAYOUT_VERSIONS)]
+
+
+def versioned_pair_cases(address: str, value: int | None) -> list[dict]:
+    """versioned_cases with the pair at +0x10, and no pair there."""
+    out = versioned_cases(address, value)
+    null = copy.deepcopy(out[1])
+    null['id'] = 'no_pair'
+    null['memory'] = [m for m in null['memory'] if m['addr'] != 'buf:owner+0x10']
+    null['memory'].append({'addr': 'buf:owner+0x10', 'bytes': '00' * 8})
+    return out + [null]
+
+
+def chained_call_cases(address: str, slot: int) -> list[dict]:
+    """Slot 0x38 of the object (a stub checking only the object) returns an inner object with its
+    own table, whose slot SLOT compares two arguments; rsi enters seeded."""
+    out = []
+    for seed in (71, 163):
+        case = own_table_case(address, f'seed_{seed}', seed, {0x38: 1})
+        case['buffers']['inner'] = {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 1)}
+        stubbed_table(case, 'inner', 1, seed, {slot: 2})
+        for stub in case['stubs']:
+            if stub['address'] == record_stub(0, 0x38 // 8):
+                stub['ret'] = 'buf:inner'
+        out.append(case)
+    return out
+
+
+CASES.update({
+    'marks_hit_when_armed_pair_matches': armed_pair_cases,
+    'advances_state_unless_blocked': advance_cases,
+    'reports_size_or_clears_dword_output': size_report_cases,
+    'versioned_qword_at_0x70_or_0xb8': versioned_cases,
+    'versioned_qword_from_pair_at_0x10': versioned_pair_cases,
+    'tail_calls_far_slot_of_what_0x38_returns': lambda address, value: chained_call_cases(address, value),
+    'passes_zero_to_0x88_of_what_0x38_returns': lambda address, value: chained_call_cases(address, 0x88),
+})
+
+MUTANTS.update({
+    'marks_hit_when_armed_pair_matches': ['bb_mutant_returns_zero', 'bb_mutant_armed_pair_ignoring_armed',
+                                          'bb_mutant_armed_pair_keys_swapped', 'bb_mutant_armed_pair_without_mark'],
+    'advances_state_unless_blocked': ['bb_mutant_does_nothing', 'bb_mutant_advance_ignoring_pending',
+                                      'bb_mutant_advance_blocked_counts_up', 'bb_mutant_advance_without_mark'],
+    'reports_size_or_clears_dword_output': ['bb_mutant_returns_zero', 'bb_mutant_size_report_signed_size',
+                                            'bb_mutant_size_report_any_kind', 'bb_mutant_size_report_true_after_clear'],
+    'versioned_qword_at_0x70_or_0xb8': ['bb_mutant_returns_zero', 'bb_mutant_versioned_qword_signed_version',
+                                        'bb_mutant_versioned_qword_from_version_4', 'bb_mutant_versioned_qword_swapped'],
+    'versioned_qword_from_pair_at_0x10': ['bb_mutant_returns_zero', 'bb_mutant_versioned_pair_signed_version',
+                                          'bb_mutant_versioned_pair_from_version_4', 'bb_mutant_versioned_pair_swapped'],
+    # The slot 0x98 mutants are a near miss for K = 0x98 and a wrong slot for K = 0x90.
+    'tail_calls_far_slot_of_what_0x38_returns': ['bb_mutant_does_nothing', 'bb_mutant_chained_0x98_on_object_itself',
+                                                 'bb_mutant_chained_0x98_without_argument'],
+    'passes_zero_to_0x88_of_what_0x38_returns': ['bb_mutant_does_nothing', 'bb_mutant_chained_0x88_passing_argument',
+                                                 'bb_mutant_chained_0x88_on_object_itself'],
+})

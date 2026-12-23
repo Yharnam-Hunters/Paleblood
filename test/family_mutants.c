@@ -842,3 +842,192 @@ uint64_t bb_mutant_dword_forward_error_without_target(void *self, void *target, 
         return 0x80000004u;
     return (*(bb_mutant_dword_method const *const *)target)[0x48 / sizeof(bb_mutant_dword_method)](target, value);
 }
+
+/* Batch 31. marks_hit_when_armed_pair_matches: armed byte 0x19, keys at 0x14 (first) and 0x10
+   (second), hit byte 0x18. */
+uint8_t bb_mutant_armed_pair_ignoring_armed(uint8_t *pair, int32_t first, int32_t second)
+{
+    if (*(int32_t *)(pair + 0x14) == first && *(int32_t *)(pair + 0x10) == second) {
+        pair[0x18] = 1;
+        return 1;
+    }
+    return 0;
+}
+
+uint8_t bb_mutant_armed_pair_keys_swapped(uint8_t *pair, int32_t first, int32_t second)
+{
+    if (pair[0x19] && *(int32_t *)(pair + 0x10) == first && *(int32_t *)(pair + 0x14) == second) {
+        pair[0x18] = 1;
+        return 1;
+    }
+    return 0;
+}
+
+uint8_t bb_mutant_armed_pair_without_mark(uint8_t *pair, int32_t first, int32_t second)
+{
+    return pair[0x19] && *(int32_t *)(pair + 0x14) == first && *(int32_t *)(pair + 0x10) == second;
+}
+
+/* advances_state_unless_blocked: blocked byte 0x40, pending pointer 0x28, state 0xc, mark 0x18. */
+void bb_mutant_advance_ignoring_pending(uint8_t *state)
+{
+    if (state[0x40]) {
+        *(uint32_t *)(state + 0xc) = 8;
+        return;
+    }
+    *(uint32_t *)(state + 0xc) += 1;
+    state[0x18] = 1;
+}
+
+void bb_mutant_advance_blocked_counts_up(uint8_t *state)
+{
+    if (state[0x40] || *(void **)(state + 0x28) == 0) {
+        *(uint32_t *)(state + 0xc) += 1;
+        state[0x18] = 1;
+    }
+}
+
+void bb_mutant_advance_without_mark(uint8_t *state)
+{
+    if (state[0x40]) {
+        *(uint32_t *)(state + 0xc) = 8;
+        return;
+    }
+    if (*(void **)(state + 0x28) == 0)
+        *(uint32_t *)(state + 0xc) += 1;
+}
+
+/* reports_size_or_clears_dword_output: (self, key, kind, output, size). */
+uint8_t bb_mutant_size_report_signed_size(void *self, void *key, int32_t kind, uint32_t *output, int64_t *size)
+{
+    (void)self;
+    (void)key;
+    if (!output) {
+        *size = 4;
+        return 1;
+    }
+    if (kind == 1 && *size >= 4)
+        *output = 0;
+    return 0;
+}
+
+uint8_t bb_mutant_size_report_any_kind(void *self, void *key, int32_t kind, uint32_t *output, uint64_t *size)
+{
+    (void)self;
+    (void)key;
+    (void)kind;
+    if (!output) {
+        *size = 4;
+        return 1;
+    }
+    if (*size >= 4)
+        *output = 0;
+    return 0;
+}
+
+uint8_t bb_mutant_size_report_true_after_clear(void *self, void *key, int32_t kind, uint32_t *output, uint64_t *size)
+{
+    (void)self;
+    (void)key;
+    if (!output) {
+        *size = 4;
+        return 1;
+    }
+    if (kind == 1 && *size >= 4) {
+        *output = 0;
+        return 1;
+    }
+    return 0;
+}
+
+/* The versioned reads: context at +8, layout version through its +0x88, data or pair at +0x10. */
+static uint32_t bb_mutant_layout_version(const uint8_t *owner)
+{
+    const uint8_t *context = *(const uint8_t *const *)(owner + 8);
+    return **(const uint32_t *const *)(context + 0x88);
+}
+
+static uint64_t bb_mutant_versioned_data(const uint8_t *owner, int newer)
+{
+    const uint8_t *data = *(const uint8_t *const *)(owner + 0x10);
+    return *(const uint64_t *)(data + (newer ? 0xb8 : 0x70));
+}
+
+uint64_t bb_mutant_versioned_qword_signed_version(const uint8_t *owner)
+{
+    return bb_mutant_versioned_data(owner, (int32_t)bb_mutant_layout_version(owner) >= 3);
+}
+
+uint64_t bb_mutant_versioned_qword_from_version_4(const uint8_t *owner)
+{
+    return bb_mutant_versioned_data(owner, bb_mutant_layout_version(owner) >= 4);
+}
+
+uint64_t bb_mutant_versioned_qword_swapped(const uint8_t *owner)
+{
+    return bb_mutant_versioned_data(owner, bb_mutant_layout_version(owner) < 3);
+}
+
+static uint64_t bb_mutant_versioned_pair(const uint8_t *owner, int (*newer)(uint32_t version))
+{
+    const uint64_t *pair = *(const uint64_t *const *)(owner + 0x10);
+    if (!pair)
+        return 0;
+    return pair[newer(bb_mutant_layout_version(owner)) ? 1 : 0];
+}
+
+static int bb_mutant_signed_from_3(uint32_t version)
+{
+    return (int32_t)version >= 3;
+}
+
+static int bb_mutant_from_4(uint32_t version)
+{
+    return version >= 4;
+}
+
+static int bb_mutant_before_3(uint32_t version)
+{
+    return version < 3;
+}
+
+uint64_t bb_mutant_versioned_pair_signed_version(const uint8_t *owner)
+{
+    return bb_mutant_versioned_pair(owner, bb_mutant_signed_from_3);
+}
+
+uint64_t bb_mutant_versioned_pair_from_version_4(const uint8_t *owner)
+{
+    return bb_mutant_versioned_pair(owner, bb_mutant_from_4);
+}
+
+uint64_t bb_mutant_versioned_pair_swapped(const uint8_t *owner)
+{
+    return bb_mutant_versioned_pair(owner, bb_mutant_before_3);
+}
+
+/* The chained calls: slot 0x38 of the object gives the inner object. */
+uint64_t bb_mutant_chained_0x98_on_object_itself(void *object, uint64_t argument)
+{
+    bb_mutant_slot(object, 0x38)(object);
+    return bb_mutant_slot(object, 0x98)(object, argument);
+}
+
+uint64_t bb_mutant_chained_0x98_without_argument(void *object, uint64_t argument)
+{
+    (void)argument;
+    void *inner = (void *)bb_mutant_slot(object, 0x38)(object);
+    return bb_mutant_slot(inner, 0x98)(inner, (uint64_t)0);
+}
+
+uint64_t bb_mutant_chained_0x88_passing_argument(void *object, uint64_t argument)
+{
+    void *inner = (void *)bb_mutant_slot(object, 0x38)(object);
+    return bb_mutant_slot(inner, 0x88)(inner, argument);
+}
+
+uint64_t bb_mutant_chained_0x88_on_object_itself(void *object)
+{
+    bb_mutant_slot(object, 0x38)(object);
+    return bb_mutant_slot(object, 0x88)(object, (uint64_t)0);
+}
