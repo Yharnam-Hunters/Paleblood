@@ -132,6 +132,9 @@ the copies of two setters that change a 6x6 float table under the object's lock
 (locked_record_copy_family.cpp). Their cases are locked_record_copy_family_cases.py's: lock and
 unlock stubs that record the table they see and may change the source or swap the lock's vtable;
 for the row fill, every row, rows whose index wraps in 32 bits, and special floats.
+copies_floats_into_row_of_6x6_at_0x38_under_lock_at_0x20, the third setter, copies a count of floats
+into the table from one row on: counts 0 to 12, every row, the wrapping rows, and a lock that
+changes the array.
 
 reallocates_array_of_counted_references (counted_reference_array_family.cpp): the copies of an
 engine array's reallocation over references to counted objects. Their cases are

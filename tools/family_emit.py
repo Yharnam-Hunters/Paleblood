@@ -627,6 +627,8 @@ CONSTANT_FIELD_FAMILIES = {
     'clears_dword_field': ('dword', '0', 'mov dword [rdi+K], 0; ret', '0'),
     'stores_one_in_dword_field': ('dword', '1', 'mov dword [rdi+K], 1; ret', '1'),
     'stores_all_bits_in_dword_field': ('dword', 'UINT32_MAX', 'mov dword [rdi+K], -1; ret', 'all bits set (-1, often "none")'),
+    'stores_one_in_far_byte_field': ('byte', '1', 'mov byte [rdi+K], 1; ret', '1 (K: 0x80 or more)'),
+    'clears_far_byte_field': ('byte', '0', 'mov byte [rdi+K], 0; ret', '0 (K: 0x80 or more)'),
 }
 CONSTANT_FIRST_FAMILIES = {
     'clears_first_qword': ('qword', '0', 'mov qword [rdi], 0; ret'),
@@ -682,6 +684,103 @@ for far, (near, instruction, what) in FAR_FIELD_FAMILIES.items():
     MATCHING_TEMPLATES[far] = {**MATCHING_TEMPLATES[near], 'header': (
         f'// {what[0].upper()}{what[1:]}, far: `{instruction}` with a 32-bit displacement K.\n'
         '// One function per offset K.\n')}
+
+# Forwarding thunks through the member at +8 whose slot K is 0x80 bytes or more into the virtual
+# table (a 32-bit displacement). The bodies are the near family's; only the header differs.
+FAR_MEMBER_SLOT_FAMILIES = {
+    'tail_calls_far_slot_of_member_at_8': ('tail_calls_member_at_8', '48 8b 7f 08 48 8b 07 48 8b 80 {d32} ff e0'),
+    'tail_jumps_through_far_slot_of_member_at_8': ('tail_jumps_through_member_at_8', '48 8b 7f 08 48 8b 07 ff a0 {d32}'),
+}
+for far, (near, shape) in FAR_MEMBER_SLOT_FAMILIES.items():
+    TEMPLATES[far] = {**TEMPLATES[near], 'header': (
+        f'// Forwarding thunks: every member of the {far} family (symbols/families.csv) is\n'
+        f'// `{shape}`: it tail-calls slot K (0x80 bytes or more into the virtual table, a 32-bit\n'
+        '// displacement) of the object the pointer at +8 points at, with the other arguments it got.\n'
+        '// The body is the near family\'s; one replacement per value of K.\n')}
+    MATCHING_TEMPLATES[far] = {**MATCHING_TEMPLATES[near], 'header': (
+        MATCHING_TEMPLATES[near]['header'].replace(near, far, 1))}
+MATCHING_TEMPLATES['tail_calls_far_slot_of_member_at_8'] = {
+    'header': ('// Forwarding thunks: tail_calls_far_slot_of_member_at_8, `48 8b 7f 08 48 8b 07 48 8b 80 {d32} ff e0`:\n'
+               '// slot K (0x80 or more) of the virtual table of the object the pointer at +8 points at.\n'),
+    'shared': (STDINT + '\ntypedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\n'
+               'struct object_with_virtual_table {\n    const forwarded_function *virtual_table;\n};\n\n'
+               'struct owner {\n    uint8_t unknown_0x0[0x8];\n    struct object_with_virtual_table *member;\n};\n'),
+    'per_value': ('enum {{ slot_{name} = {value} }};\n'
+                  'uint64_t {symbol}(const struct owner *owner, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n'
+                  '{{\n    struct object_with_virtual_table *member = owner->member;\n'
+                  '    return member->virtual_table[slot_{name} / sizeof(forwarded_function)](member, second, third, fourth, fifth, sixth);\n}}\n'),
+}
+
+
+# Null-guarded forwarding thunks and the big-endian reads through the member at +8.
+TEMPLATES['null_checked_far_virtual_slot_call'] = {
+    'header': ('// Forwarding thunks: every member of the null_checked_far_virtual_slot_call family\n'
+               '// (symbols/families.csv) is `48 85 ff 74 0c 48 8b 07 48 8b 80 {d32} ff e0 c3`: when the object is\n'
+               '// not null it tail-calls slot K (a 32-bit offset) of its virtual table with the arguments it got;\n'
+               '// a null object returns at once (rax keeps the caller\'s). One replacement per value of K.\n'),
+    'shared': ('#include "virtual_call.h"\n\n'
+               'using ForwardedProcedure = void (*)(void *object, uint64_t second, uint64_t third, uint64_t fourth,\n'
+               '                                    uint64_t fifth, uint64_t sixth);\n'),
+    'per_value': ('constexpr std::size_t slot_{name} = {value};\n'
+                  'extern "C" void {symbol}(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n'
+                  '{{\n    if (object == nullptr)\n        return;\n'
+                  '    BB_TAIL_CALL return virtual_function<slot_{name}, ForwardedProcedure>(object)(object, second, third, fourth, fifth, sixth);\n}}\n'),
+}
+MATCHING_TEMPLATES['null_checked_far_virtual_slot_call'] = {
+    'header': '// Forwarding thunks: null_checked_far_virtual_slot_call, skipped for a null object.\n',
+    'shared': (STDINT + '\ntypedef void (*forwarded_procedure)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\n'
+               'struct object_with_virtual_table {\n    const forwarded_procedure *virtual_table;\n};\n'),
+    'per_value': ('enum {{ slot_{name} = {value} }};\n'
+                  'void {symbol}(struct object_with_virtual_table *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n'
+                  '{{\n    if (object)\n'
+                  '        object->virtual_table[slot_{name} / sizeof(forwarded_procedure)](object, second, third, fourth, fifth, sixth);\n}}\n'),
+}
+TEMPLATES['null_checked_jump_through_member_at_0x10'] = {
+    'header': ('// Forwarding thunks: every member of the null_checked_jump_through_member_at_0x10 family\n'
+               '// (symbols/families.csv) is `48 8b 7f 10 48 85 ff 74 06 48 8b 07 ff 60 {d8} 31 c0 c3`: when the\n'
+               '// pointer at +0x10 is set it tail-calls slot K of the object it points at (`jmp [rax+K]`), with the\n'
+               '// other arguments it got; otherwise it returns 0. One replacement per value of K.\n'),
+    'shared': '#include "virtual_call.h"\n\nconstexpr std::size_t member_offset = 0x10;\n',
+    'per_value': ('constexpr std::size_t slot_{name} = {value};\n'
+                  'extern "C" uint64_t {symbol}(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n'
+                  '{{\n    void *member = member_at<member_offset>(object);\n    if (member == nullptr)\n        return 0;\n'
+                  '    BB_TAIL_CALL return virtual_function<slot_{name}>(member)(member, second, third, fourth, fifth, sixth);\n}}\n'),
+}
+MATCHING_TEMPLATES['null_checked_jump_through_member_at_0x10'] = {
+    'header': ('// Forwarding thunks: null_checked_jump_through_member_at_0x10, 0 for a null member. The jump goes\n'
+               '// through the table entry itself, which this compiler only folds when the call passes nothing but\n'
+               '// the member, so the slot takes no other argument.\n'),
+    'shared': (STDINT + '\nstruct object;\ntypedef uint64_t (*method)(struct object *);\n\nstruct object {\n    const method *virtual_table;\n};\n\n'
+               'struct owner {\n    uint8_t unknown_0x0[0x10];\n    struct object *member;\n};\n'),
+    'per_value': ('enum {{ slot_{name} = {value} }};\nuint64_t {symbol}(const struct owner *owner)\n{{\n'
+                  '    struct object *member = owner->member;\n'
+                  '    return member ? member->virtual_table[slot_{name} / sizeof(method)](member) : 0;\n}}\n'),
+}
+TEMPLATES['reads_big_endian_dword_through_member_at_8'] = {
+    'header': ('// Big-endian reads: every member of the reads_big_endian_dword_through_member_at_8 family\n'
+               '// (symbols/families.csv) is `48 8b 47 08 48 85 c0 74 06 0f 38 f0 40 {d8} c3 31 c0 c3`: the 32-bit\n'
+               '// field K bytes into the record the pointer at +8 points at, stored big-endian and returned in host\n'
+               '// order (`movbe`), or 0 when the pointer is null. One replacement per offset K.\n'),
+    'shared': '#include "object_field.h"\n#include "virtual_call.h"\n\nconstexpr std::size_t record_offset = 8;\n',
+    'per_value': ('constexpr std::size_t offset_{name} = {value};\n'
+                  'using RecordWithFieldAt_{name} = ObjectWithFieldAt<offset_{name}, uint32_t>;\n'
+                  'static_assert(field_is_at_offset<offset_{name}, uint32_t>);\n'
+                  'extern "C" uint32_t {symbol}(const void *object)\n{{\n'
+                  '    const auto *record = static_cast<const RecordWithFieldAt_{name} *>(member_at<record_offset>(object));\n'
+                  '    return record == nullptr ? 0 : __builtin_bswap32(record->field);\n}}\n'),
+}
+MATCHING_TEMPLATES['reads_big_endian_dword_through_member_at_8'] = {
+    'header': '// Big-endian reads through the record at +8, 0 for a null record. One function per offset K.\n',
+    'shared': STDINT,
+    'per_value': ('enum {{ offset_{name} = {value} }};\n'
+                  'struct record_with_big_endian_dword_at_{name} {{\n    uint8_t unknown_before_field[offset_{name}];\n'
+                  '    uint32_t big_endian_value;\n}} __attribute__((packed));\n'
+                  'struct owner_of_record_{name} {{\n    uint8_t unknown_0x0[0x8];\n'
+                  '    const struct record_with_big_endian_dword_at_{name} *record;\n}};\n'
+                  'uint32_t {symbol}(const struct owner_of_record_{name} *owner)\n{{\n'
+                  '    return owner->record ? __builtin_bswap32(owner->record->big_endian_value) : 0;\n}}\n'),
+}
+
 
 def matching_suffix(family: str) -> str:
     """A matching source is C unless its template says 'suffix': '.cpp' (C++11, for a family whose
@@ -1189,6 +1288,12 @@ TYPED_FIELD_FAMILIES = {
     'reads_far_bool_field': ('bool', 'bool', 'reader', 'mov al, [rdi+K]; ret',
                              'Getters of a bool field 0x80 bytes or more into the object (a 32-bit displacement K;\n'
                              '// only al is written)'),
+    'reads_far_float_field': ('float', 'float', 'reader', 'vmovss xmm0, [rdi+K]; ret',
+                              'Getters of a float field 0x80 bytes or more into the object (a 32-bit displacement K;\n'
+                              '// the load clears the upper bits of xmm0)'),
+    'writes_far_float_field': ('float', 'float', 'writer', 'vmovss [rdi+K], xmm0; ret',
+                               'Setters of a float field from xmm0, 0x80 bytes or more into the object (a 32-bit\n'
+                               '// displacement K)'),
 }
 TYPED_BODIES = {
     'reader': ('{type}', 'const ', '', 'return object->field;'),
@@ -2929,6 +3034,31 @@ MATCHING_TEMPLATES['dword_field_is_all_bits'] = {
     'shared': STDINT,
     'per_value': dword_field_test('UINT32_MAX'),
 }
+MATCHING_TEMPLATES['qword_field_is_set'] = {
+    'header': '// Nonzero tests: `cmp qword [rdi+K], 0; setne al; ret`, whether the 64-bit field at K is set\n'
+              '// (not zero, often a non-null pointer). One function per offset K.\n',
+    'shared': STDINT,
+    'per_value': (field_struct('qword')
+                  + '_Bool {symbol}(const struct object_with_qword_at_{name} *object)\n'
+                    '{{\n    return object->field != 0;\n}}\n'),
+}
+TEMPLATES['qword_field_is_set'] = {
+    'header': '''\
+// Nonzero tests: every member of the qword_field_is_set family (symbols/families.csv) is
+// `cmp qword [rdi+K], 0; setne al; ret`, whether the 64-bit field K bytes into the object is set
+// (not zero; often a pointer that is not null). The result is a bool in al; the family's cases
+// compare al alone. One replacement per offset K.
+''',
+    'shared': '#include "object_field.h"\n',
+    'per_value': '''\
+constexpr std::size_t offset_{name} = {value};
+static_assert(field_is_at_offset<offset_{name}, uint64_t>);
+extern "C" bool {symbol}(const ObjectWithFieldAt<offset_{name}, uint64_t> *object)
+{{
+    return object->field != 0;
+}}
+''',
+}
 MATCHING_TEMPLATES['dword_field_is_one'] = {
     'header': '// Equals-one tests: `cmp dword [rdi+K], 1; sete al; ret`. One function per offset K.\n',
     'shared': STDINT,
@@ -3230,6 +3360,19 @@ MATCHING_TEMPLATES['fills_row_of_6x6_floats_at_0x38_under_lock_at_0x20'] = {
                '    const uint32_t first = row * table_columns;\n'
                '    for (uint32_t column = 0; column < table_columns; column++)\n'
                '        object->values[first + column] = value;\n'
+               '    object->lock.vtable->unlock(&object->lock);\n}}\n'),
+}
+
+MATCHING_TEMPLATES['copies_floats_into_row_of_6x6_at_0x38_under_lock_at_0x20'] = {
+    'header': ('// Row copy under a lock: call the object at +0x20 through slot 0x18 with -1, copy a count of\n'
+               '// floats from an array into the 6x6 float table at +0x38 from the start of one row on, then tail\n'
+               '// call the same object\'s slot 0x28. The slots are named lock and unlock from this use only.\n'),
+    'shared': MATCHING_TEMPLATES['fills_row_of_6x6_floats_at_0x38_under_lock_at_0x20']['shared'],
+    'single': ('void {symbol}(struct locked_table *object, uint32_t row, uint32_t count, const float *values)\n{{\n'
+               '    object->lock.vtable->lock(&object->lock, lock_argument);\n'
+               '    const uint32_t first = row * table_columns;\n'
+               '    for (uint32_t column = 0; column < count; column++)\n'
+               '        object->values[first + column] = values[column];\n'
                '    object->lock.vtable->unlock(&object->lock);\n}}\n'),
 }
 

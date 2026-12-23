@@ -321,19 +321,20 @@ def field_cases(address: str, value: int | None, room: int = 0) -> list[dict]:
 FIELD_FILL = 0x5a   # no stored constant (0, 1, all bits) has this byte
 
 
-def constant_setter_cases(address: str, value: int | None) -> list[dict]:
+def constant_setter_cases(address: str, value: int | None, room: int = 0) -> list[dict]:
     """A body that stores a fixed value in the field at offset VALUE (0 for the first-field
     families): rdi points at an object of distinct bytes whose eight bytes at the field are all
     FIELD_FILL, so the store shows in every byte it covers, and a store at another offset or of
     another width changes other bytes. rax is seeded (the body leaves it), the other arguments
     point into a probe buffer and the argument registers are compared."""
     offset = value or 0
+    size = object_size(max(offset, room))
     out = []
-    for case_id, seed, start in (('object_a', 9, 0), ('object_b', 151, 0), ('object_shifted', 83, 0x10)):
-        pattern = bytearray.fromhex(probe_bytes(seed, OBJECT_SIZE))
+    for case_id, seed, start in (('object_a', 9, 0), ('object_b', 151, 0), ('object_shifted', 83, SHIFTED_START)):
+        pattern = bytearray.fromhex(object_bytes(seed, size))
         pattern[start + offset:start + offset + 8] = bytes([FIELD_FILL]) * 8
         case = base_case(address, case_id, 'i64')
-        case['buffers'] = {'object': {'size': OBJECT_SIZE, 'bytes': pattern.hex()},
+        case['buffers'] = {'object': {'size': size, 'bytes': pattern.hex()},
                            'probe': {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 1)}}
         case['args'] = {reg: f'buf:probe+0x{8 * i:x}' for i, reg in enumerate(ARGUMENT_REGISTERS)}
         case['args']['rdi'] = f'buf:object+0x{start:x}'
@@ -464,12 +465,12 @@ def returns_float_zero(address: str, value: int | None) -> list[dict]:
     return [vector] + untouched_state_cases(address, 'i64')
 
 
-def float_field_cases(address: str, value: int | None) -> list[dict]:
+def float_field_cases(address: str, value: int | None, room: int = 0) -> list[dict]:
     """A float getter of the field at offset VALUE: each object of field_cases twice, once
     returning i64 (rax is left) and once returning vec with xmm0 and xmm1 seeded, so all of xmm0
     is compared (the load clears its upper 96 bits) and xmm1 must be left."""
     out = []
-    for case in field_cases(address, value):
+    for case in field_cases(address, value, room):
         vector = copy.deepcopy(case)
         vector['id'] += '_vector'
         vector['returns'] = 'vec'
@@ -478,13 +479,13 @@ def float_field_cases(address: str, value: int | None) -> list[dict]:
     return out
 
 
-def float_setter_cases(address: str, value: int | None) -> list[dict]:
+def float_setter_cases(address: str, value: int | None, room: int = 0) -> list[dict]:
     """A float setter of the field at offset VALUE from xmm0: the objects of
     setter_cases, with the low eight bytes of xmm0 the bitwise complement of the eight bytes at
     the field, so a store of 4 or 8 bytes changes every byte it covers and the width shows. Each
     runs returning i64 (rax is left) and vec (xmm0 and xmm1 are left)."""
     out = []
-    for case in setter_cases(address, value):
+    for case in setter_cases(address, value, room):
         pattern = bytes.fromhex(case['buffers']['object']['bytes'])
         start = int(case['args']['rdi'].split('+')[1], 16) + (value or 0)
         low = bytes(b ^ 0xff for b in pattern[start:start + 8])
@@ -1083,6 +1084,10 @@ FAR_FIELD_FAMILIES = {
     'writes_far_word_field': 'writes_word_field',
     'writes_far_byte_field': 'writes_byte_field',
     'reads_far_bool_field': 'reads_bool_field',
+    'reads_far_float_field': 'reads_float_field',
+    'writes_far_float_field': 'writes_float_field',
+    'stores_one_in_far_byte_field': 'stores_one_in_byte_field',
+    'clears_far_byte_field': 'clears_byte_field',
 }
 
 
@@ -1374,6 +1379,95 @@ def member_at_0x10_slot_cases(address: str, value: int | None) -> list[dict]:
     return forward_pair(address, value, member=0x10)
 
 
+def far_own_slot_cases(family: str):
+    """Slot VALUE (an offset past the 8-bit ones) of the object's own table, unless the object is
+    null: the slots within FAR_WINDOW of VALUE and every slot another member of FAMILY calls are
+    stubs returning their own values (as in far_slot_cases), and a null object (rax seeded, the
+    stubs set up but never reached) must return at once with rax and the arguments untouched."""
+    def cases(address: str, value: int | None) -> list[dict]:
+        slots = sorted(set(range(max(TABLE_SLOTS, value // 8 - FAR_WINDOW), value // 8 + FAR_WINDOW + 1)) |
+                       {offset // 8 for offset in family_offsets(family)})
+        out = forward_pair(address, value)
+        for case, seed in zip(out, (7, 151)):
+            case['buffers']['own_table']['size'] = 8 * (slots[-1] + 1)
+            for i in slots:
+                stub = f'0x{FAR_STUB_BASE + STUB_SLOT_STRIDE * i:08x}'
+                case['memory'].append({'addr': f'buf:own_table+0x{8 * i:x}', 'guest': stub})
+                case['stubs'].append({'address': stub, 'argc': FORWARDED_ARGUMENTS, 'argf32': [0],
+                                      'ret': (seed << 40 | 1 << 24 | i) & WORD_MASK})
+        null = copy.deepcopy(out[0])
+        null['id'] = 'null_object'
+        null['args']['rdi'] = '0x0'
+        null['observe_registers'] = list(ARGUMENT_REGISTERS)
+        return out + [null]
+    return cases
+
+
+def null_member_case(case: dict, member: int) -> dict:
+    """CASE with the pointer MEMBER bytes into its object null instead of pointing at the member."""
+    null = copy.deepcopy(case)
+    null['id'] = 'null_member'
+    null['memory'] = [m for m in null['memory']
+                      if m['addr'] not in (f'buf:object+0x{member:x}', 'buf:member+0x0')
+                      and not m['addr'].startswith('buf:member_table')]
+    null['memory'].append({'addr': f'buf:object+0x{member:x}', 'bytes': '00' * 8})
+    null['stubs'] = [stub for stub in null['stubs'] if int(stub['address'], 16) < STUB_BASE + STUB_TABLE_STRIDE]
+    return null
+
+
+def nullable_member_at_0x10_slot_cases(address: str, value: int | None) -> list[dict]:
+    """Slot VALUE of the object the pointer at +0x10 points at, and a null pointer there (0)."""
+    out = forward_pair(address, value, member=0x10)
+    return out + [null_member_case(out[0], 0x10)]
+
+
+BIG_ENDIAN_RECORD_SIZE = 0x40   # room for every offset of the family plus a dword, from either start
+
+
+def big_endian_member_cases(address: str, value: int | None) -> list[dict]:
+    """The dword VALUE bytes into the record the pointer at +8 points at, read big-endian: two
+    records of distinct bytes (so a little-endian read, another offset or another width returns
+    another value), one 16 bytes into its buffer, and a null pointer (0). rax is seeded."""
+    out = []
+    for case_id, seed, start in (('record_a', 13, 0), ('record_b', 109, 0), ('record_shifted', 61, SHIFTED_START)):
+        case = base_case(address, case_id, 'i64')
+        case['buffers'] = {'object': {'size': PROBE_SIZE, 'bytes': probe_bytes(seed)},
+                           'record': {'size': BIG_ENDIAN_RECORD_SIZE + SHIFTED_START,
+                                      'bytes': probe_bytes(seed + 1, BIG_ENDIAN_RECORD_SIZE + SHIFTED_START)}}
+        case['memory'] = [{'addr': 'buf:object+0x8', 'pointer': f'record+0x{start:x}'}]
+        case['args'] = {'rdi': 'buf:object+0x0', 'rax': hex(RAX_SEED)}
+        out.append(case)
+    null = base_case(address, 'null_record', 'i64')
+    pattern = bytearray.fromhex(probe_bytes(17))
+    pattern[8:16] = bytes(8)
+    null['buffers'] = {'object': {'size': PROBE_SIZE, 'bytes': pattern.hex()}}
+    null['args'] = {'rdi': 'buf:object+0x0', 'rax': hex(RAX_SEED)}
+    return out + [null]
+
+
+FAR_MEMBER_STUB_BASE = 0x0050c000   # past every far slot of FAR_STUB_BASE's table
+
+
+def far_member_slot_cases(family: str, member: int):
+    """Slot VALUE (an offset past the 8-bit ones) of the object the pointer MEMBER bytes in
+    points at. The member's table also scripts the slots within FAR_WINDOW of VALUE and every
+    slot another member of FAMILY calls, each a stub returning its own value, so a neighbouring
+    slot and the neighbouring value's replacement make a completed, observed different call."""
+    def cases(address: str, value: int | None) -> list[dict]:
+        slots = sorted(set(range(max(TABLE_SLOTS, value // 8 - FAR_WINDOW), value // 8 + FAR_WINDOW + 1)) |
+                       {offset // 8 for offset in family_offsets(family)})
+        out = forward_pair(address, value, member=member)
+        for case, seed in zip(out, (7, 151)):
+            case['buffers']['member_table']['size'] = 8 * (slots[-1] + 1)
+            for i in slots:
+                stub = f'0x{FAR_MEMBER_STUB_BASE + STUB_SLOT_STRIDE * i:08x}'
+                case['memory'].append({'addr': f'buf:member_table+0x{8 * i:x}', 'guest': stub})
+                case['stubs'].append({'address': stub, 'argc': FORWARDED_ARGUMENTS, 'argf32': [0],
+                                      'ret': (seed << 40 | 2 << 24 | i) & WORD_MASK})
+        return out
+    return cases
+
+
 
 FAR_SLOT_FAMILIES = ('tail_calls_far_virtual_slot', 'tail_jumps_through_far_virtual_slot')
 
@@ -1435,6 +1529,11 @@ CASES.update({
     'tail_calls_far_virtual_slot': far_slot_cases,
     'tail_jumps_through_far_virtual_slot': far_slot_cases,
     'tail_jumps_through_table_with_second_argument': table_entry_cases,
+    'tail_calls_far_slot_of_member_at_8': far_member_slot_cases('tail_calls_far_slot_of_member_at_8', 8),
+    'tail_jumps_through_far_slot_of_member_at_8': far_member_slot_cases('tail_jumps_through_far_slot_of_member_at_8', 8),
+    'null_checked_far_virtual_slot_call': far_own_slot_cases('null_checked_far_virtual_slot_call'),
+    'null_checked_jump_through_member_at_0x10': nullable_member_at_0x10_slot_cases,
+    'reads_big_endian_dword_through_member_at_8': big_endian_member_cases,
 })
 
 MUTANTS.update({
@@ -1453,6 +1552,14 @@ MUTANTS.update({
     'tail_jumps_through_member_at_8': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'tail_jumps_through_member_at_0x10': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'tail_calls_member_at_8': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
+    'tail_calls_far_slot_of_member_at_8': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
+    'tail_jumps_through_far_slot_of_member_at_8': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
+    'null_checked_far_virtual_slot_call': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
+    'null_checked_jump_through_member_at_0x10': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
+    # The little-endian read is at offset 8, so for most offsets it is wrong twice; the four members
+    # at offset 8 show the byte swap alone is checked.
+    'reads_big_endian_dword_through_member_at_8': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero',
+                                                   'bb_mutant_reads_record_at_8_little_endian'],
     'tail_calls_far_virtual_slot': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'tail_jumps_through_far_virtual_slot': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     'tail_jumps_through_table_with_second_argument': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
@@ -1531,7 +1638,32 @@ def dword_test_cases(constant: int):
     return cases
 
 
+def qword_set_cases(address: str, value: int | None) -> list[dict]:
+    """A test of whether the 64-bit field at offset VALUE is not zero (qword_field_is_set): the
+    objects of field_cases with the field left as distinct bytes (true), zeroed (false, also in
+    the shifted object), and zeroed except its top byte or its low byte (true: a test of the low
+    dword says false for the first, a byte test at K+4 for the second). Only al is compared."""
+    out = field_cases(address, value)
+    for case, field, case_id in zip(out, (None, 0, 0), ('field_set', 'field_zero', 'field_zero_shifted')):
+        case['returns'] = 'i8'
+        case['id'] = case_id
+        if field is not None:
+            pattern = bytearray.fromhex(case['buffers']['object']['bytes'])
+            start = int(case['args']['rdi'].split('+')[1], 16) + (value or 0)
+            pattern[start:start + 8] = field.to_bytes(8, 'little')
+            case['buffers']['object']['bytes'] = pattern.hex()
+    for case_id, field in (('only_top_byte_set', 0x80 << 56), ('only_low_byte_set', 1)):
+        case = copy.deepcopy(out[1])
+        case['id'] = case_id
+        pattern = bytearray.fromhex(case['buffers']['object']['bytes'])
+        pattern[(value or 0):(value or 0) + 8] = field.to_bytes(8, 'little')
+        case['buffers']['object']['bytes'] = pattern.hex()
+        out.append(case)
+    return out
+
+
 CASES.update({
+    'qword_field_is_set': qword_set_cases,
     'dword_field_is_all_bits': dword_test_cases(0xffffffff),
     'dword_field_is_one': dword_test_cases(1),
 })
@@ -1539,5 +1671,6 @@ CASES.update({
 MUTANTS.update({
     # Always false, always true, and the caller's al; verify adds the neighbouring offset.
     'dword_field_is_all_bits': ['bb_mutant_returns_zero', 'bb_mutant_returns_one', 'bb_mutant_does_nothing'],
+    'qword_field_is_set': ['bb_mutant_returns_zero', 'bb_mutant_returns_one', 'bb_mutant_does_nothing'],
     'dword_field_is_one': ['bb_mutant_returns_zero', 'bb_mutant_returns_one', 'bb_mutant_does_nothing'],
 })

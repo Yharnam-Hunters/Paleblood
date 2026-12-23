@@ -7150,6 +7150,80 @@ void bb_mutant_locked_fill_column_major(struct mutant_locked_table *object, uint
     mutant_locked_fill(object, row, value, MUTANT_LOCKED_FILL_COLUMN_MAJOR);
 }
 
+/* copies_floats_into_row_of_6x6_at_0x38_under_lock_at_0x20: the same table, a count of floats
+   copied from the start of one row on. Each mutant gets one rule wrong. (A count read in 64 bits
+   runs off the array on the cases' garbage above it, so the cases show it without a mutant.) */
+#define LOCKED_ROW_COPY_EARLY 12
+#define LOCKED_ROW_COPY_TABLE_CELLS (LOCKED_COPY_RECORD_SIZE / sizeof(float))
+
+enum mutant_locked_row_copy_fault {
+    MUTANT_LOCKED_ROW_COPY_BEFORE_LOCK,
+    MUTANT_LOCKED_ROW_COPY_AFTER_UNLOCK,
+    MUTANT_LOCKED_ROW_COPY_NEVER_UNLOCKS,
+    MUTANT_LOCKED_ROW_COPY_UNLOCKS_FIRST_VTABLE,
+    MUTANT_LOCKED_ROW_COPY_LOCK_ARGUMENT_ZERO,
+    MUTANT_LOCKED_ROW_COPY_ONE_SHORT,
+    MUTANT_LOCKED_ROW_COPY_AT_MOST_SIX,
+    MUTANT_LOCKED_ROW_COPY_COLUMN_MAJOR,
+    MUTANT_LOCKED_ROW_COPY_READS_VALUES_EARLY,
+};
+
+static void mutant_locked_row_copy_cells(struct mutant_locked_table *object, uint32_t row, uint64_t count,
+                                         const float *values, enum mutant_locked_row_copy_fault fault)
+{
+    if (fault == MUTANT_LOCKED_ROW_COPY_ONE_SHORT && count)
+        count--;
+    if (fault == MUTANT_LOCKED_ROW_COPY_AT_MOST_SIX && count > LOCKED_FILL_COLUMNS)
+        count = LOCKED_FILL_COLUMNS;
+    for (uint32_t column = 0; column < count; column++) {
+        const uint32_t cell = fault == MUTANT_LOCKED_ROW_COPY_COLUMN_MAJOR ? column * LOCKED_FILL_COLUMNS + row
+                                                                           : row * LOCKED_FILL_COLUMNS + column;
+        if (cell < LOCKED_ROW_COPY_TABLE_CELLS)
+            object->values[cell] = values[column];
+    }
+}
+
+static void mutant_locked_row_copy(struct mutant_locked_table *object, uint32_t row, uint64_t count,
+                                   const float *values, enum mutant_locked_row_copy_fault fault)
+{
+    count = (uint32_t)count;
+    float early[LOCKED_ROW_COPY_EARLY];
+    for (uint32_t i = 0; i < LOCKED_ROW_COPY_EARLY && i < count; i++)
+        early[i] = values[i];
+    void **const first_vtable = object->lock.vtable;
+    if (fault == MUTANT_LOCKED_ROW_COPY_BEFORE_LOCK)
+        mutant_locked_row_copy_cells(object, row, count, values, fault);
+    const int32_t argument = fault == MUTANT_LOCKED_ROW_COPY_LOCK_ARGUMENT_ZERO ? 0 : LOCKED_COPY_LOCK_ARGUMENT;
+    ((mutant_lock_call)object->lock.vtable[LOCKED_COPY_LOCK_SLOT])(&object->lock, argument);
+    if (fault == MUTANT_LOCKED_ROW_COPY_READS_VALUES_EARLY)
+        mutant_locked_row_copy_cells(object, row, count, early, fault);
+    else if (fault != MUTANT_LOCKED_ROW_COPY_BEFORE_LOCK && fault != MUTANT_LOCKED_ROW_COPY_AFTER_UNLOCK)
+        mutant_locked_row_copy_cells(object, row, count, values, fault);
+    if (fault == MUTANT_LOCKED_ROW_COPY_NEVER_UNLOCKS)
+        return;
+    void **const vtable = fault == MUTANT_LOCKED_ROW_COPY_UNLOCKS_FIRST_VTABLE ? first_vtable : object->lock.vtable;
+    ((mutant_unlock_call)vtable[LOCKED_COPY_UNLOCK_SLOT])(&object->lock);
+    if (fault == MUTANT_LOCKED_ROW_COPY_AFTER_UNLOCK)
+        mutant_locked_row_copy_cells(object, row, count, values, fault);
+}
+
+#define MUTANT_LOCKED_ROW_COPY(name, fault)                                                           \
+    void bb_mutant_locked_row_copy_##name(struct mutant_locked_table *object, uint32_t row, uint64_t count, \
+                                          const float *values)                                        \
+    {                                                                                                 \
+        mutant_locked_row_copy(object, row, count, values, fault);                                    \
+    }
+
+MUTANT_LOCKED_ROW_COPY(before_lock, MUTANT_LOCKED_ROW_COPY_BEFORE_LOCK)
+MUTANT_LOCKED_ROW_COPY(after_unlock, MUTANT_LOCKED_ROW_COPY_AFTER_UNLOCK)
+MUTANT_LOCKED_ROW_COPY(never_unlocks, MUTANT_LOCKED_ROW_COPY_NEVER_UNLOCKS)
+MUTANT_LOCKED_ROW_COPY(unlocks_first_vtable, MUTANT_LOCKED_ROW_COPY_UNLOCKS_FIRST_VTABLE)
+MUTANT_LOCKED_ROW_COPY(lock_argument_zero, MUTANT_LOCKED_ROW_COPY_LOCK_ARGUMENT_ZERO)
+MUTANT_LOCKED_ROW_COPY(one_short, MUTANT_LOCKED_ROW_COPY_ONE_SHORT)
+MUTANT_LOCKED_ROW_COPY(at_most_six, MUTANT_LOCKED_ROW_COPY_AT_MOST_SIX)
+MUTANT_LOCKED_ROW_COPY(column_major, MUTANT_LOCKED_ROW_COPY_COLUMN_MAJOR)
+MUTANT_LOCKED_ROW_COPY(reads_values_early, MUTANT_LOCKED_ROW_COPY_READS_VALUES_EARLY)
+
 /* steps_clamped_value_by_input_flags (value_stepper_family.cpp): flags at +0x3c of the input; the
    value pointer, range, step, default and wrap byte at +0x50..+0x68, the label pointer, table and
    index at +0x70..+0x80. Each mutant gets one rule wrong. */

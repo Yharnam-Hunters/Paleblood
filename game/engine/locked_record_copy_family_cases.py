@@ -12,6 +12,11 @@ a source read early or an unlock through the first vtable shows too.
 The row fill's stubs record the table the same way. Its rows are 0 to 5 and rows whose index
 (row * 6) wraps in 32 bits to an index inside the table; its values are signed zeros, a NaN, an
 infinity and ordinary floats, with garbage in xmm0's upper lanes and above the row in rsi.
+
+The row copy (copies_floats_into_row_of_6x6_at_0x38_under_lock_at_0x20) takes the row, a count
+and an array of distinct floats: counts 0, 1, 5, 6, 7 and 12 (past the row's end into the next
+rows), rows 0 to 5 and the wrapping rows, garbage above the row and count in rsi and rdx, and a
+lock that changes the array (so a read before the lock shows) or swaps the lock's vtable.
 """
 import struct
 
@@ -92,7 +97,38 @@ def locked_fill_cases(address: str, value: int | None) -> list[dict]:
     return out
 
 
+ROW_COPY_VALUES = 12
+RDX_UPPER = 0x5c5c5c5c00000000   # the count is 32 bits as well
+
+
+def locked_row_copy_case(address: str, case_id: str, seed: int, row: int, count: int,
+                         changes_values: bool = False, swaps_vtable: bool = False) -> dict:
+    case = locked_copy_case(address, case_id, seed, swaps_vtable=swaps_vtable)
+    case['buffers']['source'] = {'size': 4 * ROW_COPY_VALUES,
+                                 'bytes': ''.join(_float_hex(seed + 0.25 * i) for i in range(ROW_COPY_VALUES))}
+    if changes_values:
+        lock = case['stubs'][0]
+        lock.setdefault('writes', []).append(
+            {'addr': 'buf:source+0x0', 'bytes': ''.join(_float_hex(-100.0 - i) for i in range(ROW_COPY_VALUES))})
+    case['args'] = {'rdi': 'buf:object', 'rsi': hex(RSI_UPPER | row), 'rdx': hex(RDX_UPPER | count),
+                    'rcx': 'buf:source'}
+    return case
+
+
+def locked_row_copy_cases(address: str, value: int | None) -> list[dict]:
+    def case(*a, **k):
+        return locked_row_copy_case(address, *a, **k)
+    out = [case(f'row_{row}', 50 + row, row, 6) for row in range(TABLE_COLUMNS)]
+    out += [case(f'count_{count}', 60 + count, 2, count) for count in (0, 1, 5, 7, 12)]
+    out += [case(f'wrapping_row_{row:#x}', 80 + i, row, 6) for i, row in enumerate(WRAPPING_ROWS)]
+    out += [case('lock_changes_values', 90, 3, 6, changes_values=True),
+            case('lock_swaps_vtable', 91, 1, 4, swaps_vtable=True),
+            case('last_row_count_6', 92, 5, 6)]
+    return out
+
+
 CASES = {'copies_0x90_byte_record_at_0x38_under_lock_at_0x20': locked_copy_cases,
+         'copies_floats_into_row_of_6x6_at_0x38_under_lock_at_0x20': locked_row_copy_cases,
          'fills_row_of_6x6_floats_at_0x38_under_lock_at_0x20': locked_fill_cases}
 MUTANTS = {'copies_0x90_byte_record_at_0x38_under_lock_at_0x20': [
     'bb_mutant_does_nothing', 'bb_mutant_locked_copy_before_lock', 'bb_mutant_locked_copy_after_unlock',
@@ -103,4 +139,8 @@ MUTANTS = {'copies_0x90_byte_record_at_0x38_under_lock_at_0x20': [
     'bb_mutant_does_nothing', 'bb_mutant_locked_fill_before_lock', 'bb_mutant_locked_fill_after_unlock',
     'bb_mutant_locked_fill_never_unlocks', 'bb_mutant_locked_fill_unlocks_first_vtable',
     'bb_mutant_locked_fill_lock_argument_zero', 'bb_mutant_locked_fill_five_columns',
-    'bb_mutant_locked_fill_column_major']}
+    'bb_mutant_locked_fill_column_major'],
+    'copies_floats_into_row_of_6x6_at_0x38_under_lock_at_0x20': ['bb_mutant_does_nothing'] + [
+        f'bb_mutant_locked_row_copy_{fault}' for fault in (
+            'before_lock', 'after_unlock', 'never_unlocks', 'unlocks_first_vtable', 'lock_argument_zero', 'one_short',
+            'at_most_six', 'column_major', 'reads_values_early')]}
