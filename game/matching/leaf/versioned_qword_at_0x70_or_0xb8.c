@@ -3,6 +3,8 @@
 // Matching source (docs/MATCHING.md, "Families"): tools/match.py family compiles it and
 // compares each function with every member of the family that has its value.
 // The qword of the data at +0x10 in its version 3 layout (0xb8) or its earlier one (0x70).
+// The owner holds the data pointer as either layout (a union): it is read in the layout of the
+// version, after the version test.
 
 #include <stdint.h>
 

@@ -2232,6 +2232,7 @@ SIZE_REPORT_CHOICES = (
     ('kind_1_short', True, 1, 3),
     ('kind_1_huge', True, 1, 0x8000000000000000),
     ('kind_1_upper_bits', True, 0xdeadbeef00000001, 0x10),
+    ('kind_0', True, 0, 0x10),
     ('kind_2', True, 2, 0x10),
     ('kind_minus_1', True, 0xffffffff, 0x10),
 )

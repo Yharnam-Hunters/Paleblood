@@ -103,6 +103,7 @@ struct VersionedPair {
     uint64_t before_version_3;
     uint64_t from_version_3;
 };
+static_assert(offsetof(VersionedPair, from_version_3) == 0x8);
 
 struct VersionedPairOwner {
     uint8_t unknown_0x0[0x8];
