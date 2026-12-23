@@ -23,36 +23,37 @@ struct lock {
     const struct lock_vtable *vtable;
 };
 
-// Copied as 16-byte moves in groups of four, four and one: two 64-byte members (likely 4x4
-// matrices) and a vector.
+// The record is a 6x6 float table (fills_row_of_6x6_floats_at_0x38_under_lock_at_0x20 stores its
+// rows). The copy moves it 16 bytes at a time, four reads before four writes, twice, then one:
+// written here as two 64-byte blocks and a vector, a grouping of the copy, not of the table.
 #define VECTOR4_BYTES 16
 #define FLOAT_ALIGNMENT 4
 typedef float vector4 __attribute__((vector_size(VECTOR4_BYTES), aligned(FLOAT_ALIGNMENT)));
 
-struct matrix4 {
-    vector4 row0;
-    vector4 row1;
-    vector4 row2;
-    vector4 row3;
+struct block64 {
+    vector4 part0;
+    vector4 part1;
+    vector4 part2;
+    vector4 part3;
 };
 
 struct record_0x90 {
-    struct matrix4 first;
-    struct matrix4 second;
+    struct block64 first;
+    struct block64 second;
     vector4 third;
 };
 
-// Rows are read before any is written, as a matrix assignment through registers does.
-static void copy_matrix(struct matrix4 *to, const struct matrix4 *from)
+// The vectors of a block are all read before any is written.
+static void copy_block(struct block64 *to, const struct block64 *from)
 {
-    const vector4 row0 = from->row0;
-    const vector4 row1 = from->row1;
-    const vector4 row2 = from->row2;
-    const vector4 row3 = from->row3;
-    to->row0 = row0;
-    to->row1 = row1;
-    to->row2 = row2;
-    to->row3 = row3;
+    const vector4 part0 = from->part0;
+    const vector4 part1 = from->part1;
+    const vector4 part2 = from->part2;
+    const vector4 part3 = from->part3;
+    to->part0 = part0;
+    to->part1 = part1;
+    to->part2 = part2;
+    to->part3 = part3;
 }
 
 struct locked_record {
@@ -67,8 +68,8 @@ enum { lock_argument = -1 };
 void engine_copies_0x90_byte_record_at_0x38_under_lock_at_0x20(struct locked_record *object, const struct record_0x90 *source)
 {
     object->lock.vtable->lock(&object->lock, lock_argument);
-    copy_matrix(&object->record.first, &source->first);
-    copy_matrix(&object->record.second, &source->second);
+    copy_block(&object->record.first, &source->first);
+    copy_block(&object->record.second, &source->second);
     object->record.third = source->third;
     object->lock.vtable->unlock(&object->lock);
 }

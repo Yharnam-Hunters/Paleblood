@@ -2033,6 +2033,99 @@ MATCHING_TEMPLATES['reallocates_array_of_24_byte_handle_records'] = {
     'single': 'void {symbol}(struct record_array *array, uint64_t capacity)\n{{\n    struct handle_record *buffer = array->allocator->vtable->allocate(array->allocator, capacity * sizeof(struct handle_record), element_alignment);\n    if (!buffer)\n        report_failed_allocation();\n    copy_records(array->begin, array->end, buffer);\n    uint64_t count = array->end - array->begin;\n    if (array->begin) {{\n        destroy_records(array->begin, array->end);\n        array->allocator->vtable->free(array->allocator, array->begin);\n    }}\n    array->capacity_end = buffer + capacity;\n    array->end = buffer + count;\n    array->begin = buffer;\n}}\n',
 }
 
+# Array reserve of counted references (game/engine/counted_reference_array_family.cpp): each reference is
+# copied with a reference taken; the old ones are dropped (the last deletes its object through the heap that
+# owns it) and cleared.
+MATCHING_TEMPLATES['reallocates_array_of_counted_references'] = {
+    'header': ('// Array reserve of counted references: copy each reference into the new block (each placement checks\n'
+               '// its address) taking a reference, drop and clear the old ones, free the old block and set begin,\n'
+               '// end and the capacity end.\n'),
+    'symbol_names': TRANSACTION_NAMES,
+    'shared': (STDINT + ARRAY_ALLOCATOR_SHARED + TRANSACTION_SHARED + '\n' + OWNING_HEAP_SHARED +
+               '\nstruct counted {\n    const object_slot *virtual_table;\n    int32_t references;\n};\n\n'
+               'struct reference {\n    struct counted *object;\n};\n\nenum { element_alignment = 8 };\n\n'
+               'struct reference_array {\n    uint64_t unknown_0x0;\n    struct reference *begin;\n    struct reference *end;\n'
+               '    struct reference *capacity_end;\n    struct allocator *allocator;\n};\n\n'
+               'static void copy_references(const struct reference *from, const struct reference *last, struct reference *to)\n{\n'
+               '    for (; from != last; ++to, ++from)\n        if (to) {\n            struct counted *object = from->object;\n'
+               '            to->object = object;\n            if (object)\n                ++object->references;\n        }\n}\n\n'
+               'static void drop_reference(struct reference *reference)\n{\n    struct counted *object = reference->object;\n'
+               '    if (!object)\n        return;\n    if (--object->references == 0) {\n'
+               '        struct heap *heap = heap_owning(object);\n        object->virtual_table[0]((struct object *)object);\n'
+               '        heap->virtual_table[free_slot / sizeof(heap_slot)](heap, object);\n    }\n    reference->object = 0;\n}\n\n'
+               'static void drop_references(struct reference *from, struct reference *last)\n{\n'
+               '    for (; from != last; ++from)\n        drop_reference(from);\n}\n\n'),
+    'single': ('void {symbol}(struct reference_array *array, uint64_t capacity)\n{{\n'
+               '    struct reference *buffer = array->allocator->vtable->allocate(array->allocator, capacity * sizeof(struct reference), element_alignment);\n'
+               '    if (!buffer)\n        report_failed_allocation();\n    copy_references(array->begin, array->end, buffer);\n'
+               '    uint64_t count = array->end - array->begin;\n    if (array->begin) {{\n'
+               '        drop_references(array->begin, array->end);\n        array->allocator->vtable->free(array->allocator, array->begin);\n    }}\n'
+               '    array->capacity_end = buffer + capacity;\n    array->end = buffer + count;\n    array->begin = buffer;\n}}\n'),
+}
+
+# The same reserve over references to DLReferenceCountObject objects (game/engine/ref_object.h): the count is
+# atomic and the last release destroys through the first slot; a count already at 0 or below is reported.
+MATCHING_TEMPLATES['reallocates_array_of_ref_object_references'] = {
+    'header': ('// Array reserve of reference-counted object references: copy each reference into the new block (each\n'
+               '// placement checks its address) taking a reference, release and clear the old ones, free the old\n'
+               '// block and set begin, end and the capacity end.\n'),
+    'symbol_names': TRANSACTION_NAMES,
+    'shared': (STDINT + ARRAY_ALLOCATOR_SHARED + TRANSACTION_SHARED +
+               '\nstruct ref_object;\ntypedef void (*destroy_method)(struct ref_object *object);\n\n'
+               'struct ref_object {\n    const destroy_method *virtual_table;\n    int32_t references;\n};\n\n'
+               'struct reference {\n    struct ref_object *object;\n};\n\n'
+               'extern const char message_invalid_unref[];\n\nenum { element_alignment = 8, line_invalid_unref = 0x3e };\n\n'
+               'struct reference_array {\n    uint64_t unknown_0x0;\n    struct reference *begin;\n    struct reference *end;\n'
+               '    struct reference *capacity_end;\n    struct allocator *allocator;\n};\n\n'
+               'static void copy_references(const struct reference *from, const struct reference *last, struct reference *to)\n{\n'
+               '    for (; from != last; ++to, ++from)\n        if (to) {\n            struct ref_object *object = from->object;\n'
+               '            to->object = object;\n            if (object)\n'
+               '                __atomic_fetch_add(&object->references, 1, __ATOMIC_SEQ_CST);\n        }\n}\n\n'
+               'static void release_reference(struct reference *reference)\n{\n    struct ref_object *object = reference->object;\n'
+               '    if (!object)\n        return;\n    int32_t before = __atomic_fetch_sub(&object->references, 1, __ATOMIC_SEQ_CST);\n'
+               '    if (before == 1)\n        object->virtual_table[0](object);\n    else if (before <= 0)\n'
+               '        fatal_error(0, line_invalid_unref, message_invalid_unref);\n    reference->object = 0;\n}\n\n'
+               'static void release_references(struct reference *from, struct reference *last)\n{\n'
+               '    for (; from != last; ++from)\n        release_reference(from);\n}\n\n'),
+    'single': ('void {symbol}(struct reference_array *array, uint64_t capacity)\n{{\n'
+               '    struct reference *buffer = array->allocator->vtable->allocate(array->allocator, capacity * sizeof(struct reference), element_alignment);\n'
+               '    if (!buffer)\n        report_failed_allocation();\n    copy_references(array->begin, array->end, buffer);\n'
+               '    uint64_t count = array->end - array->begin;\n    if (array->begin) {{\n'
+               '        release_references(array->begin, array->end);\n        array->allocator->vtable->free(array->allocator, array->begin);\n    }}\n'
+               '    array->capacity_end = buffer + capacity;\n    array->end = buffer + count;\n    array->begin = buffer;\n}}\n'),
+}
+
+# MSVC tree subtree copy (game/engine/tree_copy_family.cpp): each node bought from the tree's allocator with
+# its links placed from the head (each read again: a link store may alias it), the value copied, then the
+# parent and color set and both subtrees copied below it.
+MATCHING_TEMPLATES['copies_tree_nodes_with_8_byte_value_at_0x1c'] = {
+    'header': ('// Tree subtree copy: buy a node for every node of the subtree (links to the head, the value copied),\n'
+               '// hang it under its new parent with the old color, and copy both subtrees below it; returns the new\n'
+               '// root (the head for an empty subtree).\n'),
+    'symbol_names': TRANSACTION_NAMES,
+    'shared': (STDINT + ARRAY_ALLOCATOR_SHARED + TRANSACTION_SHARED +
+               '\nstruct pair_value {\n    uint32_t first;\n    uint32_t second;\n};\n\n'
+               'struct tree_node {\n    struct tree_node *left;\n    struct tree_node *parent;\n    struct tree_node *right;\n'
+               '    uint8_t color;\n    uint8_t is_nil;\n    uint8_t unknown_0x1a[2];\n    struct pair_value value;\n};\n\n'
+               'struct tree {\n    uint64_t unknown_0x0;\n    struct tree_node *head;\n    uint64_t size;\n'
+               '    struct allocator *allocator;\n};\n\nenum { node_alignment = 8 };\n\n'
+               '// Placement construction: a null place is skipped.\n'
+               'static void construct_link(struct tree_node **link, struct tree_node *const *value)\n{\n'
+               '    if (link)\n        *link = *value;\n}\n\n'
+               'static struct tree_node *buy_node(struct tree *tree, const struct pair_value *value)\n{\n'
+               '    struct tree_node *node = tree->allocator->vtable->allocate(tree->allocator, sizeof(struct tree_node), node_alignment);\n'
+               '    if (!node)\n        report_failed_allocation();\n'
+               '    construct_link(&node->left, &tree->head);\n    construct_link(&node->parent, &tree->head);\n'
+               '    construct_link(&node->right, &tree->head);\n    node->color = 0;\n    node->is_nil = 0;\n'
+               '    node->value = *value;\n    return node;\n}\n\n'),
+    'single': ('struct tree_node *{symbol}(struct tree *tree, struct tree_node *root, struct tree_node *where)\n{{\n'
+               '    struct tree_node *new_root = tree->head;\n    if (!root->is_nil) {{\n'
+               '        struct tree_node *node = buy_node(tree, &root->value);\n        node->parent = where;\n'
+               '        node->color = root->color;\n        if (new_root->is_nil)\n            new_root = node;\n'
+               '        node->left = {symbol}(tree, root->left, node);\n        node->right = {symbol}(tree, root->right, node);\n'
+               '    }}\n    return new_root;\n}}\n'),
+}
+
 # Interface query (symbols/families.csv; replacement in game/engine/keyed_store_and_layout_block.cpp, keys in
 # game/engine/interface_keys.h): hand the object out for the first interface key (0) or for the handed-out id
 # (no_interface all the same); any other key answers no_interface without a reference.
@@ -2499,6 +2592,7 @@ def pair_owner_template(vtable: str, deletes: bool = False) -> dict:
 
 
 MATCHING_TEMPLATES['destroys_pair_owner_with_vtable_0x0570fb90'] = pair_owner_template('pair_owner_vtable')
+MATCHING_TEMPLATES['deletes_pair_owner_with_vtable_0x0570fb90'] = pair_owner_template('pair_owner_vtable', deletes=True)
 MATCHING_TEMPLATES['destroys_owner_of_two_objects'] = pair_owner_template('owner_of_two_vtable')
 MATCHING_TEMPLATES['deletes_owner_of_two_objects'] = pair_owner_template('owner_of_two_vtable', deletes=True)
 MATCHING_TEMPLATES['destroys_entry_storage_with_vtable_0x057045e0'] = {
@@ -3098,23 +3192,44 @@ MATCHING_TEMPLATES['copies_0x90_byte_record_at_0x38_under_lock_at_0x20'] = {
                'struct lock_vtable {\n    void *unknown_0x00[3];\n    lock_function lock;\n    void *unknown_0x20;\n'
                '    unlock_function unlock;\n};\n\n'
                'struct lock {\n    const struct lock_vtable *vtable;\n};\n\n'
-               '// Copied as 16-byte moves in groups of four, four and one: two 64-byte members (likely 4x4\n'
-               '// matrices) and a vector.\n'
+               '// The record is a 6x6 float table (fills_row_of_6x6_floats_at_0x38_under_lock_at_0x20 stores its\n'
+               '// rows). The copy moves it 16 bytes at a time, four reads before four writes, twice, then one:\n'
+               '// written here as two 64-byte blocks and a vector, a grouping of the copy, not of the table.\n'
                '#define VECTOR4_BYTES 16\n#define FLOAT_ALIGNMENT 4\n'
                'typedef float vector4 __attribute__((vector_size(VECTOR4_BYTES), aligned(FLOAT_ALIGNMENT)));\n\n'
-               'struct matrix4 {\n    vector4 row0;\n    vector4 row1;\n    vector4 row2;\n    vector4 row3;\n};\n\n'
-               'struct record_0x90 {\n    struct matrix4 first;\n    struct matrix4 second;\n    vector4 third;\n};\n\n'
-               '// Rows are read before any is written, as a matrix assignment through registers does.\n'
-               'static void copy_matrix(struct matrix4 *to, const struct matrix4 *from)\n{\n'
-               '    const vector4 row0 = from->row0;\n    const vector4 row1 = from->row1;\n'
-               '    const vector4 row2 = from->row2;\n    const vector4 row3 = from->row3;\n'
-               '    to->row0 = row0;\n    to->row1 = row1;\n    to->row2 = row2;\n    to->row3 = row3;\n}\n\n'
+               'struct block64 {\n    vector4 part0;\n    vector4 part1;\n    vector4 part2;\n    vector4 part3;\n};\n\n'
+               'struct record_0x90 {\n    struct block64 first;\n    struct block64 second;\n    vector4 third;\n};\n\n'
+               '// The vectors of a block are all read before any is written.\n'
+               'static void copy_block(struct block64 *to, const struct block64 *from)\n{\n'
+               '    const vector4 part0 = from->part0;\n    const vector4 part1 = from->part1;\n'
+               '    const vector4 part2 = from->part2;\n    const vector4 part3 = from->part3;\n'
+               '    to->part0 = part0;\n    to->part1 = part1;\n    to->part2 = part2;\n    to->part3 = part3;\n}\n\n'
                'struct locked_record {\n    uint8_t unknown_0x00[0x20];\n    struct lock lock;\n    uint8_t unknown_0x28[0x10];\n'
                '    struct record_0x90 record;\n};\n\n'
                'enum { lock_argument = -1 };\n'),
     'single': ('void {symbol}(struct locked_record *object, const struct record_0x90 *source)\n{{\n'
-               '    object->lock.vtable->lock(&object->lock, lock_argument);\n    copy_matrix(&object->record.first, &source->first);\n'
-               '    copy_matrix(&object->record.second, &source->second);\n    object->record.third = source->third;\n'
+               '    object->lock.vtable->lock(&object->lock, lock_argument);\n    copy_block(&object->record.first, &source->first);\n'
+               '    copy_block(&object->record.second, &source->second);\n    object->record.third = source->third;\n'
+               '    object->lock.vtable->unlock(&object->lock);\n}}\n'),
+}
+
+MATCHING_TEMPLATES['fills_row_of_6x6_floats_at_0x38_under_lock_at_0x20'] = {
+    'header': ('// Row fill under a lock: call the object at +0x20 through slot 0x18 with -1, store the float\n'
+               '// argument in every column of one row of the 6x6 float table at +0x38, then tail call the same\n'
+               '// object\'s slot 0x28. The slots are named lock and unlock from this use only.\n'),
+    'shared': (STDINT + '\nstruct lock;\ntypedef void (*lock_function)(struct lock *lock, int32_t argument);\n'
+               'typedef void (*unlock_function)(struct lock *lock);\n\n'
+               'struct lock_vtable {\n    void *unknown_0x00[3];\n    lock_function lock;\n    void *unknown_0x20;\n'
+               '    unlock_function unlock;\n};\n\n'
+               'struct lock {\n    const struct lock_vtable *vtable;\n};\n\n'
+               'enum { table_rows = 6, table_columns = 6, lock_argument = -1 };\n\n'
+               'struct locked_table {\n    uint8_t unknown_0x00[0x20];\n    struct lock lock;\n    uint8_t unknown_0x28[0x10];\n'
+               '    float values[table_rows * table_columns];\n};\n'),
+    'single': ('void {symbol}(struct locked_table *object, uint32_t row, float value)\n{{\n'
+               '    object->lock.vtable->lock(&object->lock, lock_argument);\n'
+               '    const uint32_t first = row * table_columns;\n'
+               '    for (uint32_t column = 0; column < table_columns; column++)\n'
+               '        object->values[first + column] = value;\n'
                '    object->lock.vtable->unlock(&object->lock);\n}}\n'),
 }
 

@@ -127,10 +127,21 @@ steps_clamped_value_by_input_flags: the copies of a value stepper (value_stepper
 cases are value_stepper_family_cases.py's: memory only, every flag rule, the range's ends, wrapping,
 the scales, the index range and a value pointer aimed at the stepper's own fields.
 
-copies_0x90_byte_record_at_0x38_under_lock_at_0x20: the copies of a record setter that copies under
-the object's lock (locked_record_copy_family.cpp). Their cases are
-locked_record_copy_family_cases.py's: lock and unlock stubs that record the record they see and may
-change the source or swap the lock's vtable.
+copies_0x90_byte_record_at_0x38_under_lock_at_0x20 and fills_row_of_6x6_floats_at_0x38_under_lock_at_0x20:
+the copies of two setters that change a 6x6 float table under the object's lock
+(locked_record_copy_family.cpp). Their cases are locked_record_copy_family_cases.py's: lock and
+unlock stubs that record the table they see and may change the source or swap the lock's vtable;
+for the row fill, every row, rows whose index wraps in 32 bits, and special floats.
+
+reallocates_array_of_counted_references (counted_reference_array_family.cpp): the copies of an
+engine array's reallocation over references to counted objects. Their cases are
+counted_reference_array_family_cases.py's: scripted allocators, heap lookup and destroy stubs,
+counts that do and do not reach zero, and a destroy that moves the array's end or begin or swaps
+its allocator.
+
+copies_tree_nodes_with_8_byte_value_at_0x1c (tree_copy_family.cpp): the copies of an MSVC tree's
+subtree copy. Their cases are tree_copy_family_cases.py's: subtrees of 0 to 5 nodes, a head that
+is not nil, and allocations that change the head or the node being copied.
 
 counts_step_of_8_step_machine, counts_step_of_10_step_machine and
 sets_counter_of_step_of_6_step_machine: the copies of an eight- and a ten-step machine's step
@@ -3203,6 +3214,7 @@ CASES.update({
     'creates_0xe40_byte_object_with_0x020e9820': create_cases,
     'destroys_owner_of_two_objects': owner_cases(False),
     'deletes_owner_of_two_objects': owner_cases(True),
+    'deletes_pair_owner_with_vtable_0x0570fb90': owner_cases(True),
 })
 
 MUTANTS.update({
@@ -3219,6 +3231,7 @@ MUTANTS.update({
     'creates_0xe40_byte_object_with_0x020e9820': ['bb_mutant_does_nothing', 'bb_mutant_create_object_aligned_8', 'bb_mutant_create_object_returns_constructor_result'],
     'destroys_owner_of_two_objects': ['bb_mutant_does_nothing', 'bb_mutant_owner_of_two_second_early', 'bb_mutant_owner_of_two_first_cleared_late', 'bb_mutant_owner_of_two_no_final_clear'],
     'deletes_owner_of_two_objects': ['bb_mutant_does_nothing', 'bb_mutant_owner_of_two_delete_second_early', 'bb_mutant_owner_of_two_delete_first_cleared_late', 'bb_mutant_owner_of_two_delete_allocator_early'],
+    'deletes_pair_owner_with_vtable_0x0570fb90': ['bb_mutant_does_nothing', 'bb_mutant_pair_owner_delete_second_early', 'bb_mutant_pair_owner_delete_first_cleared_late', 'bb_mutant_pair_owner_delete_allocator_early', 'bb_mutant_pair_owner_delete_no_final_clear'],
 })
 
 
@@ -3942,10 +3955,20 @@ _value_stepper = _load('value_stepper_family_cases')
 CASES.update(_value_stepper.CASES)
 MUTANTS.update(_value_stepper.MUTANTS)
 
-# The record copy under a lock (locked_record_copy_family.cpp).
+# The record copy and the row fill under a lock (locked_record_copy_family.cpp).
 _locked_copy = _load('locked_record_copy_family_cases')
 CASES.update(_locked_copy.CASES)
 MUTANTS.update(_locked_copy.MUTANTS)
+
+# The reallocation of an array of counted references (counted_reference_array_family.cpp).
+_counted_references = _load('counted_reference_array_family_cases')
+CASES.update(_counted_references.CASES)
+MUTANTS.update(_counted_references.MUTANTS)
+
+# An MSVC tree's subtree copy (tree_copy_family.cpp).
+_tree_copy = _load('tree_copy_family_cases')
+CASES.update(_tree_copy.CASES)
+MUTANTS.update(_tree_copy.MUTANTS)
 
 # The eight-step machines' step counter (counts_step_of_8_step_machine.cpp).
 _step_machine = _load('step_machine_family_cases')

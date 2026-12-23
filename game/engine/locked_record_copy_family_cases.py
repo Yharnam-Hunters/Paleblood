@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Edge cases for copies_0x90_byte_record_at_0x38_under_lock_at_0x20
-(game/engine/locked_record_copy_family.cpp), loaded by game/engine/family_cases.py.
+"""Edge cases for copies_0x90_byte_record_at_0x38_under_lock_at_0x20 and
+fills_row_of_6x6_floats_at_0x38_under_lock_at_0x20 (game/engine/locked_record_copy_family.cpp),
+loaded by game/engine/family_cases.py.
 
 The object's lock (+0x20) has stubbed lock (slot 0x18) and unlock (slot 0x28) methods. Both record
 the object's record (+0x38, 0x90 bytes) they see, so a copy made before the lock or after the
 unlock shows. The lock may change the source record or swap the lock's vtable (stub writes), so
 a source read early or an unlock through the first vtable shows too.
+
+The row fill's stubs record the table the same way. Its rows are 0 to 5 and rows whose index
+(row * 6) wraps in 32 bits to an index inside the table; its values are signed zeros, a NaN, an
+infinity and ordinary floats, with garbage in xmm0's upper lanes and above the row in rsi.
 """
+import struct
 
 LOCK, UNLOCK, OTHER_UNLOCK = '0x00500480', '0x005004a0', '0x005004c0'
 LOCK_OFFSET, RECORD_OFFSET, RECORD_SIZE = 0x20, 0x38, 0x90
@@ -54,9 +60,47 @@ def locked_copy_cases(address: str, value: int | None) -> list[dict]:
     return out
 
 
-CASES = {'copies_0x90_byte_record_at_0x38_under_lock_at_0x20': locked_copy_cases}
+TABLE_COLUMNS = 6
+# Rows whose first index, row * 6, wraps in 32 bits to an index inside the table: 2 and 4.
+WRAPPING_ROWS = (0x2aaaaaab, 0x55555556)
+FILL_VALUES = (1.5, -0.0, 0.0, float('inf'), -3.25e-5)
+NAN_BITS = '0000c07f'
+XMM_UPPER = 'a55a' * 6
+RSI_UPPER = 0x7a5a5a5a00000000   # the row is 32 bits: garbage above it
+
+
+def _float_hex(value: float) -> str:
+    return struct.pack('<f', value).hex()
+
+
+def locked_fill_case(address: str, case_id: str, seed: int, row: int, value_hex: str,
+                     swaps_vtable: bool = False) -> dict:
+    case = locked_copy_case(address, case_id, seed, swaps_vtable=swaps_vtable)
+    del case['buffers']['source']
+    case['args'] = {'rdi': 'buf:object', 'rsi': hex(RSI_UPPER | row), 'xmm0': value_hex + XMM_UPPER}
+    return case
+
+
+def locked_fill_cases(address: str, value: int | None) -> list[dict]:
+    out = [locked_fill_case(address, f'row_{row}', 10 + row, row, _float_hex(FILL_VALUES[row % len(FILL_VALUES)]))
+           for row in range(TABLE_COLUMNS)]
+    out += [locked_fill_case(address, f'wrapping_row_{row:#x}', 20 + i, row, _float_hex(2.0 + i))
+            for i, row in enumerate(WRAPPING_ROWS)]
+    out += [locked_fill_case(address, f'value_{i}', 30 + i, 3, _float_hex(v)) for i, v in enumerate(FILL_VALUES)]
+    out += [locked_fill_case(address, 'value_nan', 40, 4, NAN_BITS),
+            locked_fill_case(address, 'lock_swaps_vtable', 41, 1, _float_hex(7.0), swaps_vtable=True)]
+    return out
+
+
+CASES = {'copies_0x90_byte_record_at_0x38_under_lock_at_0x20': locked_copy_cases,
+         'fills_row_of_6x6_floats_at_0x38_under_lock_at_0x20': locked_fill_cases}
 MUTANTS = {'copies_0x90_byte_record_at_0x38_under_lock_at_0x20': [
     'bb_mutant_does_nothing', 'bb_mutant_locked_copy_before_lock', 'bb_mutant_locked_copy_after_unlock',
     'bb_mutant_locked_copy_never_unlocks', 'bb_mutant_locked_copy_unlocks_first_vtable',
     'bb_mutant_locked_copy_short', 'bb_mutant_locked_copy_lock_argument_zero',
-    'bb_mutant_locked_copy_reads_source_early']}
+    'bb_mutant_locked_copy_reads_source_early'],
+    'fills_row_of_6x6_floats_at_0x38_under_lock_at_0x20': [
+    'bb_mutant_does_nothing', 'bb_mutant_locked_fill_before_lock', 'bb_mutant_locked_fill_after_unlock',
+    'bb_mutant_locked_fill_never_unlocks', 'bb_mutant_locked_fill_unlocks_first_vtable',
+    'bb_mutant_locked_fill_lock_argument_zero', 'bb_mutant_locked_fill_five_columns',
+    'bb_mutant_locked_fill_column_major']}
