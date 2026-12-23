@@ -1,0 +1,13 @@
+address,name,date,reviewer,verdict,notes
+0x028c7980,leaf_resets_pointer_count_and_index_028c7980,2026-12-22,independent AI review session,approved,"byte-exact; memory-only cases (rax is scratch); 36/36, all killed"
+0x028c79a0,leaf_resets_pointer_count_and_index_028c79a0,2026-12-22,independent AI review session,approved,"byte-exact; memory-only cases (rax is scratch); 36/36, all killed"
+0x028fa9c0,leaf_resets_pointer_count_and_index_028fa9c0,2026-12-22,independent AI review session,approved,"byte-exact; memory-only cases (rax is scratch); 36/36, all killed"
+0x028fa9e0,leaf_resets_pointer_count_and_index_028fa9e0,2026-12-22,independent AI review session,approved,"byte-exact; memory-only cases (rax is scratch); 36/36, all killed"
+0x028fe680,leaf_resets_pointer_count_and_index_028fe680,2026-12-22,independent AI review session,approved,"byte-exact; memory-only cases (rax is scratch); 36/36, all killed"
+0x028fe6a0,leaf_resets_pointer_count_and_index_028fe6a0,2026-12-22,independent AI review session,approved,"byte-exact; memory-only cases (rax is scratch); 36/36, all killed"
+0x02a03ed0,leaf_resets_pointer_count_and_index_02a03ed0,2026-12-22,independent AI review session,approved,"byte-exact; memory-only cases (rax is scratch); 36/36, all killed"
+0x02a03ef0,leaf_resets_pointer_count_and_index_02a03ef0,2026-12-22,independent AI review session,approved,"byte-exact; memory-only cases (rax is scratch); 36/36, all killed"
+0x02a04ff0,leaf_resets_pointer_count_and_index_02a04ff0,2026-12-22,independent AI review session,approved,"byte-exact; memory-only cases (rax is scratch); 36/36, all killed"
+0x02a05010,leaf_resets_pointer_count_and_index_02a05010,2026-12-22,independent AI review session,approved,"byte-exact; memory-only cases (rax is scratch); 36/36, all killed"
+0x02a08610,leaf_resets_pointer_count_and_index_02a08610,2026-12-22,independent AI review session,approved,"byte-exact; memory-only cases (rax is scratch); 36/36, all killed"
+0x02a08630,leaf_resets_pointer_count_and_index_02a08630,2026-12-22,independent AI review session,approved,"byte-exact; memory-only cases (rax is scratch); 36/36, all killed"
