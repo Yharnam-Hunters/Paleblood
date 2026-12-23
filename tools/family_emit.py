@@ -4101,7 +4101,7 @@ def _batch_32_template(header, shared, single, booleans=False):
 
 MATCHING_TEMPLATES['sizes_list_at_0x18_counting_calls'] = _batch_32_template(
     '// Count the call, then give the list size: 8 bytes per entry plus 4.',
-    '\n#define LIST_HEADER_BYTES 4\n#define BYTES_PER_ENTRY 8\n\nstruct counted_list {\n    uint8_t unknown_0x0[0x18];\n'
+    '\n#define LIST_HEADER_BYTES 4u\n#define BYTES_PER_ENTRY 8u\n\nstruct counted_list {\n    uint8_t unknown_0x0[0x18];\n'
     '    int32_t count;\n};\n',
     'uint32_t {symbol}(const struct counted_list *list, uint32_t *calls)\n{{\n    ++*calls;\n'
     '    return list->count * BYTES_PER_ENTRY + LIST_HEADER_BYTES;\n}}\n')

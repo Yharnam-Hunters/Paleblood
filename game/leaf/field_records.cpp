@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Small fixed-layout leaf families (symbols/families.csv): every member of each is the same bytes.
-// Each reads or writes a few fields of a record, compares two of them, or returns a constant.
+// Most read or write a few fields of a record or compare two of them; is_zero_or_power_of_two
+// tests its argument alone and clears_qword_and_dword_outputs writes through two output pointers.
 // The structs below are only what each family touches; the field names come from how the
 // values are used here, and what the records are is not traced.
 //

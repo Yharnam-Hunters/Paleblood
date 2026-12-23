@@ -6,8 +6,8 @@
 
 #include <stdint.h>
 
-#define LIST_HEADER_BYTES 4
-#define BYTES_PER_ENTRY 8
+#define LIST_HEADER_BYTES 4u
+#define BYTES_PER_ENTRY 8u
 
 struct counted_list {
     uint8_t unknown_0x0[0x18];
