@@ -1814,9 +1814,35 @@ def vector_setter_cases(address: str, value: int | None, room: int = 0) -> list[
     return out
 
 
+def record_reset_cases(address: str, value: int | None) -> list[dict]:
+    """The objects of constant_setter_cases compared on memory and the argument registers only: the
+    reset builds its two dwords in rax (one 64-bit constant), so rax is scratch, not a result."""
+    out = constant_setter_cases(address, value)
+    for case in out:
+        case['returns'] = 'void'
+    return out
+
+
+BOOL_THIRD_ARGUMENTS = (('flag_byte_high', 0xa5a5c3c3_0f0f1e80), ('flag_byte_all_bits', 0x1234567887654eff),
+                        ('flag_byte_zero', 0x0123456789abcd00))
+
+
+def bool_slot_cases(address: str, value: int | None) -> list[dict]:
+    """own_slot_cases, plus third arguments whose low byte is 0x80, 0xff and 0 under nonzero upper
+    bits: the stubs compare rdx whole, so a sign extension of dl or a register passed as it came
+    makes a different call."""
+    out = own_slot_cases(address, value)
+    for case_id, third in BOOL_THIRD_ARGUMENTS:
+        case = copy.deepcopy(out[0])
+        case['id'] = case_id
+        case['args']['rdx'] = hex(third)
+        out.append(case)
+    return out
+
+
 CASES.update({
     'null_checked_call_through_holder_at_0x40': holder_chain_cases,
-    'resets_pointer_count_and_index': constant_setter_cases,
+    'resets_pointer_count_and_index': record_reset_cases,
     'clears_three_qwords': constant_setter_cases,
     'copies_two_vectors_from_pointer_at_0x10': vector_pair_copy_cases,
     'element_address_in_array_at_first_field': element_address_cases,
@@ -1827,7 +1853,7 @@ CASES.update({
     'writes_vector_field': vector_setter_cases,
     'writes_far_vector_field': far_field_cases('writes_far_vector_field', vector_setter_cases),
     'passes_zero_to_member_at_8_slot': member_at_8_slot_cases,
-    'passes_bool_to_virtual_slot': own_slot_cases,
+    'passes_bool_to_virtual_slot': bool_slot_cases,
 })
 
 MUTANTS.update({
@@ -1853,5 +1879,6 @@ MUTANTS.update({
     'passes_zero_to_member_at_8_slot': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero'],
     # Slot 0x28 with rdx passed whole: for the members at 0x28 it checks the zero extension alone.
     'passes_bool_to_virtual_slot': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero',
-                                    'bb_mutant_passes_whole_third_to_slot_0x28'],
+                                    'bb_mutant_passes_whole_third_to_slot_0x28',
+                                    'bb_mutant_passes_sign_extended_flag_to_slot_0x28'],
 })

@@ -3,7 +3,7 @@
 //
 // resets_pointer_count_and_index resets a 16-byte record to a null pointer, a zero 32-bit count
 // and an index of all bits set (none); the field names come from the stored values. The original
-// stores the two dwords as one 64-bit constant.
+// builds the two dwords as one 64-bit constant in rax and stores it, so rax is scratch.
 //
 // clears_three_qwords stores 0 in the first three 64-bit fields of its object, last first.
 //
@@ -12,7 +12,7 @@
 // second argument points at. The first vector is stored before the second is read, so a result
 // that overlaps the source sees the first store; the result pointer comes back in rax.
 //
-// The two clears leave rax as it was.
+// clears_three_qwords leaves rax as it was.
 #include <cstdint>
 
 namespace {

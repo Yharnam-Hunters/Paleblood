@@ -561,3 +561,9 @@ __attribute__((naked)) void bb_mutant_passes_whole_third_to_slot_0x28(void)
 {
     __asm__("movq (%rdi), %rax\n\tjmpq *0x28(%rax)");
 }
+
+/* Slot 0x28 of the object's own table with dl sign-extended instead of zero-extended. */
+__attribute__((naked)) void bb_mutant_passes_sign_extended_flag_to_slot_0x28(void)
+{
+    __asm__("movsbl %dl, %edx\n\tmovq (%rdi), %rax\n\tjmpq *0x28(%rax)");
+}

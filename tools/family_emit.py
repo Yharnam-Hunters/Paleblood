@@ -853,10 +853,10 @@ MATCHING_TEMPLATES['element_address_in_array_at_first_field'] = {
                   '    return &array->elements[index];\n}}\n'),
 }
 
-for family, width_word in (('counts_up_dword_field', '8-bit'), ('counts_up_far_dword_field', '32-bit')):
+for family, width_word in (('counts_up_dword_field', 'an 8-bit'), ('counts_up_far_dword_field', 'a 32-bit')):
     TEMPLATES[family] = {
         'header': (f'// Counters: every member of the {family} family (symbols/families.csv) is\n'
-                   f'// `inc dword [rdi+K]; ret` with an {width_word} displacement K: the 32-bit field K bytes\n'
+                   f'// `inc dword [rdi+K]; ret` with {width_word} displacement K: the 32-bit field K bytes\n'
                    '// into the object counts up by one (wrapping). rax is left as it was. One replacement per K.\n'),
         'shared': '#include "object_field.h"\n',
         'per_value': ('constexpr std::size_t offset_{name} = {value};\n'
@@ -865,7 +865,7 @@ for family, width_word in (('counts_up_dword_field', '8-bit'), ('counts_up_far_d
                       '{{\n    object->field++;\n}}\n'),
     }
     MATCHING_TEMPLATES[family] = {
-        'header': f'// Counters: `inc dword [rdi+K]; ret` ({width_word} K). One function per offset K.\n',
+        'header': f'// Counters: `inc dword [rdi+K]; ret` ({width_word[width_word.index(" ") + 1:]} K). One function per offset K.\n',
         'shared': STDINT,
         'per_value': (field_struct('dword')
                       + 'void {symbol}(struct object_with_dword_at_{name} *object)\n{{\n    object->field++;\n}}\n'),
@@ -914,10 +914,10 @@ MATCHING_TEMPLATES['null_checked_dword_through_member_at_8'] = {
                   '    return owner->record ? owner->record->value : 0;\n}}\n'),
 }
 
-for family, width_word in (('writes_vector_field', '8-bit'), ('writes_far_vector_field', '32-bit')):
+for family, width_word in (('writes_vector_field', 'an 8-bit'), ('writes_far_vector_field', 'a 32-bit')):
     TEMPLATES[family] = {
         'header': (f'// Vector setters: every member of the {family} family (symbols/families.csv) is\n'
-                   f'// `vmovaps xmm0, [rsi]; vmovaps [rdi+K], xmm0; ret` with an {width_word} displacement K: the\n'
+                   f'// `vmovaps xmm0, [rsi]; vmovaps [rdi+K], xmm0; ret` with {width_word} displacement K: the\n'
                    '// 16-byte aligned vector K bytes into the object gets the one the second argument points at.\n'
                    '// rax is left as it was. One replacement per offset K.\n'),
         'shared': ('#include <cstddef>\n#include <cstdint>\n\nstruct alignas(16) Vector4 {\n    float lanes[4];\n};\n\n'
@@ -930,7 +930,7 @@ for family, width_word in (('writes_vector_field', '8-bit'), ('writes_far_vector
                       '{{\n    object->field = *value;\n}}\n'),
     }
     MATCHING_TEMPLATES[family] = {
-        'header': f'// Vector setters: `vmovaps [rdi+K], xmm0` from [rsi] ({width_word} K). One function per offset K.\n',
+        'header': f'// Vector setters: `vmovaps [rdi+K], xmm0` from [rsi] ({width_word[width_word.index(" ") + 1:]} K). One function per offset K.\n',
         'shared': STDINT + '\n#define VECTOR4_BYTES 16\ntypedef float vector4 __attribute__((vector_size(VECTOR4_BYTES)));\n',
         'per_value': ('enum {{ offset_{name} = {value} }};\n'
                       'struct object_with_vector_at_{name} {{\n    uint8_t unknown_before_field[offset_{name}];\n'
