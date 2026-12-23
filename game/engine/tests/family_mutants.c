@@ -7372,6 +7372,108 @@ uint8_t bb_mutant_list_contains_head_at_0x38(const uint8_t *l, uint64_t k) { ret
 uint8_t bb_mutant_list_contains_key_at_0x1c(const uint8_t *l, uint64_t k) { return mutant_list_contains(l, k, MUTANT_CONTAINS_KEY_AT_0X1C); }
 uint8_t bb_mutant_list_contains_low_16_bits(const uint8_t *l, uint64_t k) { return mutant_list_contains(l, k, MUTANT_CONTAINS_LOW_16_BITS); }
 
+/* rekeys_entry_in_sorted_list_at_0x30: the same lists (head +0x30, previous +0x8, next +0x10, key
+   +0x18), kept in unsigned key order with unused nodes (key all ones). Each mutant gets one rule
+   wrong. */
+struct mutant_keyed_node {
+    uint64_t unknown_0x00;
+    struct mutant_keyed_node *previous;
+    struct mutant_keyed_node *next;
+    uint32_t key;
+};
+struct mutant_keyed_list {
+    uint8_t unknown_0x00[MUTANT_CONTAINS_HEAD];
+    struct mutant_keyed_node *head;
+};
+#define MUTANT_REKEY_UNUSED 0xffffffffu
+enum mutant_rekey_fault {
+    MUTANT_REKEY_IGNORES_NEW_KEY,
+    MUTANT_REKEY_FINDS_UNUSED,
+    MUTANT_REKEY_INSERTS_BEFORE_UNUSED,
+    MUTANT_REKEY_SIGNED_ORDER,
+    MUTANT_REKEY_KEEPS_LINKS,
+    MUTANT_REKEY_LEAVES_NEXT_PREVIOUS,
+    MUTANT_REKEY_INSERTS_AFTER_GREATER,
+    MUTANT_REKEY_UPDATES_HEAD,
+    MUTANT_REKEY_SKIPS_TAIL_LINK,
+};
+
+static _Bool mutant_rekey_greater(uint32_t key, uint32_t new_key, enum mutant_rekey_fault fault)
+{
+    if (fault != MUTANT_REKEY_INSERTS_BEFORE_UNUSED && key == MUTANT_REKEY_UNUSED)
+        return 0;
+    return fault == MUTANT_REKEY_SIGNED_ORDER ? (int32_t)key > (int32_t)new_key : key > new_key;
+}
+
+static void mutant_rekey(struct mutant_keyed_list *list, uint32_t old_key, uint32_t new_key, enum mutant_rekey_fault fault)
+{
+    struct mutant_keyed_node *head = list->head;
+    _Bool has_old = 0, has_new = 0;
+    for (struct mutant_keyed_node *node = head; node; node = node->next) {
+        has_old |= node->key == old_key;
+        has_new |= node->key == new_key;
+    }
+    if ((has_new && fault != MUTANT_REKEY_IGNORES_NEW_KEY) || !has_old)
+        return;
+    struct mutant_keyed_node *node = head;
+    while (node && ((fault != MUTANT_REKEY_FINDS_UNUSED && node->key == MUTANT_REKEY_UNUSED) || node->key != old_key))
+        node = node->next;
+    if (!node)
+        return;
+    if (node->previous)
+        node->previous->next = node->next;
+    else if (fault == MUTANT_REKEY_UPDATES_HEAD)
+        list->head = node->next;
+    if (node->next && fault != MUTANT_REKEY_LEAVES_NEXT_PREVIOUS)
+        node->next->previous = node->previous;
+    if (fault != MUTANT_REKEY_KEEPS_LINKS) {
+        node->previous = 0;
+        node->next = 0;
+    }
+    node->key = new_key;
+    struct mutant_keyed_node *previous = 0;
+    for (struct mutant_keyed_node *at = head; at; previous = at, at = at->next) {
+        if (mutant_rekey_greater(at->key, new_key, fault)) {
+            if (fault == MUTANT_REKEY_INSERTS_AFTER_GREATER) {
+                node->next = at->next;
+                if (at->next)
+                    at->next->previous = node;
+                at->next = node;
+                node->previous = at;
+                return;
+            }
+            if (previous)
+                previous->next = node;
+            at->previous = node;
+            node->previous = previous;
+            node->next = at;
+            return;
+        }
+        if (!at->next) {
+            at->next = node;
+            if (fault != MUTANT_REKEY_SKIPS_TAIL_LINK)
+                node->previous = at;
+            return;
+        }
+    }
+}
+
+#define MUTANT_REKEY(name, fault)                                                                    \
+    void bb_mutant_list_rekey_##name(struct mutant_keyed_list *list, uint32_t old_key, uint32_t new_key) \
+    {                                                                                                \
+        mutant_rekey(list, old_key, new_key, fault);                                                 \
+    }
+
+MUTANT_REKEY(ignores_new_key, MUTANT_REKEY_IGNORES_NEW_KEY)
+MUTANT_REKEY(finds_unused, MUTANT_REKEY_FINDS_UNUSED)
+MUTANT_REKEY(inserts_before_unused, MUTANT_REKEY_INSERTS_BEFORE_UNUSED)
+MUTANT_REKEY(signed_order, MUTANT_REKEY_SIGNED_ORDER)
+MUTANT_REKEY(keeps_links, MUTANT_REKEY_KEEPS_LINKS)
+MUTANT_REKEY(leaves_next_previous, MUTANT_REKEY_LEAVES_NEXT_PREVIOUS)
+MUTANT_REKEY(inserts_after_greater, MUTANT_REKEY_INSERTS_AFTER_GREATER)
+MUTANT_REKEY(updates_head, MUTANT_REKEY_UPDATES_HEAD)
+MUTANT_REKEY(skips_tail_link, MUTANT_REKEY_SKIPS_TAIL_LINK)
+
 /* passes_object_at_0x05962fd8_and_zero_to_0x01b74690: 0x01b74690 with the object the global
    0x05962fd8 points at and 0. */
 enum { MUTANT_GLOBAL_PASS_SLOT = 0x05962fd8, MUTANT_GLOBAL_PASS_CALLEE = 0x01b74690 };

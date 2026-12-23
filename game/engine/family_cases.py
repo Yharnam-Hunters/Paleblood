@@ -248,6 +248,8 @@ that records the global's object and the zero.
 contains_key_in_list_at_0x30 (keyed_list_contains_family.cpp): its cases are
 keyed_list_contains_family_cases.py's: lists of 0 to 6 nodes with the key at the head, inside, at
 the tail, twice or missing, decoys beside every field, and key arguments with upper bits set.
+rekeys_entry_in_sorted_list_at_0x30 (the same file): the same module's re-key cases, on
+well-linked ascending lists with unused nodes, the old key moved to every kind of place.
 """
 from __future__ import annotations
 
