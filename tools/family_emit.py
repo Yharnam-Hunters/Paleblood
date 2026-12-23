@@ -3516,6 +3516,40 @@ MATCHING_TEMPLATES['contains_key_in_list_at_0x30'] = {
 }
 
 
+MATCHING_TEMPLATES['rekeys_entry_in_sorted_list_at_0x30'] = {
+    'header': ('// Re-key in the same lists: when the new key is absent and the old one present, unlink the\n'
+               '// first used node with the old key, clear its links, give it the new key and link it back in\n'
+               '// before the first used node with a greater key (after the last when there is none).\n'
+               '// Not byte-matched: the originals clear both links with one 16-byte store and test the node\n'
+               '// again after it; this compiler emits two stores and drops the test.\n'),
+    'shared': (STDINT + '\nstruct keyed_node {\n    void *unknown_0x00;\n    struct keyed_node *previous;\n'
+               '    struct keyed_node *next;\n    uint32_t key;\n};\n\n'
+               'struct keyed_list {\n    uint8_t unknown_0x00[0x30];\n    struct keyed_node *head;\n};\n\n'
+               '#define unused_key 0xffffffffu\n'),
+    'single': ('void {symbol}(struct keyed_list *list, uint32_t old_key, uint32_t new_key)\n{{\n'
+               '    struct keyed_node *head = list->head;\n'
+               '    _Bool has_old = 0, has_new = 0;\n'
+               '    for (struct keyed_node *node = head; node; node = node->next) {{\n'
+               '        if (node->key == old_key)\n            has_old = 1;\n'
+               '        if (node->key == new_key)\n            has_new = 1;\n    }}\n'
+               '    if (has_new || !has_old)\n        return;\n'
+               '    struct keyed_node *node = head;\n'
+               '    while (node && (node->key == unused_key || node->key != old_key))\n        node = node->next;\n'
+               '    if (!node)\n        return;\n'
+               '    if (node->previous)\n        node->previous->next = node->next;\n'
+               '    if (node->next)\n        node->next->previous = node->previous;\n'
+               '    node->next = 0;\n    node->previous = 0;\n'
+               '    node->key = new_key;\n'
+               '    struct keyed_node *previous = 0;\n'
+               '    for (struct keyed_node *at = head; at; previous = at, at = at->next) {{\n'
+               '        if (at->key != unused_key && at->key > new_key) {{\n'
+               '            if (previous)\n                previous->next = node;\n'
+               '            at->previous = node;\n            node->previous = previous;\n            node->next = at;\n'
+               '            return;\n        }}\n'
+               '        if (!at->next) {{\n            at->next = node;\n            node->previous = at;\n            return;\n        }}\n'
+               '    }}\n}}\n'),
+}
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('family')
