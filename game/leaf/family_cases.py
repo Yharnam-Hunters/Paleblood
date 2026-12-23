@@ -2703,3 +2703,242 @@ MUTANTS.update({
     'forwards_to_member_at_8_slot_0x10_if_present': ['bb_mutant_does_nothing', 'bb_mutant_forward_at_8_slot_0x18',
                                                      'bb_mutant_forward_at_8_without_second'],
 })
+
+
+# Batch 34: field clears and stores, nullable reads, a bit test, a range count and guarded calls.
+PROBE_LIMIT = 0xff   # probe_bytes gives at most this many distinct bytes; object_bytes the rest
+
+
+def seeded_record_cases(returns: str, args_a: dict | None = None, args_b: dict | None = None):
+    def cases(address: str, value: int | None) -> list[dict]:
+        """An object of distinct bytes from two seeds (a store of the wrong width or at the wrong
+        offset shows), with ARGS_A and ARGS_B as the other arguments."""
+        return [record_case(address, 'record_a', 3, returns, None, args_a),
+                record_case(address, 'record_b', 101, returns, None, args_b)]
+    return cases
+
+
+def target_case(address: str, case_id: str, seed: int, returns: str, pointer_at: int, target_size: int,
+                fields: dict[int, str]) -> dict:
+    """An object whose pointer at POINTER_AT points at a target of distinct bytes, FIELDS (hex
+    bytes) at their offsets in the target."""
+    case = record_case(address, case_id, seed, returns)
+    fill = probe_bytes(seed + 1, target_size) if target_size <= PROBE_LIMIT else object_bytes(seed + 1, target_size)
+    case['buffers']['target'] = {'size': target_size, 'bytes': fill}
+    case['memory'].append({'addr': f'buf:object+0x{pointer_at:x}', 'pointer': 'target'})
+    case['memory'] += [{'addr': f'buf:target+0x{offset:x}', 'bytes': value} for offset, value in fields.items()]
+    return case
+
+
+def nullable_target_cases(returns: str, width: int, values: tuple[int, ...]):
+    def cases(address: str, value: int | None) -> list[dict]:
+        """A null pointer at 8 (rax enters seeded), and a target holding each of VALUES (WIDTH
+        bytes) behind it, the bytes after it distinct."""
+        out = [record_case(address, 'no_target', 3, returns, {0x8: qword(0)})]
+        for n, field in enumerate(values):
+            out.append(target_case(address, f'value_{n}', 11 + 7 * n, returns, 0x8, PROBE_SIZE,
+                                   {0: field.to_bytes(width, 'little').hex()}))
+        return out
+    return cases
+
+
+QWORD_PAIR_CHOICES = (('forwards', 5, 9), ('backwards', 9, 5), ('high_bit', 0, 1 << 63), ('equal', 7, 7))
+QWORD_PAIR_RECORD_SIZE = 0xe0
+
+
+def qword_difference_cases(address: str, value: int | None) -> list[dict]:
+    """Start and end apart forwards, backwards (the difference wraps), across bit 63, and equal."""
+    return [target_case(address, case_id, 3 + 11 * n, 'i64', 0x8, QWORD_PAIR_RECORD_SIZE,
+                        {0xc8: qword(start), 0xd0: qword(end)})
+            for n, (case_id, start, end) in enumerate(QWORD_PAIR_CHOICES)]
+
+
+FAR_QWORD_RECORD_SIZE = 0x470
+
+
+def far_qword_cases(address: str, value: int | None) -> list[dict]:
+    """A record of distinct bytes behind the pointer at 8, from two seeds."""
+    return [target_case(address, case_id, seed, 'i64', 0x8, FAR_QWORD_RECORD_SIZE, {})
+            for case_id, seed in (('record_a', 3), ('record_b', 101))]
+
+
+QWORD_PAIR_VALUES = ((0, 0), (1, 0), (0, 1), (1 << 63, 0), (0, 1 << 32), (1 << 32, 1 << 63))
+
+
+def nonzero_pair_cases(address: str, value: int | None) -> list[dict]:
+    """Both zero, each one alone set (in its lowest, a middle and its highest bit), and both set."""
+    return [record_case(address, f'pair_{n}', 3 + n, 'i8', {0x8: qword(first), 0x10: qword(second)})
+            for n, (first, second) in enumerate(QWORD_PAIR_VALUES)]
+
+
+QWORD_RANGE_CHOICES = (('empty', 0x10, 0x10), ('one', 0x08, 0x10), ('seven', 0x00, 0x38), ('backwards', 0x30, 0x10),
+                       ('unaligned', 0x08, 0x15))
+
+
+def qword_count_cases(address: str, value: int | None) -> list[dict]:
+    """Begin and end into one buffer: equal, one and seven qwords apart, end before begin (an
+    unsigned shift of the wrapped distance) and a distance that is not a whole qword."""
+    out = []
+    for n, (case_id, begin, end) in enumerate(QWORD_RANGE_CHOICES):
+        case = record_case(address, case_id, 3 + 11 * n, 'i64')
+        case['buffers']['bytes'] = {'size': PROBE_SIZE, 'bytes': probe_bytes(80 + n)}
+        case['memory'] += [{'addr': 'buf:object+0x10', 'pointer': f'bytes+0x{begin:x}'},
+                           {'addr': 'buf:object+0x18', 'pointer': f'bytes+0x{end:x}'}]
+        out.append(case)
+    return out
+
+
+BIT_INDEXES = (0, 1, 5, 31, 32, 33, 63, 100, 200, 300, 511, 0xffffffff00000025)
+
+
+def bit_array_cases(address: str, value: int | None) -> list[dict]:
+    """Indexes at each end of a dword, across dwords and to the end of a 64-byte array of
+    distinct bytes, and one with the upper half of rsi set (only the 32-bit index counts)."""
+    out = []
+    for n, index in enumerate(BIT_INDEXES):
+        case = record_case(address, f'index_{n}', 3 + 5 * n, 'i8', None, {'rsi': index})
+        case['buffers']['words'] = {'size': PROBE_SIZE, 'bytes': probe_bytes(40 + n)}
+        case['memory'].append({'addr': 'buf:object+0x58', 'pointer': 'words'})
+        out.append(case)
+    return out
+
+
+FLAG_CHOICES = (('clear_into_set', 0xffffffff, 0), ('set_into_clear', 0, 1), ('clear_upper_bits', 0xffffffff, 0xffffff00),
+                ('set_upper_bits', 0x12345678, 0xabcdef01), ('mixed_set', 0x87654321, 1), ('mixed_clear', 0x87654323, 0))
+
+
+def flag_bit_cases(address: str, value: int | None) -> list[dict]:
+    """Each flag into a dword with every bit set and with none, flags whose register has upper
+    bits set (only the low byte counts), and mixed dwords; the bytes after the dword distinct."""
+    return [record_case(address, case_id, 3 + 7 * n, 'void', {0: dword(bits)}, {'rsi': flag})
+            for n, (case_id, bits, flag) in enumerate(FLAG_CHOICES)]
+
+
+def advance_cases(address: str, value: int | None) -> list[dict]:
+    """The pointer at 0x18 into a buffer, zero, and one that wraps past the top."""
+    out = [record_case(address, 'pointer', 3, 'i64'), record_case(address, 'zero', 17, 'i64', {0x18: qword(0)}),
+           record_case(address, 'wraps', 31, 'i64', {0x18: qword(0xfffffffffffffffc)})]
+    out[0]['memory'].append({'addr': 'buf:object+0x18', 'pointer': 'object+0x20'})
+    return out
+
+
+def copied_qword_cases(address: str, value: int | None) -> list[dict]:
+    """The second argument's pointer at 0x18 aimed into a buffer of distinct bytes, from two seeds."""
+    out = []
+    for case_id, seed in (('source_a', 3), ('source_b', 101)):
+        case = record_case(address, case_id, seed, 'i64', None, {'rsi': 'buf:source'})
+        case['buffers'].update({'source': {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 1)},
+                                'value': {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 2)}})
+        case['memory'].append({'addr': 'buf:source+0x18', 'pointer': 'value+0x8'})
+        out.append(case)
+    return out
+
+
+SLOT_CHOICES = (('empty', 0, 0x1122334455667788), ('empty_zero', 0, 0), ('taken_low', 1, 0x99aabbccddeeff00),
+                ('taken_high', 1 << 63, 0x1122334455667788), ('taken_pointer', 0x123456789abc, 5))
+
+
+def pointer_slot_cases(address: str, value: int | None) -> list[dict]:
+    """An empty slot (any pointer, zero included, is stored), and slots holding a value in only
+    their lowest or highest bit (a narrower test misses it) or a pointer."""
+    return [record_case(address, case_id, 3 + 13 * n, 'i8', {0: qword(held)}, {'rsi': pointer})
+            for n, (case_id, held, pointer) in enumerate(SLOT_CHOICES)]
+
+
+def own_slot_returning_true_cases(address: str, value: int | None) -> list[dict]:
+    """An object with a table of stubs at +0 (each one a different call), from two seeds."""
+    return [own_table_case(address, case_id, seed, {}, 'i8') for case_id, seed in (('table_a', 3), ('table_b', 101))]
+
+
+def held_object_cases(address: str, value: int | None) -> list[dict]:
+    """The pointer at 0 aimed at an object with a table of stubs (from two seeds), and null (no call)."""
+    out = []
+    for case_id, seed in (('held_a', 3), ('held_b', 101)):
+        case = record_case(address, case_id, seed, 'void')
+        case['buffers']['held'] = {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 1)}
+        stubbed_table(case, 'held', 0, seed, {})
+        case['memory'].append({'addr': 'buf:object+0x0', 'pointer': 'held'})
+        out.append(case)
+    out.append(record_case(address, 'no_object', 7, 'void', {0: qword(0)}))
+    return out
+
+
+def part_handler_cases(address: str, value: int | None) -> list[dict]:
+    """The second argument's object at +0x38 with a table of stubs that compare two arguments
+    (the handler and the part address), from two seeds."""
+    out = []
+    for case_id, seed in (('handler_a', 3), ('handler_b', 101)):
+        case = record_case(address, case_id, seed, 'i64', None, {'rsi': 'buf:source'})
+        case['buffers'].update({'source': {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 1)},
+                                'handler': {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 2)}})
+        stubbed_table(case, 'handler', 0, seed, {8 * slot: 2 for slot in range(RECORD_TABLE_SLOTS)})
+        case['memory'].append({'addr': 'buf:source+0x38', 'pointer': 'handler'})
+        seeded_arguments(case, seed)
+        out.append(case)
+    return out
+
+
+CASES.update({
+    'clears_fields_at_0_8_0x10_and_0x18': seeded_record_cases('void'),
+    'clears_bytes_at_0_and_1_and_qword_at_8': seeded_record_cases('void'),
+    'stores_two_qwords_at_0_and_8': seeded_record_cases('void', {'rsi': 0x1122334455667788, 'rdx': 0x99aabbccddeeff00},
+                                                        {'rsi': 0xffffffff00000001, 'rdx': 0}),
+    'stores_qword_at_0_and_clears_qword_at_8': seeded_record_cases('void', {'rsi': 0x1122334455667788},
+                                                                   {'rsi': 0xffffffff00000001}),
+    'sets_bit_1_of_dword_from_flag': flag_bit_cases,
+    'sets_bit_0_of_dword_from_flag': flag_bit_cases,
+    'advances_qword_pointer_at_0x18_returning_self': advance_cases,
+    'copies_qword_through_pointer_at_0x18_of_second_to_0x10': copied_qword_cases,
+    'claims_empty_pointer_slot': pointer_slot_cases,
+    'dword_through_pointer_at_8_or_zero': nullable_target_cases('i32', 4, (0, 0x80000001, 0xffffffff)),
+    'qword_through_pointer_at_8_or_zero': nullable_target_cases('i64', 8, (0, 0x8000000000000001, 0x123456789abcdef0)),
+    'missing_or_zero_dword_through_pointer_at_8': nullable_target_cases('i8', 4, (0, 0x100, 0x80000000, 1)),
+    'difference_of_qwords_at_0xd0_and_0xc8_through_pointer_at_8': qword_difference_cases,
+    'qword_at_0x460_through_pointer_at_8': far_qword_cases,
+    'qword_at_8_or_0x10_nonzero': nonzero_pair_cases,
+    'qword_count_of_range_at_0x10': qword_count_cases,
+    'tests_bit_in_dword_array_at_0x58': bit_array_cases,
+    'calls_own_slot_0xb0_returning_true': own_slot_returning_true_cases,
+    'calls_slot_0x48_of_object_at_0_if_present': held_object_cases,
+    'forwards_part_at_8_to_slot_0x20_of_object_at_0x38_of_second': part_handler_cases,
+})
+
+MUTANTS.update({
+    'clears_fields_at_0_8_0x10_and_0x18': ['bb_mutant_does_nothing', 'bb_mutant_clears_fields_second_as_qword',
+                                           'bb_mutant_clears_fields_without_fourth'],
+    'clears_bytes_at_0_and_1_and_qword_at_8': ['bb_mutant_does_nothing', 'bb_mutant_clears_bytes_as_word_and_dword',
+                                               'bb_mutant_clears_bytes_without_second'],
+    'stores_two_qwords_at_0_and_8': ['bb_mutant_does_nothing', 'bb_mutant_stores_two_qwords_swapped',
+                                     'bb_mutant_stores_two_qwords_second_as_dword'],
+    'stores_qword_at_0_and_clears_qword_at_8': ['bb_mutant_does_nothing', 'bb_mutant_stores_qword_without_clear',
+                                                'bb_mutant_stores_qword_as_dword_and_clears'],
+    'sets_bit_1_of_dword_from_flag': ['bb_mutant_does_nothing', 'bb_mutant_sets_bit_1_without_clearing',
+                                      'bb_mutant_sets_bit_1_from_whole_flag', 'bb_mutant_sets_bit_0_from_flag'],
+    'sets_bit_0_of_dword_from_flag': ['bb_mutant_does_nothing', 'bb_mutant_sets_bit_0_without_clearing',
+                                      'bb_mutant_sets_bit_0_from_whole_flag', 'bb_mutant_sets_bit_1_from_flag'],
+    'advances_qword_pointer_at_0x18_returning_self': ['bb_mutant_returns_zero', 'bb_mutant_advances_by_one_byte',
+                                                      'bb_mutant_advances_without_returning_self'],
+    'copies_qword_through_pointer_at_0x18_of_second_to_0x10': ['bb_mutant_returns_zero', 'bb_mutant_copies_pointer_itself',
+                                                               'bb_mutant_copies_qword_low_half'],
+    'claims_empty_pointer_slot': ['bb_mutant_returns_zero', 'bb_mutant_claims_testing_low_dword',
+                                  'bb_mutant_claims_storing_always'],
+    'dword_through_pointer_at_8_or_zero': ['bb_mutant_returns_zero', 'bb_mutant_nullable_dword_minus_one_when_null',
+                                           'bb_mutant_nullable_dword_low_word'],
+    'qword_through_pointer_at_8_or_zero': ['bb_mutant_returns_zero', 'bb_mutant_nullable_qword_at_8_minus_one_when_null',
+                                           'bb_mutant_nullable_qword_at_8_low_half'],
+    'missing_or_zero_dword_through_pointer_at_8': ['bb_mutant_returns_zero', 'bb_mutant_missing_or_zero_byte',
+                                                   'bb_mutant_missing_false_when_null'],
+    'difference_of_qwords_at_0xd0_and_0xc8_through_pointer_at_8': ['bb_mutant_returns_zero', 'bb_mutant_qword_difference_reversed',
+                                                                   'bb_mutant_qword_difference_dwords'],
+    'qword_at_0x460_through_pointer_at_8': ['bb_mutant_returns_zero', 'bb_mutant_far_qword_at_0x458',
+                                            'bb_mutant_far_qword_low_half'],
+    'qword_at_8_or_0x10_nonzero': ['bb_mutant_returns_zero', 'bb_mutant_nonzero_first_only', 'bb_mutant_nonzero_low_dwords'],
+    'qword_count_of_range_at_0x10': ['bb_mutant_returns_zero', 'bb_mutant_qword_count_signed', 'bb_mutant_qword_count_bytes'],
+    'tests_bit_in_dword_array_at_0x58': ['bb_mutant_returns_zero', 'bb_mutant_bit_in_bytes', 'bb_mutant_bit_counted_from_top'],
+    'calls_own_slot_0xb0_returning_true': ['bb_mutant_returns_zero', 'bb_mutant_own_slot_0xa8_returning_true',
+                                           'bb_mutant_own_slot_0xb0_returning_its_result'],
+    'calls_slot_0x48_of_object_at_0_if_present': ['bb_mutant_does_nothing', 'bb_mutant_held_slot_0x40',
+                                                  'bb_mutant_held_slot_0x48_given_holder'],
+    'forwards_part_at_8_to_slot_0x20_of_object_at_0x38_of_second': ['bb_mutant_returns_zero', 'bb_mutant_part_at_0',
+                                                                    'bb_mutant_part_slot_0x28'],
+})
