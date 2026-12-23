@@ -1,0 +1,11 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x026f6c80,leaf_passes_zero_to_member_at_8_slot_026f6c80,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/passes_zero_to_member_at_8_slot.c,72f8e325ef38bdd2,2026-12-22
+0x026f6c90,leaf_passes_zero_to_member_at_8_slot_026f6c90,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/passes_zero_to_member_at_8_slot.c,572e11e7760056e7,2026-12-22
+0x026f6ca0,leaf_passes_zero_to_member_at_8_slot_026f6ca0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/passes_zero_to_member_at_8_slot.c,2dd64090caaf36ef,2026-12-22
+0x026f6cb0,leaf_passes_zero_to_member_at_8_slot_026f6cb0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/passes_zero_to_member_at_8_slot.c,8377120de67ae6b2,2026-12-22
+0x026f6cc0,leaf_passes_zero_to_member_at_8_slot_026f6cc0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/passes_zero_to_member_at_8_slot.c,284f82a9e4b70b75,2026-12-22
+0x026f6cd0,leaf_passes_zero_to_member_at_8_slot_026f6cd0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/passes_zero_to_member_at_8_slot.c,8377120de67ae6b2,2026-12-22
+0x026f6ce0,leaf_passes_zero_to_member_at_8_slot_026f6ce0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/passes_zero_to_member_at_8_slot.c,2dd64090caaf36ef,2026-12-22
+0x026f6cf0,leaf_passes_zero_to_member_at_8_slot_026f6cf0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/passes_zero_to_member_at_8_slot.c,284f82a9e4b70b75,2026-12-22
+0x026f6d00,leaf_passes_zero_to_member_at_8_slot_026f6d00,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/passes_zero_to_member_at_8_slot.c,72f8e325ef38bdd2,2026-12-22
+0x026f6d10,leaf_passes_zero_to_member_at_8_slot_026f6d10,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/passes_zero_to_member_at_8_slot.c,572e11e7760056e7,2026-12-22
