@@ -95,6 +95,7 @@ struct OwnerOfSizedObject {
 static_assert(offsetof(OwnerOfSizedObject, sized) == 0x28);
 
 constexpr std::size_t size_slot = 0x48;
+constexpr uint32_t answer_extra_bytes = 4;
 constexpr uint32_t size_without_object = 8;
 using SizeMethod = uint32_t (*)(void *object, uint32_t);
 
@@ -115,13 +116,15 @@ extern "C" void bb_leaf_stores_pointer_flagged_count_and_last_index(PointerFlagg
 {
     record->pointer = pointer;
     record->flagged_capacity = capacity | capacity_flag;
-    record->last_index = count - 1;
+    record->last_index = static_cast<int32_t>(static_cast<uint32_t>(count) - 1); // wraps at the lowest count
 }
 
-extern "C" void bb_leaf_resets_pending_state_unless_kept(PendingState *state, bool keep)
+// keep is a bool in its low byte only: the original tests that byte alone, so the upper bits of
+// the register are not part of it (a bool parameter would let a compiler test more of them).
+extern "C" void bb_leaf_resets_pending_state_unless_kept(PendingState *state, uint32_t keep)
 {
     state->first_value = 0;
-    if (!keep) {
+    if (static_cast<uint8_t>(keep) == 0) {
         state->pending = true;
         state->second_value = 0;
     }
@@ -155,7 +158,7 @@ extern "C" uint32_t bb_leaf_size_from_member_at_0x28_slot_0x48(const OwnerOfSize
     if (!sized)
         return size_without_object;
     uint32_t size = virtual_function<size_slot, SizeMethod>(sized)(sized, 0);
-    return size ? size + list_header_bytes : 0;
+    return size ? size + answer_extra_bytes : 0;
 }
 
 // Takes its object as void * so that the forwarded call has its own signature (musttail).
