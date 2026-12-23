@@ -2562,3 +2562,143 @@ MUTANTS.update({
                                             'bb_mutant_copies_entry_as_word', 'bb_mutant_copies_entry_to_next'],
     'dword_pairs_equal': ['bb_mutant_returns_zero', 'bb_mutant_dword_pairs_first_equal', 'bb_mutant_dword_pairs_second_equal'],
 })
+
+
+# Batch 33: guarded member calls, nullable reads, a range length and a kind test.
+FAR_MEMBER_OBJECT_SIZE = 0xa0
+
+
+def member_or_minus_one_cases(member: int):
+    def cases(address: str, value: int | None) -> list[dict]:
+        """Slot VALUE (0x18 for the fixed ones) of the object at MEMBER with that object alone (the
+        stubs compare one argument), and no object there (-1)."""
+        out = forward_pair(address, 0x18 if value is None else value, member=member, argc=1)
+        if member + 8 > PROBE_SIZE:   # a far member needs a larger object of distinct bytes
+            for n, case in enumerate(out):
+                case['buffers']['object'] = {'size': FAR_MEMBER_OBJECT_SIZE,
+                                             'bytes': probe_bytes(7 + 144 * n, FAR_MEMBER_OBJECT_SIZE)}
+        out.append(null_member_case(out[0], member))
+        for case in out:
+            case['returns'] = 'i32'
+        return out
+    return cases
+
+
+def nullable_holder_cases(returns: str, field_bytes: tuple[str, ...]):
+    def cases(address: str, value: int | None) -> list[dict]:
+        """No object (rdi 0), an object of distinct bytes with nothing at +0x18, and objects whose
+        +0x18 points at a buffer whose field (8 bytes in) holds each of FIELD_BYTES."""
+        out = []
+        none = base_case(address, 'no_object', returns)
+        none['args'] = {'rdi': '0x0', 'rax': hex(RAX_SEED)}
+        out.append(none)
+        out.append(record_case(address, 'no_target', 3, returns, {0x18: qword(0)}))
+        for n, field in enumerate(field_bytes):
+            case = record_case(address, f'target_{n}', 11 + 7 * n, returns)
+            case['buffers']['target'] = {'size': PROBE_SIZE, 'bytes': probe_bytes(60 + n)}
+            case['memory'] += [{'addr': 'buf:object+0x18', 'pointer': 'target'},
+                               {'addr': 'buf:target+0x8', 'bytes': field}]
+            out.append(case)
+        return out
+    return cases
+
+
+def qword_holder_cases(address: str, value: int | None) -> list[dict]:
+    """nullable_holder_cases, the holder's pointer aimed 8 bytes into its target (so the qword it
+    reads is the field)."""
+    out = nullable_holder_cases('i64', (qword(0x8000000000000001), qword(0x123456789abcdef0)))(address, value)
+    for case in out:
+        for entry in case['memory']:
+            if entry.get('pointer') == 'target':
+                entry['pointer'] = 'target+0x8'
+    return out
+
+
+RANGE_CHOICES = (('empty', 0x10, 0x10), ('even', 0x08, 0x20), ('odd', 0x08, 0x1f), ('one', 0x08, 0x09),
+                 ('backwards', 0x30, 0x10))
+
+
+def range_length_cases(address: str, value: int | None) -> list[dict]:
+    """Begin and end pointers into one buffer: equal, an even and an odd length, one byte, and
+    end before begin (the distance wraps)."""
+    out = []
+    for n, (case_id, begin, end) in enumerate(RANGE_CHOICES):
+        case = record_case(address, case_id, 3 + 11 * n, 'i64')
+        case['buffers']['bytes'] = {'size': PROBE_SIZE, 'bytes': probe_bytes(80 + n)}
+        case['memory'] += [{'addr': 'buf:object+0x10', 'pointer': f'bytes+0x{begin:x}'},
+                           {'addr': 'buf:object+0x18', 'pointer': f'bytes+0x{end:x}'}]
+        out.append(case)
+    return out
+
+
+CHAIN_CHOICES = (('below', 5, 6), ('equal', 6, 6), ('above', 7, 6), ('high_bit', 0x8000000000000000, 1),
+                 ('below_high_bit', 1, 0x8000000000000000))
+
+
+def chained_limit_cases(address: str, value: int | None) -> list[dict]:
+    """The value three pointers away below, equal to and above the limit, and each side with
+    bit 63 set (an unsigned compare)."""
+    out = []
+    for n, (case_id, chained, limit) in enumerate(CHAIN_CHOICES):
+        case = record_case(address, case_id, 3 + 11 * n, 'i8', {0x58: qword(limit)})
+        for k, name in enumerate(('start', 'middle', 'end')):
+            case['buffers'][name] = {'size': PROBE_SIZE, 'bytes': probe_bytes(90 + 3 * n + k)}
+        case['memory'] += [{'addr': 'buf:object+0x10', 'pointer': 'start'},
+                           {'addr': 'buf:start+0x0', 'pointer': 'middle'},
+                           {'addr': 'buf:middle+0x10', 'pointer': 'end'},
+                           {'addr': 'buf:end+0x18', 'bytes': qword(chained)}]
+        out.append(case)
+    return out
+
+
+KINDS = (0, 1, 2, 3, 4, 5, 6, 0x15, 0x80000000, 0xffffffff, 0x100000002)
+
+
+def kind_cases(address: str, value: int | None) -> list[dict]:
+    """Every kind up to 6, the mask's own value, bit 31, all bits, and a kind of 2 with a set bit
+    above the dword (only the 32-bit field counts)."""
+    return [record_case(address, f'kind_{kind:x}', 3 + n, 'i8', {0x34: qword(kind)})
+            for n, kind in enumerate(KINDS)]
+
+
+def forward_if_present_cases(address: str, value: int | None) -> list[dict]:
+    """Slot 0x10 of the object at +8 with the six arguments, and no object there (no call)."""
+    out = forward_pair(address, 0x10, member=8)
+    out.append(null_member_case(out[0], 8))
+    for case in out:
+        case['returns'] = 'void'
+    return out
+
+
+CASES.update({
+    'forwards_to_member_at_0x90_slot_0x18_or_minus_one': member_or_minus_one_cases(0x90),
+    'forwards_to_member_at_0x18_slot_0x18_or_minus_one': member_or_minus_one_cases(0x18),
+    'forwards_to_member_at_0x10_slot_or_minus_one': member_or_minus_one_cases(0x10),
+    'qword_through_pointer_at_0x18_of_nullable_object': qword_holder_cases,
+    'signed_word_through_pointer_at_0x18_or_minus_one': nullable_holder_cases('i32', ('0080', 'ff7f', '0100', 'ffff')),
+    'range_length_at_0x10_with_low_bit_or_zero': range_length_cases,
+    'chained_qword_below_limit_at_0x58': chained_limit_cases,
+    'kind_at_0x34_outside_0_2_4': kind_cases,
+    'forwards_to_member_at_8_slot_0x10_if_present': forward_if_present_cases,
+})
+
+MUTANTS.update({
+    'forwards_to_member_at_0x90_slot_0x18_or_minus_one': ['bb_mutant_returns_zero', 'bb_mutant_member_0x90_zero_without_member',
+                                                          'bb_mutant_member_0x90_slot_0x20'],
+    'forwards_to_member_at_0x18_slot_0x18_or_minus_one': ['bb_mutant_returns_zero', 'bb_mutant_member_0x18_zero_without_member',
+                                                          'bb_mutant_member_0x18_slot_0x20'],
+    # The slot 0x18 mutant is a near miss for K = 0x18 and a wrong slot for K = 0x30.
+    'forwards_to_member_at_0x10_slot_or_minus_one': ['bb_mutant_returns_zero', 'bb_mutant_member_0x10_slot_0x18_zero_without_member',
+                                                     'bb_mutant_member_0x10_slot_0x18_of_owner'],
+    'qword_through_pointer_at_0x18_of_nullable_object': ['bb_mutant_returns_zero', 'bb_mutant_nullable_qword_low_half',
+                                                         'bb_mutant_nullable_qword_minus_one_when_null'],
+    'signed_word_through_pointer_at_0x18_or_minus_one': ['bb_mutant_returns_zero', 'bb_mutant_nullable_word_unsigned',
+                                                         'bb_mutant_nullable_word_zero_when_null'],
+    'range_length_at_0x10_with_low_bit_or_zero': ['bb_mutant_returns_zero', 'bb_mutant_range_length_without_mark',
+                                                  'bb_mutant_range_length_marked_when_empty'],
+    'chained_qword_below_limit_at_0x58': ['bb_mutant_returns_zero', 'bb_mutant_chained_below_signed',
+                                          'bb_mutant_chained_at_most_limit'],
+    'kind_at_0x34_outside_0_2_4': ['bb_mutant_returns_zero', 'bb_mutant_kind_outside_0_2', 'bb_mutant_kind_outside_0_2_4_6'],
+    'forwards_to_member_at_8_slot_0x10_if_present': ['bb_mutant_does_nothing', 'bb_mutant_forward_at_8_slot_0x18',
+                                                     'bb_mutant_forward_at_8_without_second'],
+})

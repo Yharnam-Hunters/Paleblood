@@ -4209,6 +4209,94 @@ MATCHING_TEMPLATES['dword_pairs_equal'] = _batch_32_template(
     '    return left->first == right->first && left->second == right->second;\n}}\n', booleans=True)
 
 
+# Batch 33: guarded member calls, nullable reads, a range length and a kind test.
+
+MEMBER_OR_MINUS_ONE_SHARED = (STDINT + '\n#define NO_MEMBER 0xffffffffu\n\nstruct member;\n'
+                              'typedef uint32_t (*member_method)(struct member *member);\n\n'
+                              'struct member {{\n    const member_method *virtual_table;\n}};\n\n'
+                              'struct owner_of_member {{\n    uint8_t unknown_0x0[{offset}];\n    struct member *member;\n}};\n')
+MEMBER_OR_MINUS_ONE_BODY = ('    struct member *member = owner->member;\n    if (!member)\n        return NO_MEMBER;\n'
+                            '    return member->virtual_table[{slot} / sizeof(member_method)](member);\n}}\n')
+for family, offset in (('forwards_to_member_at_0x90_slot_0x18_or_minus_one', '0x90'),
+                       ('forwards_to_member_at_0x18_slot_0x18_or_minus_one', '0x18')):
+    MATCHING_TEMPLATES[family] = {
+        'header': f'// Tail-call slot 0x18 of the object at +{offset} with it alone, or return -1 without one.\n',
+        'shared': (MEMBER_OR_MINUS_ONE_SHARED.format(offset=offset).replace('{{', '{').replace('}}', '}')
+                   + '\nenum { member_slot = 0x18 };\n'),
+        'single': ('uint32_t {symbol}(const struct owner_of_member *owner)\n{{\n'
+                   + MEMBER_OR_MINUS_ONE_BODY.replace('{slot}', 'member_slot')),
+    }
+MATCHING_TEMPLATES['forwards_to_member_at_0x10_slot_or_minus_one'] = {
+    'header': '// Tail-call slot K of the object at +0x10 with it alone, or return -1 without one.\n',
+    'shared': MEMBER_OR_MINUS_ONE_SHARED.format(offset='0x10').replace('{{', '{').replace('}}', '}'),
+    'per_value': ('enum {{ slot_{name} = {value} }};\nuint32_t {symbol}(const struct owner_of_member *owner)\n{{\n'
+                  + MEMBER_OR_MINUS_ONE_BODY.replace('{slot}', 'slot_{name}')),
+}
+TEMPLATES['forwards_to_member_at_0x10_slot_or_minus_one'] = {
+    'header': ('// Guarded member calls: every member of the forwards_to_member_at_0x10_slot_or_minus_one family\n'
+               '// (symbols/families.csv) tail-calls slot K of the object at +0x10 with that object alone, and\n'
+               '// returns 0xffffffff (-1) when there is none. One replacement per K.\n'),
+    'shared': ('#include "virtual_call.h"\n\nnamespace {\nconstexpr uint32_t no_member = 0xffffffffu;\n'
+               'constexpr std::size_t member_offset = 0x10;\nusing MemberMethod = uint32_t (*)(void *member);\n}\n'),
+    'per_value': ('constexpr std::size_t slot_{name} = {value};\nextern "C" uint32_t {symbol}(const void *owner)\n{{\n'
+                  '    void *member = member_at<member_offset>(owner);\n    if (!member)\n        return no_member;\n'
+                  '    return virtual_function<slot_{name}, MemberMethod>(member)(member);\n}}\n'),
+}
+
+MATCHING_TEMPLATES['qword_through_pointer_at_0x18_of_nullable_object'] = {
+    'header': '// 0 without the object or its pointer at +0x18; else the qword that pointer points at.\n',
+    'shared': STDINT + '\nstruct qword_holder {\n    uint8_t unknown_0x0[0x18];\n    const uint64_t *value;\n};\n',
+    'single': ('uint64_t {symbol}(const struct qword_holder *holder)\n{{\n    if (!holder || !holder->value)\n'
+               '        return 0;\n    return *holder->value;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['signed_word_through_pointer_at_0x18_or_minus_one'] = {
+    'header': '// -1 without the object or its pointer at +0x18; else the signed 16-bit value at 8 of what it points at.\n',
+    'shared': (STDINT + '\nstruct signed_word_record {\n    uint8_t unknown_0x0[0x8];\n    int16_t value;\n};\n\n'
+               'struct signed_word_holder {\n    uint8_t unknown_0x0[0x18];\n    const struct signed_word_record *record;\n};\n'),
+    'single': ('int32_t {symbol}(const struct signed_word_holder *holder)\n{{\n    if (holder && holder->record)\n'
+               '        return holder->record->value;\n    return -1;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['range_length_at_0x10_with_low_bit_or_zero'] = {
+    'header': '// 0 for an empty range; else its length in bytes with bit 0 set.\n',
+    'shared': (STDINT + '\n#define LENGTH_MARK 1\n\nstruct byte_range {\n    uint8_t unknown_0x0[0x10];\n    const uint8_t *begin;\n'
+               '    const uint8_t *end;\n};\n'),
+    'single': ('uint64_t {symbol}(const struct byte_range *range)\n{{\n    if (range->begin == range->end)\n        return 0;\n'
+               '    return (uint64_t)(range->end - range->begin) | LENGTH_MARK;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['chained_qword_below_limit_at_0x58'] = {
+    'header': '// Whether the value three pointers away is below the limit at 0x58.\n',
+    'shared': ('#include <stdbool.h>\n' + STDINT + '\nstruct chain_end {\n    uint8_t unknown_0x0[0x18];\n    uint64_t value;\n};\n\n'
+               'struct chain_middle {\n    uint8_t unknown_0x0[0x10];\n    const struct chain_end *end;\n};\n\n'
+               'struct chain_start {\n    const struct chain_middle *middle;\n};\n\n'
+               'struct limited_chain {\n    uint8_t unknown_0x0[0x10];\n    const struct chain_start *start;\n'
+               '    uint8_t unknown_0x18[0x40];\n    uint64_t limit;\n};\n'),
+    'single': ('bool {symbol}(const struct limited_chain *chain)\n{{\n'
+               '    return chain->start->middle->end->value < chain->limit;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['kind_at_0x34_outside_0_2_4'] = {
+    'header': '// False for kinds 0, 2 and 4; true for every other kind.\n',
+    'shared': ('#include <stdbool.h>\n' + STDINT + '\n#define EXCLUDED_KINDS 0x15u /* kinds 0, 2 and 4 */\n'
+               '#define LAST_EXCLUDED_KIND 4u\n\nstruct kind_record {\n    uint8_t unknown_0x0[0x34];\n    uint32_t kind;\n};\n'),
+    'single': ('bool {symbol}(const struct kind_record *record)\n{{\n    uint32_t kind = record->kind;\n'
+               '    if (kind <= LAST_EXCLUDED_KIND && ((EXCLUDED_KINDS >> kind) & 1))\n        return false;\n    return true;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['forwards_to_member_at_8_slot_0x10_if_present'] = {
+    'header': '// Tail-call slot 0x10 of the object at +8 with the other arguments, if there is one.\n',
+    'shared': (STDINT + '\ntypedef void (*forwarded_method)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\n'
+               'struct forward_member {\n    const forwarded_method *virtual_table;\n};\n\n'
+               'struct owner_of_forward_member {\n    uint8_t unknown_0x0[0x8];\n    struct forward_member *member;\n};\n\n'
+               'enum { forwarded_slot = 0x10 };\n'),
+    'single': ('void {symbol}(struct owner_of_forward_member *owner, uint64_t second, uint64_t third, uint64_t fourth,\n'
+               '    uint64_t fifth, uint64_t sixth)\n{{\n    struct forward_member *member = owner->member;\n    if (member)\n'
+               '        member->virtual_table[forwarded_slot / sizeof(forwarded_method)](member, second, third, fourth, fifth, sixth);\n}}\n'),
+}
+
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
