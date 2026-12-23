@@ -979,7 +979,7 @@ MATCHING_TEMPLATES['passes_bool_to_virtual_slot'] = {
 }
 
 
-# Batch 29: stream readers, the level request and keyed-list lookups.
+# Batch 29: stream readers and the level request.
 
 MATCHING_TEMPLATES['reads_byte_from_stream_source'] = {
     'header': '// Stream read of 1 byte(s): slot 0x58 of the source at +0x10 into the value, position +1.\n',

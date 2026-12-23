@@ -1,0 +1,5 @@
+address,name,date,reviewer,verdict,notes
+0x021dbc40,leaf_forwards_bool_fourth_to_delegate_at_0x10_021dbc40,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted"
+0x02987be0,leaf_forwards_bool_fourth_to_delegate_at_0x10_02987be0,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted"
+0x02a06a80,leaf_forwards_bool_fourth_to_delegate_at_0x10_02a06a80,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted"
+0x02e17360,leaf_forwards_bool_fourth_to_delegate_at_0x10_02e17360,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted"
