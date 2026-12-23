@@ -842,3 +842,13 @@ uint64_t bb_mutant_dword_forward_error_without_target(void *self, void *target, 
         return 0x80000004u;
     return (*(bb_mutant_dword_method const *const *)target)[0x48 / sizeof(bb_mutant_dword_method)](target, value);
 }
+
+/* size_of_indexed_float_list_at_0x10 testing the first entry instead of the indexed one. */
+uint32_t bb_mutant_indexed_list_size_testing_first(const uint8_t *list, uint32_t index)
+{
+    (void)index;
+    int32_t count = bb_mutant_list_count(list);
+    if (count <= 1)
+        return (*(const float *const *)(list + 0x10))[0] == 0.0f ? 0 : 4;
+    return (uint32_t)count * 8 + 4;
+}
