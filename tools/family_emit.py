@@ -4036,7 +4036,9 @@ VERSIONED_SHARED = (STDINT + '\nenum { layout_version_3 = 3 };\n\nstruct layout_
                     'struct versioned_context {\n    uint8_t unknown_0x0[0x88];\n    const struct layout_version *layout;\n};\n')
 
 MATCHING_TEMPLATES['versioned_qword_at_0x70_or_0xb8'] = {
-    'header': '// The qword of the data at +0x10 in its version 3 layout (0xb8) or its earlier one (0x70).\n',
+    'header': ('// The qword of the data at +0x10 in its version 3 layout (0xb8) or its earlier one (0x70).\n'
+               '// The owner holds the data pointer as either layout (a union): it is read in the layout of the\n'
+               '// version, after the version test.\n'),
     'shared': (VERSIONED_SHARED + '\nstruct data_before_version_3 {\n    uint8_t unknown_0x0[0x70];\n    uint64_t value;\n};\n\n'
                'struct data_from_version_3 {\n    uint8_t unknown_0x0[0xb8];\n    uint64_t value;\n};\n\n'
                'struct versioned_data_owner {\n    uint8_t unknown_0x0[0x8];\n    const struct versioned_context *context;\n'
