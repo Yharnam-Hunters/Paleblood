@@ -979,6 +979,95 @@ MATCHING_TEMPLATES['passes_bool_to_virtual_slot'] = {
 }
 
 
+# Batch 29: stream readers, the level request and keyed-list lookups.
+
+MATCHING_TEMPLATES['reads_byte_from_stream_source'] = {
+    'header': '// Stream read of 1 byte(s): slot 0x58 of the source at +0x10 into the value, position +1.\n',
+    'shared': (STDINT + '\nstruct source;\ntypedef uint8_t (*read_method)(struct source *source);\n\n'
+               'struct source {\n    const read_method *virtual_table;\n};\n\n'
+               'struct stream_reader {\n    uint8_t unknown_0x0[0x10];\n    struct source *source;\n    uint32_t position;\n'
+               '    uint8_t unknown_0x1c[0x3c];\n    _Bool failed;\n};\n\nenum { read_slot = 0x58 };\n'),
+    'single': ('_Bool {symbol}(struct stream_reader *reader, uint8_t *value)\n{{\n'
+               '    reader->failed = 0;\n'
+               '    *value = reader->source->virtual_table[read_slot / sizeof(read_method)](reader->source);\n'
+               '    reader->position += sizeof *value;\n    return 1;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['reads_word_from_stream_source'] = {
+    'header': '// Stream read of 2 byte(s): slot 0x60 of the source at +0x10 into the value, position +2.\n',
+    'shared': (STDINT + '\nstruct source;\ntypedef uint16_t (*read_method)(struct source *source);\n\n'
+               'struct source {\n    const read_method *virtual_table;\n};\n\n'
+               'struct stream_reader {\n    uint8_t unknown_0x0[0x10];\n    struct source *source;\n    uint32_t position;\n'
+               '    uint8_t unknown_0x1c[0x3c];\n    _Bool failed;\n};\n\nenum { read_slot = 0x60 };\n'),
+    'single': ('_Bool {symbol}(struct stream_reader *reader, uint16_t *value)\n{{\n'
+               '    reader->failed = 0;\n'
+               '    *value = reader->source->virtual_table[read_slot / sizeof(read_method)](reader->source);\n'
+               '    reader->position += sizeof *value;\n    return 1;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['reads_dword_from_stream_source'] = {
+    'header': '// Stream read of 4 byte(s): slot 0x68 of the source at +0x10 into the value, position +4.\n',
+    'shared': (STDINT + '\nstruct source;\ntypedef uint32_t (*read_method)(struct source *source);\n\n'
+               'struct source {\n    const read_method *virtual_table;\n};\n\n'
+               'struct stream_reader {\n    uint8_t unknown_0x0[0x10];\n    struct source *source;\n    uint32_t position;\n'
+               '    uint8_t unknown_0x1c[0x3c];\n    _Bool failed;\n};\n\nenum { read_slot = 0x68 };\n'),
+    'single': ('_Bool {symbol}(struct stream_reader *reader, uint32_t *value)\n{{\n'
+               '    reader->failed = 0;\n'
+               '    *value = reader->source->virtual_table[read_slot / sizeof(read_method)](reader->source);\n'
+               '    reader->position += sizeof *value;\n    return 1;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['reads_qword_from_stream_source'] = {
+    'header': '// Stream read of 8 byte(s): slot 0x70 of the source at +0x10 into the value, position +8.\n',
+    'shared': (STDINT + '\nstruct source;\ntypedef uint64_t (*read_method)(struct source *source);\n\n'
+               'struct source {\n    const read_method *virtual_table;\n};\n\n'
+               'struct stream_reader {\n    uint8_t unknown_0x0[0x10];\n    struct source *source;\n    uint32_t position;\n'
+               '    uint8_t unknown_0x1c[0x3c];\n    _Bool failed;\n};\n\nenum { read_slot = 0x70 };\n'),
+    'single': ('_Bool {symbol}(struct stream_reader *reader, uint64_t *value)\n{{\n'
+               '    reader->failed = 0;\n'
+               '    *value = reader->source->virtual_table[read_slot / sizeof(read_method)](reader->source);\n'
+               '    reader->position += sizeof *value;\n    return 1;\n}}\n'),
+}
+
+TEMPLATES['requests_level_at_most_k_on_flagged_event'] = {
+    'header': ('// Level requests: every member of the requests_level_at_most_k_on_flagged_event family\n'
+               '// (symbols/families.csv) acts only when its owner is enabled (+0x68), the third argument is 0 and\n'
+               '// the event (second argument) has flag 0x10 at +0x3d: then a level at +0xc4 of at most K\n'
+               '// (unsigned) is requested, which sets the flag at +0xc0 and stores the level again (an inline\n'
+               '// setter; the original keeps the store). One replacement per K.\n'),
+    'shared': ('#include <cstddef>\n#include <cstdint>\n\nnamespace {\n\n'
+               'struct Event {\n    uint8_t unknown_0x0[0x3d];\n    uint8_t flags;\n};\n\n'
+               'constexpr uint8_t requesting_event = 0x10;\n\n'
+               'struct LevelOwner {\n    uint8_t unknown_0x0[0x68];\n    bool enabled;\n    uint8_t unknown_0x69[0x57];\n'
+               '    bool requested;\n    uint8_t unknown_0xc1[0x3];\n    uint32_t level;\n};\n'
+               'static_assert(offsetof(LevelOwner, requested) == 0xc0);\nstatic_assert(offsetof(LevelOwner, level) == 0xc4);\n\n'
+               'void request_level(LevelOwner *owner, uint32_t level)\n{\n'
+               '    owner->requested = true;\n    owner->level = level;\n}\n\n} // namespace\n'),
+    'per_value': ('constexpr uint32_t highest_level_{name} = {value};\n'
+                  'extern "C" void {symbol}(LevelOwner *owner, const Event *event, int32_t handled)\n{{\n'
+                  '    if (!owner->enabled || handled != 0 || (event->flags & requesting_event) == 0)\n        return;\n'
+                  '    const uint32_t level = owner->level;\n'
+                  '    if (level <= highest_level_{name})\n        request_level(owner, level);\n}}\n'),
+}
+MATCHING_TEMPLATES['requests_level_at_most_k_on_flagged_event'] = {
+    'header': ('// Level requests: when enabled, the third argument is 0 and the event has flag 0x10, a level of at most\n'
+               '// K is requested (the flag at +0xc0 set and the level stored again, as an inline setter does).\n'),
+    'shared': (STDINT + '\nstruct event {\n    uint8_t unknown_0x0[0x3d];\n    uint8_t flags;\n};\n\nenum { requesting_event = 0x10 };\n\n'
+               'struct level_owner {\n    uint8_t unknown_0x0[0x68];\n    _Bool enabled;\n    uint8_t unknown_0x69[0x57];\n'
+               '    _Bool requested;\n    uint8_t unknown_0xc1[0x3];\n    uint32_t level;\n};\n\n'
+               'static inline void request_level(struct level_owner *owner, uint32_t level)\n{\n'
+               '    owner->requested = 1;\n    owner->level = level;\n}\n'),
+    'per_value': ('enum {{ highest_level_{name} = {value} }};\n'
+                  'void {symbol}(struct level_owner *owner, const struct event *event, int32_t handled)\n{{\n'
+                  '    if (owner->enabled && !handled && (event->flags & requesting_event)) {{\n'
+                  '        uint32_t level = owner->level;\n'
+                  '        if (level <= highest_level_{name})\n            request_level(owner, level);\n    }}\n}}\n'),
+}
+
+
+
+
+
 def matching_suffix(family: str) -> str:
     """A matching source is C unless its template says 'suffix': '.cpp' (C++11, for a family whose
     original uses a C++ construct such as a pointer to member function)."""

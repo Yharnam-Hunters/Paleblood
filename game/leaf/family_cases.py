@@ -1882,3 +1882,84 @@ MUTANTS.update({
                                     'bb_mutant_passes_whole_third_to_slot_0x28',
                                     'bb_mutant_passes_sign_extended_flag_to_slot_0x28'],
 })
+
+
+# Families from batch 29.
+READER_SIZE = 0x60   # the reader: source pointer at 0x10, position at 0x18, error flag at 0x58
+
+
+def stream_read_cases(address: str, value: int | None) -> list[dict]:
+    """A read through the source the reader holds at +0x10: the reader's own table and the
+    source's table are different stub sets, so reading from the wrong object or slot returns
+    another value; the stubs compare the source alone (the read passes nothing else). The value
+    goes four bytes into a buffer of distinct bytes, so the store's width shows; the reader's
+    position and error flag start as distinct bytes (a wrapping position in the second reader)."""
+    out = []
+    for case_id, seed, position in (('reader_a', 7, 0x00001234), ('reader_b', 151, 0xfffffffe)):
+        case = forward_case(address, case_id, seed, 0, member=0x10, argc=1)
+        pattern = bytearray.fromhex(object_bytes(seed, READER_SIZE))
+        pattern[0x18:0x1c] = position.to_bytes(4, 'little')
+        pattern[0x58] = 0xa5
+        case['buffers']['object'] = {'size': READER_SIZE, 'bytes': pattern.hex()}
+        case['buffers']['value'] = {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 5)}
+        case['args']['rsi'] = 'buf:value+0x4'
+        case['returns'] = 'i8'
+        out.append(case)
+    return out
+
+
+LEVEL_OWNER_SIZE = 0xd0
+LEVEL_EVENT_SIZE = 0x40
+
+
+def level_request_cases(address: str, value: int | None) -> list[dict]:
+    """The level request with K = VALUE: levels K (requested), K + 1 (not), 0 and 0xffffffff (an
+    unsigned compare; a signed one requests it), and each condition failing on its own (owner
+    disabled, handled nonzero, the event without flag 0x10 but with its other bits). The owner's
+    request flag starts as 0 and its bytes are distinct; rax is scratch (void)."""
+    limit = value or 0
+    out = []
+    variants = [('level_at_limit', 1, 0, 0x10, limit), ('level_above_limit', 1, 0, 0x10, limit + 1),
+                ('level_zero', 1, 0, 0x10, 0), ('level_all_bits', 1, 0, 0x10, 0xffffffff),
+                ('disabled', 0, 0, 0x10, limit), ('handled', 1, 1, 0x10, limit),
+                ('handled_high_bits', 1, 0x80000000, 0x10, limit), ('event_without_flag', 1, 0, 0xef, limit),
+                ('event_all_flags', 1, 0, 0xff, 0)]
+    for seed, (case_id, enabled, handled, flags, level) in enumerate(variants, 31):
+        owner = bytearray.fromhex(object_bytes(seed, LEVEL_OWNER_SIZE))
+        owner[0x68] = enabled
+        owner[0xc0] = 0
+        owner[0xc4:0xc8] = level.to_bytes(4, 'little')
+        event = bytearray.fromhex(probe_bytes(seed + 1, LEVEL_EVENT_SIZE))
+        event[0x3d] = flags
+        case = base_case(address, case_id, 'void')
+        case['buffers'] = {'owner': {'size': LEVEL_OWNER_SIZE, 'bytes': owner.hex()},
+                           'event': {'size': LEVEL_EVENT_SIZE, 'bytes': event.hex()}}
+        case['args'] = {'rdi': 'buf:owner+0x0', 'rsi': 'buf:event+0x0', 'rdx': hex(0x5a5a5a5a_00000000 | handled)}
+        out.append(case)
+    return out
+
+
+STREAM_READ_MUTANTS = ['bb_mutant_does_nothing', 'bb_mutant_returns_zero',
+                       'bb_mutant_stream_read_keeps_error_flag', 'bb_mutant_stream_read_word_advancing_by_one',
+                       'bb_mutant_stream_read_dword_storing_a_word', 'bb_mutant_stream_read_qword_from_reader']
+
+CASES.update({
+    'reads_byte_from_stream_source': stream_read_cases,
+    'reads_word_from_stream_source': stream_read_cases,
+    'reads_dword_from_stream_source': stream_read_cases,
+    'reads_qword_from_stream_source': stream_read_cases,
+    'requests_level_at_most_k_on_flagged_event': level_request_cases,
+})
+
+MUTANTS.update({
+    # Each stream mutant is one width's read with one thing wrong, so it is a near miss for that
+    # width (and a wrong slot or width for the others).
+    'reads_byte_from_stream_source': STREAM_READ_MUTANTS,
+    'reads_word_from_stream_source': STREAM_READ_MUTANTS,
+    'reads_dword_from_stream_source': STREAM_READ_MUTANTS,
+    'reads_qword_from_stream_source': STREAM_READ_MUTANTS,
+    # K = 3 with one rule wrong: a near miss for the members with K = 3, a wrong K for the others
+    # (verify adds the neighbouring K too).
+    'requests_level_at_most_k_on_flagged_event': ['bb_mutant_does_nothing', 'bb_mutant_requests_level_signed',
+                                                  'bb_mutant_requests_level_ignoring_handled'],
+})

@@ -567,3 +567,63 @@ __attribute__((naked)) void bb_mutant_passes_sign_extended_flag_to_slot_0x28(voi
 {
     __asm__("movsbl %dl, %edx\n\tmovq (%rdi), %rax\n\tjmpq *0x28(%rax)");
 }
+
+/* Stream reads (reads_*_from_stream_source): one width's read with one rule wrong. The reader
+   holds its source at +0x10, its position at +0x18 and its error flag at +0x58. */
+typedef uint64_t (*bb_mutant_read_method)(void *source);
+
+static uint64_t bb_mutant_read_slot(void *object, unsigned slot)
+{
+    bb_mutant_read_method const *table = *(bb_mutant_read_method const *const *)object;
+    return table[slot / sizeof(bb_mutant_read_method)](object);
+}
+
+/* The byte read without clearing the error flag. */
+uint8_t bb_mutant_stream_read_keeps_error_flag(uint8_t *reader, uint8_t *value)
+{
+    *value = (uint8_t)bb_mutant_read_slot(*(void **)(reader + 0x10), 0x58);
+    *(uint32_t *)(reader + 0x18) += 1;
+    return 1;
+}
+
+/* The word read moving the position on by one. */
+uint8_t bb_mutant_stream_read_word_advancing_by_one(uint8_t *reader, uint16_t *value)
+{
+    reader[0x58] = 0;
+    *value = (uint16_t)bb_mutant_read_slot(*(void **)(reader + 0x10), 0x60);
+    *(uint32_t *)(reader + 0x18) += 1;
+    return 1;
+}
+
+/* The dword read storing only two bytes. */
+uint8_t bb_mutant_stream_read_dword_storing_a_word(uint8_t *reader, uint16_t *value)
+{
+    reader[0x58] = 0;
+    *value = (uint16_t)bb_mutant_read_slot(*(void **)(reader + 0x10), 0x68);
+    *(uint32_t *)(reader + 0x18) += 4;
+    return 1;
+}
+
+/* The qword read through the reader's own table instead of the source's. */
+uint8_t bb_mutant_stream_read_qword_from_reader(uint8_t *reader, uint64_t *value)
+{
+    reader[0x58] = 0;
+    *value = bb_mutant_read_slot(reader, 0x70);
+    *(uint32_t *)(reader + 0x18) += 8;
+    return 1;
+}
+
+/* requests_level_at_most_k_on_flagged_event with K = 3 and a signed level compare. */
+void bb_mutant_requests_level_signed(uint8_t *owner, const uint8_t *event, int32_t handled)
+{
+    if (owner[0x68] && !handled && (event[0x3d] & 0x10) && *(int32_t *)(owner + 0xc4) <= 3)
+        owner[0xc0] = 1;
+}
+
+/* requests_level_at_most_k_on_flagged_event with K = 3, requesting even when handled. */
+void bb_mutant_requests_level_ignoring_handled(uint8_t *owner, const uint8_t *event, int32_t handled)
+{
+    (void)handled;
+    if (owner[0x68] && (event[0x3d] & 0x10) && *(uint32_t *)(owner + 0xc4) <= 3)
+        owner[0xc0] = 1;
+}
