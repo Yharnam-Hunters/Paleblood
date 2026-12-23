@@ -979,6 +979,95 @@ MATCHING_TEMPLATES['passes_bool_to_virtual_slot'] = {
 }
 
 
+# Batch 29: stream readers and the level request.
+
+MATCHING_TEMPLATES['reads_byte_from_stream_source'] = {
+    'header': '// Stream read of 1 byte(s): slot 0x58 of the source at +0x10 into the value, position +1.\n',
+    'shared': (STDINT + '\nstruct source;\ntypedef uint8_t (*read_method)(struct source *source);\n\n'
+               'struct source {\n    const read_method *virtual_table;\n};\n\n'
+               'struct stream_reader {\n    uint8_t unknown_0x0[0x10];\n    struct source *source;\n    uint32_t position;\n'
+               '    uint8_t unknown_0x1c[0x3c];\n    _Bool failed;\n};\n\nenum { read_slot = 0x58 };\n'),
+    'single': ('_Bool {symbol}(struct stream_reader *reader, uint8_t *value)\n{{\n'
+               '    reader->failed = 0;\n'
+               '    *value = reader->source->virtual_table[read_slot / sizeof(read_method)](reader->source);\n'
+               '    reader->position += sizeof *value;\n    return 1;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['reads_word_from_stream_source'] = {
+    'header': '// Stream read of 2 byte(s): slot 0x60 of the source at +0x10 into the value, position +2.\n',
+    'shared': (STDINT + '\nstruct source;\ntypedef uint16_t (*read_method)(struct source *source);\n\n'
+               'struct source {\n    const read_method *virtual_table;\n};\n\n'
+               'struct stream_reader {\n    uint8_t unknown_0x0[0x10];\n    struct source *source;\n    uint32_t position;\n'
+               '    uint8_t unknown_0x1c[0x3c];\n    _Bool failed;\n};\n\nenum { read_slot = 0x60 };\n'),
+    'single': ('_Bool {symbol}(struct stream_reader *reader, uint16_t *value)\n{{\n'
+               '    reader->failed = 0;\n'
+               '    *value = reader->source->virtual_table[read_slot / sizeof(read_method)](reader->source);\n'
+               '    reader->position += sizeof *value;\n    return 1;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['reads_dword_from_stream_source'] = {
+    'header': '// Stream read of 4 byte(s): slot 0x68 of the source at +0x10 into the value, position +4.\n',
+    'shared': (STDINT + '\nstruct source;\ntypedef uint32_t (*read_method)(struct source *source);\n\n'
+               'struct source {\n    const read_method *virtual_table;\n};\n\n'
+               'struct stream_reader {\n    uint8_t unknown_0x0[0x10];\n    struct source *source;\n    uint32_t position;\n'
+               '    uint8_t unknown_0x1c[0x3c];\n    _Bool failed;\n};\n\nenum { read_slot = 0x68 };\n'),
+    'single': ('_Bool {symbol}(struct stream_reader *reader, uint32_t *value)\n{{\n'
+               '    reader->failed = 0;\n'
+               '    *value = reader->source->virtual_table[read_slot / sizeof(read_method)](reader->source);\n'
+               '    reader->position += sizeof *value;\n    return 1;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['reads_qword_from_stream_source'] = {
+    'header': '// Stream read of 8 byte(s): slot 0x70 of the source at +0x10 into the value, position +8.\n',
+    'shared': (STDINT + '\nstruct source;\ntypedef uint64_t (*read_method)(struct source *source);\n\n'
+               'struct source {\n    const read_method *virtual_table;\n};\n\n'
+               'struct stream_reader {\n    uint8_t unknown_0x0[0x10];\n    struct source *source;\n    uint32_t position;\n'
+               '    uint8_t unknown_0x1c[0x3c];\n    _Bool failed;\n};\n\nenum { read_slot = 0x70 };\n'),
+    'single': ('_Bool {symbol}(struct stream_reader *reader, uint64_t *value)\n{{\n'
+               '    reader->failed = 0;\n'
+               '    *value = reader->source->virtual_table[read_slot / sizeof(read_method)](reader->source);\n'
+               '    reader->position += sizeof *value;\n    return 1;\n}}\n'),
+}
+
+TEMPLATES['requests_level_at_most_k_on_flagged_event'] = {
+    'header': ('// Level requests: every member of the requests_level_at_most_k_on_flagged_event family\n'
+               '// (symbols/families.csv) acts only when its owner is enabled (+0x68), the third argument is 0 and\n'
+               '// the event (second argument) has flag 0x10 at +0x3d: then a level at +0xc4 of at most K\n'
+               '// (unsigned) is requested, which sets the flag at +0xc0 and stores the level again (an inline\n'
+               '// setter; the original keeps the store). One replacement per K.\n'),
+    'shared': ('#include <cstddef>\n#include <cstdint>\n\nnamespace {\n\n'
+               'struct Event {\n    uint8_t unknown_0x0[0x3d];\n    uint8_t flags;\n};\n\n'
+               'constexpr uint8_t requesting_event = 0x10;\n\n'
+               'struct LevelOwner {\n    uint8_t unknown_0x0[0x68];\n    bool enabled;\n    uint8_t unknown_0x69[0x57];\n'
+               '    bool requested;\n    uint8_t unknown_0xc1[0x3];\n    uint32_t level;\n};\n'
+               'static_assert(offsetof(LevelOwner, requested) == 0xc0);\nstatic_assert(offsetof(LevelOwner, level) == 0xc4);\n\n'
+               'void request_level(LevelOwner *owner, uint32_t level)\n{\n'
+               '    owner->requested = true;\n    owner->level = level;\n}\n\n} // namespace\n'),
+    'per_value': ('constexpr uint32_t highest_level_{name} = {value};\n'
+                  'extern "C" void {symbol}(LevelOwner *owner, const Event *event, int32_t handled)\n{{\n'
+                  '    if (!owner->enabled || handled != 0 || (event->flags & requesting_event) == 0)\n        return;\n'
+                  '    const uint32_t level = owner->level;\n'
+                  '    if (level <= highest_level_{name})\n        request_level(owner, level);\n}}\n'),
+}
+MATCHING_TEMPLATES['requests_level_at_most_k_on_flagged_event'] = {
+    'header': ('// Level requests: when enabled, the third argument is 0 and the event has flag 0x10, a level of at most\n'
+               '// K is requested (the flag at +0xc0 set and the level stored again, as an inline setter does).\n'),
+    'shared': (STDINT + '\nstruct event {\n    uint8_t unknown_0x0[0x3d];\n    uint8_t flags;\n};\n\nenum { requesting_event = 0x10 };\n\n'
+               'struct level_owner {\n    uint8_t unknown_0x0[0x68];\n    _Bool enabled;\n    uint8_t unknown_0x69[0x57];\n'
+               '    _Bool requested;\n    uint8_t unknown_0xc1[0x3];\n    uint32_t level;\n};\n\n'
+               'static inline void request_level(struct level_owner *owner, uint32_t level)\n{\n'
+               '    owner->requested = 1;\n    owner->level = level;\n}\n'),
+    'per_value': ('enum {{ highest_level_{name} = {value} }};\n'
+                  'void {symbol}(struct level_owner *owner, const struct event *event, int32_t handled)\n{{\n'
+                  '    if (owner->enabled && !handled && (event->flags & requesting_event)) {{\n'
+                  '        uint32_t level = owner->level;\n'
+                  '        if (level <= highest_level_{name})\n            request_level(owner, level);\n    }}\n}}\n'),
+}
+
+
+
+
+
 def matching_suffix(family: str) -> str:
     """A matching source is C unless its template says 'suffix': '.cpp' (C++11, for a family whose
     original uses a C++ construct such as a pointer to member function)."""
@@ -3746,6 +3835,94 @@ MATCHING_TEMPLATES['rekeys_entry_in_sorted_list_at_0x30'] = {
                '        if (!at->next) {{\n            at->next = node;\n            node->previous = at;\n            return;\n        }}\n'
                '    }}\n}}\n'),
 }
+
+
+# Batch 29: more delegate calls (game/leaf/delegate_calls.cpp).
+MATCHING_TEMPLATES['calls_delegate_with_qword_at_0x20'] = {
+    'header': '// Delegate calls: when the delegate at +8 is bound, call it with the qword at +0x20.\n',
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t context',
+                                   '    char unknown_0x0[0x8];\n    Delegate delegate;\n    uint64_t context;\n'),
+    'single': ('extern "C" void {symbol}(const Record *record)\n{{\n'
+               '    if (bound(record->delegate))\n'
+               '        (record->delegate.object->*record->delegate.handler)(record->context);\n}}\n'),
+}
+MATCHING_TEMPLATES['forwards_to_bound_delegate_at_8'] = {
+    'header': '// Delegate calls: when the delegate at +8 is bound, tail-call it with the other arguments.\n',
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t second, uint64_t third', '    char unknown_0x0[0x8];\n    Delegate delegate;\n'),
+    'single': ('extern "C" void {symbol}(const Record *record, uint64_t second, uint64_t third)\n{{\n'
+               '    if (bound(record->delegate))\n'
+               '        (record->delegate.object->*record->delegate.handler)(second, third);\n}}\n'),
+}
+MATCHING_TEMPLATES['forwards_to_flagged_delegate_at_0x10'] = {
+    'header': '// Delegate calls: when the flag 0x40 at +0xb is set, tail-call the delegate at +0x10 with the other arguments.\n',
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t second, uint64_t third',
+                                   '    char unknown_0x0[0xb];\n    uint8_t flags;\n    char unknown_0xc[0x4];\n    Delegate delegate;\n')
+              + '\nenum { record_call_flag = 0x40 };\n',
+    'single': ('extern "C" void {symbol}(const Record *record, uint64_t second, uint64_t third)\n{{\n'
+               '    if (record->flags & record_call_flag)\n'
+               '        (record->delegate.object->*record->delegate.handler)(second, third);\n}}\n'),
+}
+MATCHING_TEMPLATES['forwards_to_delegate_at_8'] = {
+    'header': ('// Delegate calls: tail-call the delegate at +8 with the other arguments. The target is held in rcx, so the\n'
+               '// handler takes at most two arguments besides its object.\n'),
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t second, uint64_t third', '    char unknown_0x0[0x8];\n    Delegate delegate;\n', returns='uint64_t'),
+    'single': ('extern "C" uint64_t {symbol}(const Record *record, uint64_t second, uint64_t third)\n{{\n'
+               '    return (record->delegate.object->*record->delegate.handler)(second, third);\n}}\n'),
+}
+MATCHING_TEMPLATES['returns_delegate_at_0x18_with_dword_at_0x40_or_zero'] = {
+    'header': ('// Delegate calls: when the delegate at +0x18 has a handler, return what it gives for the second argument and\n'
+               '// the dword at +0x40; 0 without a handler.\n'),
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t value, uint32_t context',
+                                   '    char unknown_0x0[0x18];\n    Delegate delegate;\n    char unknown_0x30[0x10];\n    uint32_t context;\n',
+                                   returns='uint64_t'),
+    'single': ('extern "C" uint64_t {symbol}(const Record *record, uint64_t value)\n{{\n'
+               '    if (!record->delegate.handler)\n        return 0;\n'
+               '    return (record->delegate.object->*record->delegate.handler)(value, record->context);\n}}\n'),
+}
+MATCHING_TEMPLATES['calls_delegate_at_0x18_with_qword_at_0x40'] = {
+    'header': '// Delegate calls: when the delegate at +0x18 has a handler, call it with the second argument and the qword at +0x40.\n',
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t value, uint64_t context',
+                                   '    char unknown_0x0[0x18];\n    Delegate delegate;\n    char unknown_0x30[0x10];\n    uint64_t context;\n'),
+    'single': ('extern "C" void {symbol}(const Record *record, uint64_t value)\n{{\n'
+               '    if (record->delegate.handler)\n'
+               '        (record->delegate.object->*record->delegate.handler)(value, record->context);\n}}\n'),
+}
+MATCHING_TEMPLATES['calls_delegate_at_0x18_with_dwords_at_0x40_and_0x44'] = {
+    'header': ('// Delegate calls: when the delegate at +0x18 has a handler, call it with the second argument and the dwords\n'
+               '// at +0x40 and +0x44.\n'),
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t value, uint32_t first, uint32_t second',
+                                   '    char unknown_0x0[0x18];\n    Delegate delegate;\n    char unknown_0x30[0x10];\n'
+                                   '    uint32_t first;\n    uint32_t second;\n'),
+    'single': ('extern "C" void {symbol}(const Record *record, uint64_t value)\n{{\n'
+               '    if (record->delegate.handler)\n'
+               '        (record->delegate.object->*record->delegate.handler)(value, record->first, record->second);\n}}\n'),
+}
+MATCHING_TEMPLATES['forwards_bool_fourth_to_delegate_at_0x10'] = {
+    'header': ('// Delegate calls: tail-call the delegate at +0x10 with the other arguments, the fourth a bool. The target is\n'
+               '// held in r8, so the handler takes three arguments besides its object.\n'),
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t second, uint64_t third, bool fourth', '    char unknown_0x0[0x10];\n    Delegate delegate;\n',
+                                   returns='uint64_t'),
+    'single': ('extern "C" uint64_t {symbol}(const Record *record, uint64_t second, uint64_t third, bool fourth)\n{{\n'
+               '    return (record->delegate.object->*record->delegate.handler)(second, third, fourth);\n}}\n'),
+}
+MATCHING_TEMPLATES['forwards_three_arguments_to_delegate_at_0x10'] = {
+    'header': ('// Delegate calls: tail-call the delegate at +0x10 with the other arguments. The target is held in r8, so the\n'
+               '// handler takes three arguments besides its object.\n'),
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t second, uint64_t third, uint64_t fourth', '    char unknown_0x0[0x10];\n    Delegate delegate;\n',
+                                   returns='uint64_t'),
+    'single': ('extern "C" uint64_t {symbol}(const Record *record, uint64_t second, uint64_t third, uint64_t fourth)\n{{\n'
+               '    return (record->delegate.object->*record->delegate.handler)(second, third, fourth);\n}}\n'),
+}
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])

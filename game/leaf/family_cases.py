@@ -1132,6 +1132,17 @@ DELEGATE_LAYOUTS = {
     'forwards_to_delegate_at_0x18': {'object': 24, 'method': 32, 'passes': ('second', 'third'), 'compare': [0, 1, 2, 4, 5]},
     'forwards_to_delegate_at_0x20': {'object': 32, 'method': 40, 'passes': ('second', 'third'), 'compare': [0, 1, 2, 4, 5]},
     'calls_delegate_at_0x50_when_argument_flagged': {'object': 80, 'method': 88, 'value': 104, 'guard': ('argument_flag', 61, 16), 'passes': ('value', 'third'), 'compare': [0, 1, 4, 5]},
+    # Batch 29 (game/leaf/delegate_calls.cpp). result_or_zero: a guard exit returns 0, so every path
+    # compares rax.
+    'calls_delegate_with_qword_at_0x20': {'object': 8, 'method': 16, 'value': 32, 'guard': 'method_object', 'passes': ('value', 'third'), 'compare': [0, 1, 4, 5]},
+    'forwards_to_bound_delegate_at_8': {'object': 8, 'method': 16, 'guard': 'method_object', 'passes': ('second', 'third'), 'compare': [0, 1, 2, 4, 5]},
+    'forwards_to_flagged_delegate_at_0x10': {'object': 16, 'method': 24, 'guard': ('record_flag', 11, 64), 'passes': ('second', 'third'), 'compare': [0, 1, 2, 4, 5]},
+    'forwards_to_delegate_at_8': {'object': 8, 'method': 16, 'passes': ('second', 'third'), 'compare': [0, 1, 2, 4, 5]},
+    'returns_delegate_at_0x18_with_dword_at_0x40_or_zero': {'object': 24, 'method': 32, 'value': 64, 'guard': 'method', 'result_or_zero': True, 'passes': ('second', 'value'), 'compare': [0, 1, 2, 4, 5]},
+    'calls_delegate_at_0x18_with_qword_at_0x40': {'object': 24, 'method': 32, 'value': 64, 'guard': 'method', 'passes': ('second', 'value'), 'compare': [0, 1, 2, 4, 5]},
+    'calls_delegate_at_0x18_with_dwords_at_0x40_and_0x44': {'object': 24, 'method': 32, 'value': 64, 'guard': 'method', 'passes': ('second', 'value', 'value'), 'compare': [0, 1, 2, 3, 5]},
+    'forwards_bool_fourth_to_delegate_at_0x10': {'object': 16, 'method': 24, 'passes': ('second', 'third', 'fourth'), 'compare': [0, 1, 2, 3, 5]},
+    'forwards_three_arguments_to_delegate_at_0x10': {'object': 16, 'method': 24, 'passes': ('second', 'third', 'fourth'), 'compare': [0, 1, 2, 3, 5]},
 }
 
 
@@ -1178,7 +1189,8 @@ def delegate_case(address: str, family: str, case_id: str, seed: int, path: str)
     stub's rax on (i64)."""
     layout = DELEGATE_LAYOUTS[family]
     calls = path in ('virtual', 'direct')
-    case = base_case(address, case_id, 'i64' if calls and 'guard' not in layout else 'void')
+    returns_result = (calls and 'guard' not in layout) or layout.get('result_or_zero', False)
+    case = base_case(address, case_id, 'i64' if returns_result else 'void')
     record = bytearray.fromhex(probe_bytes(seed, DELEGATE_RECORD_SIZE))
     obj, method = layout['object'], layout['method']
     record[obj:obj + 8] = bytes(8)
@@ -1881,4 +1893,123 @@ MUTANTS.update({
     'passes_bool_to_virtual_slot': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero',
                                     'bb_mutant_passes_whole_third_to_slot_0x28',
                                     'bb_mutant_passes_sign_extended_flag_to_slot_0x28'],
+})
+
+
+# Families from batch 29.
+READER_SIZE = 0x60   # the reader: source pointer at 0x10, position at 0x18, error flag at 0x58
+
+
+def stream_read_cases(address: str, value: int | None) -> list[dict]:
+    """A read through the source the reader holds at +0x10: the reader's own table and the
+    source's table are different stub sets, so reading from the wrong object or slot returns
+    another value; the stubs compare the source alone (the read passes nothing else). The value
+    goes four bytes into a buffer of distinct bytes, so the store's width shows; the reader's
+    position and error flag start as distinct bytes (a wrapping position in the second reader)."""
+    out = []
+    for case_id, seed, position in (('reader_a', 7, 0x00001234), ('reader_b', 151, 0xfffffffe)):
+        case = forward_case(address, case_id, seed, 0, member=0x10, argc=1)
+        pattern = bytearray.fromhex(object_bytes(seed, READER_SIZE))
+        pattern[0x18:0x1c] = position.to_bytes(4, 'little')
+        pattern[0x58] = 0xa5
+        case['buffers']['object'] = {'size': READER_SIZE, 'bytes': pattern.hex()}
+        case['buffers']['value'] = {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 5)}
+        case['args']['rsi'] = 'buf:value+0x4'
+        case['returns'] = 'i8'
+        out.append(case)
+    return out
+
+
+LEVEL_OWNER_SIZE = 0xd0
+LEVEL_EVENT_SIZE = 0x40
+
+
+def level_request_cases(address: str, value: int | None) -> list[dict]:
+    """The level request with K = VALUE: levels K (requested), K + 1 (not), 0 and 0xffffffff (an
+    unsigned compare; a signed one requests it), and each condition failing on its own (owner
+    disabled, handled nonzero, the event without flag 0x10 but with its other bits). The owner's
+    request flag starts as 0 and its bytes are distinct; rax is scratch (void)."""
+    limit = value or 0
+    out = []
+    variants = [('level_at_limit', 1, 0, 0x10, limit), ('level_above_limit', 1, 0, 0x10, limit + 1),
+                ('level_zero', 1, 0, 0x10, 0), ('level_all_bits', 1, 0, 0x10, 0xffffffff),
+                ('disabled', 0, 0, 0x10, limit), ('handled', 1, 1, 0x10, limit),
+                ('handled_high_bits', 1, 0x80000000, 0x10, limit), ('event_without_flag', 1, 0, 0xef, limit),
+                ('event_all_flags', 1, 0, 0xff, 0)]
+    for seed, (case_id, enabled, handled, flags, level) in enumerate(variants, 31):
+        owner = bytearray.fromhex(object_bytes(seed, LEVEL_OWNER_SIZE))
+        owner[0x68] = enabled
+        owner[0xc0] = 0
+        owner[0xc4:0xc8] = level.to_bytes(4, 'little')
+        event = bytearray.fromhex(probe_bytes(seed + 1, LEVEL_EVENT_SIZE))
+        event[0x3d] = flags
+        case = base_case(address, case_id, 'void')
+        case['buffers'] = {'owner': {'size': LEVEL_OWNER_SIZE, 'bytes': owner.hex()},
+                           'event': {'size': LEVEL_EVENT_SIZE, 'bytes': event.hex()}}
+        case['args'] = {'rdi': 'buf:owner+0x0', 'rsi': 'buf:event+0x0', 'rdx': hex(0x5a5a5a5a_00000000 | handled)}
+        out.append(case)
+    return out
+
+
+STREAM_READ_MUTANTS = ['bb_mutant_does_nothing', 'bb_mutant_returns_zero',
+                       'bb_mutant_stream_read_keeps_error_flag', 'bb_mutant_stream_read_word_advancing_by_one',
+                       'bb_mutant_stream_read_dword_storing_a_word', 'bb_mutant_stream_read_qword_from_reader']
+
+CASES.update({
+    'reads_byte_from_stream_source': stream_read_cases,
+    'reads_word_from_stream_source': stream_read_cases,
+    'reads_dword_from_stream_source': stream_read_cases,
+    'reads_qword_from_stream_source': stream_read_cases,
+    'requests_level_at_most_k_on_flagged_event': level_request_cases,
+})
+
+MUTANTS.update({
+    # Each stream mutant is one width's read with one thing wrong, so it is a near miss for that
+    # width (and a wrong slot or width for the others).
+    'reads_byte_from_stream_source': STREAM_READ_MUTANTS,
+    'reads_word_from_stream_source': STREAM_READ_MUTANTS,
+    'reads_dword_from_stream_source': STREAM_READ_MUTANTS,
+    'reads_qword_from_stream_source': STREAM_READ_MUTANTS,
+    # K = 3 with one rule wrong: a near miss for the members with K = 3, a wrong K for the others
+    # (verify adds the neighbouring K too).
+    'requests_level_at_most_k_on_flagged_event': ['bb_mutant_does_nothing', 'bb_mutant_requests_level_signed',
+                                                  'bb_mutant_requests_level_ignoring_handled'],
+})
+
+
+# Batch 29 delegate calls.
+def bool_fourth_delegate_cases(address: str, value: int | None) -> list[dict]:
+    """delegate_cases, plus fourth arguments whose low byte is 0x80, 0xff and 0 under nonzero upper
+    bits: the stubs compare rcx whole, so only a zero extension of cl passes."""
+    out = delegate_cases(address, 'forwards_bool_fourth_to_delegate_at_0x10')
+    for case_id, fourth in BOOL_THIRD_ARGUMENTS:
+        case = copy.deepcopy(out[0])
+        case['id'] = case_id
+        case['args']['rcx'] = hex(fourth)
+        out.append(case)
+    return out
+
+
+BATCH_29_DELEGATES = ('calls_delegate_with_qword_at_0x20', 'forwards_to_bound_delegate_at_8',
+                      'forwards_to_flagged_delegate_at_0x10', 'forwards_to_delegate_at_8',
+                      'returns_delegate_at_0x18_with_dword_at_0x40_or_zero', 'calls_delegate_at_0x18_with_qword_at_0x40',
+                      'calls_delegate_at_0x18_with_dwords_at_0x40_and_0x44', 'forwards_three_arguments_to_delegate_at_0x10')
+for family in BATCH_29_DELEGATES:
+    CASES[family] = (lambda name: lambda address, value: delegate_cases(address, name))(family)
+CASES['forwards_bool_fourth_to_delegate_at_0x10'] = bool_fourth_delegate_cases
+
+MUTANTS.update({
+    # The called-directly mutants skip the virtual dispatch at the family's own offsets (the
+    # virtual cases tell them apart). On a plain forwarder that mutant jumps to the slot offset
+    # itself and faults, so the forwarders get one that dispatches correctly but passes 0 as the
+    # second argument.
+    'calls_delegate_with_qword_at_0x20': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_delegate_0x8_0x10_called_directly'],
+    'forwards_to_bound_delegate_at_8': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_delegate_0x8_0x10_without_second'],
+    'forwards_to_flagged_delegate_at_0x10': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_delegate_0x10_0x18_without_second'],
+    'forwards_to_delegate_at_8': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_delegate_0x8_0x10_without_second'],
+    'returns_delegate_at_0x18_with_dword_at_0x40_or_zero': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_delegate_0x18_0x20_called_directly'],
+    'calls_delegate_at_0x18_with_qword_at_0x40': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_delegate_0x18_0x20_called_directly'],
+    'calls_delegate_at_0x18_with_dwords_at_0x40_and_0x44': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_delegate_0x18_0x20_called_directly'],
+    'forwards_bool_fourth_to_delegate_at_0x10': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_delegate_0x10_0x18_called_directly'],
+    'forwards_three_arguments_to_delegate_at_0x10': ['bb_mutant_does_nothing', 'bb_mutant_returns_zero', 'bb_mutant_delegate_0x10_0x18_without_second'],
 })
