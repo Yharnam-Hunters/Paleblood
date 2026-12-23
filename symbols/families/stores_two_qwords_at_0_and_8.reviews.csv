@@ -1,0 +1,7 @@
+address,name,date,reviewer,verdict,notes
+0x014b4f60,leaf_stores_two_qwords_at_0_and_8_014b4f60,2026-12-22,independent AI review session,approved,"batch 34: byte-exact, edge cases cover every path, all mutants killed, readable; re-check of 6425d6cb approved"
+0x01798830,leaf_stores_two_qwords_at_0_and_8_01798830,2026-12-22,independent AI review session,approved,"batch 34: byte-exact, edge cases cover every path, all mutants killed, readable; re-check of 6425d6cb approved"
+0x024df530,leaf_stores_two_qwords_at_0_and_8_024df530,2026-12-22,independent AI review session,approved,"batch 34: byte-exact, edge cases cover every path, all mutants killed, readable; re-check of 6425d6cb approved"
+0x024df5a0,leaf_stores_two_qwords_at_0_and_8_024df5a0,2026-12-22,independent AI review session,approved,"batch 34: byte-exact, edge cases cover every path, all mutants killed, readable; re-check of 6425d6cb approved"
+0x02e34650,leaf_stores_two_qwords_at_0_and_8_02e34650,2026-12-22,independent AI review session,approved,"batch 34: byte-exact, edge cases cover every path, all mutants killed, readable; re-check of 6425d6cb approved"
+0x02e34660,leaf_stores_two_qwords_at_0_and_8_02e34660,2026-12-22,independent AI review session,approved,"batch 34: byte-exact, edge cases cover every path, all mutants killed, readable; re-check of 6425d6cb approved"
