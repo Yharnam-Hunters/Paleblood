@@ -210,9 +210,12 @@ extern "C" void bb_leaf_sets_bit_0_of_dword_from_flag(uint32_t *bits, uint32_t f
     *bits = with_flag_bit(*bits, flag, flag_bit_0);
 }
 
+// Stepped as an address, so a position that is null or past its array still moves (and wraps) as
+// in the original.
 extern "C" QwordCursor *bb_leaf_advances_qword_pointer_at_0x18_returning_self(QwordCursor *cursor)
 {
-    ++cursor->position;
+    uintptr_t position = reinterpret_cast<uintptr_t>(cursor->position) + sizeof(uint64_t);
+    cursor->position = reinterpret_cast<uint64_t *>(position);
     return cursor;
 }
 
