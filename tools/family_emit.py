@@ -5173,6 +5173,74 @@ MATCHING_TEMPLATES['wide_text_of_small_buffer_at_0x928'] = _batch_32_template(
     'const uint16_t *{symbol}(const struct wide_string_holder *holder)\n{{\n'
     '    return holder->name.capacity >= inline_capacity ? holder->name.buffer.heap : holder->name.buffer.text;\n}}\n')
 
+# Batch 41: flags and small fields stored in a dword's bits, notifications of a held object, a small-buffer text, record copies.
+
+
+def _flag_bit_template(bit, inverted=False):
+    flip = ' ^ (1u << flag_bit)' if inverted else ''
+    return _batch_32_template(
+        f'// Store the flag in bit {bit} of the dword, keeping the other bits' + (', then invert that bit.' if inverted else '.'),
+        f'\nenum {{ flag_bit = {bit} }};\n',
+        'void {symbol}(uint32_t *bits, bool flag)\n{{\n'
+        f'    *bits = ((*bits & ~(1u << flag_bit)) | ((uint32_t)flag << flag_bit)){flip};\n' '}}\n',
+        booleans=True)
+
+
+for _bit in (24, 28, 30, 16, 17, 20, 7, 3, 4):
+    MATCHING_TEMPLATES[f'stores_flag_in_bit_{_bit}_of_first_dword'] = _flag_bit_template(_bit)
+MATCHING_TEMPLATES['stores_inverted_flag_in_bit_20_of_first_dword'] = _flag_bit_template(20, inverted=True)
+
+
+def _field_bits_template(shift, width):
+    return _batch_32_template(
+        f'// Store the low {width} bit(s) of the value at bit {shift} of the dword, keeping the other bits.',
+        f'\nenum {{ field_shift = {shift}, field_mask = 0x{(1 << width) - 1:x} }};\n',
+        'void {symbol}(uint32_t *bits, uint32_t value)\n{{\n'
+        '    *bits = (*bits & ~((uint32_t)field_mask << field_shift)) | ((value & field_mask) << field_shift);\n}}\n')
+
+
+MATCHING_TEMPLATES['stores_low_bit_in_bit_19_of_first_dword'] = _field_bits_template(19, 1)
+MATCHING_TEMPLATES['stores_low_three_bits_at_bit_8_of_first_dword'] = _field_bits_template(8, 3)
+MATCHING_TEMPLATES['stores_low_three_bits_at_bit_12_of_first_dword'] = _field_bits_template(12, 3)
+
+
+def _notify_third_template(slot):
+    return _batch_32_template(
+        f'// When the third argument holds an object at 0x10, call its slot 0x{slot:x}.',
+        '\nstruct notified;\ntypedef void (*notify_method)(struct notified *object);\n\n'
+        'struct notified {\n    const notify_method *virtual_table;\n};\n\n'
+        'struct notified_holder {\n    uint8_t unknown_0x0[0x10];\n    struct notified *object;\n};\n\n'
+        f'enum {{ notify_slot = 0x{slot:x} }};\n',
+        'void {symbol}(void *first, void *second, const struct notified_holder *holder)\n{{\n'
+        '    if (holder && holder->object)\n'
+        '        holder->object->virtual_table[notify_slot / sizeof(notify_method)](holder->object);\n}}\n')
+
+
+MATCHING_TEMPLATES['calls_slot_0x70_of_object_at_0x10_of_third_when_both_set'] = _notify_third_template(0x70)
+MATCHING_TEMPLATES['calls_slot_0x68_of_object_at_0x10_of_third_when_both_set'] = _notify_third_template(0x68)
+
+MATCHING_TEMPLATES['wide_text_of_small_buffer_at_0x508'] = _batch_32_template(
+    '// The text of the 16-bit string at 0x508: inline while its capacity is under eight, else on the heap.',
+    '\nenum { inline_capacity = 8 };\n\nstruct wide_string {\n    union {\n        uint16_t text[inline_capacity];\n'
+    '        uint16_t *heap;\n    } buffer;\n    uint64_t size;\n    uint64_t capacity;\n};\n\n'
+    'struct wide_string_holder {\n    uint8_t unknown_0x0[0x508];\n    struct wide_string name;\n};\n',
+    'const uint16_t *{symbol}(const struct wide_string_holder *holder)\n{{\n'
+    '    return holder->name.capacity >= inline_capacity ? holder->name.buffer.heap : holder->name.buffer.text;\n}}\n')
+
+
+def _qword_dword_copy_template(at):
+    packed = ' __attribute__((packed))' if at % 8 else ''
+    return _batch_32_template(
+        f'// Copy a qword and the dword after it into the record at 0x{at:x} (the dword first).',
+        '\nstruct qword_and_dword {\n    uint64_t qword;\n    uint32_t dword;\n};\n\n'
+        f'struct copied_at_0x{at:x} {{\n    uint8_t unknown_0x0[0x{at:x}];\n    uint64_t qword;\n    uint32_t dword;\n}}{packed};\n',
+        f'void {{symbol}}(struct copied_at_0x{at:x} *destination, const struct qword_and_dword *source)\n{{{{\n'
+        '    destination->dword = source->dword;\n    destination->qword = source->qword;\n}}\n')
+
+
+for _at in (0x108, 0x114, 0xfc):
+    MATCHING_TEMPLATES[f'copies_qword_and_dword_of_second_to_0x{_at:x}'] = _qword_dword_copy_template(_at)
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])

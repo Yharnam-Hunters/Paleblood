@@ -3344,3 +3344,324 @@ const uint8_t *bb_mutant_wide_text_low_dword_capacity(const uint8_t *holder)
 {
     return bb_mutant_wide_text_at_0x928(holder, 0, 0, 1);
 }
+
+/* Batch 41: flags and small fields stored in a dword's bits, notifications of a held object, a small-buffer text, record copies. */
+/* Store the flag's low byte at BIT (AS_BOOL: as 0 or 1), clearing the bit first unless KEEP; INVERT flips the bit after. */
+static void bb_mutant_store_bit(uint32_t *bits, uint32_t flag, int bit, int as_bool, int keep, int invert)
+{
+    uint32_t value = as_bool ? (uint8_t)flag != 0 : (uint8_t)flag;
+    uint32_t held = keep ? *bits : *bits & ~(1u << bit);
+    *bits = (held | value << bit) ^ (invert ? 1u << bit : 0);
+}
+
+void bb_mutant_stores_flag_in_bit_23(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 23, 0, 0, 0);
+}
+
+void bb_mutant_stores_flag_bit_24_as_bool(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 24, 1, 0, 0);
+}
+
+void bb_mutant_sets_flag_bit_24_without_clearing(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 24, 0, 1, 0);
+}
+
+void bb_mutant_stores_flag_in_bit_27(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 27, 0, 0, 0);
+}
+
+void bb_mutant_stores_flag_bit_28_as_bool(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 28, 1, 0, 0);
+}
+
+void bb_mutant_sets_flag_bit_28_without_clearing(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 28, 0, 1, 0);
+}
+
+void bb_mutant_stores_flag_in_bit_29(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 29, 0, 0, 0);
+}
+
+void bb_mutant_stores_flag_bit_30_as_bool(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 30, 1, 0, 0);
+}
+
+void bb_mutant_sets_flag_bit_30_without_clearing(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 30, 0, 1, 0);
+}
+
+void bb_mutant_stores_flag_in_bit_15(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 15, 0, 0, 0);
+}
+
+void bb_mutant_stores_flag_bit_16_as_bool(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 16, 1, 0, 0);
+}
+
+void bb_mutant_sets_flag_bit_16_without_clearing(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 16, 0, 1, 0);
+}
+
+void bb_mutant_stores_flag_in_bit_16(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 16, 0, 0, 0);
+}
+
+void bb_mutant_stores_flag_bit_17_as_bool(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 17, 1, 0, 0);
+}
+
+void bb_mutant_sets_flag_bit_17_without_clearing(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 17, 0, 1, 0);
+}
+
+void bb_mutant_stores_flag_in_bit_19(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 19, 0, 0, 0);
+}
+
+void bb_mutant_stores_flag_bit_20_as_bool(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 20, 1, 0, 0);
+}
+
+void bb_mutant_sets_flag_bit_20_without_clearing(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 20, 0, 1, 0);
+}
+
+void bb_mutant_stores_flag_in_bit_6(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 6, 0, 0, 0);
+}
+
+void bb_mutant_stores_flag_bit_7_as_bool(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 7, 1, 0, 0);
+}
+
+void bb_mutant_sets_flag_bit_7_without_clearing(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 7, 0, 1, 0);
+}
+
+void bb_mutant_stores_flag_in_bit_2(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 2, 0, 0, 0);
+}
+
+void bb_mutant_stores_flag_bit_3_as_bool(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 3, 1, 0, 0);
+}
+
+void bb_mutant_sets_flag_bit_3_without_clearing(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 3, 0, 1, 0);
+}
+
+void bb_mutant_stores_flag_in_bit_3(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 3, 0, 0, 0);
+}
+
+void bb_mutant_stores_flag_bit_4_as_bool(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 4, 1, 0, 0);
+}
+
+void bb_mutant_sets_flag_bit_4_without_clearing(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 4, 0, 1, 0);
+}
+
+void bb_mutant_stores_flag_in_bit_20_not_inverted(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 20, 0, 0, 0);
+}
+
+void bb_mutant_stores_inverted_flag_in_bit_21(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 21, 0, 0, 1);
+}
+
+void bb_mutant_stores_inverted_flag_bit_20_as_bool(uint32_t *bits, uint32_t flag)
+{
+    bb_mutant_store_bit(bits, flag, 20, 1, 0, 1);
+}
+
+static void bb_mutant_store_field(uint32_t *bits, uint32_t value, int shift, uint32_t mask, int keep)
+{
+    uint32_t held = keep ? *bits : *bits & ~(mask << shift);
+    *bits = held | (value & mask) << shift;
+}
+
+void bb_mutant_stores_low_two_bits_at_bit_19(uint32_t *bits, uint32_t value)
+{
+    bb_mutant_store_field(bits, value, 19, 0x3, 0);
+}
+
+void bb_mutant_stores_low_bit_in_bit_20(uint32_t *bits, uint32_t value)
+{
+    bb_mutant_store_field(bits, value, 20, 0x1, 0);
+}
+
+void bb_mutant_sets_low_bit_in_bit_19_without_clearing(uint32_t *bits, uint32_t value)
+{
+    bb_mutant_store_field(bits, value, 19, 0x1, 1);
+}
+
+void bb_mutant_stores_low_four_bits_at_bit_8(uint32_t *bits, uint32_t value)
+{
+    bb_mutant_store_field(bits, value, 8, 0xf, 0);
+}
+
+void bb_mutant_stores_low_three_bits_at_bit_9(uint32_t *bits, uint32_t value)
+{
+    bb_mutant_store_field(bits, value, 9, 0x7, 0);
+}
+
+void bb_mutant_sets_low_three_bits_at_bit_8_without_clearing(uint32_t *bits, uint32_t value)
+{
+    bb_mutant_store_field(bits, value, 8, 0x7, 1);
+}
+
+void bb_mutant_stores_low_four_bits_at_bit_12(uint32_t *bits, uint32_t value)
+{
+    bb_mutant_store_field(bits, value, 12, 0xf, 0);
+}
+
+void bb_mutant_stores_low_three_bits_at_bit_13(uint32_t *bits, uint32_t value)
+{
+    bb_mutant_store_field(bits, value, 13, 0x7, 0);
+}
+
+void bb_mutant_sets_low_three_bits_at_bit_12_without_clearing(uint32_t *bits, uint32_t value)
+{
+    bb_mutant_store_field(bits, value, 12, 0x7, 1);
+}
+
+void bb_mutant_notifies_slot_0x70_with_holder(void *unused_first, void *unused_second, const uint8_t *holder)
+{
+    (void)unused_first;
+    (void)unused_second;
+    bb_mutant_notify_third(holder, 0x70, 1);
+}
+
+void bb_mutant_notifies_slot_0x68_of_third(void *unused_first, void *unused_second, const uint8_t *holder)
+{
+    (void)unused_first;
+    (void)unused_second;
+    bb_mutant_notify_third(holder, 0x68, 0);
+}
+
+void bb_mutant_notifies_slot_0x68_with_holder(void *unused_first, void *unused_second, const uint8_t *holder)
+{
+    (void)unused_first;
+    (void)unused_second;
+    bb_mutant_notify_third(holder, 0x68, 1);
+}
+
+void bb_mutant_notifies_slot_0x60_of_third(void *unused_first, void *unused_second, const uint8_t *holder)
+{
+    (void)unused_first;
+    (void)unused_second;
+    bb_mutant_notify_third(holder, 0x60, 0);
+}
+
+static const uint8_t *bb_mutant_wide_text_at(const uint8_t *holder, int at, int above, int signed_capacity, int low_dword)
+{
+    const uint8_t *name = holder + at;
+    uint64_t capacity = bb_mutant_qword_at(name, 0x18);
+    int heap;
+    if (signed_capacity)
+        heap = (int64_t)capacity >= 8;
+    else if (low_dword)
+        heap = (uint32_t)capacity >= 8;
+    else
+        heap = above ? capacity > 8 : capacity >= 8;
+    return heap ? bb_mutant_pointer_at(name, 0) : name;
+}
+
+const uint8_t *bb_mutant_wide_heap_at_0x508_when_capacity_above_8(const uint8_t *holder)
+{
+    return bb_mutant_wide_text_at(holder, 0x508, 1, 0, 0);
+}
+
+const uint8_t *bb_mutant_wide_text_at_0x508_signed_capacity(const uint8_t *holder)
+{
+    return bb_mutant_wide_text_at(holder, 0x508, 0, 1, 0);
+}
+
+const uint8_t *bb_mutant_wide_text_at_0x508_low_dword_capacity(const uint8_t *holder)
+{
+    return bb_mutant_wide_text_at(holder, 0x508, 0, 0, 1);
+}
+
+/* Copy SIZE bytes of the source to AT, and the dword at 8 to AT + 8 when WITH_DWORD. */
+static void bb_mutant_copy_record(uint8_t *destination, const uint8_t *source, int at, int size, int with_dword)
+{
+    if (with_dword)
+        __builtin_memcpy(destination + at + 8, source + 8, 4);
+    __builtin_memcpy(destination + at, source, size);
+}
+
+void bb_mutant_copies_qword_only_to_0x108(uint8_t *destination, const uint8_t *source)
+{
+    bb_mutant_copy_record(destination, source, 0x108, 8, 0);
+}
+
+void bb_mutant_copies_two_qwords_to_0x108(uint8_t *destination, const uint8_t *source)
+{
+    bb_mutant_copy_record(destination, source, 0x108, 16, 0);
+}
+
+void bb_mutant_copies_qword_and_dword_to_0x10c(uint8_t *destination, const uint8_t *source)
+{
+    bb_mutant_copy_record(destination, source, 0x10c, 8, 1);
+}
+
+void bb_mutant_copies_qword_only_to_0x114(uint8_t *destination, const uint8_t *source)
+{
+    bb_mutant_copy_record(destination, source, 0x114, 8, 0);
+}
+
+void bb_mutant_copies_two_qwords_to_0x114(uint8_t *destination, const uint8_t *source)
+{
+    bb_mutant_copy_record(destination, source, 0x114, 16, 0);
+}
+
+void bb_mutant_copies_qword_and_dword_to_0x118(uint8_t *destination, const uint8_t *source)
+{
+    bb_mutant_copy_record(destination, source, 0x118, 8, 1);
+}
+
+void bb_mutant_copies_qword_only_to_0xfc(uint8_t *destination, const uint8_t *source)
+{
+    bb_mutant_copy_record(destination, source, 0xfc, 8, 0);
+}
+
+void bb_mutant_copies_two_qwords_to_0xfc(uint8_t *destination, const uint8_t *source)
+{
+    bb_mutant_copy_record(destination, source, 0xfc, 16, 0);
+}
+
+void bb_mutant_copies_qword_and_dword_to_0x100(uint8_t *destination, const uint8_t *source)
+{
+    bb_mutant_copy_record(destination, source, 0x100, 8, 1);
+}
+
