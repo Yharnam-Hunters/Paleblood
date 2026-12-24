@@ -4697,6 +4697,120 @@ MATCHING_TEMPLATES['passes_zero_to_slot_8_of_object_at_0x100_of_pointer_at_8'] =
     '    object->virtual_table[embedded_slot / sizeof(embedded_method)](object, 0);\n}}\n')
 
 
+# Batch 37: list searches, table scans, small-buffer strings, swaps, rectangle sizes and own-table calls.
+
+MATCHING_TEMPLATES['swaps_qword_and_two_dwords'] = _batch_32_template(
+    '// Swap two records of a qword and two dwords, field by field.',
+    '\nstruct qword_and_two_dwords {\n    uint64_t qword;\n    uint32_t first;\n    uint32_t second;\n};\n',
+    'void {symbol}(struct qword_and_two_dwords *a, struct qword_and_two_dwords *b)\n{{\n'
+    '    uint64_t qword = a->qword;\n    uint32_t first = a->first, second = a->second;\n'
+    '    a->qword = b->qword;\n    a->first = b->first;\n    a->second = b->second;\n'
+    '    b->qword = qword;\n    b->first = first;\n    b->second = second;\n}}\n')
+
+SMALL_BUFFER_STRING = ('\n#define INLINE_CAPACITY 8u\n\nstruct small_buffer_string {\n'
+                       '    union {\n        uint16_t text[INLINE_CAPACITY];\n        uint16_t *heap;\n    } storage;\n'
+                       '    uint64_t size;\n    uint64_t capacity;\n};\n\n'
+                       'static inline const uint16_t *string_text(const struct small_buffer_string *string)\n{\n'
+                       '    return string->capacity >= INLINE_CAPACITY ? string->storage.heap : string->storage.text;\n}\n')
+
+MATCHING_TEMPLATES['text_of_nonempty_second_string_or_first_at_0x30'] = _batch_32_template(
+    '// The text of the second string of the record at 0x30 if it is not empty, else that of the first.',
+    SMALL_BUFFER_STRING + '\nstruct two_strings {\n    uint8_t unknown_0x0[0x8];\n    struct small_buffer_string first;\n'
+    '    uint8_t unknown_0x28[0x18];\n    struct small_buffer_string second;\n};\n\n'
+    'struct holder_of_strings {\n    uint8_t unknown_0x0[0x30];\n    const struct two_strings *strings;\n};\n',
+    'const uint16_t *{symbol}(const struct holder_of_strings *holder)\n{{\n'
+    '    const struct two_strings *strings = holder->strings;\n'
+    '    if (strings->second.size == 0)\n        return string_text(&strings->first);\n'
+    '    return string_text(&strings->second);\n}}\n')
+
+def _keyed_list_template(kind, value_type, shared, value_field):
+    return _batch_32_template(
+        f'// Find the node whose key is KEY in the list at 0x30 and copy its {kind} out.',
+        shared + f'\nstruct keyed_{kind}_node {{\n    uint8_t unknown_0x0[0x10];\n    const struct keyed_{kind}_node *next;\n'
+        f'    uint32_t key;\n{value_field}}};\n\n'
+        f'struct keyed_{kind}_list {{\n    uint8_t unknown_0x0[0x30];\n    const struct keyed_{kind}_node *first;\n}};\n',
+        f'bool {{symbol}}(const struct keyed_{kind}_list *list, uint32_t key, {value_type} *out)\n{{{{\n'
+        f'    const struct keyed_{kind}_node *node = list->first;\n    if (!node)\n        return false;\n'
+        '    do {{\n        if (node->key == key) {{\n            *out = node->value;\n            return true;\n        }}\n'
+        '        node = node->next;\n    }} while (node);\n    return false;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['finds_vector_by_key_in_list_at_0x30'] = _keyed_list_template(
+    'vector', 'vector4', VECTOR4_SHARED, '    uint32_t unknown_0x1c;\n    vector4 value;\n')
+MATCHING_TEMPLATES['finds_dword_by_key_in_list_at_0x30'] = _keyed_list_template('dword', 'uint32_t', '', '    uint32_t value;\n')
+MATCHING_TEMPLATES['finds_byte_by_key_in_list_at_0x30'] = _keyed_list_template('byte', 'uint8_t', '', '    uint8_t value;\n')
+
+MATCHING_TEMPLATES['takes_flag_at_0x58_refreshing_dword_and_float_on_change'] = _batch_32_template(
+    '// Take a new flag; when it changes, keep the current float as the previous one and re-read the source dword.',
+    '\nstruct flagged_dword {\n    uint8_t unknown_0x0[0x28];\n    const uint32_t *source;\n    uint8_t unknown_0x30[0x14];\n'
+    '    uint32_t value;\n    float current;\n    float previous;\n    uint8_t unknown_0x50[0x8];\n    bool flag;\n};\n',
+    'void {symbol}(struct flagged_dword *object, bool flag)\n{{\n    if (object->flag != flag) {{\n        object->flag = flag;\n'
+    '        object->previous = object->current;\n        object->value = *object->source;\n    }}\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['takes_flag_at_0x4c_refreshing_byte_and_float_on_change'] = _batch_32_template(
+    '// Take a new flag; when it changes, keep the current float as the previous one and re-read the source byte.',
+    '\nstruct flagged_byte {\n    uint8_t unknown_0x0[0x28];\n    const uint8_t *source;\n    uint8_t unknown_0x30[0xb];\n'
+    '    uint8_t value;\n    float current;\n    float previous;\n    uint8_t unknown_0x44[0x8];\n    bool flag;\n};\n',
+    'void {symbol}(struct flagged_byte *object, bool flag)\n{{\n    if (object->flag != flag) {{\n        object->flag = flag;\n'
+    '        object->previous = object->current;\n        object->value = *object->source;\n    }}\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['rect_size_through_pointer_at_0x10_when_flag_0x40_set'] = _batch_32_template(
+    '// The size of the rectangle of the record at 0x10 when it has the flag, else zero.',
+    '\n#define HAS_RECTANGLE 0x40u\n\nstruct rectangle_record {\n    uint8_t unknown_0x0[0xb];\n    uint8_t flags;\n'
+    '    uint8_t unknown_0xc[0x34];\n    int32_t left;\n    int32_t top;\n    int32_t right;\n    int32_t bottom;\n};\n\n'
+    'struct rectangle_holder {\n    uint8_t unknown_0x0[0x10];\n    const struct rectangle_record *record;\n};\n\n'
+    'struct size {\n    int32_t width;\n    int32_t height;\n};\n',
+    'struct size {symbol}(const struct rectangle_holder *holder)\n{{\n    const struct rectangle_record *record = holder->record;\n'
+    '    int32_t width = 0, height = 0;\n    if (record->flags & HAS_RECTANGLE) {{\n'
+    '        width = record->right - record->left;\n        height = record->bottom - record->top;\n    }}\n'
+    '    struct size size = {{ width, height }};\n    return size;\n}}\n')
+
+MATCHING_TEMPLATES['size_of_word_rect_at_0x28'] = _batch_32_template(
+    '// The size of a rectangle of 16-bit edges, each difference kept to 16 bits.',
+    '\nstruct word_rectangle {\n    uint8_t unknown_0x0[0x28];\n    int16_t left;\n    int16_t top;\n    int16_t right;\n'
+    '    int16_t bottom;\n};\n\nstruct size {\n    int32_t width;\n    int32_t height;\n};\n',
+    'struct size {symbol}(const struct word_rectangle *rectangle)\n{{\n'
+    '    struct size size = {{ (int16_t)(rectangle->right - rectangle->left), (int16_t)(rectangle->bottom - rectangle->top) }};\n'
+    '    return size;\n}}\n')
+
+MATCHING_TEMPLATES['calls_slot_8_of_object_at_0x80_and_stores_it'] = _batch_32_template(
+    '// Call slot 8 of the object at 0x80, then store the pointer to it where the second argument points.',
+    '\nstruct held_object;\ntypedef void (*held_method)(struct held_object *object);\n\n'
+    'struct held_object {\n    const held_method *virtual_table;\n};\n\n'
+    'struct holder_at_0x80 {\n    uint8_t unknown_0x0[0x80];\n    struct held_object *held;\n};\n\nenum { called_slot = 0x8 };\n',
+    'void {symbol}(struct holder_at_0x80 *holder, struct held_object **out)\n{{\n'
+    '    holder->held->virtual_table[called_slot / sizeof(held_method)](holder->held);\n    *out = holder->held;\n}}\n')
+
+MATCHING_TEMPLATES['calls_own_slot_0x28_with_7_then_slot_0x38'] = _batch_32_template(
+    '// Call slot 0x28 of the object\'s own table with 7, then slot 0x38 with the object alone.',
+    '\n#define PASSED_VALUE 7u\n\nstruct self_called;\ntypedef void (*valued_method)(struct self_called *object, uint32_t value);\n'
+    'typedef void (*plain_method)(struct self_called *object);\n\n'
+    'struct self_called {\n    const void *const *virtual_table;\n};\n\nenum { valued_slot = 0x28, plain_slot = 0x38 };\n',
+    'void {symbol}(struct self_called *object)\n{{\n'
+    '    ((valued_method)object->virtual_table[valued_slot / sizeof(void *)])(object, PASSED_VALUE);\n'
+    '    ((plain_method)object->virtual_table[plain_slot / sizeof(void *)])(object);\n}}\n')
+
+KEYED_TABLE = ('\n#define EMPTY_KEY ((void *)-1)\n\nstruct keyed_table {\n    struct table_entry *entries;\n    uint32_t flags;\n'
+               '    int32_t last;\n};\n')
+
+MATCHING_TEMPLATES['clears_keys_of_table_keeping_bit_31_of_flags'] = _batch_32_template(
+    '// Mark every entry of the table empty and clear its flags but bit 31.',
+    '\n#define KEPT_FLAGS 0x80000000u\n\nstruct table_entry {\n    void *key;\n    void *value;\n};\n' + KEYED_TABLE +
+    '\n/* A key is written through a plain pointer to it. */\nstatic inline void mark_empty(void **key)\n{\n    *key = EMPTY_KEY;\n}\n',
+    'void {symbol}(struct keyed_table *table)\n{{\n    int32_t last = table->last;\n    for (int32_t i = 0; i <= last; i++)\n'
+    '        mark_empty(&table->entries[i].key);\n    table->flags &= KEPT_FLAGS;\n}}\n')
+
+def _first_used_template(entry_fields):
+    return _batch_32_template(
+        '// The index of the first entry whose key is not empty, or one past the last index.',
+        f'\nstruct table_entry {{\n    void *key;\n{entry_fields}}};\n' + KEYED_TABLE,
+        'int64_t {symbol}(const struct keyed_table *table)\n{{\n    int64_t index = 0;\n    for (;;) {{\n'
+        '        if ((int32_t)index > table->last)\n            return index;\n'
+        '        const struct table_entry *entries = table->entries;\n        int64_t current = index++;\n'
+        '        if (entries[current].key != EMPTY_KEY)\n            return current;\n    }}\n}}\n')
+
+MATCHING_TEMPLATES['first_used_slot_of_table_of_0x18_byte_entries'] = _first_used_template('    uint64_t first;\n    uint64_t second;\n')
+MATCHING_TEMPLATES['first_used_slot_of_table_of_0x10_byte_entries'] = _first_used_template('    uint64_t value;\n')
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])

@@ -2148,3 +2148,296 @@ void bb_mutant_passes_one_to_slot_8_at_0x100(const uint8_t *owner)
     uint8_t *object = *(uint8_t *const *)(owner + 8) + 0x100;
     (*(void (*const *const *)(void *, uint32_t))object)[1](object, 1);
 }
+
+/* Batch 37: list searches, table scans, small-buffer strings, swaps, rectangle sizes and own-table calls. */
+void bb_mutant_swaps_qword_only(uint64_t *a, uint64_t *b)
+{
+    uint64_t qword = a[0];
+    a[0] = b[0];
+    b[0] = qword;
+}
+
+void bb_mutant_copies_second_record_into_first(uint64_t *a, const uint64_t *b)
+{
+    a[0] = b[0];
+    a[1] = b[1];
+}
+
+void bb_mutant_swaps_without_last_dword(uint32_t *a, uint32_t *b)
+{
+    for (int i = 0; i < 3; i++) {
+        uint32_t held = a[i];
+        a[i] = b[i];
+        b[i] = held;
+    }
+}
+
+static const uint8_t *bb_mutant_string_text(const uint8_t *string)
+{
+    return *(const uint64_t *)(string + 0x18) >= 8 ? *(const uint8_t *const *)string : string;
+}
+
+const uint8_t *bb_mutant_text_of_first_string_only(const uint8_t *holder)
+{
+    return bb_mutant_string_text(*(const uint8_t *const *)(holder + 0x30) + 0x8);
+}
+
+const uint8_t *bb_mutant_text_by_size_of_first(const uint8_t *holder)
+{
+    const uint8_t *strings = *(const uint8_t *const *)(holder + 0x30);
+    return bb_mutant_string_text(strings + (*(const uint64_t *)(strings + 0x18) ? 0x40 : 0x8));
+}
+
+const uint8_t *bb_mutant_text_of_inline_strings(const uint8_t *holder)
+{
+    const uint8_t *strings = *(const uint8_t *const *)(holder + 0x30);
+    return strings + (*(const uint64_t *)(strings + 0x50) ? 0x40 : 0x8);
+}
+
+/* A node: next at 0x10, key at 0x18; the value at VALUE_AT is VALUE_SIZE bytes. */
+static uint8_t bb_mutant_find_node(const uint8_t *list, uint64_t key, uint8_t *out, int skip_first, int low_word,
+                                   int last_wins, int value_at, int value_size)
+{
+    const uint8_t *node = *(const uint8_t *const *)(list + 0x30);
+    const uint8_t *found = 0;
+    if (skip_first && node)
+        node = *(const uint8_t *const *)(node + 0x10);
+    for (; node; node = *(const uint8_t *const *)(node + 0x10)) {
+        uint32_t held = *(const uint32_t *)(node + 0x18);
+        int same = low_word ? (uint16_t)held == (uint16_t)key : held == (uint32_t)key;
+        if (same) {
+            found = node;
+            if (!last_wins)
+                break;
+        }
+    }
+    if (!found)
+        return 0;
+    __builtin_memcpy(out, found + value_at, value_size);
+    return 1;
+}
+
+uint8_t bb_mutant_finds_vector_after_first_node(const uint8_t *list, uint64_t key, uint8_t *out)
+{
+    return bb_mutant_find_node(list, key, out, 1, 0, 0, 0x20, 16);
+}
+
+uint8_t bb_mutant_finds_vector_by_low_word(const uint8_t *list, uint64_t key, uint8_t *out)
+{
+    return bb_mutant_find_node(list, key, out, 0, 1, 0, 0x20, 16);
+}
+
+uint8_t bb_mutant_finds_last_vector_by_key(const uint8_t *list, uint64_t key, uint8_t *out)
+{
+    return bb_mutant_find_node(list, key, out, 0, 0, 1, 0x20, 16);
+}
+
+uint8_t bb_mutant_finds_dword_after_first_node(const uint8_t *list, uint64_t key, uint8_t *out)
+{
+    return bb_mutant_find_node(list, key, out, 1, 0, 0, 0x1c, 4);
+}
+
+uint8_t bb_mutant_finds_dword_by_low_word(const uint8_t *list, uint64_t key, uint8_t *out)
+{
+    return bb_mutant_find_node(list, key, out, 0, 1, 0, 0x1c, 4);
+}
+
+uint8_t bb_mutant_finds_last_dword_by_key(const uint8_t *list, uint64_t key, uint8_t *out)
+{
+    return bb_mutant_find_node(list, key, out, 0, 0, 1, 0x1c, 4);
+}
+
+uint8_t bb_mutant_finds_byte_after_first_node(const uint8_t *list, uint64_t key, uint8_t *out)
+{
+    return bb_mutant_find_node(list, key, out, 1, 0, 0, 0x1c, 1);
+}
+
+uint8_t bb_mutant_finds_byte_by_low_word(const uint8_t *list, uint64_t key, uint8_t *out)
+{
+    return bb_mutant_find_node(list, key, out, 0, 1, 0, 0x1c, 1);
+}
+
+uint8_t bb_mutant_finds_last_byte_by_key(const uint8_t *list, uint64_t key, uint8_t *out)
+{
+    return bb_mutant_find_node(list, key, out, 0, 0, 1, 0x1c, 1);
+}
+
+/* A flag at FLAG_AT; the float at CURRENT_AT goes to CURRENT_AT + 4; VALUE_SIZE bytes from the
+   source the pointer at 0x28 points at go to VALUE_AT. */
+static void bb_mutant_take_flag(uint8_t *object, uint32_t flag, int flag_at, int current_at, int value_at, int value_size,
+                                int always, int keep_previous, int whole_flag)
+{
+    int changed = whole_flag ? object[flag_at] != flag : object[flag_at] != (uint8_t)flag;
+    if (!changed && !always)
+        return;
+    object[flag_at] = (uint8_t)flag;
+    if (!keep_previous)
+        __builtin_memcpy(object + current_at + 4, object + current_at, 4);
+    __builtin_memcpy(object + value_at, *(const uint8_t *const *)(object + 0x28), value_size);
+}
+
+void bb_mutant_takes_flag_at_0x58_always(uint8_t *object, uint32_t flag)
+{
+    bb_mutant_take_flag(object, flag, 0x58, 0x48, 0x44, 4, 1, 0, 0);
+}
+
+void bb_mutant_takes_flag_at_0x58_keeping_previous(uint8_t *object, uint32_t flag)
+{
+    bb_mutant_take_flag(object, flag, 0x58, 0x48, 0x44, 4, 0, 1, 0);
+}
+
+void bb_mutant_takes_whole_flag_at_0x58(uint8_t *object, uint32_t flag)
+{
+    bb_mutant_take_flag(object, flag, 0x58, 0x48, 0x44, 4, 0, 0, 1);
+}
+
+void bb_mutant_takes_flag_at_0x4c_always(uint8_t *object, uint32_t flag)
+{
+    bb_mutant_take_flag(object, flag, 0x4c, 0x3c, 0x3b, 1, 1, 0, 0);
+}
+
+void bb_mutant_takes_flag_at_0x4c_keeping_previous(uint8_t *object, uint32_t flag)
+{
+    bb_mutant_take_flag(object, flag, 0x4c, 0x3c, 0x3b, 1, 0, 1, 0);
+}
+
+void bb_mutant_takes_whole_flag_at_0x4c(uint8_t *object, uint32_t flag)
+{
+    bb_mutant_take_flag(object, flag, 0x4c, 0x3c, 0x3b, 1, 0, 0, 1);
+}
+
+static uint64_t bb_mutant_pack_size(uint32_t width, uint32_t height)
+{
+    return (uint64_t)height << 32 | width;
+}
+
+static uint64_t bb_mutant_rect_size(const uint8_t *holder, uint8_t flag, int swapped)
+{
+    const uint8_t *record = *(const uint8_t *const *)(holder + 0x10);
+    const uint32_t *edges = (const uint32_t *)(record + 0x40);
+    if (flag && !(record[0xb] & flag))
+        return 0;
+    uint32_t width = edges[2] - edges[0], height = edges[3] - edges[1];
+    return swapped ? bb_mutant_pack_size(height, width) : bb_mutant_pack_size(width, height);
+}
+
+uint64_t bb_mutant_rect_size_ignoring_flag(const uint8_t *holder)
+{
+    return bb_mutant_rect_size(holder, 0, 0);
+}
+
+uint64_t bb_mutant_rect_size_swapped(const uint8_t *holder)
+{
+    return bb_mutant_rect_size(holder, 0x40, 1);
+}
+
+uint64_t bb_mutant_rect_size_under_flag_0x80(const uint8_t *holder)
+{
+    return bb_mutant_rect_size(holder, 0x80, 0);
+}
+
+uint64_t bb_mutant_word_rect_size_unwrapped(const int16_t *object)
+{
+    return bb_mutant_pack_size((uint32_t)(object[0x16] - object[0x14]), (uint32_t)(object[0x17] - object[0x15]));
+}
+
+uint64_t bb_mutant_word_rect_size_zero_extended(const int16_t *object)
+{
+    return bb_mutant_pack_size((uint16_t)(object[0x16] - object[0x14]), (uint16_t)(object[0x17] - object[0x15]));
+}
+
+uint64_t bb_mutant_word_rect_size_swapped(const int16_t *object)
+{
+    return bb_mutant_pack_size((uint32_t)(int16_t)(object[0x17] - object[0x15]), (uint32_t)(int16_t)(object[0x16] - object[0x14]));
+}
+
+void bb_mutant_stores_object_at_0x80_without_call(const uint8_t *holder, uint64_t *out)
+{
+    *out = *(const uint64_t *)(holder + 0x80);
+}
+
+void bb_mutant_calls_slot_0x10_of_object_at_0x80_and_stores_it(const uint8_t *holder, uint64_t *out)
+{
+    void *held = *(void *const *)(holder + 0x80);
+    (*(void (*const *const *)(void *))held)[2](held);
+    *out = *(const uint64_t *)(holder + 0x80);
+}
+
+void bb_mutant_calls_own_slot_0x28_with_7_only(void *object)
+{
+    (*(void (*const *const *)(void *, uint32_t))object)[5](object, 7);
+}
+
+void bb_mutant_calls_own_slot_0x28_with_8_then_slot_0x38(void *object)
+{
+    (*(void (*const *const *)(void *, uint32_t))object)[5](object, 8);
+    (*(void (*const *const *)(void *))object)[7](object);
+}
+
+static void bb_mutant_clear_keys(uint8_t *table, int below_last, uint32_t kept, int stride)
+{
+    int32_t last = *(const int32_t *)(table + 0xc);
+    uint8_t *entries = *(uint8_t *const *)table;
+    for (int64_t i = 0; below_last ? i < last : i <= last; i++)
+        *(uint64_t *)(entries + stride * i) = ~(uint64_t)0;
+    *(uint32_t *)(table + 8) &= kept;
+}
+
+void bb_mutant_clears_keys_below_last(uint8_t *table)
+{
+    bb_mutant_clear_keys(table, 1, 0x80000000u, 0x10);
+}
+
+void bb_mutant_clears_keys_and_all_flags(uint8_t *table)
+{
+    bb_mutant_clear_keys(table, 0, 0, 0x10);
+}
+
+void bb_mutant_clears_keys_of_0x18_byte_entries(uint8_t *table)
+{
+    bb_mutant_clear_keys(table, 0, 0x80000000u, 0x18);
+}
+
+static int64_t bb_mutant_first_used(const uint8_t *table, int stride, int low_dword, int or_last)
+{
+    int32_t last = *(const int32_t *)(table + 0xc);
+    const uint8_t *entries = *(const uint8_t *const *)table;
+    int64_t i = 0;
+    for (; i <= last; i++) {
+        int empty = low_dword ? *(const uint32_t *)(entries + stride * i) == 0xffffffffu
+                              : *(const uint64_t *)(entries + stride * i) == ~(uint64_t)0;
+        if (!empty)
+            return i;
+    }
+    return or_last ? last : i;
+}
+
+int64_t bb_mutant_first_used_0x18_by_low_dword(const uint8_t *table)
+{
+    return bb_mutant_first_used(table, 0x18, 1, 0);
+}
+
+int64_t bb_mutant_first_used_0x18_with_wrong_stride(const uint8_t *table)
+{
+    return bb_mutant_first_used(table, 0x10, 0, 0);
+}
+
+int64_t bb_mutant_first_used_0x18_or_last(const uint8_t *table)
+{
+    return bb_mutant_first_used(table, 0x18, 0, 1);
+}
+
+int64_t bb_mutant_first_used_0x10_by_low_dword(const uint8_t *table)
+{
+    return bb_mutant_first_used(table, 0x10, 1, 0);
+}
+
+int64_t bb_mutant_first_used_0x10_with_wrong_stride(const uint8_t *table)
+{
+    return bb_mutant_first_used(table, 0x18, 0, 0);
+}
+
+int64_t bb_mutant_first_used_0x10_or_last(const uint8_t *table)
+{
+    return bb_mutant_first_used(table, 0x10, 0, 1);
+}
