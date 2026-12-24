@@ -5241,6 +5241,89 @@ def _qword_dword_copy_template(at):
 for _at in (0x108, 0x114, 0xfc):
     MATCHING_TEMPLATES[f'copies_qword_and_dword_of_second_to_0x{_at:x}'] = _qword_dword_copy_template(_at)
 
+# Batch 42: reads, stores and addresses of entries of arrays held at fixed offsets, a two-dword copy.
+
+
+def _array_holder(array_at, element):
+    padding = f'    uint8_t unknown_0x0[0x{array_at:x}];\n' if array_at else ''
+    return f'\nstruct array_holder {{\n{padding}    {element} *entries;\n}};\n'
+
+
+def _entry_struct(layout):
+    return f'\nstruct entry {{\n{layout}}};\n'
+
+
+QWORD_ENTRY_0x18 = '    uint64_t first;\n    uint64_t second;\n    uint64_t third;\n'
+DWORD_ENTRY_0x18 = '    uint64_t first;\n    uint64_t second;\n    uint32_t third;\n    uint32_t fourth;\n'
+
+
+def _entry_read_template(array_at, layout, field, result_type, index_type='int32_t'):
+    return _batch_32_template(
+        f'// The {field} field of entry INDEX of the array at 0x{array_at:x}.',
+        _entry_struct(layout) + _array_holder(array_at, 'struct entry'),
+        f'{result_type} {{symbol}}(const struct array_holder *holder, {index_type} index)\n{{{{\n'
+        f'    return holder->entries[index].{field};\n}}}}\n')
+
+
+def _entry_store_template(array_at, layout, field, value_type):
+    return _batch_32_template(
+        f'// Store the value as the {field} field of entry INDEX of the array at 0x{array_at:x}.',
+        _entry_struct(layout) + _array_holder(array_at, 'struct entry'),
+        f'void {{symbol}}(struct array_holder *holder, int32_t index, {value_type} value)\n{{{{\n'
+        f'    holder->entries[index].{field} = value;\n}}}}\n')
+
+
+def _entry_address_template(array_at, entry_bytes, index_type='int32_t'):
+    return _batch_32_template(
+        f'// The address of entry INDEX of the array of 0x{entry_bytes:x}-byte entries at 0x{array_at:x}.',
+        f'\nstruct entry {{\n    uint8_t unknown_0x0[0x{entry_bytes:x}];\n}};\n' + _array_holder(array_at, 'struct entry'),
+        f'struct entry *{{symbol}}(const struct array_holder *holder, {index_type} index)\n{{{{\n'
+        '    return &holder->entries[index];\n}}\n')
+
+
+def _element_template(array_at, element, index_type):
+    return _batch_32_template(
+        f'// Element INDEX of the array at 0x{array_at:x}.',
+        _array_holder(array_at, element),
+        f'{element} {{symbol}}(const struct array_holder *holder, {index_type} index)\n{{{{\n'
+        '    return holder->entries[index];\n}}\n')
+
+
+def _element_store_template(array_at, element):
+    return _batch_32_template(
+        f'// Store the value as element INDEX of the array at 0x{array_at:x}.',
+        _array_holder(array_at, element),
+        f'void {{symbol}}(struct array_holder *holder, int32_t index, {element} value)\n{{{{\n'
+        '    holder->entries[index] = value;\n}}\n')
+
+
+MATCHING_TEMPLATES.update({
+    'qword_at_0x10_of_entry_at_signed_index_in_0x18_byte_array_at_0': _entry_read_template(0, QWORD_ENTRY_0x18, 'third', 'uint64_t'),
+    'qword_at_8_of_entry_at_signed_index_in_0x18_byte_array_at_0': _entry_read_template(0, QWORD_ENTRY_0x18, 'second', 'uint64_t'),
+    'stores_qword_at_0x10_of_entry_at_signed_index_in_0x18_byte_array_at_0': _entry_store_template(0, QWORD_ENTRY_0x18, 'third', 'uint64_t'),
+    'dword_at_0x10_of_entry_at_signed_index_in_0x18_byte_array_at_0': _entry_read_template(0, DWORD_ENTRY_0x18, 'third', 'uint32_t'),
+    'stores_dword_at_0x10_of_entry_at_signed_index_in_0x18_byte_array_at_0': _entry_store_template(0, DWORD_ENTRY_0x18, 'third', 'uint32_t'),
+    'qword_at_8_of_entry_at_signed_index_in_0x18_byte_array_at_0x10': _entry_read_template(0x10, QWORD_ENTRY_0x18, 'second', 'uint64_t'),
+    'qword_at_0_of_entry_at_signed_index_in_0x18_byte_array_at_0x10': _entry_read_template(0x10, QWORD_ENTRY_0x18, 'first', 'uint64_t'),
+    'address_of_entry_at_signed_index_in_0x30_byte_array_at_0': _entry_address_template(0, 0x30),
+    'address_of_entry_at_signed_index_in_0x18_byte_array_at_0': _entry_address_template(0, 0x18),
+    'address_of_entry_at_signed_index_in_0x28_byte_array_at_8': _entry_address_template(0x8, 0x28),
+    'stores_word_at_signed_index_in_array_at_0x10': _element_store_template(0x10, 'uint16_t'),
+    'stores_dword_at_signed_index_in_array_at_0x10': _element_store_template(0x10, 'uint32_t'),
+    'qword_at_signed_index_in_array_at_0x20': _element_template(0x20, 'uint64_t', 'int32_t'),
+    'qword_at_signed_index_in_array_at_0x18': _element_template(0x18, 'uint64_t', 'int32_t'),
+    'qword_at_unsigned_index_in_array_at_0x40': _element_template(0x40, 'uint64_t', 'uint32_t'),
+    'qword_at_unsigned_index_in_array_at_0x18': _element_template(0x18, 'uint64_t', 'uint32_t'),
+    'qword_at_unsigned_index_in_array_at_0x10': _element_template(0x10, 'uint64_t', 'uint32_t'),
+    'address_of_entry_at_unsigned_index_in_0x10_byte_array_at_8': _entry_address_template(0x8, 0x10, 'uint32_t'),
+})
+
+MATCHING_TEMPLATES['copies_two_dwords_from_second_to_first'] = _batch_32_template(
+    '// Copy two dwords, one at a time.',
+    '\nstruct two_dwords {\n    uint32_t first;\n    uint32_t second;\n};\n',
+    'void {symbol}(struct two_dwords *destination, const struct two_dwords *source)\n{{\n'
+    '    destination->first = source->first;\n    destination->second = source->second;\n}}\n')
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])

@@ -4193,3 +4193,85 @@ MUTANTS.update({
                                            'bb_mutant_wide_text_at_0x508_signed_capacity',
                                            'bb_mutant_wide_text_at_0x508_low_dword_capacity'],
 })
+
+
+# Batch 42: reads, stores and addresses of entries of arrays held at fixed offsets, a two-dword copy.
+
+INDEXED_ELEMENTS = 16   # room for a mutant with a wider stride at the largest index
+INDEXED_START = 2   # the array pointer starts this many entries into its buffer
+SIGNED_INDEXES = (0, 3, -2)   # a signed index reaches before the pointer
+UNSIGNED_INDEXES = (0, 3, 5)
+INDEX_UPPER_BITS = 0xdeadbeef00000000
+STORED_VALUE = 0x0123456789abcdef
+
+
+def indexed_array_cases(array_at: int, entry_bytes: int, returns: str, indexes: tuple[int, ...] = SIGNED_INDEXES):
+    def cases(address: str, value: int | None) -> list[dict]:
+        """An array of ENTRY_BYTES-byte entries of distinct bytes, the pointer at ARRAY_AT aimed
+        INDEXED_START entries into its buffer, at each index under nonzero upper bits of rsi; a
+        stored value (rdx) with every width's bits distinct."""
+        out = []
+        size = entry_bytes * INDEXED_ELEMENTS
+        for n, index in enumerate(indexes):
+            case = record_case(address, f'index_{index & 0xffffffff:x}', 3 + 13 * n, returns, None,
+                               {'rsi': INDEX_UPPER_BITS | (index & 0xffffffff), 'rdx': STORED_VALUE})
+            fill = probe_bytes(50 + n, size) if size <= PROBE_LIMIT else object_bytes(50 + n, size)
+            case['buffers']['entries'] = {'size': size, 'bytes': fill}
+            case['memory'].append({'addr': f'buf:object+0x{array_at:x}', 'pointer': f'entries+0x{entry_bytes * INDEXED_START:x}'})
+            out.append(case)
+        return out
+    return cases
+
+
+def two_dword_copy_cases(address: str, value: int | None) -> list[dict]:
+    """A source of distinct bytes from two seeds, and a destination four bytes past the source
+    (copied one dword at a time, the second dword read after the first is stored)."""
+    out = source_buffer_cases('void')(address, value)
+    overlap = record_case(address, 'destination_over_source', 211, 'void', None, {'rdi': 'buf:object+0x4', 'rsi': 'buf:object'})
+    out.append(overlap)
+    return out
+
+
+CASES.update({
+    'qword_at_0x10_of_entry_at_signed_index_in_0x18_byte_array_at_0': indexed_array_cases(0, 0x18, 'i64'),
+    'qword_at_8_of_entry_at_signed_index_in_0x18_byte_array_at_0': indexed_array_cases(0, 0x18, 'i64'),
+    'stores_qword_at_0x10_of_entry_at_signed_index_in_0x18_byte_array_at_0': indexed_array_cases(0, 0x18, 'void'),
+    'dword_at_0x10_of_entry_at_signed_index_in_0x18_byte_array_at_0': indexed_array_cases(0, 0x18, 'i32'),
+    'stores_dword_at_0x10_of_entry_at_signed_index_in_0x18_byte_array_at_0': indexed_array_cases(0, 0x18, 'void'),
+    'qword_at_8_of_entry_at_signed_index_in_0x18_byte_array_at_0x10': indexed_array_cases(0x10, 0x18, 'i64'),
+    'qword_at_0_of_entry_at_signed_index_in_0x18_byte_array_at_0x10': indexed_array_cases(0x10, 0x18, 'i64'),
+    'address_of_entry_at_signed_index_in_0x30_byte_array_at_0': indexed_array_cases(0, 0x30, 'i64'),
+    'address_of_entry_at_signed_index_in_0x18_byte_array_at_0': indexed_array_cases(0, 0x18, 'i64'),
+    'address_of_entry_at_signed_index_in_0x28_byte_array_at_8': indexed_array_cases(0x8, 0x28, 'i64'),
+    'stores_word_at_signed_index_in_array_at_0x10': indexed_array_cases(0x10, 0x2, 'void'),
+    'stores_dword_at_signed_index_in_array_at_0x10': indexed_array_cases(0x10, 0x4, 'void'),
+    'qword_at_signed_index_in_array_at_0x20': indexed_array_cases(0x20, 0x8, 'i64'),
+    'qword_at_signed_index_in_array_at_0x18': indexed_array_cases(0x18, 0x8, 'i64'),
+    'qword_at_unsigned_index_in_array_at_0x40': indexed_array_cases(0x40, 0x8, 'i64', UNSIGNED_INDEXES),
+    'qword_at_unsigned_index_in_array_at_0x18': indexed_array_cases(0x18, 0x8, 'i64', UNSIGNED_INDEXES),
+    'qword_at_unsigned_index_in_array_at_0x10': indexed_array_cases(0x10, 0x8, 'i64', UNSIGNED_INDEXES),
+    'address_of_entry_at_unsigned_index_in_0x10_byte_array_at_8': indexed_array_cases(0x8, 0x10, 'i64', UNSIGNED_INDEXES),
+    'copies_two_dwords_from_second_to_first': two_dword_copy_cases,
+})
+
+MUTANTS.update({
+    'qword_at_0x10_of_entry_at_signed_index_in_0x18_byte_array_at_0': ['bb_mutant_returns_zero', 'bb_mutant_qword_at_0x10_signed_in_0x18_array_0_next_index', 'bb_mutant_qword_at_0x10_signed_in_0x18_array_0_low_dword', 'bb_mutant_qword_at_0x10_signed_in_0x18_array_0_stride_0x20'],
+    'qword_at_8_of_entry_at_signed_index_in_0x18_byte_array_at_0': ['bb_mutant_returns_zero', 'bb_mutant_qword_at_8_signed_in_0x18_array_0_next_index', 'bb_mutant_qword_at_8_signed_in_0x18_array_0_low_dword', 'bb_mutant_qword_at_8_signed_in_0x18_array_0_stride_0x20'],
+    'stores_qword_at_0x10_of_entry_at_signed_index_in_0x18_byte_array_at_0': ['bb_mutant_does_nothing', 'bb_mutant_stores_qword_at_0x10_signed_in_0x18_array_0_next_index', 'bb_mutant_stores_qword_at_0x10_signed_in_0x18_array_0_half_width', 'bb_mutant_stores_qword_at_0x10_signed_in_0x18_array_0_stride_0x20'],
+    'dword_at_0x10_of_entry_at_signed_index_in_0x18_byte_array_at_0': ['bb_mutant_returns_zero', 'bb_mutant_dword_at_0x10_signed_in_0x18_array_0_next_index', 'bb_mutant_dword_at_0x10_signed_in_0x18_array_0_low_word', 'bb_mutant_dword_at_0x10_signed_in_0x18_array_0_stride_0x20'],
+    'stores_dword_at_0x10_of_entry_at_signed_index_in_0x18_byte_array_at_0': ['bb_mutant_does_nothing', 'bb_mutant_stores_dword_at_0x10_signed_in_0x18_array_0_next_index', 'bb_mutant_stores_dword_at_0x10_signed_in_0x18_array_0_half_width', 'bb_mutant_stores_dword_at_0x10_signed_in_0x18_array_0_stride_0x20'],
+    'qword_at_8_of_entry_at_signed_index_in_0x18_byte_array_at_0x10': ['bb_mutant_returns_zero', 'bb_mutant_qword_at_8_signed_in_0x18_array_0x10_next_index', 'bb_mutant_qword_at_8_signed_in_0x18_array_0x10_low_dword', 'bb_mutant_qword_at_8_signed_in_0x18_array_0x10_stride_0x20'],
+    'qword_at_0_of_entry_at_signed_index_in_0x18_byte_array_at_0x10': ['bb_mutant_returns_zero', 'bb_mutant_qword_at_0_signed_in_0x18_array_0x10_next_index', 'bb_mutant_qword_at_0_signed_in_0x18_array_0x10_low_dword', 'bb_mutant_qword_at_0_signed_in_0x18_array_0x10_stride_0x20'],
+    'address_of_entry_at_signed_index_in_0x30_byte_array_at_0': ['bb_mutant_returns_zero', 'bb_mutant_address_signed_in_0x30_array_0_next_index', 'bb_mutant_address_signed_in_0x30_array_0_stride_0x38', 'bb_mutant_address_signed_in_0x30_array_0_plus_8'],
+    'address_of_entry_at_signed_index_in_0x18_byte_array_at_0': ['bb_mutant_returns_zero', 'bb_mutant_address_signed_in_0x18_array_0_next_index', 'bb_mutant_address_signed_in_0x18_array_0_stride_0x20', 'bb_mutant_address_signed_in_0x18_array_0_plus_8'],
+    'address_of_entry_at_signed_index_in_0x28_byte_array_at_8': ['bb_mutant_returns_zero', 'bb_mutant_address_signed_in_0x28_array_8_next_index', 'bb_mutant_address_signed_in_0x28_array_8_stride_0x30', 'bb_mutant_address_signed_in_0x28_array_8_plus_8'],
+    'stores_word_at_signed_index_in_array_at_0x10': ['bb_mutant_does_nothing', 'bb_mutant_stores_word_at_signed_array_0x10_next_index', 'bb_mutant_stores_word_at_signed_array_0x10_half_width', 'bb_mutant_stores_word_at_signed_array_0x10_stride_4'],
+    'stores_dword_at_signed_index_in_array_at_0x10': ['bb_mutant_does_nothing', 'bb_mutant_stores_dword_at_signed_array_0x10_next_index', 'bb_mutant_stores_dword_at_signed_array_0x10_half_width', 'bb_mutant_stores_dword_at_signed_array_0x10_stride_8'],
+    'qword_at_signed_index_in_array_at_0x20': ['bb_mutant_returns_zero', 'bb_mutant_qword_at_signed_array_0x20_next_index', 'bb_mutant_qword_at_signed_array_0x20_low_dword', 'bb_mutant_qword_at_signed_array_0x20_stride_0x10'],
+    'qword_at_signed_index_in_array_at_0x18': ['bb_mutant_returns_zero', 'bb_mutant_qword_at_signed_array_0x18_next_index', 'bb_mutant_qword_at_signed_array_0x18_low_dword', 'bb_mutant_qword_at_signed_array_0x18_stride_0x10'],
+    'qword_at_unsigned_index_in_array_at_0x40': ['bb_mutant_returns_zero', 'bb_mutant_qword_at_unsigned_array_0x40_next_index', 'bb_mutant_qword_at_unsigned_array_0x40_low_dword', 'bb_mutant_qword_at_unsigned_array_0x40_stride_0x10'],
+    'qword_at_unsigned_index_in_array_at_0x18': ['bb_mutant_returns_zero', 'bb_mutant_qword_at_unsigned_array_0x18_next_index', 'bb_mutant_qword_at_unsigned_array_0x18_low_dword', 'bb_mutant_qword_at_unsigned_array_0x18_stride_0x10'],
+    'qword_at_unsigned_index_in_array_at_0x10': ['bb_mutant_returns_zero', 'bb_mutant_qword_at_unsigned_array_0x10_next_index', 'bb_mutant_qword_at_unsigned_array_0x10_low_dword', 'bb_mutant_qword_at_unsigned_array_0x10_stride_0x10'],
+    'address_of_entry_at_unsigned_index_in_0x10_byte_array_at_8': ['bb_mutant_returns_zero', 'bb_mutant_address_unsigned_in_0x10_array_8_next_index', 'bb_mutant_address_unsigned_in_0x10_array_8_stride_0x18', 'bb_mutant_address_unsigned_in_0x10_array_8_plus_8'],
+    'copies_two_dwords_from_second_to_first': ['bb_mutant_does_nothing', 'bb_mutant_copies_first_dword_only', 'bb_mutant_copies_two_dwords_as_one_qword', 'bb_mutant_copies_two_dwords_swapped'],
+})
