@@ -1,0 +1,9 @@
+address,name,date,reviewer,verdict,notes
+0x028c8220,leaf_next_31_bit_value_after_dword_at_0xc_028c8220,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x028cc240,leaf_next_31_bit_value_after_dword_at_0xc_028cc240,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x028cd0e0,leaf_next_31_bit_value_after_dword_at_0xc_028cd0e0,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x028fb390,leaf_next_31_bit_value_after_dword_at_0xc_028fb390,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x028fed10,leaf_next_31_bit_value_after_dword_at_0xc_028fed10,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x02a04770,leaf_next_31_bit_value_after_dword_at_0xc_02a04770,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x02a05b80,leaf_next_31_bit_value_after_dword_at_0xc_02a05b80,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x02a08f60,leaf_next_31_bit_value_after_dword_at_0xc_02a08f60,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"

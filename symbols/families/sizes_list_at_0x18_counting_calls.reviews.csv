@@ -1,0 +1,9 @@
+address,name,date,reviewer,verdict,notes
+0x02ef0400,leaf_sizes_list_at_0x18_counting_calls_02ef0400,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x02ef1730,leaf_sizes_list_at_0x18_counting_calls_02ef1730,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x02ef28b0,leaf_sizes_list_at_0x18_counting_calls_02ef28b0,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x02ef39a0,leaf_sizes_list_at_0x18_counting_calls_02ef39a0,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x02ef4bb0,leaf_sizes_list_at_0x18_counting_calls_02ef4bb0,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x02ef5730,leaf_sizes_list_at_0x18_counting_calls_02ef5730,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x02ef75e0,leaf_sizes_list_at_0x18_counting_calls_02ef75e0,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x02ef92f0,leaf_sizes_list_at_0x18_counting_calls_02ef92f0,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
