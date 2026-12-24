@@ -1,0 +1,11 @@
+address,name,date,reviewer,verdict,notes
+0x017d7fe0,leaf_copies_dword_field_into_result_017d7fe0,2026-12-22,independent AI review session,approved,"byte-exact; result returned in memory; 30/30, all killed"
+0x01cc1410,leaf_copies_dword_field_into_result_01cc1410,2026-12-22,independent AI review session,approved,"byte-exact; result returned in memory; 30/30, all killed"
+0x01ec4dc0,leaf_copies_dword_field_into_result_01ec4dc0,2026-12-22,independent AI review session,approved,"byte-exact; result returned in memory; 30/30, all killed"
+0x020ff150,leaf_copies_dword_field_into_result_020ff150,2026-12-22,independent AI review session,approved,"byte-exact; result returned in memory; 30/30, all killed"
+0x02106460,leaf_copies_dword_field_into_result_02106460,2026-12-22,independent AI review session,approved,"byte-exact; result returned in memory; 30/30, all killed"
+0x02106480,leaf_copies_dword_field_into_result_02106480,2026-12-22,independent AI review session,approved,"byte-exact; result returned in memory; 30/30, all killed"
+0x02227610,leaf_copies_dword_field_into_result_02227610,2026-12-22,independent AI review session,approved,"byte-exact; result returned in memory; 30/30, all killed"
+0x023dda80,leaf_copies_dword_field_into_result_023dda80,2026-12-22,independent AI review session,approved,"byte-exact; result returned in memory; 30/30, all killed"
+0x023dda90,leaf_copies_dword_field_into_result_023dda90,2026-12-22,independent AI review session,approved,"byte-exact; result returned in memory; 30/30, all killed"
+0x02be39f0,leaf_copies_dword_field_into_result_02be39f0,2026-12-22,independent AI review session,approved,"byte-exact; result returned in memory; 30/30, all killed"
