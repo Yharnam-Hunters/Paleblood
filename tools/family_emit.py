@@ -4296,6 +4296,157 @@ MATCHING_TEMPLATES['forwards_to_member_at_8_slot_0x10_if_present'] = {
                '        member->virtual_table[forwarded_slot / sizeof(forwarded_method)](member, second, third, fourth, fifth, sixth);\n}}\n'),
 }
 
+# Batch 34: field clears and stores, nullable reads, a bit test, a range count and guarded calls.
+
+MATCHING_TEMPLATES['clears_fields_at_0_8_0x10_and_0x18'] = {
+    'header': '// Clear the qwords at 0 and 0x10 and the dwords at 8 and 0x18.\n',
+    'shared': (STDINT + '\nstruct four_cleared_fields {\n    uint64_t first;\n    uint32_t second;\n    uint32_t unknown_0xc;\n'
+               '    uint64_t third;\n    uint32_t fourth;\n};\n'),
+    'single': ('void {symbol}(struct four_cleared_fields *fields)\n{{\n    fields->first = 0;\n    fields->second = 0;\n'
+               '    fields->third = 0;\n    fields->fourth = 0;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['forwards_part_at_8_to_slot_0x20_of_object_at_0x38_of_second'] = {
+    'header': '// Tail-call slot 0x20 of the second argument\'s object at +0x38 with that object and the part 8 bytes into the first.\n',
+    'shared': (STDINT + '\nstruct part_handler;\ntypedef uint64_t (*part_method)(struct part_handler *handler, void *part);\n\n'
+               'struct part_handler {\n    const part_method *virtual_table;\n};\n\n'
+               'struct handler_source {\n    uint8_t unknown_0x0[0x38];\n    struct part_handler *handler;\n};\n\n'
+               'struct part_owner {\n    uint8_t unknown_0x0[0x8];\n    uint64_t part; /* only its address is used */\n};\n\n'
+               'enum { part_slot = 0x20 };\n'),
+    'single': ('uint64_t {symbol}(struct part_owner *owner, const struct handler_source *source)\n{{\n'
+               '    void *part = &owner->part;\n    struct part_handler *handler = source->handler;\n'
+               '    return handler->virtual_table[part_slot / sizeof(part_method)](handler, part);\n}}\n'),
+}
+
+MATCHING_TEMPLATES['tests_bit_in_dword_array_at_0x58'] = {
+    'header': '// Bit INDEX of the bit array the pointer at 0x58 points at (32 bits a dword).\n',
+    'shared': ('#include <stdbool.h>\n' + STDINT + '\n#define BITS_PER_WORD 32u\n#define WORD_INDEX_SHIFT 5\n\n'
+               'struct bit_array_holder {\n    uint8_t unknown_0x0[0x58];\n    const uint32_t *words;\n};\n'),
+    'single': ('bool {symbol}(const struct bit_array_holder *holder, uint32_t index)\n{{\n'
+               '    return (holder->words[index >> WORD_INDEX_SHIFT] >> (index % BITS_PER_WORD)) & 1;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['difference_of_qwords_at_0xd0_and_0xc8_through_pointer_at_8'] = {
+    'header': '// The qword at 0xd0 minus the one at 0xc8 of what the pointer at 8 points at.\n',
+    'shared': (STDINT + '\nstruct qword_pair_record {\n    uint8_t unknown_0x0[0xc8];\n    uint64_t start;\n    uint64_t end;\n};\n\n'
+               'struct qword_pair_holder {\n    uint8_t unknown_0x0[0x8];\n    const struct qword_pair_record *record;\n};\n'),
+    'single': ('uint64_t {symbol}(const struct qword_pair_holder *holder)\n{{\n'
+               '    return holder->record->end - holder->record->start;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['dword_through_pointer_at_8_or_zero'] = {
+    'header': '// The dword the pointer at 8 points at, or 0 without one.\n',
+    'shared': STDINT + '\nstruct dword_pointer_holder {\n    uint8_t unknown_0x0[0x8];\n    const uint32_t *value;\n};\n',
+    'single': ('uint32_t {symbol}(const struct dword_pointer_holder *holder)\n{{\n    if (holder->value)\n'
+               '        return *holder->value;\n    return 0;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['missing_or_zero_dword_through_pointer_at_8'] = {
+    'header': '// True without a pointer at 8 or when the dword it points at is 0.\n',
+    'shared': ('#include <stdbool.h>\n' + STDINT
+               + '\nstruct dword_pointer_holder {\n    uint8_t unknown_0x0[0x8];\n    const uint32_t *value;\n};\n'),
+    'single': ('bool {symbol}(const struct dword_pointer_holder *holder)\n{{\n'
+               '    return !holder->value || *holder->value == 0;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['qword_at_8_or_0x10_nonzero'] = {
+    'header': '// Whether the qword at 8 or the one at 0x10 is not zero.\n',
+    'shared': ('#include <stdbool.h>\n' + STDINT
+               + '\nstruct two_qwords_at_8 {\n    uint8_t unknown_0x0[0x8];\n    uint64_t first;\n    uint64_t second;\n};\n'),
+    'single': ('bool {symbol}(const struct two_qwords_at_8 *pair)\n{{\n'
+               '    return pair->first != 0 || pair->second != 0;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['qword_count_of_range_at_0x10'] = {
+    'header': '// The number of qwords between the begin pointer at 0x10 and the end pointer at 0x18.\n',
+    'shared': (STDINT + '\nstruct qword_range {\n    uint8_t unknown_0x0[0x10];\n    const uint64_t *begin;\n'
+               '    const uint64_t *end;\n};\n'),
+    'single': ('uint64_t {symbol}(const struct qword_range *range)\n{{\n'
+               '    return (uint64_t)((const uint8_t *)range->end - (const uint8_t *)range->begin) / sizeof(uint64_t);\n}}\n'),
+}
+
+MATCHING_TEMPLATES['calls_own_slot_0xb0_returning_true'] = {
+    'header': '// Call slot 0xb0 of the object\'s own table with the object, then return true.\n',
+    'shared': ('#include <stdbool.h>\n' + STDINT + '\nstruct self_called;\ntypedef void (*self_method)(struct self_called *object);\n\n'
+               'struct self_called {\n    const self_method *virtual_table;\n};\n\nenum { called_slot = 0xb0 };\n'),
+    'single': ('bool {symbol}(struct self_called *object)\n{{\n'
+               '    object->virtual_table[called_slot / sizeof(self_method)](object);\n    return true;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['stores_two_qwords_at_0_and_8'] = {
+    'header': '// Store the second argument at 0 and the third at 8.\n',
+    'shared': STDINT + '\nstruct qword_pair {\n    uint64_t first;\n    uint64_t second;\n};\n',
+    'single': ('void {symbol}(struct qword_pair *pair, uint64_t first, uint64_t second)\n{{\n'
+               '    pair->first = first;\n    pair->second = second;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['qword_at_0x460_through_pointer_at_8'] = {
+    'header': '// The qword at 0x460 of what the pointer at 8 points at.\n',
+    'shared': (STDINT + '\nstruct far_qword_record {\n    uint8_t unknown_0x0[0x460];\n    uint64_t value;\n};\n\n'
+               'struct far_qword_holder {\n    uint8_t unknown_0x0[0x8];\n    const struct far_qword_record *record;\n};\n'),
+    'single': ('uint64_t {symbol}(const struct far_qword_holder *holder)\n{{\n    return holder->record->value;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['stores_qword_at_0_and_clears_qword_at_8'] = {
+    'header': '// Store the second argument at 0 and clear the qword at 8.\n',
+    'shared': STDINT + '\nstruct qword_pair {\n    uint64_t first;\n    uint64_t second;\n};\n',
+    'single': ('void {symbol}(struct qword_pair *pair, uint64_t first)\n{{\n'
+               '    pair->first = first;\n    pair->second = 0;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['clears_bytes_at_0_and_1_and_qword_at_8'] = {
+    'header': '// Clear the bytes at 0 and 1 and the qword at 8.\n',
+    'shared': (STDINT + '\nstruct two_bytes_and_qword {\n    uint8_t first;\n    uint8_t second;\n    uint8_t unknown_0x2[0x6];\n'
+               '    uint64_t value;\n};\n'),
+    'single': ('void {symbol}(struct two_bytes_and_qword *fields)\n{{\n    fields->first = 0;\n    fields->second = 0;\n'
+               '    fields->value = 0;\n}}\n'),
+}
+
+for family, bit in (('sets_bit_1_of_dword_from_flag', '1'), ('sets_bit_0_of_dword_from_flag', '0')):
+    MATCHING_TEMPLATES[family] = {
+        'header': f'// Set bit {bit} of the dword to the flag, keeping the other bits.\n',
+        'shared': ('#include <stdbool.h>\n' + STDINT + f'\n#define FLAG_BIT {bit}\n'),
+        'single': ('void {symbol}(uint32_t *bits, bool flag)\n{{\n'
+                   '    *bits = (*bits & ~(1u << FLAG_BIT)) | ((uint32_t)flag << FLAG_BIT);\n}}\n'),
+    }
+
+MATCHING_TEMPLATES['advances_qword_pointer_at_0x18_returning_self'] = {
+    'header': '// Move the pointer at 0x18 on by one qword and return the object.\n',
+    'shared': STDINT + '\nstruct qword_cursor {\n    uint8_t unknown_0x0[0x18];\n    uint64_t *position;\n};\n',
+    'single': ('struct qword_cursor *{symbol}(struct qword_cursor *cursor)\n{{\n    ++cursor->position;\n    return cursor;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['qword_through_pointer_at_8_or_zero'] = {
+    'header': '// The qword the pointer at 8 points at, or 0 without one.\n',
+    'shared': STDINT + '\nstruct qword_pointer_holder {\n    uint8_t unknown_0x0[0x8];\n    const uint64_t *value;\n};\n',
+    'single': ('uint64_t {symbol}(const struct qword_pointer_holder *holder)\n{{\n'
+               '    const uint64_t *value = holder->value;\n    return value ? *value : 0;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['copies_qword_through_pointer_at_0x18_of_second_to_0x10'] = {
+    'header': '// Store the qword the second argument\'s pointer at 0x18 points at, at 0x10; return the object.\n',
+    'shared': (STDINT + '\nstruct copied_qword_source {\n    uint8_t unknown_0x0[0x18];\n    const uint64_t *value;\n};\n\n'
+               'struct copied_qword_target {\n    uint8_t unknown_0x0[0x10];\n    uint64_t value;\n};\n'),
+    'single': ('struct copied_qword_target *{symbol}(struct copied_qword_target *target,\n'
+               '    const struct copied_qword_source *source)\n{{\n    target->value = *source->value;\n    return target;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['calls_slot_0x48_of_object_at_0_if_present'] = {
+    'header': '// Tail-call slot 0x48 of the object the pointer at 0 points at with it alone, if there is one.\n',
+    'shared': (STDINT + '\nstruct held_object;\ntypedef void (*held_method)(struct held_object *object);\n\n'
+               'struct held_object {\n    const held_method *virtual_table;\n};\n\n'
+               'struct object_holder {\n    struct held_object *object;\n};\n\nenum { held_slot = 0x48 };\n'),
+    'single': ('void {symbol}(struct object_holder *holder)\n{{\n    if (holder->object)\n'
+               '        holder->object->virtual_table[held_slot / sizeof(held_method)](holder->object);\n}}\n'),
+}
+
+MATCHING_TEMPLATES['claims_empty_pointer_slot'] = {
+    'header': '// Store the pointer when the slot is empty and return true; else return false.\n',
+    'shared': '#include <stdbool.h>\n\nstruct pointer_slot {\n    void *pointer;\n};\n',
+    'single': ('bool {symbol}(struct pointer_slot *slot, void *pointer)\n{{\n    if (slot->pointer)\n        return false;\n'
+               '    slot->pointer = pointer;\n    return true;\n}}\n'),
+}
+
 
 
 def main() -> int:
