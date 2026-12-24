@@ -1,0 +1,7 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x02c80450,leaf_passes_zero_to_0x88_of_what_0x38_returns_02c80450,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/passes_zero_to_0x88_of_what_0x38_returns.c,2efbba0d2308cb10,2026-12-22
+0x02c808f0,leaf_passes_zero_to_0x88_of_what_0x38_returns_02c808f0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/passes_zero_to_0x88_of_what_0x38_returns.c,2efbba0d2308cb10,2026-12-22
+0x02c80d70,leaf_passes_zero_to_0x88_of_what_0x38_returns_02c80d70,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/passes_zero_to_0x88_of_what_0x38_returns.c,2efbba0d2308cb10,2026-12-22
+0x02c81190,leaf_passes_zero_to_0x88_of_what_0x38_returns_02c81190,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/passes_zero_to_0x88_of_what_0x38_returns.c,2efbba0d2308cb10,2026-12-22
+0x02ee9ab0,leaf_passes_zero_to_0x88_of_what_0x38_returns_02ee9ab0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/passes_zero_to_0x88_of_what_0x38_returns.c,2efbba0d2308cb10,2026-12-22
+0x02efcdd0,leaf_passes_zero_to_0x88_of_what_0x38_returns_02efcdd0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/passes_zero_to_0x88_of_what_0x38_returns.c,2efbba0d2308cb10,2026-12-22
