@@ -1,0 +1,3 @@
+address,name,date,reviewer,verdict,notes
+0x02d22900,leaf_takes_flag_at_0x68_refreshing_qword_and_float_on_change_02d22900,2026-12-24,independent AI review session,approved,"batch 39 re-check: byte-exact; verify 0 failures, all mutants killed (source c7c675711757b0d8); readable"
+0x02d25690,leaf_takes_flag_at_0x68_refreshing_qword_and_float_on_change_02d25690,2026-12-24,independent AI review session,approved,"batch 39 re-check: byte-exact; verify 0 failures, all mutants killed (source c7c675711757b0d8); readable"
