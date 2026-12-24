@@ -3701,6 +3701,37 @@ MUTANTS.update({
 
 
 # Batch 39: guarded flag calls, list searches, cached-value refreshes, record copies and clears, a three-key match.
+
+
+def reread_flag_change_cases(flag_at: int, previous_at: int):
+    def cases(address: str, value: int | None) -> list[dict]:
+        """The flag changes of flag_change_cases, and a change whose source is the object's own
+        previous float: the original stores the previous float first and reads the source after,
+        so the value takes the float just stored."""
+        out = flag_change_cases(flag_at)(address, value)
+        case = record_case(address, 'source_over_previous', 223, 'void', {flag_at: '00'}, {'rsi': 1})
+        case['memory'].append({'addr': 'buf:object+0x28', 'pointer': f'object+0x{previous_at:x}'})
+        out.append(case)
+        return out
+    return cases
+
+
+OVERLAP_LAST_INDEX = 3
+
+
+def reread_cleared_table_cases(address: str, value: int | None) -> list[dict]:
+    """The cleared tables of cleared_table_cases, and one whose entries start at the table's own
+    flags: the first empty key turns the last index to -1, so a body that re-reads the entries
+    pointer and the last index each pass stops after one entry (one that read them once writes
+    four, all inside the object)."""
+    out = cleared_table_cases(address, value)
+    case = record_case(address, 'entries_over_header', 211, 'void',
+                       {0x8: dword(0x9abcdef0), 0xc: dword(OVERLAP_LAST_INDEX)})
+    case['memory'].append({'addr': 'buf:object+0x0', 'pointer': 'object+0x8'})
+    out.append(case)
+    return out
+
+
 FLAG_RESULTS = (1, 0, 0x100, 0xabcdef01)   # 0x100 is false in al with a set bit above it
 
 
@@ -3816,13 +3847,13 @@ CASES.update({
     'flag_from_slot_0x68_of_object_at_8_when_float_at_0x10_is_zero': weighted_flag_cases,
     'finds_word_by_key_in_list_at_0x30': keyed_list_cases,
     'finds_qword_by_key_in_list_at_0x30': keyed_list_cases,
-    'takes_flag_at_0x68_refreshing_qword_and_float_on_change': flag_change_cases(0x68),
-    'takes_flag_at_0x50_refreshing_word_and_float_on_change': flag_change_cases(0x50),
+    'takes_flag_at_0x68_refreshing_qword_and_float_on_change': reread_flag_change_cases(0x68, 0x5c),
+    'takes_flag_at_0x50_refreshing_word_and_float_on_change': reread_flag_change_cases(0x50, 0x44),
     'copies_four_vectors_from_second_to_first': source_buffer_cases('void'),
     'clears_first_five_qwords': seeded_record_cases('void'),
     'claims_match_of_dwords_at_0x14_0x10_and_0x24_when_armed': armed_match_cases(0x24),
     'claims_match_of_dwords_at_0x14_0x10_and_0x20_when_armed': armed_match_cases(0x20),
-    'clears_keys_of_table_of_0x18_byte_entries_and_flags': cleared_table_cases,
+    'clears_keys_of_table_of_0x18_byte_entries_and_flags': reread_cleared_table_cases,
     'copies_float_at_8_of_second_returning_first': source_buffer_cases('i64'),
     'copies_dword_at_0x340_of_pointer_at_8_of_second_returning_first': far_record_cases,
 })
@@ -3850,10 +3881,12 @@ MUTANTS.update({
                                            'bb_mutant_finds_qword_by_low_word', 'bb_mutant_finds_last_qword_by_key'],
     'takes_flag_at_0x68_refreshing_qword_and_float_on_change': ['bb_mutant_does_nothing', 'bb_mutant_takes_flag_at_0x68_always',
                                                                 'bb_mutant_takes_flag_at_0x68_keeping_previous',
-                                                                'bb_mutant_takes_whole_flag_at_0x68'],
+                                                                'bb_mutant_takes_whole_flag_at_0x68',
+                                                                'bb_mutant_takes_flag_at_0x68_reading_source_first'],
     'takes_flag_at_0x50_refreshing_word_and_float_on_change': ['bb_mutant_does_nothing', 'bb_mutant_takes_flag_at_0x50_always',
                                                                'bb_mutant_takes_flag_at_0x50_keeping_previous',
-                                                               'bb_mutant_takes_whole_flag_at_0x50'],
+                                                               'bb_mutant_takes_whole_flag_at_0x50',
+                                                               'bb_mutant_takes_flag_at_0x50_reading_source_first'],
     'copies_four_vectors_from_second_to_first': ['bb_mutant_does_nothing', 'bb_mutant_copies_three_vectors',
                                                  'bb_mutant_copies_four_vectors_reversed'],
     'clears_first_five_qwords': ['bb_mutant_does_nothing', 'bb_mutant_clears_four_qwords_from_8', 'bb_mutant_clears_five_dwords'],
@@ -3864,7 +3897,8 @@ MUTANTS.update({
                                                                 'bb_mutant_claims_match_without_marking_at_0x20',
                                                                 'bb_mutant_claims_match_ignoring_third_at_0x20'],
     'clears_keys_of_table_of_0x18_byte_entries_and_flags': ['bb_mutant_does_nothing', 'bb_mutant_clears_0x18_keys_keeping_bit_31',
-                                                            'bb_mutant_clears_0x18_keys_below_last', 'bb_mutant_clears_0x10_keys_and_flags'],
+                                                            'bb_mutant_clears_0x18_keys_below_last', 'bb_mutant_clears_0x10_keys_and_flags',
+                                                            'bb_mutant_clears_0x18_keys_reading_table_once'],
     'copies_float_at_8_of_second_returning_first': ['bb_mutant_returns_zero', 'bb_mutant_copies_float_at_0xc_returning_first',
                                                     'bb_mutant_copies_float_at_8_returning_second'],
     'copies_dword_at_0x340_of_pointer_at_8_of_second_returning_first': ['bb_mutant_returns_zero',

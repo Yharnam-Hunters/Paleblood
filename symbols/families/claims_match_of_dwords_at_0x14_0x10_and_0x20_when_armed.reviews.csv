@@ -1,0 +1,3 @@
+address,name,date,reviewer,verdict,notes
+0x016fa6c0,leaf_claims_match_of_dwords_at_0x14_0x10_and_0x20_when_armed_016fa6c0,2026-12-24,independent AI review session,approved,"batch 39 re-check: byte-exact; verify 0 failures, all mutants killed (source c7c675711757b0d8); readable"
+0x0170d2b0,leaf_claims_match_of_dwords_at_0x14_0x10_and_0x20_when_armed_0170d2b0,2026-12-24,independent AI review session,approved,"batch 39 re-check: byte-exact; verify 0 failures, all mutants killed (source c7c675711757b0d8); readable"

@@ -3665,3 +3665,30 @@ void bb_mutant_copies_qword_and_dword_to_0x100(uint8_t *destination, const uint8
     bb_mutant_copy_record(destination, source, 0x100, 8, 1);
 }
 
+
+void bb_mutant_clears_0x18_keys_reading_table_once(uint8_t *table)
+{
+    bb_mutant_clear_keys(table, 0, 0, 0x18);
+}
+
+static void bb_mutant_take_flag_reading_source_first(uint8_t *object, uint32_t flag, int flag_at, int current_at,
+                                                     int value_at, int value_size)
+{
+    uint8_t source[8];
+    if (object[flag_at] == (uint8_t)flag)
+        return;
+    __builtin_memcpy(source, *(const uint8_t *const *)(object + 0x28), value_size);
+    object[flag_at] = (uint8_t)flag;
+    __builtin_memcpy(object + current_at + 4, object + current_at, 4);
+    __builtin_memcpy(object + value_at, source, value_size);
+}
+
+void bb_mutant_takes_flag_at_0x68_reading_source_first(uint8_t *object, uint32_t flag)
+{
+    bb_mutant_take_flag_reading_source_first(object, flag, 0x68, 0x58, 0x50, 8);
+}
+
+void bb_mutant_takes_flag_at_0x50_reading_source_first(uint8_t *object, uint32_t flag)
+{
+    bb_mutant_take_flag_reading_source_first(object, flag, 0x50, 0x40, 0x3e, 2);
+}

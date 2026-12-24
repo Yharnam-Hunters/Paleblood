@@ -21,6 +21,7 @@
 // used here, and what the records are is not traced.
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 
 #include "../engine/vector.h"
 #include "virtual_call.h"
@@ -169,7 +170,8 @@ static_assert(offsetof(FlaggedWord, current) == 0x40);
 static_assert(offsetof(FlaggedWord, previous) == 0x44);
 static_assert(offsetof(FlaggedWord, flag) == 0x50);
 
-// The flag arrives as a byte in a 32-bit register (only its low byte is defined).
+// The flag arrives as a byte in a 32-bit register (only its low byte is defined). The source is
+// read as bytes after the previous float is stored, as the original does (it may overlap it).
 template <typename Flagged>
 void take_flag(Flagged *object, uint32_t flag)
 {
@@ -177,7 +179,7 @@ void take_flag(Flagged *object, uint32_t flag)
     if (object->flag != value) {
         object->flag = value;
         object->previous = object->current;
-        object->value = *object->source;
+        std::memcpy(&object->value, object->source, sizeof object->value);
     }
 }
 
@@ -374,11 +376,12 @@ extern "C" bool bb_leaf_claims_match_of_dwords_at_0x14_0x10_and_0x20_when_armed(
     return claim_match(match, first, second, third);
 }
 
-// The last index is read again on every pass, as the original does.
+// The key is stored as bytes, so the entries pointer and the last index are read again on every
+// pass, as the original does (an entry may overlap the table itself).
 extern "C" void bb_leaf_clears_keys_of_table_of_0x18_byte_entries_and_flags(TripleTable *table)
 {
     for (int64_t index = 0; index <= table->last; ++index)
-        table->entries[index].key = empty_key;
+        std::memcpy(&table->entries[index].key, &empty_key, sizeof empty_key);
     table->flags = 0;
 }
 
