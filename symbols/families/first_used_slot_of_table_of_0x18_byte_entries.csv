@@ -1,4 +1,4 @@
 address,size,extent,value,status
-0x028c5560,43,48,,edge-verified
-0x028c9420,43,48,,edge-verified
-0x028fe810,43,48,,edge-verified
+0x028c5560,43,48,,verified
+0x028c9420,43,48,,verified
+0x028fe810,43,48,,verified
