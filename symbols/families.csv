@@ -468,3 +468,26 @@ copies_qword_at_0x18_of_second_to_0x10_returning_self,leaf,48 8b 46 18 48 89 47 
 packs_flag_and_high_nibble_into_dword,leaf,40 0f b6 c6 c1 e2 1c 09 c2 89 17 c3,void,3,36,stores the byte flag (0 or 1) in the second argument ored with the third argument shifted up 28 bits
 stores_minus_one_in_first_dword,leaf,c7 07 ff ff ff ff c3,void,5,35,stores 0xffffffff (-1) in the dword at 0
 dword_at_0x2c_of_nullable_object,leaf,31 c0 48 85 ff 74 03 8b 47 2c c3,i32,3,33,"the dword at 0x2c, or 0 for a null object"
+qword_count_of_range_at_0x18,leaf,48 8b 47 20 48 2b 47 18 48 c1 e8 03 c3,i64,3,39,the number of qwords between the pointers at 0x18 and 0x20 (unsigned shift of the byte distance)
+qword_at_0_nonzero,leaf,48 83 3f 00 0f 95 c0 c3,i8,5,40,whether the qword at 0 is not zero
+clears_qword_at_0_and_dword_at_8,leaf,48 c7 07 00 00 00 00 c7 47 08 00 00 00 00 c3,void,5,75,clears the qword at 0 and the dword at 8
+clears_qwords_at_8_and_0_returning_self,leaf,48 c7 47 08 00 00 00 00 48 c7 07 00 00 00 00 48 89 f8 c3,i64,4,76,clears the qwords at 8 and 0 and returns the object
+sets_bit_27_of_dword_from_flag,leaf,b8 ff ff ff f7 23 07 40 0f b6 ce c1 e1 1b 09 c1 89 0f c3,void,3,57,"sets bit 27 of the dword at 0 to the byte flag in the second argument (0 or 1), keeping the other bits"
+sets_bit_29_of_dword_from_flag,leaf,b8 ff ff ff df 23 07 40 0f b6 ce c1 e1 1d 09 c1 89 0f c3,void,3,57,"sets bit 29 of the dword at 0 to the byte flag in the second argument (0 or 1), keeping the other bits"
+text_at_0x18_inline_below_capacity_8,leaf,48 83 7f 30 08 48 8d 47 18 72 03 48 8b 00 c3,i64,3,45,"the text kept at 0x18 when the capacity at 0x30 is below 8, else the pointer stored there (a small-buffer string)"
+copies_dword_at_0x80_to_second,leaf,8b 87 80 00 00 00 89 06 c3,void,4,36,stores the dword at 0x80 where the second argument points
+calls_own_slot_8_if_present,leaf,48 85 ff 74 06 48 8b 07 ff 60 08 c3,void,3,36,tail-calls slot 8 of the object's own table with it alone; returns without a call for a null object
+stores_qword_and_dword_at_0_and_8,leaf,48 89 37 89 57 08 c3,void,5,35,stores the second argument at 0 and the low dword of the third at 8
+stores_byte_at_signed_index_of_array_at_0x10,leaf,48 63 c6 48 8b 4f 10 88 14 01 c3,void,3,33,stores the low byte of the third argument at a signed 32-bit index of the byte array the pointer at 0x10 points at
+counts_up_dword_at_0xc_and_sets_byte_at_0x18,leaf,ff 47 0c c6 47 18 01 c3,void,4,32,adds one to the dword at 0xc (wrapping) and stores 1 in the byte at 0x18
+signed_dword_below_other,leaf,8b 07 3b 06 0f 9c c0 c3,i8,4,32,whether the signed dword at the first argument is below the one at the second
+stores_two_dwords_at_0_and_4,leaf,89 37 89 57 04 c3,void,5,30,stores the low dwords of the second and third arguments at 0 and 4
+low_bit_of_dword_at_0x100_of_second,leaf,8b 86 00 01 00 00 83 e0 01 c3,i32,3,30,bit 0 of the dword at 0x100 of the second argument; the first is unused
+dword_at_4_below_other_unsigned,leaf,8b 47 04 3b 46 04 0f 92 c0 c3,i8,3,30,whether the dword at 4 of the first argument is below the one of the second (unsigned)
+stores_byte_at_0x10_through_pointer_at_8,leaf,8a 47 10 48 8b 4f 08 88 01 c3,void,3,30,stores the byte at 0x10 where the pointer at 8 points
+clears_qword_at_third_returning_zero,leaf,48 c7 02 00 00 00 00 31 c0 c3,i32,3,30,clears the qword the third argument points at and returns 0; the first two are unused
+copies_dword_through_third_to_0x10_of_second,leaf,48 8b 42 18 8b 00 89 46 10 c3,void,3,30,"stores the dword the pointer at 0x18 of the third argument points at, at 0x10 of the second; the first is unused"
+qwords_at_0_equal,leaf,48 8b 07 48 3b 06 0f 94 c0 c3,i8,3,30,whether the qwords the two arguments point at are equal
+address_of_word_at_signed_index,leaf,48 63 c6 48 01 c0 48 03 07 c3,i64,3,30,the address of 16-bit entry I (a signed 32-bit index) of the array the pointer at 0 points at
+clears_byte_at_0x7c_returning_true,leaf,c6 47 7c 00 b0 01 c3,i8,4,28,clears the byte at 0x7c and returns true
+passes_zero_to_slot_8_of_object_at_0x100_of_pointer_at_8,leaf,48 8b 7f 08 48 8b 87 00 01 00 00 48 81 c7 00 01 00 00 48 8b 40 08 31 f6 ff e0,void,3,78,"tail-calls slot 8 of the object kept at 0x100 of what the pointer at 8 points at, with 0 as its second argument"

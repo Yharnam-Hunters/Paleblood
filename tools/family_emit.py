@@ -4561,6 +4561,141 @@ MATCHING_TEMPLATES['dword_at_0x2c_of_nullable_object'] = _batch_32_template(
     '\nstruct dword_at_0x2c {\n    uint8_t unknown_0x0[0x2c];\n    uint32_t value;\n};\n',
     'uint32_t {symbol}(const struct dword_at_0x2c *object)\n{{\n    return object ? object->value : 0;\n}}\n')
 
+# Batch 36: small stores and clears, comparisons, a small-buffer string and guarded calls.
+
+MATCHING_TEMPLATES['qword_count_of_range_at_0x18'] = _batch_32_template(
+    '// The number of qwords between the begin pointer at 0x18 and the end pointer at 0x20.',
+    '\nstruct qword_range_at_0x18 {\n    uint8_t unknown_0x0[0x18];\n    const uint64_t *begin;\n    const uint64_t *end;\n};\n',
+    'uint64_t {symbol}(const struct qword_range_at_0x18 *range)\n{{\n'
+    '    return (uint64_t)((const uint8_t *)range->end - (const uint8_t *)range->begin) / sizeof(uint64_t);\n}}\n')
+
+MATCHING_TEMPLATES['qword_at_0_nonzero'] = _batch_32_template(
+    '// Whether the pointer at 0 is set.',
+    '\nstruct pointer_at_0 {\n    const void *pointer;\n};\n',
+    'bool {symbol}(const struct pointer_at_0 *object)\n{{\n    return object->pointer != 0;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['clears_qword_at_0_and_dword_at_8'] = _batch_32_template(
+    '// Clear the qword at 0 and the dword at 8.',
+    '\nstruct qword_and_dword {\n    uint64_t qword;\n    uint32_t dword;\n};\n',
+    'void {symbol}(struct qword_and_dword *object)\n{{\n    object->qword = 0;\n    object->dword = 0;\n}}\n')
+
+MATCHING_TEMPLATES['clears_qwords_at_8_and_0_returning_self'] = _batch_32_template(
+    '// Clear the qwords at 8 and 0; return the object.',
+    '\nstruct qword_pair {\n    uint64_t first;\n    uint64_t second;\n};\n',
+    'struct qword_pair *{symbol}(struct qword_pair *pair)\n{{\n    pair->second = 0;\n    pair->first = 0;\n    return pair;\n}}\n')
+
+for family, bit in (('sets_bit_27_of_dword_from_flag', '27'), ('sets_bit_29_of_dword_from_flag', '29')):
+    MATCHING_TEMPLATES[family] = {
+        'header': f'// Set bit {bit} of the dword to the flag, keeping the other bits.\n',
+        'shared': ('#include <stdbool.h>\n' + STDINT + f'\n#define FLAG_BIT {bit}\n'),
+        'single': ('void {symbol}(uint32_t *bits, bool flag)\n{{\n'
+                   '    *bits = (*bits & ~(1u << FLAG_BIT)) | ((uint32_t)flag << FLAG_BIT);\n}}\n'),
+    }
+
+MATCHING_TEMPLATES['text_at_0x18_inline_below_capacity_8'] = _batch_32_template(
+    '// The text of a small-buffer string at 0x18: kept inline below a capacity of 8, else on the heap.',
+    '\n#define INLINE_CAPACITY 8u\n\nstruct small_buffer_text {\n    uint8_t unknown_0x0[0x18];\n'
+    '    union {\n        uint16_t text[INLINE_CAPACITY];\n        uint16_t *heap;\n    } storage;\n    uint64_t size;\n'
+    '    uint64_t capacity;\n};\n',
+    'const uint16_t *{symbol}(const struct small_buffer_text *string)\n{{\n'
+    '    return string->capacity >= INLINE_CAPACITY ? string->storage.heap : string->storage.text;\n}}\n')
+
+MATCHING_TEMPLATES['copies_dword_at_0x80_to_second'] = _batch_32_template(
+    '// Store the dword at 0x80 where the second argument points.',
+    '\nstruct dword_at_0x80 {\n    uint8_t unknown_0x0[0x80];\n    uint32_t value;\n};\n',
+    'void {symbol}(const struct dword_at_0x80 *object, uint32_t *out)\n{{\n    *out = object->value;\n}}\n')
+
+MATCHING_TEMPLATES['calls_own_slot_8_if_present'] = _batch_32_template(
+    '// Tail-call slot 8 of the object\'s own table with it alone, if there is an object.',
+    '\nstruct own_slot_object;\ntypedef void (*own_slot_method)(struct own_slot_object *object);\n\n'
+    'struct own_slot_object {\n    const own_slot_method *virtual_table;\n};\n\nenum { called_slot = 0x8 };\n',
+    'void {symbol}(struct own_slot_object *object)\n{{\n    if (object)\n'
+    '        object->virtual_table[called_slot / sizeof(own_slot_method)](object);\n}}\n')
+
+MATCHING_TEMPLATES['stores_qword_and_dword_at_0_and_8'] = _batch_32_template(
+    '// Store a qword at 0 and a dword at 8.',
+    '\nstruct qword_and_dword {\n    uint64_t qword;\n    uint32_t dword;\n};\n',
+    'void {symbol}(struct qword_and_dword *object, uint64_t qword, uint32_t dword)\n{{\n'
+    '    object->qword = qword;\n    object->dword = dword;\n}}\n')
+
+MATCHING_TEMPLATES['stores_byte_at_signed_index_of_array_at_0x10'] = _batch_32_template(
+    '// Store a byte at a signed index of the byte array the pointer at 0x10 points at.',
+    '\nstruct byte_array_at_0x10 {\n    uint8_t unknown_0x0[0x10];\n    uint8_t *bytes;\n};\n',
+    'void {symbol}(struct byte_array_at_0x10 *object, int32_t index, uint8_t value)\n{{\n'
+    '    object->bytes[index] = value;\n}}\n')
+
+MATCHING_TEMPLATES['counts_up_dword_at_0xc_and_sets_byte_at_0x18'] = _batch_32_template(
+    '// Count the dword at 0xc up and mark the byte at 0x18.',
+    '\nstruct counted_and_marked {\n    uint8_t unknown_0x0[0xc];\n    uint32_t count;\n    uint8_t unknown_0x10[0x8];\n'
+    '    uint8_t marked;\n};\n',
+    'void {symbol}(struct counted_and_marked *object)\n{{\n    object->count++;\n    object->marked = 1;\n}}\n')
+
+MATCHING_TEMPLATES['signed_dword_below_other'] = _batch_32_template(
+    '// Whether the first signed dword is below the second.',
+    '',
+    'bool {symbol}(const int32_t *first, const int32_t *second)\n{{\n    return *first < *second;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['stores_two_dwords_at_0_and_4'] = _batch_32_template(
+    '// Store two dwords at 0 and 4.',
+    '\nstruct dword_pair {\n    uint32_t first;\n    uint32_t second;\n};\n',
+    'void {symbol}(struct dword_pair *pair, uint32_t first, uint32_t second)\n{{\n'
+    '    pair->first = first;\n    pair->second = second;\n}}\n')
+
+MATCHING_TEMPLATES['low_bit_of_dword_at_0x100_of_second'] = _batch_32_template(
+    '// Bit 0 of the dword at 0x100 of the second argument; the first is unused.',
+    '\n#define LOW_BIT 1u\n\nstruct dword_at_0x100 {\n    uint8_t unknown_0x0[0x100];\n    uint32_t bits;\n};\n',
+    'uint32_t {symbol}(const void *unused, const struct dword_at_0x100 *object)\n{{\n'
+    '    (void)unused;\n    return object->bits & LOW_BIT;\n}}\n')
+
+MATCHING_TEMPLATES['dword_at_4_below_other_unsigned'] = _batch_32_template(
+    '// Whether the dword at 4 of the first is below that of the second (unsigned).',
+    '\nstruct dword_at_4 {\n    uint32_t unknown_0x0;\n    uint32_t value;\n};\n',
+    'bool {symbol}(const struct dword_at_4 *first, const struct dword_at_4 *second)\n{{\n'
+    '    return first->value < second->value;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['stores_byte_at_0x10_through_pointer_at_8'] = _batch_32_template(
+    '// Store the byte at 0x10 where the pointer at 8 points.',
+    '\nstruct byte_and_destination {\n    uint8_t unknown_0x0[0x8];\n    uint8_t *destination;\n    uint8_t value;\n};\n',
+    'void {symbol}(const struct byte_and_destination *object)\n{{\n    *object->destination = object->value;\n}}\n')
+
+MATCHING_TEMPLATES['clears_qword_at_third_returning_zero'] = _batch_32_template(
+    '// Clear the qword the third argument points at and return 0; the first two are unused.',
+    '',
+    'uint32_t {symbol}(const void *first, const void *second, uint64_t *out)\n{{\n'
+    '    (void)first;\n    (void)second;\n    *out = 0;\n    return 0;\n}}\n')
+
+MATCHING_TEMPLATES['copies_dword_through_third_to_0x10_of_second'] = _batch_32_template(
+    '// Store the dword the third argument\'s pointer at 0x18 points at, at 0x10 of the second.',
+    '\nstruct dword_pointer_at_0x18 {\n    uint8_t unknown_0x0[0x18];\n    const uint32_t *value;\n};\n\n'
+    'struct dword_at_0x10 {\n    uint8_t unknown_0x0[0x10];\n    uint32_t value;\n};\n',
+    'void {symbol}(const void *unused, struct dword_at_0x10 *object, const struct dword_pointer_at_0x18 *source)\n{{\n'
+    '    (void)unused;\n    object->value = *source->value;\n}}\n')
+
+MATCHING_TEMPLATES['qwords_at_0_equal'] = _batch_32_template(
+    '// Whether the two qwords are equal.',
+    '',
+    'bool {symbol}(const uint64_t *first, const uint64_t *second)\n{{\n    return *first == *second;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['address_of_word_at_signed_index'] = _batch_32_template(
+    '// The address of the 16-bit entry at a signed index of the array the pointer at 0 points at.',
+    '\nstruct word_array {\n    uint16_t *words;\n};\n',
+    'uint16_t *{symbol}(const struct word_array *array, int32_t index)\n{{\n    return &array->words[index];\n}}\n')
+
+MATCHING_TEMPLATES['clears_byte_at_0x7c_returning_true'] = _batch_32_template(
+    '// Clear the byte at 0x7c and return true.',
+    '\nstruct byte_at_0x7c {\n    uint8_t unknown_0x0[0x7c];\n    uint8_t flag;\n};\n',
+    'bool {symbol}(struct byte_at_0x7c *object)\n{{\n    object->flag = 0;\n    return true;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['passes_zero_to_slot_8_of_object_at_0x100_of_pointer_at_8'] = _batch_32_template(
+    '// Tail-call slot 8 of the object kept at 0x100 of the record the pointer at 8 points at, with 0.',
+    '\nstruct embedded_object;\ntypedef void (*embedded_method)(struct embedded_object *object, uint32_t value);\n\n'
+    'struct embedded_object {\n    const embedded_method *virtual_table;\n};\n\n'
+    'struct record_with_object {\n    uint8_t unknown_0x0[0x100];\n    struct embedded_object object;\n};\n\n'
+    'struct owner_of_record {\n    uint8_t unknown_0x0[0x8];\n    struct record_with_object *record;\n};\n\n'
+    'enum { embedded_slot = 0x8 };\n',
+    'void {symbol}(struct owner_of_record *owner)\n{{\n    struct embedded_object *object = &owner->record->object;\n'
+    '    object->virtual_table[embedded_slot / sizeof(embedded_method)](object, 0);\n}}\n')
+
 
 
 def main() -> int:
