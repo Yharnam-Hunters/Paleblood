@@ -3553,3 +3553,146 @@ MUTANTS.update({
     'first_used_slot_of_table_of_0x10_byte_entries': ['bb_mutant_returns_zero', 'bb_mutant_first_used_0x10_by_low_dword',
                                                       'bb_mutant_first_used_0x10_with_wrong_stride', 'bb_mutant_first_used_0x10_or_last'],
 })
+
+
+# Batch 38: one-instruction stores, copies and reads, small tests, an atomic exchange and argument passthroughs.
+def integer_argument_cases(returns: str, register: str, values: tuple[int, ...]):
+    def cases(address: str, value: int | None) -> list[dict]:
+        """REGISTER holding each of VALUES (some with only upper bits set), the other argument
+        registers distinct integers and rax seeded."""
+        out = []
+        for n, held in enumerate(values):
+            case = base_case(address, f'value_{n}', returns)
+            seeded_arguments(case, 3 + 7 * n)
+            case['args'].update({'rdi': hex(0x0123456789abcdef ^ n), 'rsi': hex(0xfedcba9876543210 ^ n), 'rax': hex(RAX_SEED)})
+            case['args'][register] = hex(held)
+            out.append(case)
+        return out
+    return cases
+
+
+PASSED_VALUES = (0, 1, 0xffffffff, 0x80000000, 1 << 32, 0xdeadbeef12345678, 0x1234ffff)
+NONZERO_VALUES = (0, 1, 0x100, 0x80000000, 1 << 32, 0xffffffff)
+KINDS = (0, 1, 2, 3, 0xffffffff, 1 << 32 | 1, 1 << 32)
+
+
+def byte_field_cases(offset: int, values: tuple[int, ...]):
+    def cases(address: str, value: int | None) -> list[dict]:
+        """The byte at OFFSET holding each of VALUES, the bytes around it distinct."""
+        return [record_case(address, f'byte_{n}', 3 + 7 * n, 'i8', {offset: f'{held:02x}'}) for n, held in enumerate(values)]
+    return cases
+
+
+COUNTS_AT_0x20 = (0, 1, 0x40000000, 0xffffffff, 0x12345678)
+
+
+def count_at_0x20_cases(address: str, value: int | None) -> list[dict]:
+    """Counts 0 and 1, and ones whose size wraps the 32 bits."""
+    return [record_case(address, f'count_{n}', 3 + 7 * n, 'i32', {0x20: dword(count)}) for n, count in enumerate(COUNTS_AT_0x20)]
+
+
+EXCHANGES = (('swaps', 5, 9, 5), ('keeps', 5, 9, 6), ('all_bits', 0xffffffff, 0, 0xffffffff),
+             ('expected_upper_bits', 5, 9, 1 << 32 | 5), ('replacement_upper_bits', 7, 0xabcdef0012345678, 7))
+
+
+def exchange_cases(address: str, value: int | None) -> list[dict]:
+    """A dword holding the expected value (also with set upper bits in the expected or the
+    replacement register: only the low dwords count) and one that does not."""
+    return [record_case(address, case_id, 3 + 7 * n, 'i32', {0: dword(held)}, {'rsi': replacement, 'rdx': expected})
+            for n, (case_id, held, replacement, expected) in enumerate(EXCHANGES)]
+
+
+def dword_through_second_cases(address: str, value: int | None) -> list[dict]:
+    """The second argument's pointer at 8 aimed 4 bytes into a value buffer of distinct bytes, the
+    first argument a buffer of its own (it must not be read), from two seeds."""
+    out = []
+    for case_id, seed in (('source_a', 3), ('source_b', 101)):
+        case = record_case(address, case_id, seed, 'i32', None, {'rsi': 'buf:source'})
+        case['buffers'].update({'source': {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 1)},
+                                'value': {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 2)}})
+        case['memory'].append({'addr': 'buf:source+0x8', 'pointer': 'value+0x4'})
+        out.append(case)
+    return out
+
+
+FLAG_VALUES = (0, 1, 0xffffff00, 0xabcdef01, 0x1ff)
+
+
+def stored_flag_cases(address: str, value: int | None) -> list[dict]:
+    """Each flag, some in a register with upper bits set (only the low byte is stored)."""
+    return [record_case(address, f'flag_{n}', 3 + 7 * n, 'void', None, {'rsi': flag}) for n, flag in enumerate(FLAG_VALUES)]
+
+
+def zero_pair_cases(address: str, value: int | None) -> list[dict]:
+    """rax and rdx enter seeded (both must be cleared), from two seeds."""
+    out = []
+    for case_id, seed in (('seed_a', 3), ('seed_b', 101)):
+        case = base_case(address, case_id, 'i128')
+        seeded_arguments(case, seed)
+        case['args'].update({'rdi': hex(seed), 'rsi': hex(seed * 3), 'rax': hex(RAX_SEED)})
+        out.append(case)
+    return out
+
+
+CASES.update({
+    'stores_two_dwords_at_8_and_0xc': seeded_record_cases('void', {'rsi': 0xffffffff11223344, 'rdx': 0xaaaaaaaa55667788},
+                                                          {'rsi': 0, 'rdx': 0xffffffff}),
+    'copies_vector_from_second_to_first': source_buffer_cases('void'),
+    'stores_three_dwords_at_0_4_and_8': seeded_record_cases('void', {'rsi': 0xffffffff11223344, 'rdx': 0xaaaaaaaa55667788,
+                                                                     'rcx': 0x123456789abcdef0},
+                                                            {'rsi': 0, 'rdx': 0xffffffff, 'rcx': 1}),
+    'second_argument_nonzero_as_dword': integer_argument_cases('i32', 'rsi', NONZERO_VALUES),
+    'kind_below_two_or_zero': integer_argument_cases('i32', 'rdi', KINDS),
+    'dwords_at_0_differ': compared_pair_cases(4, 0, DWORD_PAIRS),
+    'stores_minus_one_qword': seeded_record_cases('void'),
+    'second_argument_as_dword': integer_argument_cases('i32', 'rsi', PASSED_VALUES),
+    'stores_two_in_first_dword': seeded_record_cases('void'),
+    'dword_at_0x20_times_4': count_at_0x20_cases,
+    'compare_exchanges_dword_returning_old': exchange_cases,
+    'dword_through_pointer_at_8_of_second': dword_through_second_cases,
+    'address_of_byte_at_signed_index': signed_index_cases('i64', 0),
+    'stores_flag_in_first_byte': stored_flag_cases,
+    'copies_dword_from_second_to_first': source_buffer_cases('void'),
+    'returns_vector_at_0x20': vector_field_cases,
+    'low_bit_of_byte_at_0x28': byte_field_cases(0x28, (0, 1, 0xfe, 0xff, 0x80)),
+    'zero_sixteen_byte_result': zero_pair_cases,
+    'first_argument_as_dword': integer_argument_cases('i32', 'rdi', PASSED_VALUES),
+    'third_argument_as_dword': integer_argument_cases('i32', 'rdx', PASSED_VALUES),
+})
+
+MUTANTS.update({
+    'stores_two_dwords_at_8_and_0xc': ['bb_mutant_does_nothing', 'bb_mutant_stores_two_dwords_at_8_swapped',
+                                       'bb_mutant_stores_third_as_qword_at_0xc', 'bb_mutant_stores_two_dwords_at_4_and_8'],
+    'copies_vector_from_second_to_first': ['bb_mutant_does_nothing', 'bb_mutant_copies_vector_low_half_to_first',
+                                           'bb_mutant_copies_vector_from_first_to_second'],
+    'stores_three_dwords_at_0_4_and_8': ['bb_mutant_does_nothing', 'bb_mutant_stores_three_dwords_without_third',
+                                         'bb_mutant_stores_three_dwords_rotated'],
+    'second_argument_nonzero_as_dword': ['bb_mutant_returns_zero', 'bb_mutant_second_qword_nonzero',
+                                         'bb_mutant_second_argument_low_byte_nonzero'],
+    'kind_below_two_or_zero': ['bb_mutant_returns_zero', 'bb_mutant_kind_at_most_two_or_zero',
+                               'bb_mutant_kind_below_two_signed_or_zero'],
+    'dwords_at_0_differ': ['bb_mutant_returns_zero', 'bb_mutant_qwords_at_0_differ', 'bb_mutant_low_dwords_at_0_equal'],
+    'stores_minus_one_qword': ['bb_mutant_does_nothing', 'bb_mutant_stores_minus_one_word', 'bb_mutant_stores_minus_one_low_dword'],
+    'second_argument_as_dword': ['bb_mutant_returns_zero', 'bb_mutant_passes_first_dword', 'bb_mutant_passes_third_dword',
+                                 'bb_mutant_passes_second_low_word'],
+    'stores_two_in_first_dword': ['bb_mutant_does_nothing', 'bb_mutant_stores_two_in_first_qword', 'bb_mutant_stores_one_in_first_dword'],
+    'dword_at_0x20_times_4': ['bb_mutant_returns_zero', 'bb_mutant_dword_at_0x20_times_8', 'bb_mutant_dword_at_0x1c_times_4',
+                              'bb_mutant_dword_at_0x20_plus_4'],
+    'compare_exchanges_dword_returning_old': ['bb_mutant_returns_zero', 'bb_mutant_exchanges_dword_always',
+                                              'bb_mutant_compare_exchanges_returning_new',
+                                              'bb_mutant_compare_exchanges_qword_expected'],
+    'dword_through_pointer_at_8_of_second': ['bb_mutant_returns_zero', 'bb_mutant_pointer_at_8_of_second_low_dword',
+                                             'bb_mutant_word_through_pointer_at_8_of_second',
+                                             'bb_mutant_dword_after_pointer_at_8_of_second'],
+    'address_of_byte_at_signed_index': ['bb_mutant_returns_zero', 'bb_mutant_address_of_byte_at_unsigned_index',
+                                        'bb_mutant_address_of_word_at_next_index'],
+    'stores_flag_in_first_byte': ['bb_mutant_does_nothing', 'bb_mutant_stores_flag_as_dword', 'bb_mutant_stores_nonzero_flag'],
+    'copies_dword_from_second_to_first': ['bb_mutant_does_nothing', 'bb_mutant_copies_qword_from_second_to_first',
+                                          'bb_mutant_copies_word_from_second_to_first'],
+    'returns_vector_at_0x20': ['bb_mutant_vector_at_0x0', 'bb_mutant_vector_at_0x10_low_half', 'bb_mutant_vector_at_0x30'],
+    'low_bit_of_byte_at_0x28': ['bb_mutant_returns_zero', 'bb_mutant_low_bit_of_byte_at_0x29', 'bb_mutant_bit_7_of_byte_at_0x28',
+                                'bb_mutant_byte_at_0x28_nonzero'],
+    'zero_sixteen_byte_result': ['bb_mutant_returns_zero', 'bb_mutant_zero_rax_minus_one_rdx', 'bb_mutant_one_sixteen_byte_result'],
+    'first_argument_as_dword': ['bb_mutant_returns_zero', 'bb_mutant_passes_second_dword', 'bb_mutant_passes_first_low_word'],
+    'third_argument_as_dword': ['bb_mutant_returns_zero', 'bb_mutant_passes_first_dword', 'bb_mutant_passes_second_dword'],
+})

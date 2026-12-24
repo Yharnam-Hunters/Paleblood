@@ -1,0 +1,4 @@
+function,cases,option,total,passed,failed,quarantined,source,date
+leaf_compare_exchanges_dword_returning_old_0247eb90,edge,,5,5,0,0,3849dcc1d9396d5b,2026-12-24
+leaf_compare_exchanges_dword_returning_old_0247eba0,edge,,5,5,0,0,3849dcc1d9396d5b,2026-12-24
+leaf_compare_exchanges_dword_returning_old_0247ebb0,edge,,5,5,0,0,3849dcc1d9396d5b,2026-12-24
