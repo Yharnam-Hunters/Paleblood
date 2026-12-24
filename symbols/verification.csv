@@ -146,6 +146,16 @@ character_counters_refill_01e5c440,recorded,,178,178,0,0,82d09cd3e2c7e953,2026-1
 character_counters_refill_01e5c440,edge,,18,18,0,0,82d09cd3e2c7e953,2026-12-21
 character_data_update_01913c10,recorded,,6,6,0,0,aa45c0a5823b99d5,2026-12-22
 character_data_update_01913c10,edge,,77,77,0,0,aa45c0a5823b99d5,2026-12-22
+character_enterleave_step_finish_01d6c530,edge,,29,29,0,0,4dc77da306f41aba,2026-12-23
+character_enterleave_step_init_01d6b050,edge,,24,24,0,0,4dc77da306f41aba,2026-12-23
+character_enterleave_step_init_others_01d6b830,edge,,30,30,0,0,4dc77da306f41aba,2026-12-23
+character_enterleave_step_init_others_epilogue_01d6be40,edge,,33,33,0,0,4dc77da306f41aba,2026-12-23
+character_enterleave_step_init_self_01d6b0b0,edge,,30,30,0,0,4dc77da306f41aba,2026-12-23
+character_enterleave_step_init_self_epilogue_01d6b770,edge,,33,33,0,0,4dc77da306f41aba,2026-12-23
+character_enterleave_step_wait_others_epilogue_01d6be90,edge,,34,34,0,0,4dc77da306f41aba,2026-12-23
+character_enterleave_step_wait_self_epilogue_01d6b7c0,edge,,76,76,0,0,4dc77da306f41aba,2026-12-23
+character_enterleave_step_wait_self_loading_01d6b730,edge,,29,29,0,0,4dc77da306f41aba,2026-12-23
+character_enterleave_step_wait_self_prologue_01d6b500,edge,,53,53,0,0,4dc77da306f41aba,2026-12-23
 character_event_request_update_01e59250,recorded,,221,221,0,0,82d09cd3e2c7e953,2026-12-21
 character_event_request_update_01e59250,edge,,27,27,0,0,82d09cd3e2c7e953,2026-12-21
 character_frame_update_01cbdb20,recorded,,467,467,0,0,5e22676c219d4a26,2026-12-21
