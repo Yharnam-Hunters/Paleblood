@@ -4004,3 +4004,8 @@ void bb_mutant_takes_flag_at_0x50_reading_source_first(uint8_t *object, uint32_t
 {
     bb_mutant_take_flag_reading_source_first(object, flag, 0x50, 0x40, 0x3e, 2);
 }
+
+uint8_t *bb_mutant_address_signed_in_0x10_array_8(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed(holder, 8, 16, 0, index, 1);
+}

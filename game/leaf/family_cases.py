@@ -4235,6 +4235,7 @@ INDEXED_ELEMENTS = 16   # room for a mutant with a wider stride at the largest i
 INDEXED_START = 2   # the array pointer starts this many entries into its buffer
 SIGNED_INDEXES = (0, 3, -2)   # a signed index reaches before the pointer
 UNSIGNED_INDEXES = (0, 3, 5)
+ADDRESS_ONLY_INDEXES = (0, 3, 5, 0x80000000, 0xffffffff)   # an address is never read, so any index is safe
 INDEX_UPPER_BITS = 0xdeadbeef00000000
 STORED_VALUE = 0x0123456789abcdef
 
@@ -4284,7 +4285,7 @@ CASES.update({
     'qword_at_unsigned_index_in_array_at_0x40': indexed_array_cases(0x40, 0x8, 'i64', UNSIGNED_INDEXES),
     'qword_at_unsigned_index_in_array_at_0x18': indexed_array_cases(0x18, 0x8, 'i64', UNSIGNED_INDEXES),
     'qword_at_unsigned_index_in_array_at_0x10': indexed_array_cases(0x10, 0x8, 'i64', UNSIGNED_INDEXES),
-    'address_of_entry_at_unsigned_index_in_0x10_byte_array_at_8': indexed_array_cases(0x8, 0x10, 'i64', UNSIGNED_INDEXES),
+    'address_of_entry_at_unsigned_index_in_0x10_byte_array_at_8': indexed_array_cases(0x8, 0x10, 'i64', ADDRESS_ONLY_INDEXES),
     'copies_two_dwords_from_second_to_first': two_dword_copy_cases,
 })
 
@@ -4306,6 +4307,6 @@ MUTANTS.update({
     'qword_at_unsigned_index_in_array_at_0x40': ['bb_mutant_returns_zero', 'bb_mutant_qword_at_unsigned_array_0x40_next_index', 'bb_mutant_qword_at_unsigned_array_0x40_low_dword', 'bb_mutant_qword_at_unsigned_array_0x40_stride_0x10'],
     'qword_at_unsigned_index_in_array_at_0x18': ['bb_mutant_returns_zero', 'bb_mutant_qword_at_unsigned_array_0x18_next_index', 'bb_mutant_qword_at_unsigned_array_0x18_low_dword', 'bb_mutant_qword_at_unsigned_array_0x18_stride_0x10'],
     'qword_at_unsigned_index_in_array_at_0x10': ['bb_mutant_returns_zero', 'bb_mutant_qword_at_unsigned_array_0x10_next_index', 'bb_mutant_qword_at_unsigned_array_0x10_low_dword', 'bb_mutant_qword_at_unsigned_array_0x10_stride_0x10'],
-    'address_of_entry_at_unsigned_index_in_0x10_byte_array_at_8': ['bb_mutant_returns_zero', 'bb_mutant_address_unsigned_in_0x10_array_8_next_index', 'bb_mutant_address_unsigned_in_0x10_array_8_stride_0x18', 'bb_mutant_address_unsigned_in_0x10_array_8_plus_8'],
+    'address_of_entry_at_unsigned_index_in_0x10_byte_array_at_8': ['bb_mutant_returns_zero', 'bb_mutant_address_unsigned_in_0x10_array_8_next_index', 'bb_mutant_address_unsigned_in_0x10_array_8_stride_0x18', 'bb_mutant_address_unsigned_in_0x10_array_8_plus_8', 'bb_mutant_address_signed_in_0x10_array_8'],
     'copies_two_dwords_from_second_to_first': ['bb_mutant_does_nothing', 'bb_mutant_copies_first_dword_only', 'bb_mutant_copies_two_dwords_as_one_qword', 'bb_mutant_copies_two_dwords_swapped'],
 })
