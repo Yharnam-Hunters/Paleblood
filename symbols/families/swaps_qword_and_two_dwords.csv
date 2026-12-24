@@ -1,9 +1,9 @@
 address,size,extent,value,status
-0x028c6110,33,48,,edge-verified
-0x028c8860,33,48,,edge-verified
-0x028c9ff0,33,48,,edge-verified
-0x028cc2c0,33,48,,edge-verified
-0x028cd160,33,48,,edge-verified
-0x028fba30,33,48,,edge-verified
-0x028ff3a0,33,48,,edge-verified
-0x029877a0,33,48,,edge-verified
+0x028c6110,33,48,,verified
+0x028c8860,33,48,,verified
+0x028c9ff0,33,48,,verified
+0x028cc2c0,33,48,,verified
+0x028cd160,33,48,,verified
+0x028fba30,33,48,,verified
+0x028ff3a0,33,48,,verified
+0x029877a0,33,48,,verified

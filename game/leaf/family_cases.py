@@ -3467,14 +3467,15 @@ def own_slots_cases(address: str, value: int | None) -> list[dict]:
 
 TABLE_ENTRIES_SIZE = 0x80
 TABLE_LAST_INDEXES = (-1, 0, 3, 4)
+TABLE_FLAGS = (0x9abcdef0, 0x7abcdef0, 0xffffffff, 0x7fffffff)
 
 
 def cleared_table_cases(address: str, value: int | None) -> list[dict]:
     """Tables with no entries (last index -1), one, four and five, in a buffer of distinct bytes
-    that reaches past the last entry; the flags distinct and every bit set."""
+    that reaches past the last entry; the flags distinct and every bit set, each with bit 31 set
+    and clear."""
     out = []
-    for n, last in enumerate(TABLE_LAST_INDEXES):
-        flags = 0xffffffff if n % 2 else 0x9abcdef0
+    for n, (last, flags) in enumerate((last, flags) for last in TABLE_LAST_INDEXES for flags in TABLE_FLAGS):
         case = record_case(address, f'last_{n}', 3 + 7 * n, 'void', {0x8: dword(flags), 0xc: dword(last & 0xffffffff)})
         case['buffers']['entries'] = {'size': TABLE_ENTRIES_SIZE, 'bytes': probe_bytes(40 + n, TABLE_ENTRIES_SIZE)}
         case['memory'].append({'addr': 'buf:object+0x0', 'pointer': 'entries'})
@@ -3547,7 +3548,8 @@ MUTANTS.update({
     'calls_own_slot_0x28_with_7_then_slot_0x38': ['bb_mutant_does_nothing', 'bb_mutant_calls_own_slot_0x28_with_7_only',
                                                   'bb_mutant_calls_own_slot_0x28_with_8_then_slot_0x38'],
     'clears_keys_of_table_keeping_bit_31_of_flags': ['bb_mutant_does_nothing', 'bb_mutant_clears_keys_below_last',
-                                                     'bb_mutant_clears_keys_and_all_flags', 'bb_mutant_clears_keys_of_0x18_byte_entries'],
+                                                     'bb_mutant_clears_keys_and_all_flags', 'bb_mutant_clears_keys_of_0x18_byte_entries',
+                                                     'bb_mutant_clears_keys_setting_bit_31'],
     'first_used_slot_of_table_of_0x18_byte_entries': ['bb_mutant_returns_zero', 'bb_mutant_first_used_0x18_by_low_dword',
                                                       'bb_mutant_first_used_0x18_with_wrong_stride', 'bb_mutant_first_used_0x18_or_last'],
     'first_used_slot_of_table_of_0x10_byte_entries': ['bb_mutant_returns_zero', 'bb_mutant_first_used_0x10_by_low_dword',
