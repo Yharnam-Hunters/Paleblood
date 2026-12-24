@@ -4416,3 +4416,175 @@ MUTANTS.update({
     'dword_at_8_of_object_at_0_or_minus_one': ['bb_mutant_returns_zero', 'bb_mutant_dword_at_0xc_of_object_at_0_or_minus_one',
                                                'bb_mutant_dword_at_8_of_object_at_0_or_zero'],
 })
+
+
+# Batch 44: held-object calls, a counter with a reset, guarded tests and reads, record clears, vectors, a float compare.
+
+WIDE_TABLE_SLOTS = 0x30   # room for slot 0x160 and the slots on either side of it
+
+
+def wide_table_object_cases(object_at: int):
+    def cases(address: str, value: int | None) -> list[dict]:
+        """No object at OBJECT_AT (no call), and objects whose table of stubs reaches past slot
+        0x160, from two seeds."""
+        out = [record_case(address, 'no_object', 41, 'void', {object_at: qword(0)})]
+        for case_id, seed in (('object_a', 3), ('object_b', 101)):
+            case = record_case(address, case_id, seed, 'void')
+            case['buffers']['held'] = {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 1)}
+            case['buffers']['held_table'] = {'size': 8 * WIDE_TABLE_SLOTS}
+            case['memory'].append({'addr': 'buf:held+0x0', 'pointer': 'held_table'})
+            for slot in range(WIDE_TABLE_SLOTS):
+                case['memory'].append({'addr': f'buf:held_table+0x{8 * slot:x}', 'guest': record_stub(1, slot)})
+                case['stubs'].append({'address': record_stub(1, slot), 'argc': 1, 'ret': seed << 32 | slot})
+            case['memory'].append({'addr': f'buf:object+0x{object_at:x}', 'pointer': 'held'})
+            out.append(case)
+        return out
+    return cases
+
+
+COUNTER_RESETS = (0, 1, 2, 0x80)
+COUNTER_COUNTS = (5, 0x7fffffff, 0xffffffff)
+
+
+def counter_cases(address: str, value: int | None) -> list[dict]:
+    """The reset byte at 0x40 clear, one, two and the high bit alone (any nonzero resets), against
+    counts that count up, overflow the sign and wrap; the counted byte at 0x18 starts clear."""
+    return [record_case(address, f'counter_{n}', 3 + 7 * n, 'void', {0x40: f'{reset:02x}', 0xc: dword(count), 0x18: '00'})
+            for n, (reset, count) in enumerate((reset, count) for reset in COUNTER_RESETS for count in COUNTER_COUNTS)]
+
+
+FLAG_BYTES = (0, 1, 0x80)
+
+
+def held_flag_byte_cases(address: str, value: int | None) -> list[dict]:
+    """No object at 0x28, and an object whose byte at 0x20 is clear, one and the high bit alone."""
+    out = [record_case(address, 'no_object', 41, 'i8', {0x28: qword(0)})]
+    out += [target_case(address, f'flag_{n}', 3 + 7 * n, 'i8', 0x28, PROBE_SIZE, {0x20: f'{flag:02x}'})
+            for n, flag in enumerate(FLAG_BYTES)]
+    return out
+
+
+BUFFER_POINTERS = (0, 1, 1 << 63)
+BUFFER_COUNTS = (0, 1, 0x8000)
+
+
+def counted_buffer_cases(address: str, value: int | None) -> list[dict]:
+    """The pointer at 0 clear, set in the lowest bit and only in the highest, against counts at 0xc
+    of zero, one and only the word's high bit."""
+    return [record_case(address, f'buffer_{n}', 3 + 7 * n, 'i8', {0x0: qword(data), 0xc: count.to_bytes(2, 'little').hex()})
+            for n, (data, count) in enumerate((data, count) for data in BUFFER_POINTERS for count in BUFFER_COUNTS)]
+
+
+BLOCK_OFFSETS = (0, 0x10, 0x80000000, 0xffffffff)
+
+
+def offset_block_cases(address: str, value: int | None) -> list[dict]:
+    """No object at 0x10 (null), and an object whose offset at 0xc is zero, small, bit 31 alone and
+    every bit (zero-extended: the address is only computed, never read)."""
+    out = [record_case(address, 'no_object', 41, 'i64', {0x10: qword(0)})]
+    out += [target_case(address, f'offset_{n}', 3 + 7 * n, 'i64', 0x10, PROBE_SIZE, {0xc: dword(offset)})
+            for n, offset in enumerate(BLOCK_OFFSETS)]
+    return out
+
+
+def vector_pair_copy_cases(address: str, value: int | None) -> list[dict]:
+    """A source of distinct bytes from two seeds, and a source at the record itself: its second
+    vector is where the first is stored, so reading both before storing either shows."""
+    out = source_buffer_cases('void')(address, value)
+    out.append(record_case(address, 'source_over_record', 57, 'void', None, {'rsi': 'buf:object'}))
+    return out
+
+
+GATHERED_FLOATS = ((0x3f800000, 0x40000000, 0x40400000), (0x80000000, 0x7fa00001, 0xff800000), (0x00000001, 0xffffffff, 0x7f7fffff))
+
+
+def gathered_vector_cases(address: str, value: int | None) -> list[dict]:
+    """Floats at 0x14, 0x18 and 0x1c: ordinary values, minus zero with a NaN payload and minus
+    infinity, and a denormal, an all-ones NaN and the largest float; all of xmm0 compared."""
+    return [vector_returning(record_case(address, f'floats_{n}', 3 + 7 * n, 'vec',
+                                         {0x14: dword(x), 0x18: dword(y), 0x1c: dword(z)}))
+            for n, (x, y, z) in enumerate(GATHERED_FLOATS)]
+
+
+OWN_COUNTS = (2, 3, 0xffffffff, 0x80000000, 0x100000003, 0x7fffffff)
+
+
+def own_count_cases(address: str, value: int | None) -> list[dict]:
+    """Slot 0x58 of the object's own table giving two, three, -1, the most negative dword, three
+    with an upper-half bit (the dword counts) and the largest dword (a signed compare)."""
+    out = []
+    for n, result in enumerate(OWN_COUNTS):
+        case = own_table_case(address, f'count_{n}', 3 + 7 * n, {}, 'i8')
+        case['stubs'] = [dict(stub, ret=result) if stub['address'] == record_stub(0, 0x58 // 8) else stub for stub in case['stubs']]
+        out.append(case)
+    return out
+
+
+FLOAT_PAIRS = ((0x3f800000, 0x3f800000), (0x3f800000, 0x40000000), (0x00000000, 0x80000000), (0x7fc00000, 0x7fc00000),
+               (0x7fc00000, 0x3f800000), (0x00000001, 0x00000001))
+
+
+def float_pair_cases(address: str, value: int | None) -> list[dict]:
+    """Equal floats, different ones, zero against minus zero (equal), a NaN against itself and a
+    number (never equal) and equal denormals."""
+    return [record_case(address, f'floats_{n}', 3 + 7 * n, 'i32', {0x8: dword(first), 0xc: dword(second)})
+            for n, (first, second) in enumerate(FLOAT_PAIRS)]
+
+
+CASES.update({
+    'calls_slot_0x160_of_object_at_8_when_set': wide_table_object_cases(0x8),
+    'result_of_slot_0x28_of_object_at_0x18_or_zero': held_result_cases(0x18, 0x28, 'i64'),
+    'counts_dword_at_0xc_or_resets_it_to_8': counter_cases,
+    'true_when_object_at_0x28_has_byte_at_0x20_set': held_flag_byte_cases,
+    'true_when_pointer_at_0_set_and_word_at_0xc_nonzero': counted_buffer_cases,
+    'address_at_dword_offset_0xc_of_object_at_0x10_or_null': offset_block_cases,
+    'dword_at_0x1c_of_object_at_8_or_minus_one': guarded_field_cases(0x8, 0x1c, 'i32'),
+    'dword_at_4_of_object_at_8_or_minus_one': guarded_field_cases(0x8, 0x4, 'i32'),
+    'clears_qwords_at_0x10_and_8_returning_true': seeded_record_cases('i8'),
+    'clears_qword_at_0_dword_at_8_and_byte_at_0xc': seeded_record_cases('void'),
+    'stores_qword_then_clears_qwords_at_0x10_and_8': seeded_record_cases(
+        'void', {'rsi': STORED_QWORD}, {'rsi': ~STORED_QWORD & WORD_MASK}),
+    'copies_two_vectors_of_second_to_0x10_and_0x20': vector_pair_copy_cases,
+    'vector_of_floats_at_0x14_0x18_and_0x1c': gathered_vector_cases,
+    'result_of_own_slot_0x58_above_two': own_count_cases,
+    'floats_at_8_and_0xc_equal_as_dword': float_pair_cases,
+})
+
+MUTANTS.update({
+    'calls_slot_0x160_of_object_at_8_when_set': ['bb_mutant_does_nothing', 'bb_mutant_notifies_slot_0x158_of_object_at_8',
+                                                 'bb_mutant_notifies_slot_0x168_of_object_at_8',
+                                                 'bb_mutant_notifies_slot_0x160_with_holder_at_8'],
+    'result_of_slot_0x28_of_object_at_0x18_or_zero': ['bb_mutant_returns_zero', 'bb_mutant_result_slot_0x20_at_0x18_or_zero',
+                                                      'bb_mutant_result_slot_0x28_at_0x18_or_minus_one',
+                                                      'bb_mutant_result_slot_0x28_at_0x18_low_dword'],
+    'counts_dword_at_0xc_or_resets_it_to_8': ['bb_mutant_does_nothing', 'bb_mutant_counts_dword_at_0xc_ignoring_reset',
+                                              'bb_mutant_counts_dword_at_0xc_or_resets_it_to_7',
+                                              'bb_mutant_counts_dword_at_0xc_without_marking'],
+    'true_when_object_at_0x28_has_byte_at_0x20_set': ['bb_mutant_returns_zero', 'bb_mutant_returns_true_only',
+                                                      'bb_mutant_object_at_0x28_present', 'bb_mutant_low_bit_of_byte_at_0x20_of_object_at_0x28'],
+    'true_when_pointer_at_0_set_and_word_at_0xc_nonzero': ['bb_mutant_returns_zero', 'bb_mutant_returns_true_only',
+                                                           'bb_mutant_low_dword_at_0_set_and_word_at_0xc_nonzero',
+                                                           'bb_mutant_pointer_at_0_set_and_byte_at_0xc_nonzero'],
+    'address_at_dword_offset_0xc_of_object_at_0x10_or_null': ['bb_mutant_returns_zero', 'bb_mutant_object_at_0x10_plus_signed_offset',
+                                                              'bb_mutant_object_at_0x10_without_offset',
+                                                              'bb_mutant_object_at_0x10_plus_offset_at_8'],
+    'dword_at_0x1c_of_object_at_8_or_minus_one': ['bb_mutant_returns_zero', 'bb_mutant_dword_at_0x20_of_object_at_8_or_minus_one',
+                                                  'bb_mutant_dword_at_0x1c_of_object_at_8_or_zero'],
+    'dword_at_4_of_object_at_8_or_minus_one': ['bb_mutant_returns_zero', 'bb_mutant_dword_at_8_of_object_at_8_or_minus_one',
+                                               'bb_mutant_dword_at_4_of_object_at_8_or_zero'],
+    'clears_qwords_at_0x10_and_8_returning_true': ['bb_mutant_returns_zero', 'bb_mutant_clears_qword_at_0x10_returning_true',
+                                                   'bb_mutant_clears_three_qwords_returning_true'],
+    'clears_qword_at_0_dword_at_8_and_byte_at_0xc': ['bb_mutant_does_nothing', 'bb_mutant_clears_qword_and_dword_keeping_byte_at_0xc',
+                                                     'bb_mutant_clears_two_qwords_at_0_and_8'],
+    'stores_qword_then_clears_qwords_at_0x10_and_8': ['bb_mutant_does_nothing', 'bb_mutant_stores_qword_clearing_only_qword_at_0x10',
+                                                      'bb_mutant_stores_qword_clearing_three_qwords_after'],
+    'copies_two_vectors_of_second_to_0x10_and_0x20': ['bb_mutant_does_nothing', 'bb_mutant_copies_vectors_one_at_a_time_to_0x10',
+                                                      'bb_mutant_copies_first_vector_only_to_0x10',
+                                                      'bb_mutant_copies_vectors_swapped_to_0x10'],
+    'vector_of_floats_at_0x14_0x18_and_0x1c': ['bb_mutant_vector_of_floats_at_0x10', 'bb_mutant_vector_of_floats_at_0x14_with_w',
+                                               'bb_mutant_vector_of_floats_at_0x14_x_z_y'],
+    'result_of_own_slot_0x58_above_two': ['bb_mutant_returns_zero', 'bb_mutant_own_slot_0x58_at_least_two',
+                                          'bb_mutant_own_slot_0x58_above_two_unsigned', 'bb_mutant_own_slot_0x50_above_two'],
+    'floats_at_8_and_0xc_equal_as_dword': ['bb_mutant_returns_zero', 'bb_mutant_float_bits_at_8_and_0xc_equal',
+                                           'bb_mutant_floats_at_8_and_0xc_differ', 'bb_mutant_floats_at_8_and_0x10_equal'],
+})

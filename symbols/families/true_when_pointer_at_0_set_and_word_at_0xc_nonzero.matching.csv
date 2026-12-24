@@ -1,0 +1,3 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x02a83d70,leaf_true_when_pointer_at_0_set_and_word_at_0xc_nonzero_02a83d70,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/true_when_pointer_at_0_set_and_word_at_0xc_nonzero.c,a875fb5a5df820f3,2026-12-24
+0x02a83db0,leaf_true_when_pointer_at_0_set_and_word_at_0xc_nonzero_02a83db0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/true_when_pointer_at_0_set_and_word_at_0xc_nonzero.c,a875fb5a5df820f3,2026-12-24
