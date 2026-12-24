@@ -4397,7 +4397,24 @@ def guarded_field_cases(holder_at: int, field_at: int, returns: str):
 
 COPIED_AT_43 = (0x14, 0x20, 0x40)
 
-CASES.update({f'copies_qword_and_dword_of_second_to_0x{at:x}': far_copy_cases for at in COPIED_AT_43})
+
+
+def overlapping_copy_cases(copied_at: int):
+    def cases(address: str, value: int | None) -> list[dict]:
+        """The cases of far_copy_cases, and a source four bytes into the record's own qword at
+        COPIED_AT: the dword stored first lands inside the qword read after it, so copying the
+        qword first gives other bytes."""
+        out = far_copy_cases(address, value)
+        case = record_case(address, 'source_over_destination', 57, 'void', None, {'rsi': f'buf:object+0x{copied_at + 4:x}'})
+        case['buffers']['object'] = {'size': FAR_COPY_RECORD_SIZE, 'bytes': object_bytes(57, FAR_COPY_RECORD_SIZE)}
+        out.append(case)
+        return out
+    return cases
+
+
+COPIED_AT_ALL = COPIED_AT + COPIED_AT_43   # batch 41's three copy families get the overlap case too
+
+CASES.update({f'copies_qword_and_dword_of_second_to_0x{at:x}': overlapping_copy_cases(at) for at in COPIED_AT_ALL})
 CASES.update({
     'stores_low_two_bits_at_bit_0_of_first_dword': field_bits_cases,
     'stores_low_three_bits_at_bit_0_of_first_dword': field_bits_cases,
@@ -4417,8 +4434,8 @@ CASES.update({
 
 MUTANTS.update({f'copies_qword_and_dword_of_second_to_0x{at:x}':
                 ['bb_mutant_does_nothing', f'bb_mutant_copies_qword_only_to_0x{at:x}', f'bb_mutant_copies_two_qwords_to_0x{at:x}',
-                 f'bb_mutant_copies_qword_and_dword_to_0x{at + 4:x}']
-                for at in COPIED_AT_43})
+                 f'bb_mutant_copies_qword_and_dword_to_0x{at + 4:x}', f'bb_mutant_copies_qword_then_dword_to_0x{at:x}']
+                for at in COPIED_AT_ALL})
 MUTANTS.update({
     'stores_low_two_bits_at_bit_0_of_first_dword': ['bb_mutant_does_nothing', 'bb_mutant_stores_low_three_bits_at_bit_0',
                                                     'bb_mutant_stores_low_two_bits_at_bit_1',
