@@ -1257,3 +1257,133 @@ uint8_t bb_mutant_dword_pairs_second_equal(const int32_t *left, const int32_t *r
 {
     return left[1] == right[1];
 }
+
+/* Batch 33: guarded member calls, nullable reads, a range length and a kind test. */
+static uint32_t bb_mutant_member_call(const uint8_t *owner, unsigned member_at, unsigned slot, uint32_t without)
+{
+    void *member = *(void *const *)(owner + member_at);
+    if (!member)
+        return without;
+    return (uint32_t)bb_mutant_slot(member, slot)(member);
+}
+
+uint32_t bb_mutant_member_0x90_zero_without_member(const uint8_t *owner)
+{
+    return bb_mutant_member_call(owner, 0x90, 0x18, 0);
+}
+
+uint32_t bb_mutant_member_0x90_slot_0x20(const uint8_t *owner)
+{
+    return bb_mutant_member_call(owner, 0x90, 0x20, 0xffffffffu);
+}
+
+uint32_t bb_mutant_member_0x18_zero_without_member(const uint8_t *owner)
+{
+    return bb_mutant_member_call(owner, 0x18, 0x18, 0);
+}
+
+uint32_t bb_mutant_member_0x18_slot_0x20(const uint8_t *owner)
+{
+    return bb_mutant_member_call(owner, 0x18, 0x20, 0xffffffffu);
+}
+
+uint32_t bb_mutant_member_0x10_slot_0x18_zero_without_member(const uint8_t *owner)
+{
+    return bb_mutant_member_call(owner, 0x10, 0x18, 0);
+}
+
+uint32_t bb_mutant_member_0x10_slot_0x18_of_owner(uint8_t *owner)
+{
+    if (!*(void *const *)(owner + 0x10))
+        return 0xffffffffu;
+    return (uint32_t)bb_mutant_slot(owner, 0x18)(owner);
+}
+
+uint64_t bb_mutant_nullable_qword_low_half(const uint8_t *holder)
+{
+    if (!holder || !*(const uint32_t *const *)(holder + 0x18))
+        return 0;
+    return **(const uint32_t *const *)(holder + 0x18);
+}
+
+uint64_t bb_mutant_nullable_qword_minus_one_when_null(const uint8_t *holder)
+{
+    if (!holder || !*(const uint64_t *const *)(holder + 0x18))
+        return (uint64_t)-1;
+    return **(const uint64_t *const *)(holder + 0x18);
+}
+
+int32_t bb_mutant_nullable_word_unsigned(const uint8_t *holder)
+{
+    if (holder && *(const uint8_t *const *)(holder + 0x18))
+        return *(const uint16_t *)(*(const uint8_t *const *)(holder + 0x18) + 8);
+    return -1;
+}
+
+int32_t bb_mutant_nullable_word_zero_when_null(const uint8_t *holder)
+{
+    if (holder && *(const uint8_t *const *)(holder + 0x18))
+        return *(const int16_t *)(*(const uint8_t *const *)(holder + 0x18) + 8);
+    return 0;
+}
+
+uint64_t bb_mutant_range_length_without_mark(const uint8_t *range)
+{
+    const uint8_t *begin = *(const uint8_t *const *)(range + 0x10);
+    const uint8_t *end = *(const uint8_t *const *)(range + 0x18);
+    return (uint64_t)(end - begin);
+}
+
+uint64_t bb_mutant_range_length_marked_when_empty(const uint8_t *range)
+{
+    const uint8_t *begin = *(const uint8_t *const *)(range + 0x10);
+    const uint8_t *end = *(const uint8_t *const *)(range + 0x18);
+    return (uint64_t)(end - begin) | 1;
+}
+
+static uint64_t bb_mutant_chained_value(const uint8_t *chain)
+{
+    const uint8_t *start = *(const uint8_t *const *)(chain + 0x10);
+    const uint8_t *middle = *(const uint8_t *const *)start;
+    const uint8_t *end = *(const uint8_t *const *)(middle + 0x10);
+    return *(const uint64_t *)(end + 0x18);
+}
+
+uint8_t bb_mutant_chained_below_signed(const uint8_t *chain)
+{
+    return (int64_t)bb_mutant_chained_value(chain) < *(const int64_t *)(chain + 0x58);
+}
+
+uint8_t bb_mutant_chained_at_most_limit(const uint8_t *chain)
+{
+    return bb_mutant_chained_value(chain) <= *(const uint64_t *)(chain + 0x58);
+}
+
+uint8_t bb_mutant_kind_outside_0_2(const uint8_t *record)
+{
+    uint32_t kind = *(const uint32_t *)(record + 0x34);
+    return kind != 0 && kind != 2;
+}
+
+uint8_t bb_mutant_kind_outside_0_2_4_6(const uint8_t *record)
+{
+    uint32_t kind = *(const uint32_t *)(record + 0x34);
+    return kind != 0 && kind != 2 && kind != 4 && kind != 6;
+}
+
+void bb_mutant_forward_at_8_slot_0x18(uint8_t *owner, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth,
+                                      uint64_t sixth)
+{
+    void *member = *(void **)(owner + 8);
+    if (member)
+        bb_mutant_slot(member, 0x18)(member, second, third, fourth, fifth, sixth);
+}
+
+void bb_mutant_forward_at_8_without_second(uint8_t *owner, uint64_t second, uint64_t third, uint64_t fourth,
+                                           uint64_t fifth, uint64_t sixth)
+{
+    void *member = *(void **)(owner + 8);
+    (void)second;
+    if (member)
+        bb_mutant_slot(member, 0x10)(member, (uint64_t)0, third, fourth, fifth, sixth);
+}
