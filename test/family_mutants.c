@@ -2398,6 +2398,12 @@ void bb_mutant_clears_keys_of_0x18_byte_entries(uint8_t *table)
     bb_mutant_clear_keys(table, 0, 0x80000000u, 0x18);
 }
 
+void bb_mutant_clears_keys_setting_bit_31(uint8_t *table)
+{
+    bb_mutant_clear_keys(table, 0, 0x80000000u, 0x10);
+    *(uint32_t *)(table + 8) = 0x80000000u;
+}
+
 static int64_t bb_mutant_first_used(const uint8_t *table, int stride, int low_dword, int or_last)
 {
     int32_t last = *(const int32_t *)(table + 0xc);

@@ -269,7 +269,8 @@ extern "C" bool bb_leaf_finds_byte_by_key_in_list_at_0x30(const KeyedList<uint8_
 
 extern "C" void bb_leaf_clears_keys_of_table_keeping_bit_31_of_flags(KeyedTable<pair_entry_bytes> *table)
 {
-    for (int64_t index = 0; index <= table->last; ++index)
+    int32_t last = table->last;
+    for (int64_t index = 0; index <= last; ++index)
         table->entries[index].key = empty_key;
     table->flags &= kept_flags;
 }
