@@ -1,0 +1,3 @@
+address,name,date,reviewer,verdict,notes
+0x01e61550,leaf_true_when_object_at_0x28_has_byte_at_0x20_set_01e61550,2026-12-24,independent AI review session,approved,"batch 44: byte-exact; verify 0 failures, all mutants killed (source 5ad91b4a55522b0e); readable"
+0x01e61610,leaf_true_when_object_at_0x28_has_byte_at_0x20_set_01e61610,2026-12-24,independent AI review session,approved,"batch 44: byte-exact; verify 0 failures, all mutants killed (source 5ad91b4a55522b0e); readable"
