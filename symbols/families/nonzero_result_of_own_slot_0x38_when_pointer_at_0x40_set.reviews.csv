@@ -1,0 +1,4 @@
+address,name,date,reviewer,verdict,notes
+0x0259f8b0,leaf_nonzero_result_of_own_slot_0x38_when_pointer_at_0x40_set_0259f8b0,2026-12-24,independent AI review session,approved,"batch 39 re-check: byte-exact; verify 0 failures, all mutants killed (source c7c675711757b0d8); readable"
+0x02d053b0,leaf_nonzero_result_of_own_slot_0x38_when_pointer_at_0x40_set_02d053b0,2026-12-24,independent AI review session,approved,"batch 39 re-check: byte-exact; verify 0 failures, all mutants killed (source c7c675711757b0d8); readable"
+0x02d055b0,leaf_nonzero_result_of_own_slot_0x38_when_pointer_at_0x40_set_02d055b0,2026-12-24,independent AI review session,approved,"batch 39 re-check: byte-exact; verify 0 failures, all mutants killed (source c7c675711757b0d8); readable"

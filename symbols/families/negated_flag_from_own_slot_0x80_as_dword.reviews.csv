@@ -1,0 +1,3 @@
+address,name,date,reviewer,verdict,notes
+0x017a8070,leaf_negated_flag_from_own_slot_0x80_as_dword_017a8070,2026-12-24,independent AI review session,approved,"batch 40: byte-exact; verify 0 failures, all mutants killed (source 140fb2def4781afd); readable"
+0x017a87a0,leaf_negated_flag_from_own_slot_0x80_as_dword_017a87a0,2026-12-24,independent AI review session,approved,"batch 40: byte-exact; verify 0 failures, all mutants killed (source 140fb2def4781afd); readable"
