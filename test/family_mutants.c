@@ -4454,3 +4454,72 @@ uint32_t bb_mutant_floats_at_8_and_0x10_equal(const uint8_t *pair)
     __builtin_memcpy(&second, pair + 0x10, 4);
     return first == second;
 }
+
+void bb_mutant_clears_0x18_keys_reading_table_once(uint8_t *table)
+{
+    bb_mutant_clear_keys(table, 0, 0, 0x18);
+}
+
+static void bb_mutant_take_flag_reading_source_first(uint8_t *object, uint32_t flag, int flag_at, int current_at,
+                                                     int value_at, int value_size)
+{
+    uint8_t source[8];
+    if (object[flag_at] == (uint8_t)flag)
+        return;
+    __builtin_memcpy(source, *(const uint8_t *const *)(object + 0x28), value_size);
+    object[flag_at] = (uint8_t)flag;
+    __builtin_memcpy(object + current_at + 4, object + current_at, 4);
+    __builtin_memcpy(object + value_at, source, value_size);
+}
+
+void bb_mutant_takes_flag_at_0x68_reading_source_first(uint8_t *object, uint32_t flag)
+{
+    bb_mutant_take_flag_reading_source_first(object, flag, 0x68, 0x58, 0x50, 8);
+}
+
+void bb_mutant_takes_flag_at_0x50_reading_source_first(uint8_t *object, uint32_t flag)
+{
+    bb_mutant_take_flag_reading_source_first(object, flag, 0x50, 0x40, 0x3e, 2);
+}
+
+uint8_t *bb_mutant_address_signed_in_0x10_array_8(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed(holder, 8, 16, 0, index, 1);
+}
+
+/* The qword first, then the dword (the original stores the dword first). */
+static void bb_mutant_copy_qword_then_dword(uint8_t *destination, const uint8_t *source, int at)
+{
+    __builtin_memcpy(destination + at, source, 8);
+    __builtin_memcpy(destination + at + 8, source + 8, 4);
+}
+
+void bb_mutant_copies_qword_then_dword_to_0x108(uint8_t *destination, const uint8_t *source)
+{
+    bb_mutant_copy_qword_then_dword(destination, source, 0x108);
+}
+
+void bb_mutant_copies_qword_then_dword_to_0x114(uint8_t *destination, const uint8_t *source)
+{
+    bb_mutant_copy_qword_then_dword(destination, source, 0x114);
+}
+
+void bb_mutant_copies_qword_then_dword_to_0xfc(uint8_t *destination, const uint8_t *source)
+{
+    bb_mutant_copy_qword_then_dword(destination, source, 0xfc);
+}
+
+void bb_mutant_copies_qword_then_dword_to_0x14(uint8_t *destination, const uint8_t *source)
+{
+    bb_mutant_copy_qword_then_dword(destination, source, 0x14);
+}
+
+void bb_mutant_copies_qword_then_dword_to_0x20(uint8_t *destination, const uint8_t *source)
+{
+    bb_mutant_copy_qword_then_dword(destination, source, 0x20);
+}
+
+void bb_mutant_copies_qword_then_dword_to_0x40(uint8_t *destination, const uint8_t *source)
+{
+    bb_mutant_copy_qword_then_dword(destination, source, 0x40);
+}
