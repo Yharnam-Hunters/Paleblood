@@ -1,0 +1,4 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x0259f8b0,leaf_nonzero_result_of_own_slot_0x38_when_pointer_at_0x40_set_0259f8b0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/nonzero_result_of_own_slot_0x38_when_pointer_at_0x40_set.c,0ec0f81a1df96ac3,2026-12-24
+0x02d053b0,leaf_nonzero_result_of_own_slot_0x38_when_pointer_at_0x40_set_02d053b0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/nonzero_result_of_own_slot_0x38_when_pointer_at_0x40_set.c,0ec0f81a1df96ac3,2026-12-24
+0x02d055b0,leaf_nonzero_result_of_own_slot_0x38_when_pointer_at_0x40_set_02d055b0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/nonzero_result_of_own_slot_0x38_when_pointer_at_0x40_set.c,0ec0f81a1df96ac3,2026-12-24

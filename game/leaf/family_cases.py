@@ -3698,3 +3698,176 @@ MUTANTS.update({
     'first_argument_as_dword': ['bb_mutant_returns_zero', 'bb_mutant_passes_second_dword', 'bb_mutant_passes_first_low_word'],
     'third_argument_as_dword': ['bb_mutant_returns_zero', 'bb_mutant_passes_first_dword', 'bb_mutant_passes_second_dword'],
 })
+
+
+# Batch 39: guarded flag calls, list searches, cached-value refreshes, record copies and clears, a three-key match.
+FLAG_RESULTS = (1, 0, 0x100, 0xabcdef01)   # 0x100 is false in al with a set bit above it
+
+
+def held_flag_case(address: str, case_id: str, seed: int, object_at: int, slot: int, result: int,
+                   fields: dict[int, str] | None = None) -> dict:
+    """An object of distinct bytes holding, at OBJECT_AT, an object with a table of stubs whose
+    slot SLOT gives RESULT."""
+    case = record_case(address, case_id, seed, 'i8', fields)
+    case['buffers']['held'] = {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 1)}
+    stubbed_table(case, 'held', 0, seed, {}, {slot: result})
+    case['memory'].append({'addr': f'buf:object+0x{object_at:x}', 'pointer': 'held'})
+    return case
+
+
+def flag_holder_cases(object_at: int, slot: int):
+    def cases(address: str, value: int | None) -> list[dict]:
+        """The held object's flag slot giving true, false, false with a set bit above al, and true
+        with set upper bits; and no object (no call)."""
+        out = [held_flag_case(address, f'result_{n}', 3 + 7 * n, object_at, slot, result) for n, result in enumerate(FLAG_RESULTS)]
+        out.append(record_case(address, 'no_object', 41, 'i8', {object_at: qword(0)}))
+        return out
+    return cases
+
+
+BUSY_VALUES = (1, 1 << 63)
+
+
+def busy_or_flag_cases(object_at: int, busy_at: int):
+    def cases(address: str, value: int | None) -> list[dict]:
+        """Busy (in the lowest and the highest bit: the whole qword counts) with and without an
+        object, and not busy with each flag result and with no object."""
+        out = [held_flag_case(address, f'busy_{n}', 3 + 7 * n, object_at, 0x28, 0, {busy_at: qword(busy)})
+               for n, busy in enumerate(BUSY_VALUES)]
+        out.append(record_case(address, 'busy_no_object', 19, 'i8', {busy_at: qword(1), object_at: qword(0)}))
+        out += [held_flag_case(address, f'idle_{n}', 23 + 7 * n, object_at, 0x28, result, {busy_at: qword(0)})
+                for n, result in enumerate(FLAG_RESULTS)]
+        out.append(record_case(address, 'idle_no_object', 61, 'i8', {busy_at: qword(0), object_at: qword(0)}))
+        return out
+    return cases
+
+
+OWN_TEST_SIZE = 0x50
+OWN_TEST_CHOICES = (('disabled', 0, 1), ('enabled_one', 1 << 40, 1), ('enabled_zero', 1, 0),
+                    ('enabled_upper_half', 1, 1 << 32), ('enabled_high_bit', 1, 0x80000000), ('enabled_second_byte', 1, 0x100))
+
+
+def own_test_cases(address: str, value: int | None) -> list[dict]:
+    """The pointer at 0x40 clear (no call) or set, with slot 0x38 giving 1, 0, a value only in its
+    upper half (the dword counts), bit 31 and a value above al."""
+    out = []
+    for n, (case_id, enabled, result) in enumerate(OWN_TEST_CHOICES):
+        case = own_table_case(address, case_id, 3 + 7 * n, {}, 'i8', OWN_TEST_SIZE)
+        case['stubs'] = [dict(stub, ret=result) if stub['address'] == record_stub(0, 0x38 // 8) else stub for stub in case['stubs']]
+        case['memory'].append({'addr': 'buf:object+0x40', 'bytes': qword(enabled)})
+        out.append(case)
+    return out
+
+
+WEIGHTS = (('zero', 0x00000000, 1), ('negative_zero', 0x80000000, 1), ('zero_false', 0x00000000, 0), ('one', 0x3f800000, 1),
+           ('nan', 0x7fc00000, 1), ('tiny', 0x00000001, 1))
+
+
+def weighted_flag_cases(address: str, value: int | None) -> list[dict]:
+    """Weights of zero and negative zero (both equal zero: the flag is asked), one, a NaN
+    (unordered: not asked) and the smallest denormal, the flag giving true or false."""
+    return [held_flag_case(address, case_id, 3 + 7 * n, 0x8, 0x68, result, {0x10: dword(weight)})
+            for n, (case_id, weight, result) in enumerate(WEIGHTS)]
+
+
+MATCH_CHOICES = (('match', 1, (5, 6, 7), (5, 6, 7)), ('not_armed', 0, (5, 6, 7), (5, 6, 7)), ('armed_two', 2, (5, 6, 7), (5, 6, 7)),
+                 ('first_differs', 1, (5, 6, 7), (4, 6, 7)), ('second_differs', 1, (5, 6, 7), (5, 7, 7)),
+                 ('third_differs', 1, (5, 6, 7), (5, 6, 8)), ('upper_bits', 1, (5, 6, 7), (1 << 32 | 5, 1 << 33 | 6, 1 << 34 | 7)),
+                 ('high_bit', 1, (0x80000000, 0xffffffff, 0x7fffffff), (0x80000000, 0xffffffff, 0x7fffffff)))
+
+
+def armed_match_cases(third_at: int):
+    def cases(address: str, value: int | None) -> list[dict]:
+        """Armed (also with 2) or not, the three keys (first at 0x14, second at 0x10, third at
+        THIRD_AT) all equal, each one differing, and arguments with set upper bits (only the low
+        dwords count); the matched byte at 0x18 starts clear."""
+        out = []
+        for n, (case_id, armed, held, given) in enumerate(MATCH_CHOICES):
+            fields = {0x18: '00', 0x19: f'{armed:02x}', 0x14: dword(held[0]), 0x10: dword(held[1]), third_at: dword(held[2])}
+            out.append(record_case(address, case_id, 3 + 7 * n, 'i8', fields, {'rsi': given[0], 'rdx': given[1], 'rcx': given[2]}))
+        return out
+    return cases
+
+
+FAR_RECORD_SIZE = 0x350
+
+
+def far_record_cases(address: str, value: int | None) -> list[dict]:
+    """The second argument's pointer at 8 aimed at a record of distinct bytes, from two seeds; the
+    first argument a destination of distinct bytes."""
+    out = []
+    for case_id, seed in (('record_a', 3), ('record_b', 101)):
+        case = record_case(address, case_id, seed, 'i64', None, {'rsi': 'buf:holder'})
+        case['buffers'].update({'holder': {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 1)},
+                                'record': {'size': FAR_RECORD_SIZE, 'bytes': object_bytes(seed + 2, FAR_RECORD_SIZE)}})
+        case['memory'].append({'addr': 'buf:holder+0x8', 'pointer': 'record'})
+        out.append(case)
+    return out
+
+
+FLAG_CALL_FAMILIES = ((0x10, 0x48), (0x10, 0x70), (0x68, 0xf0), (0x18, 0x48), (0x18, 0x40), (0x10, 0x88), (0x30, 0x30))
+
+CASES.update({f'flag_from_slot_0x{slot:x}_of_object_at_0x{object_at:x}_or_false': flag_holder_cases(object_at, slot)
+              for object_at, slot in FLAG_CALL_FAMILIES})
+CASES.update({
+    'true_when_pointer_at_0xa8_set_else_flag_from_slot_0x28_at_0x90': busy_or_flag_cases(0x90, 0xa8),
+    'true_when_pointer_at_0xa0_set_else_flag_from_slot_0x28_at_0x88': busy_or_flag_cases(0x88, 0xa0),
+    'nonzero_result_of_own_slot_0x38_when_pointer_at_0x40_set': own_test_cases,
+    'flag_from_slot_0x68_of_object_at_8_when_float_at_0x10_is_zero': weighted_flag_cases,
+    'finds_word_by_key_in_list_at_0x30': keyed_list_cases,
+    'finds_qword_by_key_in_list_at_0x30': keyed_list_cases,
+    'takes_flag_at_0x68_refreshing_qword_and_float_on_change': flag_change_cases(0x68),
+    'takes_flag_at_0x50_refreshing_word_and_float_on_change': flag_change_cases(0x50),
+    'copies_four_vectors_from_second_to_first': source_buffer_cases('void'),
+    'clears_first_five_qwords': seeded_record_cases('void'),
+    'claims_match_of_dwords_at_0x14_0x10_and_0x24_when_armed': armed_match_cases(0x24),
+    'claims_match_of_dwords_at_0x14_0x10_and_0x20_when_armed': armed_match_cases(0x20),
+    'clears_keys_of_table_of_0x18_byte_entries_and_flags': cleared_table_cases,
+    'copies_float_at_8_of_second_returning_first': source_buffer_cases('i64'),
+    'copies_dword_at_0x340_of_pointer_at_8_of_second_returning_first': far_record_cases,
+})
+
+MUTANTS.update({f'flag_from_slot_0x{slot:x}_of_object_at_0x{object_at:x}_or_false':
+                ['bb_mutant_returns_zero', 'bb_mutant_returns_true_only', f'bb_mutant_flag_slot_0x{slot - 8:x}_at_0x{object_at:x}',
+                 f'bb_mutant_flag_slot_0x{slot:x}_at_0x{object_at:x}_true_without_object']
+                for object_at, slot in FLAG_CALL_FAMILIES})
+MUTANTS.update({
+    'true_when_pointer_at_0xa8_set_else_flag_from_slot_0x28_at_0x90': ['bb_mutant_returns_zero', 'bb_mutant_returns_true_only',
+                                                                       'bb_mutant_flag_at_0x90_ignoring_busy',
+                                                                       'bb_mutant_busy_low_dword_at_0xa8'],
+    'true_when_pointer_at_0xa0_set_else_flag_from_slot_0x28_at_0x88': ['bb_mutant_returns_zero', 'bb_mutant_returns_true_only',
+                                                                       'bb_mutant_flag_at_0x88_ignoring_busy',
+                                                                       'bb_mutant_busy_low_dword_at_0xa0'],
+    'nonzero_result_of_own_slot_0x38_when_pointer_at_0x40_set': ['bb_mutant_returns_zero', 'bb_mutant_own_slot_0x38_low_byte_nonzero',
+                                                                 'bb_mutant_own_slot_0x38_ignoring_enabled',
+                                                                 'bb_mutant_own_slot_0x38_qword_nonzero'],
+    'flag_from_slot_0x68_of_object_at_8_when_float_at_0x10_is_zero': ['bb_mutant_returns_zero', 'bb_mutant_weighted_flag_when_nonzero',
+                                                                      'bb_mutant_weighted_flag_ignoring_weight',
+                                                                      'bb_mutant_weighted_flag_by_bits'],
+    'finds_word_by_key_in_list_at_0x30': ['bb_mutant_returns_zero', 'bb_mutant_finds_word_after_first_node',
+                                          'bb_mutant_finds_word_by_low_word', 'bb_mutant_finds_last_word_by_key'],
+    'finds_qword_by_key_in_list_at_0x30': ['bb_mutant_returns_zero', 'bb_mutant_finds_qword_after_first_node',
+                                           'bb_mutant_finds_qword_by_low_word', 'bb_mutant_finds_last_qword_by_key'],
+    'takes_flag_at_0x68_refreshing_qword_and_float_on_change': ['bb_mutant_does_nothing', 'bb_mutant_takes_flag_at_0x68_always',
+                                                                'bb_mutant_takes_flag_at_0x68_keeping_previous',
+                                                                'bb_mutant_takes_whole_flag_at_0x68'],
+    'takes_flag_at_0x50_refreshing_word_and_float_on_change': ['bb_mutant_does_nothing', 'bb_mutant_takes_flag_at_0x50_always',
+                                                               'bb_mutant_takes_flag_at_0x50_keeping_previous',
+                                                               'bb_mutant_takes_whole_flag_at_0x50'],
+    'copies_four_vectors_from_second_to_first': ['bb_mutant_does_nothing', 'bb_mutant_copies_three_vectors',
+                                                 'bb_mutant_copies_four_vectors_reversed'],
+    'clears_first_five_qwords': ['bb_mutant_does_nothing', 'bb_mutant_clears_four_qwords_from_8', 'bb_mutant_clears_five_dwords'],
+    'claims_match_of_dwords_at_0x14_0x10_and_0x24_when_armed': ['bb_mutant_returns_zero', 'bb_mutant_claims_match_ignoring_armed_at_0x24',
+                                                                'bb_mutant_claims_match_without_marking_at_0x24',
+                                                                'bb_mutant_claims_match_ignoring_third_at_0x24'],
+    'claims_match_of_dwords_at_0x14_0x10_and_0x20_when_armed': ['bb_mutant_returns_zero', 'bb_mutant_claims_match_ignoring_armed_at_0x20',
+                                                                'bb_mutant_claims_match_without_marking_at_0x20',
+                                                                'bb_mutant_claims_match_ignoring_third_at_0x20'],
+    'clears_keys_of_table_of_0x18_byte_entries_and_flags': ['bb_mutant_does_nothing', 'bb_mutant_clears_0x18_keys_keeping_bit_31',
+                                                            'bb_mutant_clears_0x18_keys_below_last', 'bb_mutant_clears_0x10_keys_and_flags'],
+    'copies_float_at_8_of_second_returning_first': ['bb_mutant_returns_zero', 'bb_mutant_copies_float_at_0xc_returning_first',
+                                                    'bb_mutant_copies_float_at_8_returning_second'],
+    'copies_dword_at_0x340_of_pointer_at_8_of_second_returning_first': ['bb_mutant_returns_zero',
+                                                                        'bb_mutant_copies_dword_at_0x33c_returning_first',
+                                                                        'bb_mutant_copies_pointer_low_dword_returning_first'],
+})

@@ -4918,6 +4918,126 @@ MATCHING_TEMPLATES['third_argument_as_dword'] = _batch_32_template(
     'uint32_t {symbol}(uint32_t first, uint32_t second, uint32_t value)\n{{\n    (void)first;\n    (void)second;\n'
     '    return value;\n}}\n')
 
+# Batch 39: guarded flag calls, list searches, cached-value refreshes, record copies and clears, a three-key match.
+
+FLAG_OBJECT = ('\nstruct flag_object;\ntypedef bool (*flag_method)(struct flag_object *object);\n\n'
+               'struct flag_object {\n    const flag_method *virtual_table;\n};\n')
+
+
+def _flag_call_template(holder_at, slot):
+    return _batch_32_template(
+        f'// The flag slot 0x{slot:x} of the object at 0x{holder_at:x} gives, or false when there is none.',
+        FLAG_OBJECT + f'\nstruct flag_holder {{\n    uint8_t unknown_0x0[0x{holder_at:x}];\n    struct flag_object *object;\n}};\n\n'
+        f'enum {{ flag_slot = 0x{slot:x} }};\n',
+        'bool {symbol}(const struct flag_holder *holder)\n{{\n    struct flag_object *object = holder->object;\n'
+        '    if (!object)\n        return false;\n    return object->virtual_table[flag_slot / sizeof(flag_method)](object);\n}}\n',
+        booleans=True)
+
+
+for _holder_at, _slot in ((0x10, 0x48), (0x10, 0x70), (0x68, 0xf0), (0x18, 0x48), (0x18, 0x40), (0x10, 0x88), (0x30, 0x30)):
+    MATCHING_TEMPLATES[f'flag_from_slot_0x{_slot:x}_of_object_at_0x{_holder_at:x}_or_false'] = _flag_call_template(_holder_at, _slot)
+
+
+def _busy_or_flag_template(object_at, busy_at):
+    return _batch_32_template(
+        f'// True while the pointer at 0x{busy_at:x} is set; else the flag slot 0x28 of the object at 0x{object_at:x} gives.',
+        FLAG_OBJECT + f'\nstruct busy_or_flagged {{\n    uint8_t unknown_0x0[0x{object_at:x}];\n    struct flag_object *object;\n'
+        f'    uint8_t unknown_0x{object_at + 8:x}[0x{busy_at - object_at - 8:x}];\n    const void *busy;\n}};\n\n'
+        'enum { flag_slot = 0x28 };\n',
+        'bool {symbol}(const struct busy_or_flagged *owner)\n{{\n    if (owner->busy)\n        return true;\n'
+        '    struct flag_object *object = owner->object;\n    if (!object)\n        return false;\n'
+        '    return object->virtual_table[flag_slot / sizeof(flag_method)](object);\n}}\n', booleans=True)
+
+
+MATCHING_TEMPLATES['true_when_pointer_at_0xa8_set_else_flag_from_slot_0x28_at_0x90'] = _busy_or_flag_template(0x90, 0xa8)
+MATCHING_TEMPLATES['true_when_pointer_at_0xa0_set_else_flag_from_slot_0x28_at_0x88'] = _busy_or_flag_template(0x88, 0xa0)
+
+MATCHING_TEMPLATES['nonzero_result_of_own_slot_0x38_when_pointer_at_0x40_set'] = _batch_32_template(
+    '// Whether slot 0x38 of the object\'s own table gives a nonzero result, when the pointer at 0x40 is set.',
+    '\nstruct self_tested;\ntypedef int32_t (*tested_method)(struct self_tested *object);\n\n'
+    'struct self_tested {\n    const tested_method *virtual_table;\n    uint8_t unknown_0x8[0x38];\n    const void *enabled;\n};\n\n'
+    'enum { tested_slot = 0x38 };\n',
+    'bool {symbol}(struct self_tested *object)\n{{\n    if (object->enabled)\n'
+    '        return object->virtual_table[tested_slot / sizeof(tested_method)](object) != 0;\n    return false;\n}}\n',
+    booleans=True)
+
+MATCHING_TEMPLATES['flag_from_slot_0x68_of_object_at_8_when_float_at_0x10_is_zero'] = _batch_32_template(
+    '// The flag slot 0x68 of the object at 8 gives while the float at 0x10 is zero, else false.',
+    FLAG_OBJECT + '\nstruct weighted_holder {\n    uint8_t unknown_0x0[0x8];\n    struct flag_object *object;\n    float weight;\n};\n\n'
+    'enum { flag_slot = 0x68 };\n',
+    'bool {symbol}(const struct weighted_holder *holder)\n{{\n    if (holder->weight == 0.0f)\n'
+    '        return holder->object->virtual_table[flag_slot / sizeof(flag_method)](holder->object);\n    return false;\n}}\n',
+    booleans=True)
+
+MATCHING_TEMPLATES['finds_word_by_key_in_list_at_0x30'] = _keyed_list_template('word', 'uint16_t', '', '    uint16_t value;\n')
+MATCHING_TEMPLATES['finds_qword_by_key_in_list_at_0x30'] = _keyed_list_template(
+    'qword', 'uint64_t', '', '    uint32_t unknown_0x1c;\n    uint64_t value;\n')
+
+
+def _flag_refresh_template(kind, value_type, layout):
+    return _batch_32_template(
+        f'// Take a new flag; when it changes, keep the current float as the previous one and re-read the source {kind}.',
+        f'\nstruct flagged_{kind} {{\n    uint8_t unknown_0x0[0x28];\n    const {value_type} *source;\n{layout}}};\n',
+        f'void {{symbol}}(struct flagged_{kind} *object, bool flag)\n{{{{\n    if (object->flag != flag) {{{{\n'
+        '        object->flag = flag;\n        object->previous = object->current;\n        object->value = *object->source;\n'
+        '    }}\n}}\n', booleans=True)
+
+
+MATCHING_TEMPLATES['takes_flag_at_0x68_refreshing_qword_and_float_on_change'] = _flag_refresh_template(
+    'qword', 'uint64_t', '    uint8_t unknown_0x30[0x20];\n    uint64_t value;\n    float current;\n    float previous;\n'
+    '    uint8_t unknown_0x60[0x8];\n    bool flag;\n')
+MATCHING_TEMPLATES['takes_flag_at_0x50_refreshing_word_and_float_on_change'] = _flag_refresh_template(
+    'word', 'uint16_t', '    uint8_t unknown_0x30[0xe];\n    uint16_t value;\n    float current;\n    float previous;\n'
+    '    uint8_t unknown_0x48[0x8];\n    bool flag;\n')
+
+MATCHING_TEMPLATES['copies_four_vectors_from_second_to_first'] = _batch_32_template(
+    '// Copy a matrix of four vectors, row by row.',
+    VECTOR4_SHARED + '\nstruct matrix4 {\n    vector4 x;\n    vector4 y;\n    vector4 z;\n    vector4 w;\n};\n',
+    'void {symbol}(struct matrix4 *destination, const struct matrix4 *source)\n{{\n'
+    '    destination->x = source->x;\n    destination->y = source->y;\n    destination->z = source->z;\n'
+    '    destination->w = source->w;\n}}\n')
+
+MATCHING_TEMPLATES['clears_first_five_qwords'] = _batch_32_template(
+    '// Clear five qwords, the last first.',
+    '\nstruct five_qwords {\n    uint64_t first;\n    uint64_t second;\n    uint64_t third;\n    uint64_t fourth;\n'
+    '    uint64_t fifth;\n};\n',
+    'void {symbol}(struct five_qwords *object)\n{{\n    object->fifth = 0;\n    object->fourth = 0;\n    object->third = 0;\n'
+    '    object->second = 0;\n    object->first = 0;\n}}\n')
+
+
+def _three_key_match_template(third_at):
+    return _batch_32_template(
+        '// When armed and the three keys match, mark the match and report it.',
+        f'\nstruct armed_match {{\n    uint8_t unknown_0x0[0x10];\n    uint32_t second;\n    uint32_t first;\n    bool matched;\n'
+        f'    uint8_t armed;\n    uint8_t unknown_0x1a[0x{third_at - 0x1a:x}];\n    uint32_t third;\n}};\n',
+        'bool {symbol}(struct armed_match *match, uint32_t first, uint32_t second, uint32_t third)\n{{\n'
+        '    if (match->armed == 0 || match->first != first || match->second != second || match->third != third)\n'
+        '        return false;\n    match->matched = true;\n    return true;\n}}\n', booleans=True)
+
+
+MATCHING_TEMPLATES['claims_match_of_dwords_at_0x14_0x10_and_0x24_when_armed'] = _three_key_match_template(0x24)
+MATCHING_TEMPLATES['claims_match_of_dwords_at_0x14_0x10_and_0x20_when_armed'] = _three_key_match_template(0x20)
+
+MATCHING_TEMPLATES['clears_keys_of_table_of_0x18_byte_entries_and_flags'] = _batch_32_template(
+    '// Mark every entry of the table empty (a key of all bits set) and clear its flags.',
+    '\n#define EMPTY_KEY_BYTE 0xff\n\nstruct keyed_triple {\n    int64_t key;\n    uint64_t first;\n    uint64_t second;\n};\n\n'
+    'struct triple_table {\n    struct keyed_triple *entries;\n    uint32_t flags;\n    int32_t last;\n};\n',
+    'void {symbol}(struct triple_table *table)\n{{\n    for (int32_t i = 0; i <= table->last; i++)\n'
+    '        __builtin_memset(&table->entries[i].key, EMPTY_KEY_BYTE, sizeof(table->entries[i].key));\n'
+    '    table->flags = 0;\n}}\n')
+
+MATCHING_TEMPLATES['copies_float_at_8_of_second_returning_first'] = _batch_32_template(
+    '// Store the float at 8 of the source where the first argument points; return the first.',
+    '\nstruct float_at_8 {\n    uint8_t unknown_0x0[0x8];\n    float value;\n};\n',
+    'float *{symbol}(float *out, const struct float_at_8 *source)\n{{\n    *out = source->value;\n    return out;\n}}\n')
+
+MATCHING_TEMPLATES['copies_dword_at_0x340_of_pointer_at_8_of_second_returning_first'] = _batch_32_template(
+    '// Store the dword at 0x340 of the record the source holds at 8 where the first argument points; return the first.',
+    '\nstruct dword_at_0x340 {\n    uint8_t unknown_0x0[0x340];\n    uint32_t value;\n};\n\n'
+    'struct record_holder {\n    uint8_t unknown_0x0[0x8];\n    const struct dword_at_0x340 *record;\n};\n',
+    'uint32_t *{symbol}(uint32_t *out, const struct record_holder *source)\n{{\n    *out = source->record->value;\n'
+    '    return out;\n}}\n')
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
