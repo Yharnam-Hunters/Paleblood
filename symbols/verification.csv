@@ -1516,6 +1516,14 @@ loading_mount_table_push_back_02470d50,recorded,,429,429,0,0,56c29f3bfad4ccf6,20
 loading_mount_table_push_back_02470d50,edge,,11,11,0,0,56c29f3bfad4ccf6,2026-11-12
 loading_mount_table_reallocate_024716d0,recorded,,40,40,0,0,56c29f3bfad4ccf6,2026-11-17
 loading_mount_table_reallocate_024716d0,edge,,9,9,0,0,56c29f3bfad4ccf6,2026-11-12
+loading_obj_common_res_step_model_finish_0199ac90,edge,,8,8,0,0,077c3fd6d9d2ae11,2026-12-23
+loading_obj_common_res_step_model_release_0199acd0,edge,,27,27,0,0,077c3fd6d9d2ae11,2026-12-23
+loading_obj_common_res_step_model_wait_0199ac20,edge,,46,46,0,0,077c3fd6d9d2ae11,2026-12-23
+loading_obj_common_res_step_no_data_0199a780,edge,,8,8,0,0,077c3fd6d9d2ae11,2026-12-23
+loading_obj_common_res_step_tex_finish_0199ae80,edge,,8,8,0,0,077c3fd6d9d2ae11,2026-12-23
+loading_obj_common_res_step_tex_init_0199adb0,edge,,13,13,0,0,077c3fd6d9d2ae11,2026-12-23
+loading_obj_common_res_step_tex_release_0199aeb0,edge,,8,8,0,0,077c3fd6d9d2ae11,2026-12-23
+loading_obj_common_res_step_tex_wait_0199adf0,edge,,45,45,0,0,077c3fd6d9d2ae11,2026-12-23
 loading_owned_object_release_02479710,recorded,,92,92,0,0,301b135defb78417,2026-11-17
 loading_owned_object_release_02479710,edge,,6,6,0,0,301b135defb78417,2026-11-17
 loading_path_table_find_013e68f0,recorded,,1124,1124,0,0,372524512007a980,2026-12-12
