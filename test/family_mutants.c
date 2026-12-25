@@ -5235,3 +5235,525 @@ uint64_t bb_mutant_block_of_0x40_bytes_at_slot_0x68(const uint8_t *holder, int32
 {
     return bb_mutant_slotted_block(holder, index, 0x68, 0, 0x40);
 }
+
+
+/* Batch 47: calls through virtual tables (guarded, chained, with results stored or compared), readers that
+ * advance a position, a bit-field pack, a bound member function, a byte search. */
+typedef void (*bb_mutant_procedure)(void *object);
+
+static void *bb_mutant_held_at(const void *object, int at)
+{
+    return *(void *const *)((const uint8_t *)object + at);
+}
+
+/* The function in the slot AT bytes into the object's table. */
+static void *bb_mutant_table_slot(const void *object, int at)
+{
+    return *(void *const *)((const uint8_t *)bb_mutant_held_at(object, 0) + at);
+}
+
+static void bb_mutant_call_slot(void *object, int at)
+{
+    ((bb_mutant_procedure)bb_mutant_table_slot(object, at))(object);
+}
+
+/* Notify the object, release the held object (read before the notify when EARLY) through RELEASE, clear the last value when CLEAR. */
+static void bb_mutant_notified(uint8_t *object, int early, int release, int clear)
+{
+    void *held = bb_mutant_held_at(object, 0x10);
+    bb_mutant_call_slot(object, 0x10);
+    if (!early)
+        held = bb_mutant_held_at(object, 0x10);
+    if (held)
+        bb_mutant_call_slot(held, release);
+    if (clear)
+        __builtin_memset(object + 0x20, 0, 8);
+}
+
+void bb_mutant_releases_held_read_before_notifying(uint8_t *object)
+{
+    bb_mutant_notified(object, 1, 0x20, 1);
+}
+
+void bb_mutant_notifies_and_releases_keeping_last(uint8_t *object)
+{
+    bb_mutant_notified(object, 0, 0x20, 0);
+}
+
+void bb_mutant_notifies_and_releases_through_slot_0x18(uint8_t *object)
+{
+    bb_mutant_notified(object, 0, 0x18, 1);
+}
+
+/* Fields of WIDTH bits (low ones kept when KEEP), the second and third swapped when SWAP. */
+static void bb_mutant_pack(uint8_t *object, uint32_t first, uint32_t second, uint32_t third, uint32_t fourth, int width, int keep,
+                           int swap)
+{
+    uint32_t mask = (1u << width) - 1, bits = bb_mutant_dword_at(object, 0xc);
+    uint32_t a = swap ? third : second, b = swap ? second : third;
+    uint32_t packed = (keep ? bits & 0xfffff000u : 0) | (first & mask) | (a & mask) << width | (b & mask) << 2 * width
+                      | (fourth & mask) << 3 * width;
+    __builtin_memcpy(object + 0xc, &packed, 4);
+}
+
+void bb_mutant_packs_four_fields_clearing_other_bits(uint8_t *object, uint32_t first, uint32_t second, uint32_t third, uint32_t fourth)
+{
+    bb_mutant_pack(object, first, second, third, fourth, 3, 0, 0);
+}
+
+void bb_mutant_packs_four_4_bit_fields(uint8_t *object, uint32_t first, uint32_t second, uint32_t third, uint32_t fourth)
+{
+    bb_mutant_pack(object, first, second, third, fourth, 4, 1, 0);
+}
+
+void bb_mutant_packs_four_fields_second_and_third_swapped(uint8_t *object, uint32_t first, uint32_t second, uint32_t third,
+                                                          uint32_t fourth)
+{
+    bb_mutant_pack(object, first, second, third, fourth, 3, 1, 1);
+}
+
+/* Slot SLOT of the part at PART_AT unless the byte at BUSY_AT is set (whatever it is when ALWAYS); the byte cleared after (before when EARLY, not when KEEP). */
+static void bb_mutant_busy(uint8_t *object, int part_at, int busy_at, int slot, int always, int early, int keep)
+{
+    if (object[busy_at] && !always)
+        return;
+    if (early)
+        object[busy_at] = 0;
+    bb_mutant_call_slot(object + part_at, slot);
+    if (!keep)
+        object[busy_at] = 0;
+}
+
+void bb_mutant_calls_slot_0xa8_whatever_byte_at_0x408(uint8_t *object)
+{
+    bb_mutant_busy(object, 0, 0x408, 0xa8, 1, 0, 0);
+}
+
+void bb_mutant_calls_slot_0xa8_unless_busy_keeping_it(uint8_t *object)
+{
+    bb_mutant_busy(object, 0, 0x408, 0xa8, 0, 0, 1);
+}
+
+void bb_mutant_clears_byte_at_0x408_then_calls_slot_0xa8(uint8_t *object)
+{
+    bb_mutant_busy(object, 0, 0x408, 0xa8, 0, 1, 1);
+}
+
+void bb_mutant_calls_slot_0xa0_unless_byte_at_0x408(uint8_t *object)
+{
+    bb_mutant_busy(object, 0, 0x408, 0xa0, 0, 0, 0);
+}
+
+void bb_mutant_calls_slot_0xa8_of_object_unless_byte_at_0x458(uint8_t *object)
+{
+    bb_mutant_busy(object, 0, 0x458, 0xa8, 0, 0, 0);
+}
+
+void bb_mutant_calls_part_slot_0xa8_unless_busy_keeping_it(uint8_t *object)
+{
+    bb_mutant_busy(object, 0x50, 0x458, 0xa8, 0, 0, 1);
+}
+
+void bb_mutant_calls_part_slot_0xa8_whatever_byte_at_0x458(uint8_t *object)
+{
+    bb_mutant_busy(object, 0x50, 0x458, 0xa8, 1, 0, 0);
+}
+
+/* The value AT the object held by what SLOT gives (WIDTH 2 or 4 bytes, unsigned when UNSIGNED_VALUE), as a float. */
+static float bb_mutant_measured(void *source, int slot, int at, int width, int unsigned_value)
+{
+    typedef const uint8_t *(*holder_method)(void *);
+    const uint8_t *holder = ((holder_method)bb_mutant_table_slot(source, slot))(source);
+    const uint8_t *object = bb_mutant_held_at(holder, 8);
+    if (!object)
+        return 0.0f;
+    if (width == 4)
+        return (float)(int32_t)bb_mutant_dword_at(object, at);
+    uint16_t word;
+    __builtin_memcpy(&word, object + at, 2);
+    return unsigned_value ? (float)word : (float)(int16_t)word;
+}
+
+float bb_mutant_float_of_unsigned_word_at_0x118(void *source)
+{
+    return bb_mutant_measured(source, 0x168, 0x118, 2, 1);
+}
+
+float bb_mutant_float_of_word_at_0x11a(void *source)
+{
+    return bb_mutant_measured(source, 0x168, 0x11a, 2, 0);
+}
+
+float bb_mutant_float_of_dword_at_0x118(void *source)
+{
+    return bb_mutant_measured(source, 0x168, 0x118, 4, 0);
+}
+
+float bb_mutant_float_of_word_at_0x118_through_slot_0x160(void *source)
+{
+    return bb_mutant_measured(source, 0x160, 0x118, 2, 0);
+}
+
+/* Read through SLOT of the source at 0x10 into VALUE (SIZE bytes, a float when AS_FLOAT, a double
+ * otherwise; a bool of the low byte, or of the whole result when WHOLE, for SIZE 1), clearing the failed
+ * byte when CLEAR; the position moves on by STEP; the result is RESULT. */
+static uint8_t bb_mutant_read(uint8_t *reader, uint8_t *value, int slot, int size, int as_float, int whole, int clear, int step,
+                              uint8_t result)
+{
+    typedef float (*float_read)(void *);
+    typedef double (*double_read)(void *);
+    typedef uint64_t (*byte_read)(void *);
+    if (clear)
+        reader[0x58] = 0;
+    void *source = bb_mutant_held_at(reader, 0x10);
+    void *read = bb_mutant_table_slot(source, slot);
+    if (size == 1) {
+        uint64_t got = ((byte_read)read)(source);
+        value[0] = whole ? got != 0 : (uint8_t)got != 0;
+    } else if (as_float) {
+        float got = ((float_read)read)(source);
+        __builtin_memcpy(value, &got, 4);
+    } else {
+        double got = ((double_read)read)(source);
+        __builtin_memcpy(value, &got, 8);
+    }
+    uint32_t position = bb_mutant_dword_at(reader, 0x18) + step;
+    __builtin_memcpy(reader + 0x18, &position, 4);
+    return result;
+}
+
+uint8_t bb_mutant_reads_float_keeping_failed(uint8_t *reader, uint8_t *value)
+{
+    return bb_mutant_read(reader, value, 0x78, 4, 1, 0, 0, 4, 1);
+}
+
+uint8_t bb_mutant_reads_float_advancing_by_8(uint8_t *reader, uint8_t *value)
+{
+    return bb_mutant_read(reader, value, 0x78, 4, 1, 0, 1, 8, 1);
+}
+
+uint8_t bb_mutant_reads_float_as_false(uint8_t *reader, uint8_t *value)
+{
+    return bb_mutant_read(reader, value, 0x78, 4, 1, 0, 1, 4, 0);
+}
+
+uint8_t bb_mutant_reads_float_through_slot_0x80(uint8_t *reader, uint8_t *value)
+{
+    return bb_mutant_read(reader, value, 0x80, 4, 1, 0, 1, 4, 1);
+}
+
+uint8_t bb_mutant_reads_double_keeping_failed(uint8_t *reader, uint8_t *value)
+{
+    return bb_mutant_read(reader, value, 0x80, 8, 0, 0, 0, 8, 1);
+}
+
+uint8_t bb_mutant_reads_double_advancing_by_4(uint8_t *reader, uint8_t *value)
+{
+    return bb_mutant_read(reader, value, 0x80, 8, 0, 0, 1, 4, 1);
+}
+
+uint8_t bb_mutant_reads_double_as_float(uint8_t *reader, uint8_t *value)
+{
+    return bb_mutant_read(reader, value, 0x80, 4, 1, 0, 1, 8, 1);
+}
+
+uint8_t bb_mutant_reads_bool_testing_whole_result(uint8_t *reader, uint8_t *value)
+{
+    return bb_mutant_read(reader, value, 0x58, 1, 0, 1, 0, 1, 1);
+}
+
+uint8_t bb_mutant_reads_bool_clearing_failed(uint8_t *reader, uint8_t *value)
+{
+    return bb_mutant_read(reader, value, 0x58, 1, 0, 0, 1, 1, 1);
+}
+
+uint8_t bb_mutant_reads_bool_advancing_by_4(uint8_t *reader, uint8_t *value)
+{
+    return bb_mutant_read(reader, value, 0x58, 1, 0, 0, 0, 4, 1);
+}
+
+/* Store the count slot 0x20 gives (clamped at zero when CLAMP; the unclamped one stored when STORE_RAW), compared with the third argument (whole when WHOLE). */
+static uint8_t bb_mutant_counted_slot(uint8_t *object, uint64_t expected, int clamp, int store_raw, int whole)
+{
+    typedef int32_t (*count_method)(void *);
+    int32_t count = ((count_method)bb_mutant_table_slot(object, 0x20))(object);
+    if (store_raw)
+        __builtin_memcpy(object + 0xa8, &count, 4);
+    if (clamp && count < 0)
+        count = 0;
+    if (!store_raw)
+        __builtin_memcpy(object + 0xa8, &count, 4);
+    return whole ? (int64_t)count == (int64_t)expected : count == (int32_t)expected;
+}
+
+uint8_t bb_mutant_stores_count_testing_whole_third(uint8_t *object, void *unused, uint64_t expected)
+{
+    (void)unused;
+    return bb_mutant_counted_slot(object, expected, 1, 0, 1);
+}
+
+uint8_t bb_mutant_stores_count_unclamped(uint8_t *object, void *unused, uint64_t expected)
+{
+    (void)unused;
+    return bb_mutant_counted_slot(object, expected, 0, 0, 0);
+}
+
+uint8_t bb_mutant_stores_unclamped_count_testing_clamped(uint8_t *object, void *unused, uint64_t expected)
+{
+    (void)unused;
+    return bb_mutant_counted_slot(object, expected, 1, 1, 0);
+}
+
+/* Mark the object started (when START), set it up with VALUE and run it (run first when RUN_FIRST). */
+static void bb_mutant_started(uint8_t *object, int start, int32_t value, int run_first)
+{
+    typedef void (*set_up_method)(void *, int32_t);
+    if (start)
+        object[0xf0] = 1;
+    if (run_first)
+        bb_mutant_call_slot(object, 0x38);
+    ((set_up_method)bb_mutant_table_slot(object, 0x28))(object, value);
+    if (!run_first)
+        bb_mutant_call_slot(object, 0x38);
+}
+
+void bb_mutant_runs_then_sets_up_with_42(uint8_t *object)
+{
+    bb_mutant_started(object, 1, 42, 1);
+}
+
+void bb_mutant_sets_up_with_41_and_runs(uint8_t *object)
+{
+    bb_mutant_started(object, 1, 41, 0);
+}
+
+void bb_mutant_sets_up_and_runs_unstarted(uint8_t *object)
+{
+    bb_mutant_started(object, 0, 42, 0);
+}
+
+/* Slot 8 of the part at PART_AT of the object at 8 with ON, while it is active (always when ALWAYS). */
+static void bb_mutant_switch(const uint8_t *holder, int part_at, int on, int always)
+{
+    typedef void (*switch_method)(void *, int);
+    uint8_t *object = bb_mutant_held_at(holder, 8);
+    if (!object[0xf20] && !always)
+        return;
+    ((switch_method)bb_mutant_table_slot(object + part_at, 8))(object + part_at, on);
+}
+
+void bb_mutant_switches_part_at_0xd30_with_0(const uint8_t *holder)
+{
+    bb_mutant_switch(holder, 0xd30, 0, 0);
+}
+
+void bb_mutant_switches_part_at_0xd30_with_1(const uint8_t *holder)
+{
+    bb_mutant_switch(holder, 0xd30, 1, 0);
+}
+
+void bb_mutant_switches_object_with_1(const uint8_t *holder)
+{
+    bb_mutant_switch(holder, 0, 1, 0);
+}
+
+void bb_mutant_switches_object_with_0(const uint8_t *holder)
+{
+    bb_mutant_switch(holder, 0, 0, 0);
+}
+
+void bb_mutant_switches_part_at_0xd30_with_1_whatever_active(const uint8_t *holder)
+{
+    bb_mutant_switch(holder, 0xd30, 1, 1);
+}
+
+void bb_mutant_switches_part_at_0xd30_with_0_whatever_active(const uint8_t *holder)
+{
+    bb_mutant_switch(holder, 0xd30, 0, 1);
+}
+
+/* Call slot FIRST, then SECOND of the object at 8 (read again unless ONCE). */
+static void bb_mutant_stepped(const uint8_t *holder, int first, int second, int once)
+{
+    void *object = bb_mutant_held_at(holder, 8);
+    bb_mutant_call_slot(object, first);
+    if (!once)
+        object = bb_mutant_held_at(holder, 8);
+    bb_mutant_call_slot(object, second);
+}
+
+void bb_mutant_calls_slots_of_object_read_once(const uint8_t *holder)
+{
+    bb_mutant_stepped(holder, 0x20, 0x18, 1);
+}
+
+void bb_mutant_calls_slots_0x18_and_0x20(const uint8_t *holder)
+{
+    bb_mutant_stepped(holder, 0x18, 0x20, 0);
+}
+
+void bb_mutant_calls_slot_0x20_twice(const uint8_t *holder)
+{
+    bb_mutant_stepped(holder, 0x20, 0x20, 0);
+}
+
+/* Clear the byte at 0x1a (when CLEAR), call slot 0x30, copy the byte (before the call when EARLY); give the call's result or the byte (GIVE_BYTE). */
+static uint64_t bb_mutant_resulting(uint8_t *object, uint64_t value, uint8_t *result, int clear, int early, int give_byte)
+{
+    typedef uint64_t (*result_method)(void *, uint64_t);
+    if (clear)
+        object[0x1a] = 0;
+    if (early)
+        *result = object[0x1a];
+    uint64_t called = ((result_method)bb_mutant_table_slot(object, 0x30))(object, value);
+    if (!early)
+        *result = object[0x1a];
+    return give_byte ? *result : called;
+}
+
+uint64_t bb_mutant_calls_slot_0x30_without_clearing(uint8_t *object, uint64_t value, uint8_t *result)
+{
+    return bb_mutant_resulting(object, value, result, 0, 0, 0);
+}
+
+uint64_t bb_mutant_copies_byte_0x1a_before_the_call(uint8_t *object, uint64_t value, uint8_t *result)
+{
+    return bb_mutant_resulting(object, value, result, 1, 1, 0);
+}
+
+uint64_t bb_mutant_calls_slot_0x30_giving_the_byte(uint8_t *object, uint64_t value, uint8_t *result)
+{
+    return bb_mutant_resulting(object, value, result, 1, 0, 1);
+}
+
+/* The bound method at 0x18 (adjustment at 0x20) on the object at 0x10, given the second argument (only its low byte unless WHOLE). */
+static void bb_mutant_call_bool_method(const uint8_t *binding, uint64_t value, int unadjusted, int negated, int whole)
+{
+    typedef void (*bool_method)(void *, uint64_t);
+    uint8_t *object = bb_mutant_held_at(binding, 0x10);
+    uint64_t function = bb_mutant_qword_at(binding, 0x18);
+    int64_t adjustment = (int64_t)bb_mutant_qword_at(binding, 0x20);
+    uint8_t *target = unadjusted ? object : object + (negated ? -adjustment : adjustment);
+    bool_method call = (bool_method)function;
+    if (function & 1)
+        call = *(const bool_method *)((const uint8_t *)bb_mutant_held_at(target, 0) + function - 1);
+    call(target, whole ? value : (uint8_t)value != 0);
+}
+
+void bb_mutant_calls_bool_method_on_unadjusted_object(const uint8_t *binding, uint64_t value)
+{
+    bb_mutant_call_bool_method(binding, value, 1, 0, 0);
+}
+
+void bb_mutant_calls_bool_method_with_whole_second(const uint8_t *binding, uint64_t value)
+{
+    bb_mutant_call_bool_method(binding, value, 0, 0, 1);
+}
+
+void bb_mutant_calls_bool_method_with_negated_adjustment(const uint8_t *binding, uint64_t value)
+{
+    bb_mutant_call_bool_method(binding, value, 0, 1, 0);
+}
+
+/* Slot 0x18 of the stream reads SIZE bytes into BUFFER; true when it read WANT (the whole result compared when WHOLE, any nonzero when ANY). */
+static uint8_t bb_mutant_stream_read(void *stream, void *buffer, uint64_t size, int32_t want, int whole, int any)
+{
+    typedef uint64_t (*read_method)(void *, void *, uint64_t);
+    uint64_t got = ((read_method)bb_mutant_table_slot(stream, 0x18))(stream, buffer, size);
+    if (any)
+        return (int32_t)got != 0;
+    return whole ? got == (uint64_t)(int64_t)want : (int32_t)got == want;
+}
+
+uint8_t bb_mutant_reads_1_byte_comparing_whole_result(uint8_t *target, void *stream)
+{
+    return bb_mutant_stream_read(stream, target + 0x10, 1, 1, 1, 0);
+}
+
+uint8_t bb_mutant_reads_2_bytes_into_0x10(uint8_t *target, void *stream)
+{
+    return bb_mutant_stream_read(stream, target + 0x10, 2, 2, 0, 0);
+}
+
+uint8_t bb_mutant_reads_1_byte_into_0x18(uint8_t *target, void *stream)
+{
+    return bb_mutant_stream_read(stream, target + 0x18, 1, 1, 0, 0);
+}
+
+uint8_t bb_mutant_reads_0x10_bytes_comparing_whole_result(uint8_t *target, void *stream)
+{
+    return bb_mutant_stream_read(stream, bb_mutant_held_at(target, 0x10), 0x10, 0x10, 1, 0);
+}
+
+uint8_t bb_mutant_reads_0x10_bytes_into_0x10_itself(uint8_t *target, void *stream)
+{
+    return bb_mutant_stream_read(stream, target + 0x10, 0x10, 0x10, 0, 0);
+}
+
+uint8_t bb_mutant_reads_0x10_bytes_true_when_any(uint8_t *target, void *stream)
+{
+    return bb_mutant_stream_read(stream, bb_mutant_held_at(target, 0x10), 0x10, 0x10, 0, 1);
+}
+
+/* Without the object at 0x28, ABSENT; else what slot 0x48 gives plus HEADER (zero stays zero unless ALWAYS). */
+static int32_t bb_mutant_sized(const uint8_t *holder, int32_t absent, int32_t header, int always)
+{
+    typedef int32_t (*size_method)(void *);
+    void *object = bb_mutant_held_at(holder, 0x28);
+    if (!object)
+        return absent;
+    int32_t size = ((size_method)bb_mutant_table_slot(object, 0x48))(object);
+    return size || always ? size + header : 0;
+}
+
+int32_t bb_mutant_size_plus_4_even_when_zero(const uint8_t *holder)
+{
+    return bb_mutant_sized(holder, 8, 4, 1);
+}
+
+int32_t bb_mutant_size_plus_4_or_zero_without_object(const uint8_t *holder)
+{
+    return bb_mutant_sized(holder, 0, 4, 0);
+}
+
+int32_t bb_mutant_size_plus_8_unless_zero(const uint8_t *holder)
+{
+    return bb_mutant_sized(holder, 8, 8, 0);
+}
+
+/* The index of WANTED (its low byte, or the whole argument when WHOLE) in the text at 8 from START
+ * (0 when FROM_ZERO) to the length at 0x14, stopping at a zero byte when STOP_AT_ZERO; counted from
+ * the start when RELATIVE. */
+static int32_t bb_mutant_index_of(const uint8_t *text, uint64_t wanted, uint64_t start, int whole, int from_zero, int stop_at_zero,
+                                  int relative)
+{
+    const int8_t *bytes = bb_mutant_held_at(text, 8);
+    int64_t length = (int32_t)bb_mutant_dword_at(text, 0x14), first = from_zero ? 0 : (int32_t)start;
+    for (int64_t i = first; i != length; ++i) {
+        if (stop_at_zero && !bytes[i])
+            return -1;
+        if (whole ? (uint64_t)(int64_t)bytes[i] == wanted : bytes[i] == (int8_t)wanted)
+            return (int32_t)(relative ? i - first : i);
+    }
+    return -1;
+}
+
+int32_t bb_mutant_index_of_byte_stopping_at_zero(const uint8_t *text, uint64_t wanted, uint64_t start)
+{
+    return bb_mutant_index_of(text, wanted, start, 0, 0, 1, 0);
+}
+
+int32_t bb_mutant_index_of_byte_counted_from_start(const uint8_t *text, uint64_t wanted, uint64_t start)
+{
+    return bb_mutant_index_of(text, wanted, start, 0, 0, 0, 1);
+}
+
+int32_t bb_mutant_index_of_byte_from_zero(const uint8_t *text, uint64_t wanted, uint64_t start)
+{
+    return bb_mutant_index_of(text, wanted, start, 0, 1, 0, 0);
+}
+
+int32_t bb_mutant_index_of_byte_comparing_whole_second(const uint8_t *text, uint64_t wanted, uint64_t start)
+{
+    return bb_mutant_index_of(text, wanted, start, 1, 0, 0, 0);
+}
