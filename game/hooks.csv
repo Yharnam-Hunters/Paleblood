@@ -5,6 +5,7 @@ address,replacement,system,returns
 0x01314320,bb_engine_entry_manager_resolve,engine,i64
 0x0132c590,bb_engine_release_owner_storage,engine,void
 0x0132c6c0,bb_engine_resize_owner_storage,engine,void
+0x0135d200,bb_engine_delay_delete_update_0135d200,engine,void
 0x0135d810,bb_ai_debug_draw_axes_0135d810,ai,void
 0x01381580,bb_frame_timing_task_manager_add_01381580,frame_timing,void
 0x01388c60,bb_frame_timing_task_run_all_01388c60,frame_timing,void
@@ -697,6 +698,8 @@ address,replacement,system,returns
 0x02420560,bb_trophy_step_create_handle_02420560,trophy,void
 0x02420590,bb_trophy_step_start_update_thread_02420590,trophy,void
 0x02420630,bb_trophy_step_wait_event_02420630,trophy,void
+0x02427250,bb_engine_delay_delete_step_update_02427250,engine,void
+0x024272a0,bb_engine_delay_delete_step_finish_024272a0,engine,void
 0x02432780,bb_engine_list64_push_back_02432780,engine,void
 0x02434520,bb_frame_timing_flipper_init,frame_timing,void
 0x02434770,bb_frame_timing_pace_frame,frame_timing,void
