@@ -1522,6 +1522,9 @@ loading_path_table_find_013e68f0,recorded,,1124,1124,0,0,372524512007a980,2026-1
 loading_path_table_find_013e68f0,edge,,52,52,0,0,372524512007a980,2026-12-12
 loading_path_token_next_02a2aca0,recorded,,58,58,0,0,d7482430d506fc6c,2026-11-12
 loading_path_token_next_02a2aca0,edge,,18,18,0,0,d7482430d506fc6c,2026-11-12
+loading_prefetch_push_file_023df960,edge,,16,16,0,0,04530193fa16e92f,2026-12-22
+loading_prefetch_step_init_cache_023dfac0,edge,,3,3,0,0,04530193fa16e92f,2026-12-22
+loading_prefetch_step_wait_cache_023dfd20,edge,,29,29,0,0,04530193fa16e92f,2026-12-22
 loading_request_pointer_array_push_back_02a6c690,edge,,17,17,0,0,874f9cc7a2892e77,2026-11-17
 loading_rescap_holder_construct_013e67d0,recorded,,150,150,0,0,1f7c45dc226ef269,2026-12-13
 loading_rescap_holder_construct_013e67d0,edge,,7,7,0,0,1f7c45dc226ef269,2026-12-13
