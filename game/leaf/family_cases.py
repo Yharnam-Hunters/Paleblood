@@ -5295,11 +5295,13 @@ def _slot_case(address: str, case_id: str, returns: str, size: int, seed: int, f
     return case
 
 
-def notified_holder_case(address: str, case_id: str, held: bool, notify_clears: bool) -> dict:
-    """The object's slot 0x10 is called first (when NOTIFY_CLEARS it forgets the held object), then
-    slot 0x20 of the held object at 0x10 when there is one; the qword at 0x20 ends cleared."""
+def notified_holder_case(address: str, case_id: str, held: bool, notify_clears: bool, notify_sets_last: bool = False) -> dict:
+    """The object's slot 0x10 is called first (when NOTIFY_CLEARS it forgets the held object; when
+    NOTIFY_SETS_LAST it stores a last value), then slot 0x20 of the held object at 0x10 when there is
+    one; the qword at 0x20 ends cleared."""
     case = _slot_case(address, case_id, 'void', 0x30, 141)
     writes = [{'arg': 0, 'offset': 0x10, 'bytes': '00' * 8}] if notify_clears else []
+    writes += [{'arg': 0, 'offset': 0x20, 'bytes': '11' * 8}] if notify_sets_last else []
     slot_window(case, 'object', 1, 0, 0x30, {0x10: {'writes': writes}}, attach='object+0x0')
     if held:
         _object_buffer(case, 'held', 0x10, 143)
@@ -5312,7 +5314,8 @@ def notified_holder_case(address: str, case_id: str, held: bool, notify_clears: 
 
 def notified_holder_cases(address: str, value: int | None) -> list[dict]:
     return [notified_holder_case(address, 'held', True, False), notified_holder_case(address, 'none', False, False),
-            notified_holder_case(address, 'notify_forgets_held', True, True)]
+            notified_holder_case(address, 'notify_forgets_held', True, True),
+            notified_holder_case(address, 'notify_sets_last', True, False, True)]
 
 
 PACKED_ARGUMENTS = ((0, 0, 0, 0), (7, 7, 7, 7), (0xfffffff9, 0x12345678, 0x80000006, 0xfffffffd), (1, 2, 3, 4),
@@ -5372,22 +5375,27 @@ def measured_cases(address: str, value: int | None) -> list[dict]:
 READER_POSITIONS = (0, 0x10, 0xfffffffe)
 
 
-def reader_case(address: str, case_id: str, slot: int, ret: int, position: int, failed: int) -> dict:
-    """A reader whose source (at 0x10) gives RET through SLOT; the position at 0x18 and the failed
-    byte at 0x58; the value goes to an 8-byte output (the second argument)."""
+def reader_case(address: str, case_id: str, slot: int, ret: int, position: int, failed: int,
+                call_writes: list[dict] | None = None) -> dict:
+    """A reader whose source (at 0x10) gives RET through SLOT (and makes CALL_WRITES); the position at
+    0x18 and the failed byte at 0x58; the value goes to an 8-byte output (the second argument)."""
     case = _slot_case(address, case_id, 'i8', 0x60, 163, {0x18: position.to_bytes(4, 'little'), 0x58: bytes([failed])})
     _object_buffer(case, 'source', 0x10, 167)
     _object_buffer(case, 'value', 8, 169)
     case['memory'].append({'addr': 'buf:object+0x10', 'pointer': 'source'})
-    slot_window(case, 'source', 6, 0x40, 0x98, {slot: {'ret': hex(ret)}}, attach='source+0x0')
+    slot_window(case, 'source', 6, 0x40, 0x98, {slot: {'ret': hex(ret), 'writes': call_writes or []}}, attach='source+0x0')
     case['args']['rsi'] = 'buf:value'
     return case
 
 
 def reader_cases(slot: int, values: tuple[int, ...]):
     def cases(address: str, value: int | None) -> list[dict]:
-        return [reader_case(address, f'value_{i}_at_{position:x}_failed_{failed}', slot, v, position, failed)
-                for i, v in enumerate(values) for position in READER_POSITIONS for failed in (0, 1)]
+        moves = [{'addr': 'buf:object+0x18', 'bytes': '40000000'}]
+        sets_failed = [{'addr': 'buf:object+0x58', 'bytes': '01'}]
+        return ([reader_case(address, f'value_{i}_at_{position:x}_failed_{failed}', slot, v, position, failed)
+                 for i, v in enumerate(values) for position in READER_POSITIONS for failed in (0, 1)]
+                + [reader_case(address, 'call_moves_position', slot, values[1], 0x10, 0, moves),
+                   reader_case(address, 'call_sets_failed', slot, values[1], 0x10, 0, sets_failed)])
     return cases
 
 
@@ -5410,15 +5418,17 @@ def counting_cases(address: str, value: int | None) -> list[dict]:
             for count, expected in pairs]
 
 
-def started_case(address: str, case_id: str, started: int) -> dict:
+def started_case(address: str, case_id: str, started: int, set_up_clears: bool = False) -> dict:
+    """The started byte at 0xf0; the set-up call (slot 0x28) clears it again when SET_UP_CLEARS."""
     case = _slot_case(address, case_id, 'void', 0xf8, 173, {0xf0: bytes([started])})
-    slot_window(case, 'object', 8, 0x10, 0x50, {0x28: {'argc': 2}}, attach='object+0x0')
+    writes = [{'arg': 0, 'offset': 0xf0, 'bytes': '00'}] if set_up_clears else []
+    slot_window(case, 'object', 8, 0x10, 0x50, {0x28: {'argc': 2, 'writes': writes}}, attach='object+0x0')
     case['args']['rsi'] = hex(0xfeed_0000_0000_0000)
     return case
 
 
 def started_cases(address: str, value: int | None) -> list[dict]:
-    return [started_case(address, f'started_{s}', s) for s in (0, 1, 0x80)]
+    return [started_case(address, f'started_{s}', s) for s in (0, 1, 0x80)] + [started_case(address, 'set_up_clears', 0, True)]
 
 
 def switched_case(address: str, case_id: str, active: int) -> dict:
@@ -5550,14 +5560,17 @@ def sized_cases(address: str, value: int | None) -> list[dict]:
 SEARCH_TEXT = b'abcabXc\x00ab\x80Zq'
 
 
+TEXT_AT = 8   # the text starts this far into its buffer, so a negative start stays inside it
+
+
 def text_case(address: str, case_id: str, length: int, start: int, wanted: int) -> dict:
     """The text at 8 (SEARCH_TEXT in a probe buffer, LENGTH at 0x14) searched from START for WANTED's low byte."""
-    case = _slot_case(address, case_id, 'i32', 0x18, 229, {0x14: length.to_bytes(4, 'little')})
-    data = bytearray.fromhex(probe_bytes(233, 0x20))
-    data[:len(SEARCH_TEXT)] = SEARCH_TEXT
-    case['buffers']['text'] = {'size': 0x20, 'bytes': data.hex()}
-    case['memory'].append({'addr': 'buf:object+0x8', 'pointer': 'text'})
-    case['args'].update({'rsi': hex(0x7766_5544_3322_1100 | wanted), 'rdx': hex(0xfeed_0000_0000_0000 | start)})
+    case = _slot_case(address, case_id, 'i32', 0x18, 229, {0x14: (length & 0xffffffff).to_bytes(4, 'little')})
+    data = bytearray.fromhex(probe_bytes(233, 0x28))
+    data[TEXT_AT:TEXT_AT + len(SEARCH_TEXT)] = SEARCH_TEXT
+    case['buffers']['text'] = {'size': 0x28, 'bytes': data.hex()}
+    case['memory'].append({'addr': 'buf:object+0x8', 'pointer': f'text+0x{TEXT_AT:x}'})
+    case['args'].update({'rsi': hex(0x7766_5544_3322_1100 | wanted), 'rdx': hex(0xfeed_0000_0000_0000 | (start & 0xffffffff))})
     return case
 
 
@@ -5566,7 +5579,7 @@ def text_cases(address: str, value: int | None) -> list[dict]:
     searches = (('first', n, 0, ord('a')), ('later', n, 0, ord('X')), ('from_start', n, 1, ord('a')),
                 ('past_zero', n, 0, ord('Z')), ('high_byte', n, 0, 0x80), ('absent', n, 0, ord('y')),
                 ('beyond_length', 5, 0, ord('X')), ('at_length', n, n, ord('a')), ('zero_byte', n, 0, 0),
-                ('start_at_match', n, 6, ord('c')))
+                ('start_at_match', n, 6, ord('c')), ('negative_start', n, -3, 0xc9), ('negative_start_absent', n, -3, ord('y')))
     return [text_case(address, case_id, length, start, wanted) for case_id, length, start, wanted in searches]
 
 
@@ -5595,7 +5608,7 @@ CASES.update({
 MUTANTS.update({
     'calls_slot_0x10_then_slot_0x20_of_object_at_0x10_and_clears_0x20': [
         'bb_mutant_releases_held_read_before_notifying', 'bb_mutant_notifies_and_releases_keeping_last',
-        'bb_mutant_notifies_and_releases_through_slot_0x18'],
+        'bb_mutant_notifies_and_releases_through_slot_0x18', 'bb_mutant_clears_last_then_notifies_and_releases'],
     'packs_four_3_bit_fields_into_low_12_bits_of_dword_at_0xc': [
         'bb_mutant_packs_four_fields_clearing_other_bits', 'bb_mutant_packs_four_4_bit_fields',
         'bb_mutant_packs_four_fields_second_and_third_swapped'],
@@ -5610,16 +5623,20 @@ MUTANTS.update({
         'bb_mutant_float_of_word_at_0x118_through_slot_0x160'],
     'reads_float_through_slot_0x78_of_source_at_0x10_advancing_0x18_by_4': [
         'bb_mutant_reads_float_keeping_failed', 'bb_mutant_reads_float_advancing_by_8', 'bb_mutant_reads_float_as_false',
-        'bb_mutant_reads_float_through_slot_0x80'],
+        'bb_mutant_reads_float_through_slot_0x80', 'bb_mutant_reads_float_with_position_read_first',
+        'bb_mutant_reads_float_clearing_failed_after'],
     'reads_double_through_slot_0x80_of_source_at_0x10_advancing_0x18_by_8': [
-        'bb_mutant_reads_double_keeping_failed', 'bb_mutant_reads_double_advancing_by_4', 'bb_mutant_reads_double_as_float'],
+        'bb_mutant_reads_double_keeping_failed', 'bb_mutant_reads_double_advancing_by_4', 'bb_mutant_reads_double_as_float',
+        'bb_mutant_reads_double_with_position_read_first', 'bb_mutant_reads_double_clearing_failed_after'],
     'stores_slot_0x20_result_at_least_zero_at_0xa8_and_tests_third': [
         'bb_mutant_stores_count_testing_whole_third', 'bb_mutant_stores_count_unclamped',
         'bb_mutant_stores_unclamped_count_testing_clamped'],
     'sets_byte_0xf0_then_calls_slot_0x28_with_42_and_slot_0x38': [
-        'bb_mutant_runs_then_sets_up_with_42', 'bb_mutant_sets_up_with_41_and_runs', 'bb_mutant_sets_up_and_runs_unstarted'],
+        'bb_mutant_runs_then_sets_up_with_42', 'bb_mutant_sets_up_with_41_and_runs', 'bb_mutant_sets_up_and_runs_unstarted',
+        'bb_mutant_sets_up_and_runs_then_marks_started'],
     'reads_bool_through_slot_0x58_of_source_at_0x10_advancing_0x18_by_1': [
-        'bb_mutant_reads_bool_testing_whole_result', 'bb_mutant_reads_bool_clearing_failed', 'bb_mutant_reads_bool_advancing_by_4'],
+        'bb_mutant_reads_bool_testing_whole_result', 'bb_mutant_reads_bool_clearing_failed', 'bb_mutant_reads_bool_advancing_by_4',
+        'bb_mutant_reads_bool_with_position_read_first'],
     'calls_slot_8_of_part_at_0xd30_with_1_when_byte_0xf20_set': [
         'bb_mutant_switches_part_at_0xd30_with_0', 'bb_mutant_switches_object_with_1',
         'bb_mutant_switches_part_at_0xd30_with_1_whatever_active'],
@@ -5643,5 +5660,6 @@ MUTANTS.update({
         'bb_mutant_size_plus_4_even_when_zero', 'bb_mutant_size_plus_4_or_zero_without_object', 'bb_mutant_size_plus_8_unless_zero'],
     'index_of_byte_from_start_in_text_at_8_or_minus_one': [
         'bb_mutant_index_of_byte_stopping_at_zero', 'bb_mutant_index_of_byte_counted_from_start',
-        'bb_mutant_index_of_byte_from_zero', 'bb_mutant_index_of_byte_comparing_whole_second'],
+        'bb_mutant_index_of_byte_from_zero', 'bb_mutant_index_of_byte_comparing_whole_second',
+        'bb_mutant_index_of_byte_from_negative_start_as_zero'],
 })

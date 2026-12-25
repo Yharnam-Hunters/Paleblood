@@ -5286,6 +5286,12 @@ void bb_mutant_notifies_and_releases_through_slot_0x18(uint8_t *object)
     bb_mutant_notified(object, 0, 0x18, 1);
 }
 
+void bb_mutant_clears_last_then_notifies_and_releases(uint8_t *object)
+{
+    __builtin_memset(object + 0x20, 0, 8);
+    bb_mutant_notified(object, 0, 0x20, 0);
+}
+
 /* Fields of WIDTH bits (low ones kept when KEEP), the second and third swapped when SWAP. */
 static void bb_mutant_pack(uint8_t *object, uint32_t first, uint32_t second, uint32_t third, uint32_t fourth, int width, int keep,
                            int swap)
@@ -5397,14 +5403,16 @@ float bb_mutant_float_of_word_at_0x118_through_slot_0x160(void *source)
 
 /* Read through SLOT of the source at 0x10 into VALUE (SIZE bytes, a float when AS_FLOAT, a double
  * otherwise; a bool of the low byte, or of the whole result when WHOLE, for SIZE 1), clearing the failed
- * byte when CLEAR; the position moves on by STEP; the result is RESULT. */
-static uint8_t bb_mutant_read(uint8_t *reader, uint8_t *value, int slot, int size, int as_float, int whole, int clear, int step,
-                              uint8_t result)
+ * byte when CLEAR (after the call when LATE_CLEAR); the position (read before the call when
+ * EARLY_POSITION) moves on by STEP; the result is RESULT. */
+static uint8_t bb_mutant_read_ordered(uint8_t *reader, uint8_t *value, int slot, int size, int as_float, int whole, int clear,
+                                      int step, uint8_t result, int late_clear, int early_position)
 {
     typedef float (*float_read)(void *);
     typedef double (*double_read)(void *);
     typedef uint64_t (*byte_read)(void *);
-    if (clear)
+    uint32_t position_before = bb_mutant_dword_at(reader, 0x18);
+    if (clear && !late_clear)
         reader[0x58] = 0;
     void *source = bb_mutant_held_at(reader, 0x10);
     void *read = bb_mutant_table_slot(source, slot);
@@ -5418,9 +5426,42 @@ static uint8_t bb_mutant_read(uint8_t *reader, uint8_t *value, int slot, int siz
         double got = ((double_read)read)(source);
         __builtin_memcpy(value, &got, 8);
     }
-    uint32_t position = bb_mutant_dword_at(reader, 0x18) + step;
+    if (clear && late_clear)
+        reader[0x58] = 0;
+    uint32_t position = (early_position ? position_before : bb_mutant_dword_at(reader, 0x18)) + step;
     __builtin_memcpy(reader + 0x18, &position, 4);
     return result;
+}
+
+static uint8_t bb_mutant_read(uint8_t *reader, uint8_t *value, int slot, int size, int as_float, int whole, int clear, int step,
+                              uint8_t result)
+{
+    return bb_mutant_read_ordered(reader, value, slot, size, as_float, whole, clear, step, result, 0, 0);
+}
+
+uint8_t bb_mutant_reads_float_with_position_read_first(uint8_t *reader, uint8_t *value)
+{
+    return bb_mutant_read_ordered(reader, value, 0x78, 4, 1, 0, 1, 4, 1, 0, 1);
+}
+
+uint8_t bb_mutant_reads_float_clearing_failed_after(uint8_t *reader, uint8_t *value)
+{
+    return bb_mutant_read_ordered(reader, value, 0x78, 4, 1, 0, 1, 4, 1, 1, 0);
+}
+
+uint8_t bb_mutant_reads_double_with_position_read_first(uint8_t *reader, uint8_t *value)
+{
+    return bb_mutant_read_ordered(reader, value, 0x80, 8, 0, 0, 1, 8, 1, 0, 1);
+}
+
+uint8_t bb_mutant_reads_double_clearing_failed_after(uint8_t *reader, uint8_t *value)
+{
+    return bb_mutant_read_ordered(reader, value, 0x80, 8, 0, 0, 1, 8, 1, 1, 0);
+}
+
+uint8_t bb_mutant_reads_bool_with_position_read_first(uint8_t *reader, uint8_t *value)
+{
+    return bb_mutant_read_ordered(reader, value, 0x58, 1, 0, 0, 0, 1, 1, 0, 1);
 }
 
 uint8_t bb_mutant_reads_float_keeping_failed(uint8_t *reader, uint8_t *value)
@@ -5531,6 +5572,12 @@ void bb_mutant_sets_up_with_41_and_runs(uint8_t *object)
 void bb_mutant_sets_up_and_runs_unstarted(uint8_t *object)
 {
     bb_mutant_started(object, 0, 42, 0);
+}
+
+void bb_mutant_sets_up_and_runs_then_marks_started(uint8_t *object)
+{
+    bb_mutant_started(object, 0, 42, 0);
+    object[0xf0] = 1;
 }
 
 /* Slot 8 of the part at PART_AT of the object at 8 with ON, while it is active (always when ALWAYS). */
@@ -5757,4 +5804,9 @@ int32_t bb_mutant_index_of_byte_from_zero(const uint8_t *text, uint64_t wanted, 
 int32_t bb_mutant_index_of_byte_comparing_whole_second(const uint8_t *text, uint64_t wanted, uint64_t start)
 {
     return bb_mutant_index_of(text, wanted, start, 1, 0, 0, 0);
+}
+
+int32_t bb_mutant_index_of_byte_from_negative_start_as_zero(const uint8_t *text, uint64_t wanted, uint64_t start)
+{
+    return bb_mutant_index_of(text, wanted, (int32_t)start < 0 ? 0 : start, 0, 0, 0, 0);
 }

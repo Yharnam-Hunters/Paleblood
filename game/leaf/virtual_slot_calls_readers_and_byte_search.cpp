@@ -370,7 +370,10 @@ extern "C" int32_t bb_leaf_slot_0x48_of_object_at_0x28_plus_4_unless_zero_or_8_w
     if (!object)
         return absent_size;
     const int32_t size = virtual_function<size_slot_0x48, SizeMethod>(object)(object);
-    return size ? size + size_header : 0;
+    if (!size)
+        return 0;
+    // The header is added as 32 bits that wrap, as the original's lea does.
+    return static_cast<int32_t>(static_cast<uint32_t>(size) + size_header);
 }
 
 // The search stops at the length, not at a zero byte; the index is the 32-bit distance from the text.
