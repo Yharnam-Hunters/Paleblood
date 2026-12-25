@@ -8,6 +8,7 @@
 
 #include "../engine/container.h"
 #include "../engine/vector_bounds.h"
+#include "../engine/vector_copy.h"
 #include "../engine/vector_operations.h"
 #include "../engine/wide_string_assign.h"
 
@@ -409,7 +410,7 @@ void step_clear_and_rebuild_links(AreaBlock *block)
             node.array_a.size += link->data_a_count;
             Vec4 *dst = node.array_a.data + old_a;
             if (dst && src) {
-                for (int32_t k = 0; k < link->data_a_count; k++) dst[k] = src[k];
+                engine::copy_vectors_unaligned(dst, src, link->data_a_count);
             }
         }
 
