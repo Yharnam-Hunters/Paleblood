@@ -4127,3 +4127,103 @@ MUTANTS.update({
     'wide_text_of_small_buffer_at_0x928': ['bb_mutant_returns_zero', 'bb_mutant_wide_heap_when_capacity_above_8',
                                            'bb_mutant_wide_text_signed_capacity', 'bb_mutant_wide_text_low_dword_capacity'],
 })
+
+
+# Batch 41: flags and small fields stored in a dword's bits, notifications of a held object, a small-buffer text, record copies.
+
+HELD_DWORDS = (0x00000000, 0xffffffff, 0x5aa5c33c)
+BIT_FLAGS = (0, 1, 2, 0xff, 0x100, 0xffffff01)   # only the low byte counts, shifted whole
+
+
+def flag_bit_cases(address: str, value: int | None) -> list[dict]:
+    """Each held dword (clear, every bit, a mix) against flags of zero, one, two and every bit in
+    the low byte (they reach the bits above), and with only upper bits or upper bits and one."""
+    return [record_case(address, f'flag_{n}', 3 + 7 * n, 'void', {0x0: dword(held)}, {'rsi': flag})
+            for n, (held, flag) in enumerate((held, flag) for held in HELD_DWORDS for flag in BIT_FLAGS)]
+
+
+FIELD_VALUES = (0, 1, 5, 7, 8, 0xffffffff, 0x80000006)
+
+
+def field_bits_cases(address: str, value: int | None) -> list[dict]:
+    """Each held dword against values that fit the field, are one too wide, have every bit or
+    only a high bit above the field."""
+    return [record_case(address, f'value_{n}', 3 + 7 * n, 'void', {0x0: dword(held)}, {'rsi': field})
+            for n, (held, field) in enumerate((held, field) for held in HELD_DWORDS for field in FIELD_VALUES)]
+
+
+def wide_text_cases_at(string_at: int):
+    def cases(address: str, value: int | None) -> list[dict]:
+        """Capacities (at STRING_AT + 0x18) below, at and above 8, one with bit 63 set (an unsigned
+        compare) and one with only an upper-half bit set; the text bytes distinct."""
+        out = []
+        size = string_at + 0x38
+        for n, capacity in enumerate(CAPACITIES):
+            case = record_case(address, f'capacity_{n}', 3 + 7 * n, 'i64', None)
+            case['buffers']['object'] = {'size': size, 'bytes': object_bytes(3 + 7 * n, size)}
+            case['memory'].append({'addr': f'buf:object+0x{string_at + 0x18:x}', 'bytes': qword(capacity)})
+            out.append(case)
+        return out
+    return cases
+
+
+FAR_COPY_RECORD_SIZE = 0x130
+
+
+def far_copy_cases(address: str, value: int | None) -> list[dict]:
+    """A destination of distinct bytes large enough for the copied fields and the bytes around
+    them, and a source of distinct bytes, from two seeds."""
+    out = []
+    for case_id, seed in (('source_a', 3), ('source_b', 101)):
+        case = record_case(address, case_id, seed, 'void', None, {'rsi': 'buf:source'})
+        case['buffers']['object'] = {'size': FAR_COPY_RECORD_SIZE, 'bytes': object_bytes(seed, FAR_COPY_RECORD_SIZE)}
+        case['buffers']['source'] = {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 1)}
+        out.append(case)
+    return out
+
+
+FLAG_BITS = (24, 28, 30, 16, 17, 20, 7, 3, 4)
+COPIED_AT = (0x108, 0x114, 0xfc)
+
+CASES.update({f'stores_flag_in_bit_{bit}_of_first_dword': flag_bit_cases for bit in FLAG_BITS})
+CASES.update({f'copies_qword_and_dword_of_second_to_0x{at:x}': far_copy_cases for at in COPIED_AT})
+CASES.update({
+    'stores_inverted_flag_in_bit_20_of_first_dword': flag_bit_cases,
+    'stores_low_bit_in_bit_19_of_first_dword': field_bits_cases,
+    'stores_low_three_bits_at_bit_8_of_first_dword': field_bits_cases,
+    'stores_low_three_bits_at_bit_12_of_first_dword': field_bits_cases,
+    'calls_slot_0x70_of_object_at_0x10_of_third_when_both_set': notified_third_cases,
+    'calls_slot_0x68_of_object_at_0x10_of_third_when_both_set': notified_third_cases,
+    'wide_text_of_small_buffer_at_0x508': wide_text_cases_at(0x508),
+})
+
+MUTANTS.update({f'stores_flag_in_bit_{bit}_of_first_dword':
+                ['bb_mutant_does_nothing', f'bb_mutant_stores_flag_in_bit_{bit - 1}', f'bb_mutant_stores_flag_bit_{bit}_as_bool',
+                 f'bb_mutant_sets_flag_bit_{bit}_without_clearing']
+                for bit in FLAG_BITS})
+MUTANTS.update({f'copies_qword_and_dword_of_second_to_0x{at:x}':
+                ['bb_mutant_does_nothing', f'bb_mutant_copies_qword_only_to_0x{at:x}', f'bb_mutant_copies_two_qwords_to_0x{at:x}',
+                 f'bb_mutant_copies_qword_and_dword_to_0x{at + 4:x}']
+                for at in COPIED_AT})
+MUTANTS.update({
+    'stores_inverted_flag_in_bit_20_of_first_dword': ['bb_mutant_does_nothing', 'bb_mutant_stores_flag_in_bit_20_not_inverted',
+                                                      'bb_mutant_stores_inverted_flag_in_bit_21',
+                                                      'bb_mutant_stores_inverted_flag_bit_20_as_bool'],
+    'stores_low_bit_in_bit_19_of_first_dword': ['bb_mutant_does_nothing', 'bb_mutant_stores_low_two_bits_at_bit_19',
+                                                'bb_mutant_stores_low_bit_in_bit_20', 'bb_mutant_sets_low_bit_in_bit_19_without_clearing'],
+    'stores_low_three_bits_at_bit_8_of_first_dword': ['bb_mutant_does_nothing', 'bb_mutant_stores_low_four_bits_at_bit_8',
+                                                      'bb_mutant_stores_low_three_bits_at_bit_9',
+                                                      'bb_mutant_sets_low_three_bits_at_bit_8_without_clearing'],
+    'stores_low_three_bits_at_bit_12_of_first_dword': ['bb_mutant_does_nothing', 'bb_mutant_stores_low_four_bits_at_bit_12',
+                                                       'bb_mutant_stores_low_three_bits_at_bit_13',
+                                                       'bb_mutant_sets_low_three_bits_at_bit_12_without_clearing'],
+    'calls_slot_0x70_of_object_at_0x10_of_third_when_both_set': ['bb_mutant_does_nothing', 'bb_mutant_notifies_slot_0x80_of_third',
+                                                                 'bb_mutant_notifies_slot_0x70_with_holder',
+                                                                 'bb_mutant_notifies_slot_0x68_of_third'],
+    'calls_slot_0x68_of_object_at_0x10_of_third_when_both_set': ['bb_mutant_does_nothing', 'bb_mutant_notifies_slot_0x70_of_third',
+                                                                 'bb_mutant_notifies_slot_0x68_with_holder',
+                                                                 'bb_mutant_notifies_slot_0x60_of_third'],
+    'wide_text_of_small_buffer_at_0x508': ['bb_mutant_returns_zero', 'bb_mutant_wide_heap_at_0x508_when_capacity_above_8',
+                                           'bb_mutant_wide_text_at_0x508_signed_capacity',
+                                           'bb_mutant_wide_text_at_0x508_low_dword_capacity'],
+})
