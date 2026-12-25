@@ -200,7 +200,7 @@ address,size,name,system,status,notes
 0x013e6bd0,21,loading_rescap_holder_hold_by_key_013e6bd0,loading,verified,Files a new cap under a path key unless one is filed (0x02db4c10) and counts a hold (+0x64); null candidate -> null
 0x013e6bf0,21,loading_rescap_holder_hold_by_text_013e6bf0,loading,edge-verified,Files a new cap under another cap's name text unless one is filed (0x02db4d20) and counts a hold (+0x64); null candidate -> null
 0x013e6c10,21,loading_rescap_holder_hold_by_name_013e6c10,loading,edge-verified,Files a new cap under a copy of another cap's name unless one is filed (0x02db4ea0) and counts a hold (+0x64); null candidate -> null
-0x013e6c40,234,loading_rescap_holder_release_hold_013e6c40,loading,edge-verified,"Counts one hold less; with no hold and no reference (+0x60 <= 0) left, unfiles the cap from its hash bucket (clears next and holder) and returns true"
+0x013e6c40,234,loading_rescap_holder_release_hold_013e6c40,loading,verified,"Counts one hold less; with no hold and no reference (+0x60 <= 0) left, unfiles the cap from its hash bucket (clears next and holder) and returns true"
 0x013e6ff0,91,loading_resource_base_construct_013e6ff0,loading,verified,"Resource base: builds the object base with the heap reference, then its vtable, an empty file handle, its state bytes and the heap reference's word"
 0x013e7090,56,loading_resource_base_destroy_013e7090,loading,verified,"Resource base: writes its vtable back, lets go of the handle's file, destroys the handle and then the object base"
 0x013e9040,113,engine_fd4_handle_is_valid_013e9040,engine,verified,"FD4 handle check: nonzero handle, index <= table's last index (inclusive), entry (0xe0 B) generation byte at +0x2c equals the handle's"
