@@ -6167,3 +6167,425 @@ MUTANTS.update({
     'copies_qword_0x98_of_second_to_0x310_when_set': [
         'bb_mutant_copies_qword_0x98_to_0x308', 'bb_mutant_copies_qword_0x90_to_0x310', 'bb_mutant_does_nothing'],
 })
+
+
+# Batch 49: guarded and adjusted slot calls (some forwarding their arguments), entries of arrays by index, inline
+# strings, byte and bit tests, streams that read a fixed size, small stores and copies.
+
+
+def held_forward_case(address: str, case_id: str, holder_at: int, present: bool) -> dict:
+    """The object held at HOLDER_AT: its slots compare all six arguments; absent, nothing is called."""
+    case = _fields_case(address, case_id, 'void', holder_at + 8, 31, args=FORWARDED_ARGS)
+    if present:
+        _link(case, f'object+0x{holder_at:x}', 'forwarded', 0x10, 37)
+        slot_window(case, 'forwarded', 26, 0x8, 0x50, {at: {'argc': 6} for at in range(0x8, 0x50, 8)}, attach='forwarded+0x0')
+    else:
+        _null_at(case, f'object+0x{holder_at:x}')
+    return case
+
+
+def held_forward_cases(holder_at: int):
+    def cases(address: str, value: int | None) -> list[dict]:
+        return [held_forward_case(address, 'present', holder_at, True), held_forward_case(address, 'none', holder_at, False)]
+    return cases
+
+
+def own_forward_case(address: str, case_id: str, returns: str = 'i64') -> dict:
+    """The object's own slots compare all six arguments."""
+    case = _fields_case(address, case_id, returns, 0x70, 41, args=FORWARDED_ARGS)
+    slot_window(case, 'object', 27, 0x8, 0x78, {at: {'argc': 6} for at in range(0x8, 0x78, 8)}, attach='object+0x0')
+    return case
+
+
+def own_forward_cases(address: str, value: int | None) -> list[dict]:
+    return [own_forward_case(address, 'forward')]
+
+
+ENTRY_SPANS = (0, 1, 10, 0x1_0000_0001, -1, -3)
+
+
+def spanned_entry_cases(address: str, value: int | None) -> list[dict]:
+    """The start (0x10) and end (0x18) are SPAN 24-byte entries apart."""
+    begin = 0x7000_0000_1230
+    return [_fields_case(address, f'span_{span & (2**64 - 1):x}', 'i32', 0x20, 43,
+                         {0x10: _u64(begin), 0x18: _u64(begin + 24 * span)}) for span in ENTRY_SPANS]
+
+
+def entry_data_cases(address: str, value: int | None) -> list[dict]:
+    """Four 40-byte entries whose first qwords are distinct values; the index has high bits set."""
+    out = []
+    for index in range(4):
+        case = _fields_case(address, f'index_{index}', 'i64', 0x10, 47, args={'rsi': 0xffff_ffff_0000_0000 | index})
+        _link(case, 'object+0x8', 'entries', 0x28 * 4, 53, {0x28 * i: _u64(0x5100_0000_0000 + 0x111 * i) for i in range(4)})
+        out.append(case)
+    return out
+
+
+def mode_cases(address: str, value: int | None) -> list[dict]:
+    return [_fields_case(address, f'mode_{mode & (2**64 - 1):x}', 'i64', 0x8, 59, args={'rdx': mode})
+            for mode in (1, 0, 2, 3, -1, 0x1_0000_0001, 0x1_0000_0000)]
+
+
+TESTED_FLAG_BYTES = (0, 1, 2, 3, 4, 8, 0x10, 0x20, 0x40, 0x60, 0x80, 0x9f, 0xbf, 0xdf, 0xef, 0xf7, 0xfb, 0xfc, 0xfd, 0xfe, 0xff)
+
+
+def byte_flag_cases(returns: str, at: int):
+    """The byte at AT holds each of TESTED_FLAG_BYTES."""
+    def cases(address: str, value: int | None) -> list[dict]:
+        return [_fields_case(address, f'byte_{b:x}', returns, at + 8, 61, {at: bytes([b])}) for b in TESTED_FLAG_BYTES]
+    return cases
+
+
+def second_flag_cases(address: str, value: int | None) -> list[dict]:
+    """The second argument's byte at 0x18 holds each of TESTED_FLAG_BYTES; or there is none."""
+    out = []
+    for b in TESTED_FLAG_BYTES:
+        case = _fields_case(address, f'byte_{b:x}', 'i8', 0x8, 67)
+        _object_buffer(case, 'flagged', 0x20, 71, {0x18: bytes([b])})
+        case['args']['rsi'] = 'buf:flagged'
+        out.append(case)
+    return out + [_fields_case(address, 'none', 'i8', 0x8, 67, args={'rsi': 0})]
+
+
+WIDE_TEXT_LIMITS = ((0, 5), (-1, 5), (-0x80000000, 0), (1, 5), (8, 3), (8, 7), (8, 20), (8, -1), (8, -8), (0x20, 0x1f),
+                    (0x7fffffff, 4))
+
+
+def cut_wide_text_cases(address: str, value: int | None) -> list[dict]:
+    """CAPACITY at 0x10 and COUNT (second argument); the text at 8 starts 0x10 into its buffer, so a
+    negative count stays inside it."""
+    out = []
+    for capacity, count in WIDE_TEXT_LIMITS:
+        case = _fields_case(address, f'capacity_{capacity & 0xffffffff:x}_count_{count & 0xffffffff:x}', 'i64', 0x18, 73,
+                            {0x10: _u32(capacity)}, args={'rsi': 0x4444_0000_0000_0000 | (count & 0xffffffff)})
+        _object_buffer(case, 'characters', 0x60, 79)
+        case['memory'].append({'addr': 'buf:object+0x8', 'pointer': 'characters+0x10'})
+        out.append(case)
+    return out
+
+
+def held_table_entry_cases(address: str, value: int | None) -> list[dict]:
+    """A table (at 8 of the second) of four 16-byte entries from 0x30, or none; the index has high bits set."""
+    out = []
+    for index in range(4):
+        case = _fields_case(address, f'index_{index}', 'i64', 0x8, 83, args={'rdx': 0x7777_0000_0000_0000 | index})
+        _object_buffer(case, 'holder', 0x10, 89)
+        _link(case, 'holder+0x8', 'table', 0x70, 97)
+        case['args']['rsi'] = 'buf:holder'
+        out.append(case)
+    case = _fields_case(address, 'none', 'i64', 0x8, 83, args={'rdx': 1})
+    _object_buffer(case, 'holder', 0x10, 89, {0x8: bytes(8)})
+    case['args']['rsi'] = 'buf:holder'
+    return out + [case]
+
+
+def idle_cases(address: str, value: int | None) -> list[dict]:
+    out = []
+    for pending in (0, 1, 2, 0xffff_ffff):
+        for second in (0, 1 << 32):
+            for first in (0, 1 << 32, 1):
+                out.append(_fields_case(address, f'pending_{pending:x}_{second:x}_{first:x}', 'i8', 0x1c8, 101,
+                                        {0x1c0: _u32(pending), 0x40: _u64(second), 0x10: _u64(first)}))
+    return out
+
+
+def sized_stream_cases(size: int):
+    """Slot 0x18 of the stream reads into the buffer at 0x10; its result is each of a few around SIZE."""
+    def cases(address: str, value: int | None) -> list[dict]:
+        return [stream_case(address, f'result_{r & (2**64 - 1):x}', True, r)
+                for r in (0, 1, size - 1, size, size + 1, -1, 1 << 32 | size, 0x10)]
+    return cases
+
+
+def marked_offset_cases(address: str, value: int | None) -> list[dict]:
+    out = []
+    for flag in (0, 1, 0x80, 0xff, 0x100):
+        for base, at in ((0x1000, 0x1234), (0x8000_0000, 0x10), (0, 0x7fff_ffff_ffff)):
+            case = _fields_case(address, f'flag_{flag:x}_{base:x}_{at:x}', 'i64', 0x8, 103, {0: _u64(base)},
+                                args={'rsi': at, 'rdx': 0x5a5a_5a5a_5a5a_5a00 | flag if flag < 0x100 else 0x100})
+            out.append(case)
+    return out
+
+
+def located_cases(address: str, value: int | None) -> list[dict]:
+    out = []
+    for present in (0, 1, 0x80):
+        for offset in (0, 0x20, 0xffff_fff0):
+            case = _fields_case(address, f'present_{present:x}_offset_{offset:x}', 'i64', 0x8, 107)
+            _link(case, 'object+0x0', 'located', 0x20, 109, {0x7: bytes([present]), 0x18: _u32(offset)})
+            out.append(case)
+    return out
+
+
+def taken_value_cases(address: str, value: int | None) -> list[dict]:
+    present = _fields_case(address, 'source', 'i8', 0x50, 113)
+    _object_buffer(present, 'source', 0x10, 127)
+    present['args']['rdx'] = 'buf:source'
+    absent = _fields_case(address, 'none', 'i8', 0x50, 113, args={'rdx': 0})
+    return [present, absent]
+
+
+def aligned_position_cases(address: str, value: int | None) -> list[dict]:
+    return [_fields_case(address, f'position_{p:x}', 'void', 0x18, 131, {0x10: _u64(p)})
+            for p in (0, 1, 2, 3, 4, 5, 0x1234_5677, 0xffff_ffff_ffff_fff1, 0xffff_ffff_ffff_ffff)]
+
+
+def far_flag_cases(address: str, value: int | None) -> list[dict]:
+    case = _fields_case(address, 'far', 'i32', 0x8, 137)
+    _object_buffer(case, 'holder', 0x10, 139)
+    _link(case, 'holder+0x8', 'far', 0xa20, 149)
+    case['args']['rsi'] = 'buf:holder'
+    return [case]
+
+
+CURSOR_PAIRS = ((0x2000, 0x1000), (0x1000, 0x1000), (0x1000, 0x2000), (0x1001, 0x1000), (0x8000_0000_0000_0000, 0x10),
+                (0x10, 0x8000_0000_0000_0000))
+
+
+def stepped_cursor_cases(address: str, value: int | None) -> list[dict]:
+    return [_fields_case(address, f'at_{at:x}_start_{start:x}', 'void', 0x10, 151, {0: _u64(at), 8: _u64(start)})
+            for at, start in CURSOR_PAIRS]
+
+
+def notified_at_case(address: str, case_id: str, holder_at: int, present: bool) -> dict:
+    """The object held at HOLDER_AT (or none) has a table of stubs; a decoy holder sits 8 bytes before it."""
+    case = _fields_case(address, case_id, 'void', holder_at + 8, 157)
+    if present:
+        _link(case, f'object+0x{holder_at:x}', 'notified', 0x10, 163)
+        slot_window(case, 'notified', 28, 0x0, 0x60, attach='notified+0x0')
+    else:
+        _null_at(case, f'object+0x{holder_at:x}')
+    if holder_at:
+        _link(case, f'object+0x{holder_at - 8:x}', 'decoy', 0x10, 167)
+        slot_window(case, 'decoy', 29, 0x0, 0x60, attach='decoy+0x0')
+    return case
+
+
+def notified_at_cases(holder_at: int):
+    def cases(address: str, value: int | None) -> list[dict]:
+        return [notified_at_case(address, 'present', holder_at, True), notified_at_case(address, 'none', holder_at, False)]
+    return cases
+
+
+def state_record_cases(address: str, value: int | None) -> list[dict]:
+    out = []
+    for case_id, seed in (('state_a', 173), ('state_b', 179)):
+        case = _fields_case(address, case_id, 'void', 0x18, seed)
+        _link(case, 'object+0x8', 'record', 0x1d0, seed + 2)
+        out.append(case)
+    return out
+
+
+def shared_reference_cases(address: str, value: int | None) -> list[dict]:
+    out = []
+    for count in (0, 1, 0x7fff_ffff, -1):
+        case = _fields_case(address, f'count_{count & 0xffffffff:x}', 'void', 0x8, 181)
+        _object_buffer(case, 'source', 0x8, 191)
+        _link(case, 'source+0x0', 'referenced', 0x10, 193, {0x8: _u32(count)})
+        case['args']['rsi'] = 'buf:source'
+        out.append(case)
+    case = _fields_case(address, 'none', 'void', 0x8, 181)
+    _object_buffer(case, 'source', 0x8, 191, {0: bytes(8)})
+    case['args']['rsi'] = 'buf:source'
+    return out + [case]
+
+
+def flagged_entry_cases(address: str, value: int | None) -> list[dict]:
+    """The entries (at 0x10) point 0x60 into a buffer, so negative indexes stay inside; the index has high bits set."""
+    out = []
+    for index in (0, 1, 2, -1, -2):
+        case = _fields_case(address, f'index_{index & 0xffffffff:x}', 'i8', 0x18, 197,
+                            args={'rsi': 0x2222_0000_0000_0000 | (index & 0xffffffff)})
+        _object_buffer(case, 'entries', 0xc0, 199, {0x60 + 0x18 * 1 + 0x10: b'\x00', 0x60 - 0x18 + 0x10: b'\x01'})
+        case['memory'].append({'addr': 'buf:object+0x10', 'pointer': 'entries+0x60'})
+        out.append(case)
+    return out
+
+
+def slot_byte_cases(address: str, value: int | None) -> list[dict]:
+    out = []
+    for result in (0x1234_56ff, 0x80, 0x100, 0x7f, 0):
+        case = _fields_case(address, f'result_{result:x}', 'i32', 0x10, 211)
+        slot_window(case, 'object', 30, 0x8, 0x48, {0x28: {'ret': hex(result)}}, attach='object+0x0')
+        out.append(case)
+    return out
+
+
+def value_pair_cases(address: str, value: int | None) -> list[dict]:
+    case = _fields_case(address, 'pair', 'void', 0x58, 223)
+    _object_buffer(case, 'first', 0x10, 227)
+    _object_buffer(case, 'second', 0x10, 229)
+    case['args'].update({'rsi': 'buf:first', 'rdx': 'buf:second'})
+    return [case]
+
+
+def counted_holder_cases(address: str, value: int | None) -> list[dict]:
+    out = []
+    for count in (0, 1, -1, 0x7fff_ffff, -0x8000_0000):
+        case = _fields_case(address, f'count_{count & 0xffffffff:x}', 'i32', 0x8, 233)
+        _object_buffer(case, 'holder', 0x10, 239)
+        _link(case, 'holder+0x8', 'counted', 0x58, 241, {0x50: _u32(count)})
+        case['args']['rdx'] = 'buf:holder'
+        out.append(case)
+    return out
+
+
+def remembered_forward_cases(address: str, value: int | None) -> list[dict]:
+    return [own_forward_case(address, 'forward')]
+
+
+def inline_string_cases(string_at: int, inline: int):
+    """The capacity (0x18 past the string) is each of a few around INLINE; the string's first qword is a distinct value."""
+    def cases(address: str, value: int | None) -> list[dict]:
+        return [_fields_case(address, f'capacity_{c:x}', 'i64', string_at + 0x20, 251,
+                             {string_at: _u64(0x6100_0000_0000 + c), string_at + 0x18: _u64(c)})
+                for c in (0, 1, inline - 1, inline, inline + 1, 0x8000_0000_0000_0000, 0xffff_ffff_ffff_ffff)]
+    return cases
+
+
+def part_view_cases(address: str, value: int | None) -> list[dict]:
+    out = []
+    for offset in (0, 0x1234, 0x8000, 0xffff):
+        case = _fields_case(address, f'offset_{offset:x}', 'void', 0x10, 7, args={'rsi': 0x7100_0000_0000})
+        _object_buffer(case, 'header', 0x20, 11, {0x1e: offset.to_bytes(2, 'little')})
+        case['args']['rdx'] = 'buf:header'
+        out.append(case)
+    return out
+
+
+def vector_copy_cases(address: str, value: int | None) -> list[dict]:
+    case = _fields_case(address, 'copy', 'i64', 0x20, 13)
+    _object_buffer(case, 'source', 0x30, 17)
+    case['args']['rsi'] = 'buf:source'
+    return [case]
+
+
+CASES.update({
+    'forwards_to_slot_0x28_of_object_at_8_when_set': held_forward_cases(0x8),
+    'forwards_to_slot_0x18_of_object_at_8_when_set': held_forward_cases(0x8),
+    'forwards_to_slot_0x38_of_object_at_0_when_set': held_forward_cases(0x0),
+    'count_of_24_byte_entries_from_0x10_to_0x18': spanned_entry_cases,
+    'pointer_at_40_byte_entry_of_array_at_8_plus_8': entry_data_cases,
+    'stores_3_when_third_is_1_else_1': mode_cases,
+    'bit_5_or_6_of_byte_8': byte_flag_cases('i8', 0x8),
+    'terminates_wide_text_at_8_at_count_below_capacity_at_0x10': cut_wide_text_cases,
+    'dword_0xc_of_16_byte_entry_at_0x30_of_object_at_8_or_zero': held_table_entry_cases,
+    'true_when_dword_0x1c0_at_most_1_and_qwords_0x40_and_0x10_clear': idle_cases,
+    'true_when_slot_0x18_of_second_reads_8_bytes_into_buffer_at_0x10': sized_stream_cases(8),
+    'true_when_slot_0x18_of_second_reads_4_bytes_into_buffer_at_0x10': sized_stream_cases(4),
+    'true_when_slot_0x18_of_second_reads_3_bytes_into_buffer_at_0x10': sized_stream_cases(3),
+    'true_when_slot_0x18_of_second_reads_2_bytes_into_buffer_at_0x10': sized_stream_cases(2),
+    'offset_from_base_at_0_with_high_bits_set_when_flag': marked_offset_cases,
+    'address_at_offset_0x18_of_object_at_0_when_byte_7_set': located_cases,
+    'copies_qword_of_third_to_0x40_when_set': taken_value_cases,
+    'aligns_qword_0x10_past_16_byte_header_to_4': aligned_position_cases,
+    'clears_byte_0xa1c_of_object_at_8_of_second_and_gives_1': far_flag_cases,
+    'steps_word_cursor_at_0_back_when_above_start_at_8': stepped_cursor_cases,
+    'calls_slot_0x40_of_object_at_0x58_when_set': notified_at_cases(0x58),
+    'sets_qword_0x1c0_of_object_at_8_to_3': state_record_cases,
+    'sets_qword_0x1c0_of_object_at_8_to_2': state_record_cases,
+    'copies_qword_0x10_to_0x1c0_of_object_at_8': state_record_cases,
+    'copies_referenced_pointer_counting_reference_at_8': shared_reference_cases,
+    'bool_at_0x10_of_24_byte_entry_at_0x10_by_signed_index': flagged_entry_cases,
+    'true_without_second_or_without_bit_2_of_byte_0x18': second_flag_cases,
+    'bit_1_of_byte_8_unless_bit_0': byte_flag_cases('i8', 0x8),
+    'byte_result_of_slot_0x28': slot_byte_cases,
+    'copies_qwords_0x40_and_0x50_to_second_and_third': value_pair_cases,
+    'true_when_dword_0x50_of_object_at_8_of_third_not_positive': counted_holder_cases,
+    'calls_slot_8_of_object_at_0_when_set': notified_at_cases(0x0),
+    'sets_qword_0x68_then_forwards_to_slot_0x18_with_zero': remembered_forward_cases,
+    'wide_text_of_string_at_0x50_by_capacity_at_0x68': inline_string_cases(0x50, 8),
+    'wide_text_of_string_at_0x38_by_capacity_at_0x50': inline_string_cases(0x38, 8),
+    'text_of_string_at_0x20_by_capacity_at_0x38': inline_string_cases(0x20, 16),
+    'points_at_offset_0x1e_of_third_from_second': part_view_cases,
+    'forwards_to_slot_0x68_with_fourth_0x10': own_forward_cases,
+    'forwards_to_slot_0x58_with_third_0x10': own_forward_cases,
+    'bit_0_of_byte_0x18_of_second_or_false': second_flag_cases,
+    'copies_vector_at_0x10_of_second_to_first': vector_copy_cases,
+})
+
+MUTANTS.update({
+    'forwards_to_slot_0x28_of_object_at_8_when_set': [
+        'bb_mutant_forwards_held_at_8_to_slot_0x30', 'bb_mutant_forwards_held_at_8_to_slot_0x28_swapped', 'bb_mutant_does_nothing'],
+    'forwards_to_slot_0x18_of_object_at_8_when_set': [
+        'bb_mutant_forwards_held_at_8_to_slot_0x20', 'bb_mutant_forwards_held_at_8_to_slot_0x18_swapped', 'bb_mutant_does_nothing'],
+    'forwards_to_slot_0x38_of_object_at_0_when_set': [
+        'bb_mutant_forwards_held_at_0_to_slot_0x40', 'bb_mutant_forwards_held_at_0_to_slot_0x38_swapped', 'bb_mutant_does_nothing'],
+    'count_of_24_byte_entries_from_0x10_to_0x18': [
+        'bb_mutant_count_of_16_byte_entries', 'bb_mutant_count_of_24_byte_entries_reversed', 'bb_mutant_count_of_24_byte_entries_plus_one'],
+    'pointer_at_40_byte_entry_of_array_at_8_plus_8': [
+        'bb_mutant_pointer_at_32_byte_entry_plus_8', 'bb_mutant_pointer_at_40_byte_entry', 'bb_mutant_pointer_at_40_byte_entry_plus_16'],
+    'stores_3_when_third_is_1_else_1': [
+        'bb_mutant_stores_3_when_third_nonzero', 'bb_mutant_stores_2_when_third_is_1', 'bb_mutant_stores_3_when_whole_third_is_1'],
+    'bit_5_or_6_of_byte_8': [
+        'bb_mutant_bit_5_of_byte_8', 'bb_mutant_bits_5_and_6_of_byte_8', 'bb_mutant_bit_4_or_5_of_byte_8'],
+    'terminates_wide_text_at_8_at_count_below_capacity_at_0x10': [
+        'bb_mutant_terminates_wide_text_at_capacity', 'bb_mutant_terminates_wide_text_unless_negative',
+        'bb_mutant_terminates_wide_text_with_byte'],
+    'dword_0xc_of_16_byte_entry_at_0x30_of_object_at_8_or_zero': [
+        'bb_mutant_dword_0x8_of_16_byte_entry', 'bb_mutant_dword_0xc_of_8_byte_entry', 'bb_mutant_dword_0xc_of_entry_unset_without_table'],
+    'true_when_dword_0x1c0_at_most_1_and_qwords_0x40_and_0x10_clear': [
+        'bb_mutant_idle_comparing_pending_signed', 'bb_mutant_idle_ignoring_second', 'bb_mutant_idle_testing_low_half_of_first'],
+    'true_when_slot_0x18_of_second_reads_8_bytes_into_buffer_at_0x10': [
+        'bb_mutant_reads_8_bytes_comparing_whole_result', 'bb_mutant_reads_8_bytes_into_0x10_itself', 'bb_mutant_reads_8_bytes_true_when_any'],
+    'true_when_slot_0x18_of_second_reads_4_bytes_into_buffer_at_0x10': [
+        'bb_mutant_reads_4_bytes_comparing_whole_result', 'bb_mutant_reads_4_bytes_into_0x10_itself', 'bb_mutant_reads_5_bytes_into_buffer'],
+    'true_when_slot_0x18_of_second_reads_3_bytes_into_buffer_at_0x10': [
+        'bb_mutant_reads_3_bytes_comparing_whole_result', 'bb_mutant_reads_3_bytes_into_0x10_itself', 'bb_mutant_reads_4_bytes_into_buffer'],
+    'true_when_slot_0x18_of_second_reads_2_bytes_into_buffer_at_0x10': [
+        'bb_mutant_reads_2_bytes_comparing_whole_result', 'bb_mutant_reads_2_bytes_into_0x10_itself', 'bb_mutant_reads_3_bytes_into_buffer'],
+    'offset_from_base_at_0_with_high_bits_set_when_flag': [
+        'bb_mutant_marked_offset_testing_whole_flag', 'bb_mutant_marked_offset_with_bit_31_only', 'bb_mutant_marked_offset_reversed'],
+    'address_at_offset_0x18_of_object_at_0_when_byte_7_set': [
+        'bb_mutant_located_with_signed_offset', 'bb_mutant_located_ignoring_present', 'bb_mutant_located_with_offset_at_0x14'],
+    'copies_qword_of_third_to_0x40_when_set': [
+        'bb_mutant_takes_value_into_0x38', 'bb_mutant_takes_value_true_without_source', 'bb_mutant_takes_low_dword_of_value'],
+    'aligns_qword_0x10_past_16_byte_header_to_4': [
+        'bb_mutant_aligns_past_header_to_8', 'bb_mutant_aligns_without_header', 'bb_mutant_aligns_past_8_byte_header'],
+    'clears_byte_0xa1c_of_object_at_8_of_second_and_gives_1': [
+        'bb_mutant_clears_byte_0xa1b_of_far_object', 'bb_mutant_sets_byte_0xa1c_of_far_object', 'bb_mutant_clears_byte_0xa1c_giving_0'],
+    'steps_word_cursor_at_0_back_when_above_start_at_8': [
+        'bb_mutant_steps_cursor_back_comparing_signed', 'bb_mutant_steps_cursor_back_one_byte', 'bb_mutant_steps_cursor_back_at_start_too'],
+    'calls_slot_0x40_of_object_at_0x58_when_set': [
+        'bb_mutant_notifies_held_at_0x58_through_slot_0x48', 'bb_mutant_notifies_held_at_0x50_through_slot_0x40', 'bb_mutant_does_nothing'],
+    'sets_qword_0x1c0_of_object_at_8_to_3': [
+        'bb_mutant_sets_state_at_0x1b8_to_3', 'bb_mutant_sets_state_to_2', 'bb_mutant_sets_low_dword_of_state_to_3'],
+    'sets_qword_0x1c0_of_object_at_8_to_2': [
+        'bb_mutant_sets_state_at_0x1b8_to_2', 'bb_mutant_sets_state_to_3', 'bb_mutant_sets_low_dword_of_state_to_2'],
+    'copies_qword_0x10_to_0x1c0_of_object_at_8': [
+        'bb_mutant_copies_state_to_0x1b8', 'bb_mutant_copies_low_dword_of_state', 'bb_mutant_does_nothing'],
+    'copies_referenced_pointer_counting_reference_at_8': [
+        'bb_mutant_shares_reference_counting_down', 'bb_mutant_shares_reference_uncounted', 'bb_mutant_shares_reference_counting_0xc'],
+    'bool_at_0x10_of_24_byte_entry_at_0x10_by_signed_index': [
+        'bb_mutant_flag_of_32_byte_entry', 'bb_mutant_flag_at_0xf_of_24_byte_entry', 'bb_mutant_flag_of_entry_negated_index'],
+    'true_without_second_or_without_bit_2_of_byte_0x18': [
+        'bb_mutant_unmarked_testing_bit_3', 'bb_mutant_unmarked_false_without_object', 'bb_mutant_marked_bit_2'],
+    'bit_1_of_byte_8_unless_bit_0': [
+        'bb_mutant_bit_1_of_byte_8', 'bb_mutant_bit_0_of_byte_8_unless_bit_1', 'bb_mutant_bit_1_and_bit_0_of_byte_8'],
+    'byte_result_of_slot_0x28': [
+        'bb_mutant_whole_result_of_slot_0x28', 'bb_mutant_signed_byte_result_of_slot_0x28', 'bb_mutant_byte_result_of_slot_0x30'],
+    'copies_qwords_0x40_and_0x50_to_second_and_third': [
+        'bb_mutant_copies_pair_swapped', 'bb_mutant_copies_qwords_0x40_and_0x48', 'bb_mutant_copies_low_dwords_of_pair'],
+    'true_when_dword_0x50_of_object_at_8_of_third_not_positive': [
+        'bb_mutant_count_at_0x50_negative', 'bb_mutant_count_at_0x50_zero', 'bb_mutant_count_at_0x4c_not_positive'],
+    'calls_slot_8_of_object_at_0_when_set': [
+        'bb_mutant_notifies_held_at_0_through_slot_0x10', 'bb_mutant_notifies_held_at_0_through_slot_0', 'bb_mutant_does_nothing'],
+    'sets_qword_0x68_then_forwards_to_slot_0x18_with_zero': [
+        'bb_mutant_remembers_and_forwards_value', 'bb_mutant_forwards_to_slot_0x18_with_zero_forgetting', 'bb_mutant_remembers_at_0x60_and_forwards'],
+    'wide_text_of_string_at_0x50_by_capacity_at_0x68': [
+        'bb_mutant_wide_text_at_0x50_above_8', 'bb_mutant_wide_text_at_0x50_by_length', 'bb_mutant_wide_text_at_0x50_buffer'],
+    'wide_text_of_string_at_0x38_by_capacity_at_0x50': [
+        'bb_mutant_wide_text_at_0x38_above_8', 'bb_mutant_wide_text_at_0x38_by_length', 'bb_mutant_wide_text_at_0x38_buffer'],
+    'text_of_string_at_0x20_by_capacity_at_0x38': [
+        'bb_mutant_text_at_0x20_above_16', 'bb_mutant_text_at_0x20_by_8', 'bb_mutant_text_at_0x20_buffer'],
+    'points_at_offset_0x1e_of_third_from_second': [
+        'bb_mutant_points_at_signed_offset_0x1e', 'bb_mutant_points_at_offset_0x1c', 'bb_mutant_points_at_offset_keeping_base'],
+    'forwards_to_slot_0x68_with_fourth_0x10': [
+        'bb_mutant_forwards_to_slot_0x68_with_third_0x10', 'bb_mutant_forwards_to_slot_0x68_with_fourth_8', 'bb_mutant_forwards_to_slot_0x70_with_fourth_0x10'],
+    'forwards_to_slot_0x58_with_third_0x10': [
+        'bb_mutant_forwards_to_slot_0x58_with_fourth_0x10', 'bb_mutant_forwards_to_slot_0x58_with_third_8', 'bb_mutant_forwards_to_slot_0x60_with_third_0x10'],
+    'bit_0_of_byte_0x18_of_second_or_false': [
+        'bb_mutant_bit_1_of_byte_0x18_of_second', 'bb_mutant_bit_0_of_byte_0x18_or_true', 'bb_mutant_byte_0x18_of_second_nonzero'],
+    'copies_vector_at_0x10_of_second_to_first': [
+        'bb_mutant_copies_vector_at_0x8', 'bb_mutant_copies_half_vector_at_0x10', 'bb_mutant_copies_vector_at_0x14'],
+})

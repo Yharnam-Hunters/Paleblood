@@ -6744,3 +6744,762 @@ void bb_mutant_copies_qword_0x90_to_0x310(uint8_t *target, const uint8_t *source
     if (source)
         bb_mutant_store_qword(target, 0x310, bb_mutant_qword_at(source, 0x90));
 }
+
+
+/* Batch 49: guarded and adjusted slot calls (some forwarding their arguments), entries of arrays by index, inline
+ * strings, byte and bit tests, streams that read a fixed size, small stores and copies. */
+
+/* Forward to slot AT of the object held at HOLDER_AT, when there is one; SWAP exchanges the second and third. */
+static void bb_mutant_forward_held(const uint8_t *holder, int holder_at, int at, int swap, uint64_t second, uint64_t third,
+                                   uint64_t fourth, uint64_t fifth, uint64_t sixth)
+{
+    void *object = bb_mutant_held_at(holder, holder_at);
+    if (!object)
+        return;
+    bb_mutant_forwarded slot = (bb_mutant_forwarded)bb_mutant_table_slot(object, at);
+    if (swap)
+        slot(object, third, second, fourth, fifth, sixth);
+    else
+        slot(object, second, third, fourth, fifth, sixth);
+}
+
+void bb_mutant_forwards_held_at_8_to_slot_0x30(const uint8_t *holder, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
+{
+    bb_mutant_forward_held(holder, 0x8, 0x30, 0, second, third, fourth, fifth, sixth);
+}
+
+void bb_mutant_forwards_held_at_8_to_slot_0x28_swapped(const uint8_t *holder, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
+{
+    bb_mutant_forward_held(holder, 0x8, 0x28, 1, second, third, fourth, fifth, sixth);
+}
+
+void bb_mutant_forwards_held_at_8_to_slot_0x20(const uint8_t *holder, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
+{
+    bb_mutant_forward_held(holder, 0x8, 0x20, 0, second, third, fourth, fifth, sixth);
+}
+
+void bb_mutant_forwards_held_at_8_to_slot_0x18_swapped(const uint8_t *holder, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
+{
+    bb_mutant_forward_held(holder, 0x8, 0x18, 1, second, third, fourth, fifth, sixth);
+}
+
+void bb_mutant_forwards_held_at_0_to_slot_0x40(const uint8_t *holder, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
+{
+    bb_mutant_forward_held(holder, 0x0, 0x40, 0, second, third, fourth, fifth, sixth);
+}
+
+void bb_mutant_forwards_held_at_0_to_slot_0x38_swapped(const uint8_t *holder, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
+{
+    bb_mutant_forward_held(holder, 0x0, 0x38, 1, second, third, fourth, fifth, sixth);
+}
+
+uint32_t bb_mutant_count_of_16_byte_entries(const uint8_t *range)
+{
+    return (uint32_t)((bb_mutant_qword_at(range, 0x18) - bb_mutant_qword_at(range, 0x10)) / 16);
+}
+
+uint32_t bb_mutant_count_of_24_byte_entries_reversed(const uint8_t *range)
+{
+    return (uint32_t)((int64_t)(bb_mutant_qword_at(range, 0x10) - bb_mutant_qword_at(range, 0x18)) / 24);
+}
+
+uint32_t bb_mutant_count_of_24_byte_entries_plus_one(const uint8_t *range)
+{
+    return (uint32_t)((int64_t)(bb_mutant_qword_at(range, 0x18) - bb_mutant_qword_at(range, 0x10)) / 24) + 1;
+}
+
+/* The first qword of entry INDEX (SIZE bytes each) of the array at 8, plus PLUS. */
+static uint64_t bb_mutant_entry_data(const uint8_t *array, uint32_t index, int size, int plus)
+{
+    return bb_mutant_qword_at(bb_mutant_pointer_at(array, 8), size * (int)index) + plus;
+}
+
+uint64_t bb_mutant_pointer_at_32_byte_entry_plus_8(const uint8_t *array, uint32_t index)
+{
+    return bb_mutant_entry_data(array, index, 0x20, 8);
+}
+
+uint64_t bb_mutant_pointer_at_40_byte_entry(const uint8_t *array, uint32_t index)
+{
+    return bb_mutant_entry_data(array, index, 0x28, 0);
+}
+
+uint64_t bb_mutant_pointer_at_40_byte_entry_plus_16(const uint8_t *array, uint32_t index)
+{
+    return bb_mutant_entry_data(array, index, 0x28, 0x10);
+}
+
+int32_t *bb_mutant_stores_3_when_third_nonzero(int32_t *out, void *unused, int32_t mode)
+{
+    (void)unused;
+    *out = mode ? 3 : 1;
+    return out;
+}
+
+int32_t *bb_mutant_stores_2_when_third_is_1(int32_t *out, void *unused, int32_t mode)
+{
+    (void)unused;
+    *out = mode == 1 ? 2 : 1;
+    return out;
+}
+
+int32_t *bb_mutant_stores_3_when_whole_third_is_1(int32_t *out, void *unused, uint64_t mode)
+{
+    (void)unused;
+    *out = mode == 1 ? 3 : 1;
+    return out;
+}
+
+uint8_t bb_mutant_bit_5_of_byte_8(const uint8_t *object)
+{
+    return (object[8] >> 5) & 1;
+}
+
+uint8_t bb_mutant_bits_5_and_6_of_byte_8(const uint8_t *object)
+{
+    return (object[8] & 0x60) == 0x60;
+}
+
+uint8_t bb_mutant_bit_4_or_5_of_byte_8(const uint8_t *object)
+{
+    return (object[8] & 0x30) != 0;
+}
+
+/* Clear the character at the count (at most capacity - LESS), when the capacity is positive (or, when
+ * SKIP_NEGATIVE, unless the count is negative); BYTE writes one byte. */
+static uint8_t *bb_mutant_cut_wide_text(uint8_t *text, int32_t count, int32_t less, int skip_negative, int byte)
+{
+    int32_t capacity = (int32_t)bb_mutant_dword_at(text, 0x10);
+    if (capacity <= 0 || (skip_negative && count < 0))
+        return text;
+    int32_t end = capacity - less;
+    if (end > count)
+        end = count;
+    uint8_t *characters = (uint8_t *)bb_mutant_pointer_at(text, 8);
+    characters[2 * (int64_t)end] = 0;
+    if (!byte)
+        characters[2 * (int64_t)end + 1] = 0;
+    return text;
+}
+
+uint8_t *bb_mutant_terminates_wide_text_at_capacity(uint8_t *text, int32_t count)
+{
+    return bb_mutant_cut_wide_text(text, count, 0, 0, 0);
+}
+
+uint8_t *bb_mutant_terminates_wide_text_unless_negative(uint8_t *text, int32_t count)
+{
+    return bb_mutant_cut_wide_text(text, count, 1, 1, 0);
+}
+
+uint8_t *bb_mutant_terminates_wide_text_with_byte(uint8_t *text, int32_t count)
+{
+    return bb_mutant_cut_wide_text(text, count, 1, 0, 1);
+}
+
+/* Store the dword at AT of entry INDEX (SIZE bytes each, from 0x30) of the table at 8 of the holder;
+ * without a table zero, unless KEEP. */
+static uint32_t *bb_mutant_held_table_entry(uint32_t *out, const uint8_t *holder, uint32_t index, int size, int at, int keep)
+{
+    const uint8_t *table = bb_mutant_pointer_at(holder, 8);
+    if (!keep)
+        *out = 0;
+    if (table)
+        *out = bb_mutant_dword_at(table, 0x30 + size * (int)index + at);
+    return out;
+}
+
+uint32_t *bb_mutant_dword_0x8_of_16_byte_entry(uint32_t *out, const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_held_table_entry(out, holder, index, 0x10, 0x8, 0);
+}
+
+uint32_t *bb_mutant_dword_0xc_of_8_byte_entry(uint32_t *out, const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_held_table_entry(out, holder, index, 0x8, 0xc, 0);
+}
+
+uint32_t *bb_mutant_dword_0xc_of_entry_unset_without_table(uint32_t *out, const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_held_table_entry(out, holder, index, 0x10, 0xc, 1);
+}
+
+uint8_t bb_mutant_idle_comparing_pending_signed(const uint8_t *state)
+{
+    return (int32_t)bb_mutant_dword_at(state, 0x1c0) <= 1 && !bb_mutant_qword_at(state, 0x40) && !bb_mutant_qword_at(state, 0x10);
+}
+
+uint8_t bb_mutant_idle_ignoring_second(const uint8_t *state)
+{
+    return bb_mutant_dword_at(state, 0x1c0) <= 1 && !bb_mutant_qword_at(state, 0x10);
+}
+
+uint8_t bb_mutant_idle_testing_low_half_of_first(const uint8_t *state)
+{
+    return bb_mutant_dword_at(state, 0x1c0) <= 1 && !bb_mutant_qword_at(state, 0x40) && !bb_mutant_dword_at(state, 0x10);
+}
+
+uint8_t bb_mutant_reads_8_bytes_comparing_whole_result(uint8_t *target, void *stream)
+{
+    return bb_mutant_stream_read(stream, bb_mutant_held_at(target, 0x10), 8, 8, 1, 0);
+}
+
+uint8_t bb_mutant_reads_8_bytes_into_0x10_itself(uint8_t *target, void *stream)
+{
+    return bb_mutant_stream_read(stream, target + 0x10, 8, 8, 0, 0);
+}
+
+uint8_t bb_mutant_reads_4_bytes_comparing_whole_result(uint8_t *target, void *stream)
+{
+    return bb_mutant_stream_read(stream, bb_mutant_held_at(target, 0x10), 4, 4, 1, 0);
+}
+
+uint8_t bb_mutant_reads_4_bytes_into_0x10_itself(uint8_t *target, void *stream)
+{
+    return bb_mutant_stream_read(stream, target + 0x10, 4, 4, 0, 0);
+}
+
+uint8_t bb_mutant_reads_3_bytes_comparing_whole_result(uint8_t *target, void *stream)
+{
+    return bb_mutant_stream_read(stream, bb_mutant_held_at(target, 0x10), 3, 3, 1, 0);
+}
+
+uint8_t bb_mutant_reads_3_bytes_into_0x10_itself(uint8_t *target, void *stream)
+{
+    return bb_mutant_stream_read(stream, target + 0x10, 3, 3, 0, 0);
+}
+
+uint8_t bb_mutant_reads_2_bytes_comparing_whole_result(uint8_t *target, void *stream)
+{
+    return bb_mutant_stream_read(stream, bb_mutant_held_at(target, 0x10), 2, 2, 1, 0);
+}
+
+uint8_t bb_mutant_reads_2_bytes_into_0x10_itself(uint8_t *target, void *stream)
+{
+    return bb_mutant_stream_read(stream, target + 0x10, 2, 2, 0, 0);
+}
+
+uint8_t bb_mutant_reads_8_bytes_true_when_any(uint8_t *target, void *stream)
+{
+    return bb_mutant_stream_read(stream, bb_mutant_held_at(target, 0x10), 8, 8, 0, 1);
+}
+
+uint8_t bb_mutant_reads_5_bytes_into_buffer(uint8_t *target, void *stream)
+{
+    return bb_mutant_stream_read(stream, bb_mutant_held_at(target, 0x10), 5, 5, 0, 0);
+}
+
+uint8_t bb_mutant_reads_4_bytes_into_buffer(uint8_t *target, void *stream)
+{
+    return bb_mutant_stream_read(stream, bb_mutant_held_at(target, 0x10), 4, 4, 0, 0);
+}
+
+uint8_t bb_mutant_reads_3_bytes_into_buffer(uint8_t *target, void *stream)
+{
+    return bb_mutant_stream_read(stream, bb_mutant_held_at(target, 0x10), 3, 3, 0, 0);
+}
+
+uint64_t bb_mutant_marked_offset_testing_whole_flag(const uint64_t *base, uint64_t address, uint64_t flag)
+{
+    uint64_t offset = address - *base;
+    return flag ? offset | 0xffffffff80000000ul : offset;
+}
+
+uint64_t bb_mutant_marked_offset_with_bit_31_only(const uint64_t *base, uint64_t address, uint8_t flag)
+{
+    uint64_t offset = address - *base;
+    return flag ? offset | 0x80000000ul : offset;
+}
+
+uint64_t bb_mutant_marked_offset_reversed(const uint64_t *base, uint64_t address, uint8_t flag)
+{
+    uint64_t offset = *base - address;
+    return flag ? offset | 0xffffffff80000000ul : offset;
+}
+
+const uint8_t *bb_mutant_located_with_signed_offset(const uint8_t *holder)
+{
+    const uint8_t *object = bb_mutant_pointer_at(holder, 0);
+    return object[7] ? object + (int32_t)bb_mutant_dword_at(object, 0x18) : 0;
+}
+
+const uint8_t *bb_mutant_located_ignoring_present(const uint8_t *holder)
+{
+    const uint8_t *object = bb_mutant_pointer_at(holder, 0);
+    return object + bb_mutant_dword_at(object, 0x18);
+}
+
+const uint8_t *bb_mutant_located_with_offset_at_0x14(const uint8_t *holder)
+{
+    const uint8_t *object = bb_mutant_pointer_at(holder, 0);
+    return object[7] ? object + bb_mutant_dword_at(object, 0x14) : 0;
+}
+
+uint8_t bb_mutant_takes_value_into_0x38(uint8_t *object, void *unused, const uint8_t *source)
+{
+    (void)unused;
+    if (!source)
+        return 0;
+    bb_mutant_store_qword(object, 0x38, bb_mutant_qword_at(source, 0));
+    return 1;
+}
+
+uint8_t bb_mutant_takes_value_true_without_source(uint8_t *object, void *unused, const uint8_t *source)
+{
+    (void)unused;
+    if (source)
+        bb_mutant_store_qword(object, 0x40, bb_mutant_qword_at(source, 0));
+    return 1;
+}
+
+uint8_t bb_mutant_takes_low_dword_of_value(uint8_t *object, void *unused, const uint8_t *source)
+{
+    (void)unused;
+    if (!source)
+        return 0;
+    bb_mutant_store_dword(object, 0x40, bb_mutant_dword_at(source, 0));
+    return 1;
+}
+
+/* Move the position at 0x10 past HEADER bytes, rounded up to ALIGNMENT. */
+static void bb_mutant_align_position(uint8_t *object, uint64_t header, uint64_t alignment)
+{
+    bb_mutant_store_qword(object, 0x10, (bb_mutant_qword_at(object, 0x10) + header + alignment - 1) & ~(alignment - 1));
+}
+
+void bb_mutant_aligns_past_header_to_8(uint8_t *object)
+{
+    bb_mutant_align_position(object, 0x10, 8);
+}
+
+void bb_mutant_aligns_without_header(uint8_t *object)
+{
+    bb_mutant_align_position(object, 0, 4);
+}
+
+void bb_mutant_aligns_past_8_byte_header(uint8_t *object)
+{
+    bb_mutant_align_position(object, 8, 4);
+}
+
+int32_t bb_mutant_clears_byte_0xa1b_of_far_object(void *unused, const uint8_t *holder)
+{
+    (void)unused;
+    bb_mutant_store_byte((uint8_t *)bb_mutant_pointer_at(holder, 8), 0xa1b, 0);
+    return 1;
+}
+
+int32_t bb_mutant_sets_byte_0xa1c_of_far_object(void *unused, const uint8_t *holder)
+{
+    (void)unused;
+    bb_mutant_store_byte((uint8_t *)bb_mutant_pointer_at(holder, 8), 0xa1c, 1);
+    return 1;
+}
+
+int32_t bb_mutant_clears_byte_0xa1c_giving_0(void *unused, const uint8_t *holder)
+{
+    (void)unused;
+    bb_mutant_store_byte((uint8_t *)bb_mutant_pointer_at(holder, 8), 0xa1c, 0);
+    return 0;
+}
+
+void bb_mutant_steps_cursor_back_comparing_signed(int64_t *cursor)
+{
+    if (cursor[0] > cursor[1])
+        cursor[0] -= 2;
+}
+
+void bb_mutant_steps_cursor_back_one_byte(uint64_t *cursor)
+{
+    if (cursor[0] > cursor[1])
+        cursor[0] -= 1;
+}
+
+void bb_mutant_steps_cursor_back_at_start_too(uint64_t *cursor)
+{
+    if (cursor[0] >= cursor[1])
+        cursor[0] -= 2;
+}
+
+/* Call slot AT of the object held at HOLDER_AT, when there is one. */
+static void bb_mutant_notify_held(const uint8_t *holder, int holder_at, int at)
+{
+    void *object = bb_mutant_held_at(holder, holder_at);
+    if (object)
+        bb_mutant_call_slot(object, at);
+}
+
+void bb_mutant_notifies_held_at_0x58_through_slot_0x48(const uint8_t *holder)
+{
+    bb_mutant_notify_held(holder, 0x58, 0x48);
+}
+
+void bb_mutant_notifies_held_at_0x50_through_slot_0x40(const uint8_t *holder)
+{
+    bb_mutant_notify_held(holder, 0x50, 0x40);
+}
+
+void bb_mutant_notifies_held_at_0_through_slot_0x10(const uint8_t *holder)
+{
+    bb_mutant_notify_held(holder, 0, 0x10);
+}
+
+void bb_mutant_notifies_held_at_0_through_slot_0(const uint8_t *holder)
+{
+    bb_mutant_notify_held(holder, 0, 0);
+}
+
+void bb_mutant_sets_state_at_0x1b8_to_3(const uint8_t *holder)
+{
+    bb_mutant_store_qword((uint8_t *)bb_mutant_pointer_at(holder, 8), 0x1b8, 3);
+}
+
+void bb_mutant_sets_state_to_2(const uint8_t *holder)
+{
+    bb_mutant_store_qword((uint8_t *)bb_mutant_pointer_at(holder, 8), 0x1c0, 2);
+}
+
+void bb_mutant_sets_low_dword_of_state_to_3(const uint8_t *holder)
+{
+    bb_mutant_store_dword((uint8_t *)bb_mutant_pointer_at(holder, 8), 0x1c0, 3);
+}
+
+void bb_mutant_sets_state_at_0x1b8_to_2(const uint8_t *holder)
+{
+    bb_mutant_store_qword((uint8_t *)bb_mutant_pointer_at(holder, 8), 0x1b8, 2);
+}
+
+void bb_mutant_sets_state_to_3(const uint8_t *holder)
+{
+    bb_mutant_store_qword((uint8_t *)bb_mutant_pointer_at(holder, 8), 0x1c0, 3);
+}
+
+void bb_mutant_sets_low_dword_of_state_to_2(const uint8_t *holder)
+{
+    bb_mutant_store_dword((uint8_t *)bb_mutant_pointer_at(holder, 8), 0x1c0, 2);
+}
+
+void bb_mutant_copies_state_to_0x1b8(const uint8_t *holder)
+{
+    bb_mutant_store_qword((uint8_t *)bb_mutant_pointer_at(holder, 8), 0x1b8, bb_mutant_qword_at(holder, 0x10));
+}
+
+void bb_mutant_copies_low_dword_of_state(const uint8_t *holder)
+{
+    bb_mutant_store_dword((uint8_t *)bb_mutant_pointer_at(holder, 8), 0x1c0, bb_mutant_dword_at(holder, 0x10));
+}
+
+/* Copy the referenced pointer, adding STEP to the dword at AT of what it points at. */
+static void bb_mutant_share_reference(uint8_t **target, uint8_t *const *source, int at, int32_t step)
+{
+    uint8_t *object = *source;
+    *target = object;
+    if (object)
+        __atomic_fetch_add((int32_t *)(object + at), step, __ATOMIC_SEQ_CST);
+}
+
+void bb_mutant_shares_reference_counting_down(uint8_t **target, uint8_t *const *source)
+{
+    bb_mutant_share_reference(target, source, 8, -1);
+}
+
+void bb_mutant_shares_reference_uncounted(uint8_t **target, uint8_t *const *source)
+{
+    bb_mutant_share_reference(target, source, 8, 0);
+}
+
+void bb_mutant_shares_reference_counting_0xc(uint8_t **target, uint8_t *const *source)
+{
+    bb_mutant_share_reference(target, source, 0xc, 1);
+}
+
+uint8_t bb_mutant_flag_of_32_byte_entry(const uint8_t *object, int32_t index)
+{
+    return bb_mutant_pointer_at(object, 0x10)[0x20 * (int64_t)index + 0x10];
+}
+
+uint8_t bb_mutant_flag_at_0xf_of_24_byte_entry(const uint8_t *object, int32_t index)
+{
+    return bb_mutant_pointer_at(object, 0x10)[0x18 * (int64_t)index + 0xf];
+}
+
+uint8_t bb_mutant_flag_of_entry_negated_index(const uint8_t *object, int32_t index)
+{
+    return bb_mutant_pointer_at(object, 0x10)[-0x18 * (int64_t)index + 0x10];
+}
+
+uint8_t bb_mutant_unmarked_testing_bit_3(void *unused, const uint8_t *object)
+{
+    (void)unused;
+    return !object || !(object[0x18] & 8);
+}
+
+uint8_t bb_mutant_unmarked_false_without_object(void *unused, const uint8_t *object)
+{
+    (void)unused;
+    return object && !(object[0x18] & 4);
+}
+
+uint8_t bb_mutant_marked_bit_2(void *unused, const uint8_t *object)
+{
+    (void)unused;
+    return !object || (object[0x18] & 4);
+}
+
+uint8_t bb_mutant_bit_1_of_byte_8(const uint8_t *object)
+{
+    return (object[8] >> 1) & 1;
+}
+
+uint8_t bb_mutant_bit_0_of_byte_8_unless_bit_1(const uint8_t *object)
+{
+    return (object[8] & 2) ? 0 : object[8] & 1;
+}
+
+uint8_t bb_mutant_bit_1_and_bit_0_of_byte_8(const uint8_t *object)
+{
+    return (object[8] & 3) == 3;
+}
+
+typedef uint64_t (*bb_mutant_whole_method)(void *object);
+
+uint32_t bb_mutant_whole_result_of_slot_0x28(void *object)
+{
+    return (uint32_t)((bb_mutant_whole_method)bb_mutant_table_slot(object, 0x28))(object);
+}
+
+uint32_t bb_mutant_signed_byte_result_of_slot_0x28(void *object)
+{
+    return (uint32_t)(int32_t)(int8_t)((bb_mutant_whole_method)bb_mutant_table_slot(object, 0x28))(object);
+}
+
+uint32_t bb_mutant_byte_result_of_slot_0x30(void *object)
+{
+    return (uint8_t)((bb_mutant_whole_method)bb_mutant_table_slot(object, 0x30))(object);
+}
+
+void bb_mutant_copies_pair_swapped(const uint8_t *object, uint64_t *first, uint64_t *second)
+{
+    *first = bb_mutant_qword_at(object, 0x50);
+    *second = bb_mutant_qword_at(object, 0x40);
+}
+
+void bb_mutant_copies_qwords_0x40_and_0x48(const uint8_t *object, uint64_t *first, uint64_t *second)
+{
+    *first = bb_mutant_qword_at(object, 0x40);
+    *second = bb_mutant_qword_at(object, 0x48);
+}
+
+void bb_mutant_copies_low_dwords_of_pair(const uint8_t *object, uint8_t *first, uint8_t *second)
+{
+    bb_mutant_store_dword(first, 0, bb_mutant_dword_at(object, 0x40));
+    bb_mutant_store_dword(second, 0, bb_mutant_dword_at(object, 0x50));
+}
+
+/* The signed dword at AT of the object at 8 of the holder (the third argument). */
+static int32_t bb_mutant_held_count(const uint8_t *holder, int at)
+{
+    return (int32_t)bb_mutant_dword_at(bb_mutant_pointer_at(holder, 8), at);
+}
+
+int32_t bb_mutant_count_at_0x50_negative(void *unused, void *also_unused, const uint8_t *holder)
+{
+    (void)unused;
+    (void)also_unused;
+    return bb_mutant_held_count(holder, 0x50) < 0;
+}
+
+int32_t bb_mutant_count_at_0x50_zero(void *unused, void *also_unused, const uint8_t *holder)
+{
+    (void)unused;
+    (void)also_unused;
+    return bb_mutant_held_count(holder, 0x50) == 0;
+}
+
+int32_t bb_mutant_count_at_0x4c_not_positive(void *unused, void *also_unused, const uint8_t *holder)
+{
+    (void)unused;
+    (void)also_unused;
+    return bb_mutant_held_count(holder, 0x4c) <= 0;
+}
+
+/* Store VALUE at REMEMBER_AT (unless negative), then forward to slot 0x18 with SECOND. */
+static uint64_t bb_mutant_remember_and_forward(uint8_t *object, int remember_at, uint64_t value, uint64_t second, uint64_t third,
+                                               uint64_t fourth, uint64_t fifth, uint64_t sixth)
+{
+    if (remember_at >= 0)
+        bb_mutant_store_qword(object, remember_at, value);
+    return ((bb_mutant_forwarded)bb_mutant_table_slot(object, 0x18))(object, second, third, fourth, fifth, sixth);
+}
+
+uint64_t bb_mutant_remembers_and_forwards_value(uint8_t *object, uint64_t value, uint64_t third, uint64_t fourth,
+                                                uint64_t fifth, uint64_t sixth)
+{
+    return bb_mutant_remember_and_forward(object, 0x68, value, value, third, fourth, fifth, sixth);
+}
+
+uint64_t bb_mutant_forwards_to_slot_0x18_with_zero_forgetting(uint8_t *object, uint64_t value, uint64_t third, uint64_t fourth,
+                                                              uint64_t fifth, uint64_t sixth)
+{
+    return bb_mutant_remember_and_forward(object, -1, value, 0, third, fourth, fifth, sixth);
+}
+
+uint64_t bb_mutant_remembers_at_0x60_and_forwards(uint8_t *object, uint64_t value, uint64_t third, uint64_t fourth,
+                                                  uint64_t fifth, uint64_t sixth)
+{
+    return bb_mutant_remember_and_forward(object, 0x60, value, 0, third, fourth, fifth, sixth);
+}
+
+/* The text of the string at AT: its pointer when the qword at AT + CAPACITY_AT is at least INLINE (more
+ * than, when STRICT), else its buffer. */
+static const uint8_t *bb_mutant_inline_text(const uint8_t *object, int at, int capacity_at, uint64_t inline_characters, int strict)
+{
+    uint64_t capacity = bb_mutant_qword_at(object, at + capacity_at);
+    int pointed = strict ? capacity > inline_characters : capacity >= inline_characters;
+    return pointed ? bb_mutant_pointer_at(object, at) : object + at;
+}
+
+const uint8_t *bb_mutant_wide_text_at_0x50_above_8(const uint8_t *object)
+{
+    return bb_mutant_inline_text(object, 0x50, 0x18, 8, 1);
+}
+
+const uint8_t *bb_mutant_wide_text_at_0x50_by_length(const uint8_t *object)
+{
+    return bb_mutant_inline_text(object, 0x50, 0x10, 8, 0);
+}
+
+const uint8_t *bb_mutant_wide_text_at_0x50_buffer(const uint8_t *object)
+{
+    return object + 0x50;
+}
+
+const uint8_t *bb_mutant_wide_text_at_0x38_above_8(const uint8_t *object)
+{
+    return bb_mutant_inline_text(object, 0x38, 0x18, 8, 1);
+}
+
+const uint8_t *bb_mutant_wide_text_at_0x38_by_length(const uint8_t *object)
+{
+    return bb_mutant_inline_text(object, 0x38, 0x10, 8, 0);
+}
+
+const uint8_t *bb_mutant_wide_text_at_0x38_buffer(const uint8_t *object)
+{
+    return object + 0x38;
+}
+
+const uint8_t *bb_mutant_text_at_0x20_above_16(const uint8_t *object)
+{
+    return bb_mutant_inline_text(object, 0x20, 0x18, 16, 1);
+}
+
+const uint8_t *bb_mutant_text_at_0x20_by_8(const uint8_t *object)
+{
+    return bb_mutant_inline_text(object, 0x20, 0x18, 8, 0);
+}
+
+const uint8_t *bb_mutant_text_at_0x20_buffer(const uint8_t *object)
+{
+    return object + 0x20;
+}
+
+void bb_mutant_points_at_signed_offset_0x1e(uint64_t *view, uint64_t base, const uint8_t *header)
+{
+    int16_t offset;
+    __builtin_memcpy(&offset, header + 0x1e, 2);
+    view[0] = base + offset;
+    view[1] = (uint64_t)header;
+}
+
+void bb_mutant_points_at_offset_0x1c(uint64_t *view, uint64_t base, const uint8_t *header)
+{
+    uint16_t offset;
+    __builtin_memcpy(&offset, header + 0x1c, 2);
+    view[0] = base + offset;
+    view[1] = (uint64_t)header;
+}
+
+void bb_mutant_points_at_offset_keeping_base(uint64_t *view, uint64_t base, const uint8_t *header)
+{
+    uint16_t offset;
+    __builtin_memcpy(&offset, header + 0x1e, 2);
+    view[0] = base + offset;
+    view[1] = base;
+}
+
+/* Forward to slot AT of the object with SIZE in argument POSITION (3 or 4). */
+static uint64_t bb_mutant_forward_with_size(void *object, int at, int position, uint64_t size, uint64_t second, uint64_t third,
+                                            uint64_t fourth, uint64_t fifth, uint64_t sixth)
+{
+    bb_mutant_forwarded slot = (bb_mutant_forwarded)bb_mutant_table_slot(object, at);
+    if (position == 3)
+        return slot(object, second, size, fourth, fifth, sixth);
+    return slot(object, second, third, size, fifth, sixth);
+}
+
+uint64_t bb_mutant_forwards_to_slot_0x68_with_third_0x10(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
+{
+    return bb_mutant_forward_with_size(object, 0x68, 3, 0x10, second, third, fourth, fifth, sixth);
+}
+
+uint64_t bb_mutant_forwards_to_slot_0x68_with_fourth_8(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
+{
+    return bb_mutant_forward_with_size(object, 0x68, 4, 0x8, second, third, fourth, fifth, sixth);
+}
+
+uint64_t bb_mutant_forwards_to_slot_0x70_with_fourth_0x10(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
+{
+    return bb_mutant_forward_with_size(object, 0x70, 4, 0x10, second, third, fourth, fifth, sixth);
+}
+
+uint64_t bb_mutant_forwards_to_slot_0x58_with_fourth_0x10(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
+{
+    return bb_mutant_forward_with_size(object, 0x58, 4, 0x10, second, third, fourth, fifth, sixth);
+}
+
+uint64_t bb_mutant_forwards_to_slot_0x58_with_third_8(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
+{
+    return bb_mutant_forward_with_size(object, 0x58, 3, 0x8, second, third, fourth, fifth, sixth);
+}
+
+uint64_t bb_mutant_forwards_to_slot_0x60_with_third_0x10(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)
+{
+    return bb_mutant_forward_with_size(object, 0x60, 3, 0x10, second, third, fourth, fifth, sixth);
+}
+
+uint8_t bb_mutant_bit_1_of_byte_0x18_of_second(void *unused, const uint8_t *object)
+{
+    (void)unused;
+    return object ? (object[0x18] >> 1) & 1 : 0;
+}
+
+uint8_t bb_mutant_bit_0_of_byte_0x18_or_true(void *unused, const uint8_t *object)
+{
+    (void)unused;
+    return object ? object[0x18] & 1 : 1;
+}
+
+uint8_t bb_mutant_byte_0x18_of_second_nonzero(void *unused, const uint8_t *object)
+{
+    (void)unused;
+    return object ? object[0x18] != 0 : 0;
+}
+
+uint8_t *bb_mutant_copies_vector_at_0x8(uint8_t *out, const uint8_t *object)
+{
+    __builtin_memcpy(out, object + 0x8, 16);
+    return out;
+}
+
+uint8_t *bb_mutant_copies_half_vector_at_0x10(uint8_t *out, const uint8_t *object)
+{
+    __builtin_memcpy(out, object + 0x10, 8);
+    return out;
+}
+
+uint8_t *bb_mutant_copies_vector_at_0x14(uint8_t *out, const uint8_t *object)
+{
+    __builtin_memcpy(out, object + 0x14, 16);
+    return out;
+}
