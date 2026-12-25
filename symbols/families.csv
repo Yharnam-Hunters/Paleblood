@@ -449,3 +449,22 @@ qword_through_pointer_at_8_or_zero,leaf,48 8b 4f 08 31 c0 48 85 c9 74 03 48 8b 0
 copies_qword_through_pointer_at_0x18_of_second_to_0x10,leaf,48 8b 46 18 48 8b 00 48 89 47 10 48 89 f8 c3,i64,3,45,stores the qword the pointer at 0x18 of the second argument points at at 0x10 and returns the object
 calls_slot_0x48_of_object_at_0_if_present,leaf,48 8b 3f 48 85 ff 74 06 48 8b 07 ff 60 48 c3,void,3,45,tail-calls slot 0x48 of the object the pointer at 0 points at with that object alone; returns without a call when null
 claims_empty_pointer_slot,leaf,48 83 3f 00 74 03 31 c0 c3 48 89 37 b0 01 c3,i8,3,45,"stores the second argument at 0 and returns true when the pointer there is null; else false, nothing stored"
+first_qword_of_signed_indexed_pair,leaf,48 63 c6 48 8b 0f 48 c1 e0 04 48 8b 04 01 c3,i64,3,45,the first qword of entry I (a signed 32-bit index) of the array of 16-byte pairs the pointer at 0 points at
+returns_vector_at_0x10,leaf,c5 f8 28 47 10 c3,v128,7,42,the 16-byte vector at 0x10
+merges_bits_into_dword_at_8_under_mask,leaf,b8 3f fc ff fc 23 47 08 09 f0 89 47 08 c3,void,3,42,keeps the bits of the dword at 8 under mask 0xfcfffc3f and ors the second argument into it
+copies_qword_and_dword_to_8_and_0x10,leaf,8b 46 08 89 47 10 48 8b 06 48 89 47 08 c3,void,3,42,copies the dword at 8 of the second argument to 0x10 and its qword at 0 to 8
+second_argument_when_kind_at_8_is_two_or_minus_one,leaf,83 7f 08 02 74 05 be ff ff ff ff 89 f0 c3,i32,3,42,the second argument when the dword at 8 is 2; else 0xffffffff (-1)
+second_argument_when_kind_at_8_below_two_or_minus_one,leaf,83 7f 08 02 72 05 be ff ff ff ff 89 f0 c3,i32,3,42,the second argument when the dword at 8 is below 2 (unsigned); else 0xffffffff (-1)
+stores_vector_at_0x10_through_pointer_at_8,leaf,48 8b 47 08 c5 f8 28 47 10 c5 f8 29 00 c3,void,3,42,stores the 16-byte vector at 0x10 where the pointer at 8 points
+reads_qword_through_pointer_at_0x18,leaf,48 8b 47 18 48 8b 00 c3,i64,5,40,the qword the pointer at 0x18 points at
+count_at_0xc_times_16_plus_16,leaf,8b 47 0c c1 e0 04 83 c0 10 c3,i32,4,40,"16 bytes for each of the dword count at 0xc plus 16 (32-bit, wrapping)"
+float_at_signed_index_of_array_at_0x28,leaf,48 63 c6 48 8b 4f 28 c5 fa 10 04 81 c3,f32,3,39,float I (a signed 32-bit index) of the array the pointer at 0x28 points at
+stores_dword_from_third_argument_at_8,leaf,8b 02 89 47 08 c3,void,6,36,stores the dword the third argument points at at 8; the second argument is unused
+copies_vector_returning_destination,leaf,c5 f8 28 06 c5 f8 29 07 48 89 f8 c3,i64,3,36,copies the 16-byte vector at the second argument to the first and returns the first
+stores_word_at_0x10_through_pointer_at_8,leaf,66 8b 47 10 48 8b 4f 08 66 89 01 c3,void,3,36,stores the 16-bit value at 0x10 where the pointer at 8 points
+qwords_at_0x10_and_0x18_differ,leaf,48 8b 47 10 48 3b 47 18 0f 95 c0 c3,i8,3,36,whether the qwords at 0x10 and 0x18 differ
+tail_calls_function_at_8_with_second_and_third,leaf,48 8b 47 08 48 89 f7 48 89 d6 ff e0,i64,3,36,tail-calls the function the pointer at 8 holds with the second and third arguments
+copies_qword_at_0x18_of_second_to_0x10_returning_self,leaf,48 8b 46 18 48 89 47 10 48 89 f8 c3,i64,3,36,copies the qword at 0x18 of the second argument to 0x10 and returns the object
+packs_flag_and_high_nibble_into_dword,leaf,40 0f b6 c6 c1 e2 1c 09 c2 89 17 c3,void,3,36,stores the byte flag (0 or 1) in the second argument ored with the third argument shifted up 28 bits
+stores_minus_one_in_first_dword,leaf,c7 07 ff ff ff ff c3,void,5,35,stores 0xffffffff (-1) in the dword at 0
+dword_at_0x2c_of_nullable_object,leaf,31 c0 48 85 ff 74 03 8b 47 2c c3,i32,3,33,"the dword at 0x2c, or 0 for a null object"
