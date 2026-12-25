@@ -4811,6 +4811,113 @@ def _first_used_template(entry_fields):
 MATCHING_TEMPLATES['first_used_slot_of_table_of_0x18_byte_entries'] = _first_used_template('    uint64_t first;\n    uint64_t second;\n')
 MATCHING_TEMPLATES['first_used_slot_of_table_of_0x10_byte_entries'] = _first_used_template('    uint64_t value;\n')
 
+# Batch 38: one-instruction stores, copies and reads, small tests, an atomic exchange and argument passthroughs.
+
+MATCHING_TEMPLATES['stores_two_dwords_at_8_and_0xc'] = _batch_32_template(
+    '// Store two dwords at 8 and 0xc.',
+    '\nstruct dword_pair_at_8 {\n    uint8_t unknown_0x0[0x8];\n    uint32_t first;\n    uint32_t second;\n};\n',
+    'void {symbol}(struct dword_pair_at_8 *object, uint32_t first, uint32_t second)\n{{\n'
+    '    object->first = first;\n    object->second = second;\n}}\n')
+
+MATCHING_TEMPLATES['copies_vector_from_second_to_first'] = _batch_32_template(
+    '// Copy the vector the second argument points at to the first.',
+    VECTOR4_SHARED,
+    'void {symbol}(vector4 *destination, const vector4 *source)\n{{\n    *destination = *source;\n}}\n')
+
+MATCHING_TEMPLATES['stores_three_dwords_at_0_4_and_8'] = _batch_32_template(
+    '// Store three dwords at 0, 4 and 8.',
+    '\nstruct three_dwords {\n    uint32_t first;\n    uint32_t second;\n    uint32_t third;\n};\n',
+    'void {symbol}(struct three_dwords *object, uint32_t first, uint32_t second, uint32_t third)\n{{\n'
+    '    object->first = first;\n    object->second = second;\n    object->third = third;\n}}\n')
+
+MATCHING_TEMPLATES['second_argument_nonzero_as_dword'] = _batch_32_template(
+    '// 1 when the second argument is not zero, else 0; the first is unused.',
+    '',
+    'uint32_t {symbol}(const void *unused, uint32_t value)\n{{\n    (void)unused;\n    return value != 0;\n}}\n')
+
+MATCHING_TEMPLATES['kind_below_two_or_zero'] = _batch_32_template(
+    '// The kind when it is below 2, else 0.',
+    '\n#define KIND_LIMIT 2u\n',
+    'uint32_t {symbol}(uint32_t kind)\n{{\n    return kind < KIND_LIMIT ? kind : 0;\n}}\n')
+
+MATCHING_TEMPLATES['dwords_at_0_differ'] = _batch_32_template(
+    '// Whether the two dwords differ.',
+    '',
+    'bool {symbol}(const uint32_t *first, const uint32_t *second)\n{{\n    return *first != *second;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['stores_minus_one_qword'] = _batch_32_template(
+    '// Store all bits set in the qword.',
+    '',
+    'void {symbol}(int64_t *value)\n{{\n    *value = -1;\n}}\n')
+
+MATCHING_TEMPLATES['second_argument_as_dword'] = _batch_32_template(
+    '// The second argument; the first is unused.',
+    '',
+    'uint32_t {symbol}(uint32_t unused, uint32_t value)\n{{\n    (void)unused;\n    return value;\n}}\n')
+
+MATCHING_TEMPLATES['stores_two_in_first_dword'] = _batch_32_template(
+    '// Store 2 in the dword.',
+    '\n#define STORED_VALUE 2u\n',
+    'void {symbol}(uint32_t *value)\n{{\n    *value = STORED_VALUE;\n}}\n')
+
+MATCHING_TEMPLATES['dword_at_0x20_times_4'] = _batch_32_template(
+    '// Four bytes per counted entry: the count at 0x20 times 4.',
+    '\n#define ENTRY_BYTES 4u\n\nstruct count_at_0x20 {\n    uint8_t unknown_0x0[0x20];\n    uint32_t count;\n};\n',
+    'uint32_t {symbol}(const struct count_at_0x20 *object)\n{{\n    return object->count * ENTRY_BYTES;\n}}\n')
+
+MATCHING_TEMPLATES['compare_exchanges_dword_returning_old'] = _batch_32_template(
+    '// Replace the dword by the new value when it holds the expected one; give the old dword.',
+    '',
+    'uint32_t {symbol}(uint32_t *value, uint32_t replacement, uint32_t expected)\n{{\n'
+    '    return __sync_val_compare_and_swap(value, expected, replacement);\n}}\n')
+
+MATCHING_TEMPLATES['dword_through_pointer_at_8_of_second'] = _batch_32_template(
+    '// The dword the pointer at 8 of the second argument points at; the first is unused.',
+    '\nstruct dword_pointer_at_8 {\n    uint8_t unknown_0x0[0x8];\n    const uint32_t *value;\n};\n',
+    'uint32_t {symbol}(const void *unused, const struct dword_pointer_at_8 *object)\n{{\n    (void)unused;\n'
+    '    return *object->value;\n}}\n')
+
+MATCHING_TEMPLATES['address_of_byte_at_signed_index'] = _batch_32_template(
+    '// The address of the byte at a signed index of the array the pointer at 0 points at.',
+    '\nstruct byte_array {\n    uint8_t *bytes;\n};\n',
+    'uint8_t *{symbol}(const struct byte_array *array, int32_t index)\n{{\n    return &array->bytes[index];\n}}\n')
+
+MATCHING_TEMPLATES['stores_flag_in_first_byte'] = _batch_32_template(
+    '// Store the flag in the byte.',
+    '',
+    'void {symbol}(bool *flag, bool value)\n{{\n    *flag = value;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['copies_dword_from_second_to_first'] = _batch_32_template(
+    '// Copy the dword the second argument points at to the first.',
+    '',
+    'void {symbol}(uint32_t *destination, const uint32_t *source)\n{{\n    *destination = *source;\n}}\n')
+
+MATCHING_TEMPLATES['returns_vector_at_0x20'] = _batch_32_template(
+    '// The vector at 0x20.',
+    VECTOR4_SHARED + '\nstruct vector_at_0x20 {\n    uint8_t unknown_0x0[0x20];\n    vector4 value;\n};\n',
+    'vector4 {symbol}(const struct vector_at_0x20 *object)\n{{\n    return object->value;\n}}\n')
+
+MATCHING_TEMPLATES['low_bit_of_byte_at_0x28'] = _batch_32_template(
+    '// Bit 0 of the byte at 0x28.',
+    '\n#define LOW_BIT 1u\n\nstruct byte_at_0x28 {\n    uint8_t unknown_0x0[0x28];\n    uint8_t bits;\n};\n',
+    'bool {symbol}(const struct byte_at_0x28 *object)\n{{\n    return object->bits & LOW_BIT;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['zero_sixteen_byte_result'] = _batch_32_template(
+    '// A 16-byte zero, given back in two registers.',
+    '\nstruct qword_pair {\n    uint64_t first;\n    uint64_t second;\n};\n',
+    'struct qword_pair {symbol}(void)\n{{\n    struct qword_pair zero = {{ 0, 0 }};\n    return zero;\n}}\n')
+
+MATCHING_TEMPLATES['first_argument_as_dword'] = _batch_32_template(
+    '// The first argument.',
+    '',
+    'uint32_t {symbol}(uint32_t value)\n{{\n    return value;\n}}\n')
+
+MATCHING_TEMPLATES['third_argument_as_dword'] = _batch_32_template(
+    '// The third argument; the first two are unused.',
+    '',
+    'uint32_t {symbol}(uint32_t first, uint32_t second, uint32_t value)\n{{\n    (void)first;\n    (void)second;\n'
+    '    return value;\n}}\n')
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])

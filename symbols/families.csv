@@ -505,3 +505,23 @@ calls_own_slot_0x28_with_7_then_slot_0x38,leaf,55 48 89 e5 53 50 48 89 fb 48 8b 
 clears_keys_of_table_keeping_bit_31_of_flags,leaf,8b 47 0c 85 c0 78 1c ff c0 31 c9 0f 1f 44 00 00 48 8b 17 48 c7 04 0a ff ff ff ff 48 83 c1 10 ff c8 75 ed 81 67 08 00 00 00 80 c3,void,3,129,"marks the key of each 16-byte entry 0 to the last index at 0xc empty (all bits set), then clears every bit of the dword at 8 but bit 31"
 first_used_slot_of_table_of_0x18_byte_entries,leaf,44 8b 47 0c 31 d2 31 f6 0f 1f 84 00 00 00 00 00 48 89 f0 44 39 c0 7f 12 48 8b 0f 48 8d 70 01 48 83 3c 11 ff 48 8d 52 18 74 e6 c3,i64,3,129,"the index of the first 0x18-byte entry whose key is not empty (all bits set), or one past the last index at 0xc"
 first_used_slot_of_table_of_0x10_byte_entries,leaf,44 8b 47 0c 31 d2 31 f6 0f 1f 84 00 00 00 00 00 48 89 f0 44 39 c0 7f 12 48 8b 0f 48 8d 70 01 48 83 3c 11 ff 48 8d 52 10 74 e6 c3,i64,3,129,"the index of the first 16-byte entry whose key is not empty (all bits set), or one past the last index at 0xc"
+stores_two_dwords_at_8_and_0xc,leaf,89 77 08 89 57 0c c3,void,4,28,stores the low dwords of the second and third arguments at 8 and 0xc
+copies_vector_from_second_to_first,leaf,c5 f8 28 06 c5 f8 29 07 c3,void,3,27,copies the 16-byte vector the second argument points at to the first
+stores_three_dwords_at_0_4_and_8,leaf,89 37 89 57 04 89 4f 08 c3,void,3,27,"stores the low dwords of the second, third and fourth arguments at 0, 4 and 8"
+second_argument_nonzero_as_dword,leaf,85 f6 0f 95 c0 0f b6 c0 c3,i32,3,27,"1 when the low dword of the second argument is not zero, else 0; the first is unused"
+kind_below_two_or_zero,leaf,31 c0 83 ff 02 0f 42 c7 c3,i32,3,27,"the first argument when it is below 2 (unsigned), else 0"
+dwords_at_0_differ,leaf,8b 07 3b 06 0f 95 c0 c3,i8,3,24,whether the dwords the two arguments point at differ
+stores_minus_one_qword,leaf,48 c7 07 ff ff ff ff c3,void,3,24,stores all bits set in the qword the argument points at
+second_argument_as_dword,leaf,89 f0 c3,i32,8,24,the low dword of the second argument
+stores_two_in_first_dword,leaf,c7 07 02 00 00 00 c3,void,3,21,stores 2 in the dword the argument points at
+dword_at_0x20_times_4,leaf,8b 47 20 c1 e0 02 c3,i32,3,21,four times the dword at 0x20 (wrapping)
+compare_exchanges_dword_returning_old,leaf,89 d0 f0 0f b1 37 c3,i32,3,21,atomically replaces the dword at the first argument by the second when it equals the third; returns the old dword
+dword_through_pointer_at_8_of_second,leaf,48 8b 46 08 8b 00 c3,i32,3,21,the dword the pointer at 8 of the second argument points at; the first is unused
+address_of_byte_at_signed_index,leaf,48 63 c6 48 03 07 c3,i64,3,21,the address of byte I (a signed 32-bit index) of the array the pointer at 0 points at
+stores_flag_in_first_byte,leaf,40 88 37 c3,void,5,20,stores the low byte of the second argument in the byte the first points at
+copies_dword_from_second_to_first,leaf,8b 06 89 07 c3,void,4,20,copies the dword the second argument points at to the first
+returns_vector_at_0x20,leaf,c5 f8 28 47 20 c3,vec,3,18,the 16-byte vector at 0x20
+low_bit_of_byte_at_0x28,leaf,8a 47 28 24 01 c3,i8,3,18,bit 0 of the byte at 0x28
+zero_sixteen_byte_result,leaf,31 c0 31 d2 c3,i128,3,15,returns a 16-byte zero (rax and rdx cleared)
+first_argument_as_dword,leaf,89 f8 c3,i32,4,12,the low dword of the first argument
+third_argument_as_dword,leaf,89 d0 c3,i32,5,15,the low dword of the third argument

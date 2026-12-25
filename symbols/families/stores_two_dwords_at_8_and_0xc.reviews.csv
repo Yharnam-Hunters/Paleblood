@@ -1,0 +1,5 @@
+address,name,date,reviewer,verdict,notes
+0x016b6a90,leaf_stores_two_dwords_at_8_and_0xc_016b6a90,2026-12-24,independent AI review session,approved,"batch 38: byte-exact, edge cases pass, every mutant killed; C++ in game/leaf/passthroughs_and_one_field_operations.cpp"
+0x01dcebe0,leaf_stores_two_dwords_at_8_and_0xc_01dcebe0,2026-12-24,independent AI review session,approved,"batch 38: byte-exact, edge cases pass, every mutant killed; C++ in game/leaf/passthroughs_and_one_field_operations.cpp"
+0x025585b0,leaf_stores_two_dwords_at_8_and_0xc_025585b0,2026-12-24,independent AI review session,approved,"batch 38: byte-exact, edge cases pass, every mutant killed; C++ in game/leaf/passthroughs_and_one_field_operations.cpp"
+0x02558b70,leaf_stores_two_dwords_at_8_and_0xc_02558b70,2026-12-24,independent AI review session,approved,"batch 38: byte-exact, edge cases pass, every mutant killed; C++ in game/leaf/passthroughs_and_one_field_operations.cpp"

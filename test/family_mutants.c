@@ -2447,3 +2447,221 @@ int64_t bb_mutant_first_used_0x10_or_last(const uint8_t *table)
 {
     return bb_mutant_first_used(table, 0x10, 0, 1);
 }
+
+/* Batch 38: one-instruction stores, copies and reads, small tests, an atomic exchange and argument passthroughs. */
+void bb_mutant_stores_two_dwords_at_8_swapped(uint32_t *object, uint32_t first, uint32_t second)
+{
+    object[2] = second;
+    object[3] = first;
+}
+
+void bb_mutant_stores_third_as_qword_at_0xc(uint32_t *object, uint32_t first, uint64_t second)
+{
+    object[2] = first;
+    __builtin_memcpy(object + 3, &second, 8);
+}
+
+void bb_mutant_stores_two_dwords_at_4_and_8(uint32_t *object, uint32_t first, uint32_t second)
+{
+    object[1] = first;
+    object[2] = second;
+}
+
+void bb_mutant_copies_vector_low_half_to_first(uint64_t *destination, const uint64_t *source)
+{
+    destination[0] = source[0];
+}
+
+void bb_mutant_copies_vector_from_first_to_second(const uint64_t *destination, uint64_t *source)
+{
+    source[0] = destination[0];
+    source[1] = destination[1];
+}
+
+void bb_mutant_stores_three_dwords_without_third(uint32_t *object, uint32_t first, uint32_t second)
+{
+    object[0] = first;
+    object[1] = second;
+}
+
+void bb_mutant_stores_three_dwords_rotated(uint32_t *object, uint32_t first, uint32_t second, uint32_t third)
+{
+    object[0] = second;
+    object[1] = third;
+    object[2] = first;
+}
+
+uint32_t bb_mutant_second_qword_nonzero(const void *unused, uint64_t value)
+{
+    (void)unused;
+    return value != 0;
+}
+
+uint32_t bb_mutant_second_argument_low_byte_nonzero(const void *unused, uint32_t value)
+{
+    (void)unused;
+    return (uint8_t)value != 0;
+}
+
+uint32_t bb_mutant_kind_at_most_two_or_zero(uint32_t kind)
+{
+    return kind <= 2 ? kind : 0;
+}
+
+uint32_t bb_mutant_kind_below_two_signed_or_zero(int32_t kind)
+{
+    return kind < 2 ? (uint32_t)kind : 0;
+}
+
+void bb_mutant_stores_minus_one_low_dword(uint32_t *value)
+{
+    *value = 0xffffffffu;
+}
+
+uint32_t bb_mutant_passes_first_dword(uint32_t first)
+{
+    return first;
+}
+
+uint32_t bb_mutant_passes_second_dword(uint32_t first, uint32_t second)
+{
+    (void)first;
+    return second;
+}
+
+uint32_t bb_mutant_passes_third_dword(uint32_t first, uint32_t second, uint32_t third)
+{
+    (void)first;
+    (void)second;
+    return third;
+}
+
+uint32_t bb_mutant_passes_first_low_word(uint32_t first)
+{
+    return (uint16_t)first;
+}
+
+uint32_t bb_mutant_passes_second_low_word(uint32_t first, uint32_t second)
+{
+    (void)first;
+    return (uint16_t)second;
+}
+
+void bb_mutant_stores_two_in_first_qword(uint64_t *value)
+{
+    *value = 2;
+}
+
+void bb_mutant_stores_one_in_first_dword(uint32_t *value)
+{
+    *value = 1;
+}
+
+uint32_t bb_mutant_dword_at_0x20_times_8(const uint8_t *object)
+{
+    return *(const uint32_t *)(object + 0x20) * 8;
+}
+
+uint32_t bb_mutant_dword_at_0x1c_times_4(const uint8_t *object)
+{
+    return *(const uint32_t *)(object + 0x1c) * 4;
+}
+
+uint32_t bb_mutant_dword_at_0x20_plus_4(const uint8_t *object)
+{
+    return *(const uint32_t *)(object + 0x20) + 4;
+}
+
+uint32_t bb_mutant_exchanges_dword_always(uint32_t *value, uint32_t replacement)
+{
+    return __sync_lock_test_and_set(value, replacement);
+}
+
+uint32_t bb_mutant_compare_exchanges_returning_new(uint32_t *value, uint32_t replacement, uint32_t expected)
+{
+    __sync_val_compare_and_swap(value, expected, replacement);
+    return *value;
+}
+
+uint32_t bb_mutant_compare_exchanges_qword_expected(uint32_t *value, uint32_t replacement, uint64_t expected)
+{
+    uint32_t old = *value;
+    if (old == expected)
+        *value = replacement;
+    return old;
+}
+
+uint32_t bb_mutant_pointer_at_8_of_second_low_dword(const void *unused, const uint8_t *object)
+{
+    (void)unused;
+    return (uint32_t)*(const uint64_t *)(object + 8);
+}
+
+uint32_t bb_mutant_word_through_pointer_at_8_of_second(const void *unused, const uint8_t *object)
+{
+    (void)unused;
+    return **(const uint16_t *const *)(object + 8);
+}
+
+uint32_t bb_mutant_dword_after_pointer_at_8_of_second(const void *unused, const uint8_t *object)
+{
+    (void)unused;
+    return (*(const uint32_t *const *)(object + 8))[1];
+}
+
+uint8_t *bb_mutant_address_of_byte_at_unsigned_index(uint8_t *const *array, uint32_t index)
+{
+    return *array + index;
+}
+
+void bb_mutant_stores_flag_as_dword(uint32_t *flag, uint32_t value)
+{
+    *flag = value;
+}
+
+void bb_mutant_stores_nonzero_flag(uint8_t *flag, uint32_t value)
+{
+    *flag = value != 0;
+}
+
+void bb_mutant_copies_qword_from_second_to_first(uint64_t *destination, const uint64_t *source)
+{
+    *destination = *source;
+}
+
+void bb_mutant_copies_word_from_second_to_first(uint16_t *destination, const uint16_t *source)
+{
+    *destination = *source;
+}
+
+typedef float bb_mutant_vector4_b38 __attribute__((vector_size(16)));
+
+bb_mutant_vector4_b38 bb_mutant_vector_at_0x30(const uint8_t *object)
+{
+    return *(const bb_mutant_vector4_b38 *)(object + 0x30);
+}
+
+uint8_t bb_mutant_low_bit_of_byte_at_0x29(const uint8_t *object)
+{
+    return object[0x29] & 1;
+}
+
+uint8_t bb_mutant_bit_7_of_byte_at_0x28(const uint8_t *object)
+{
+    return object[0x28] >> 7;
+}
+
+uint8_t bb_mutant_byte_at_0x28_nonzero(const uint8_t *object)
+{
+    return object[0x28] != 0;
+}
+
+unsigned __int128 bb_mutant_zero_rax_minus_one_rdx(void)
+{
+    return (unsigned __int128)~(uint64_t)0 << 64;
+}
+
+unsigned __int128 bb_mutant_one_sixteen_byte_result(void)
+{
+    return 1;
+}
