@@ -1,3 +1,3 @@
 address,name,date,reviewer,verdict,notes
-0x02c10760,leaf_copies_qword_and_dword_of_second_to_0x108_02c10760,2026-12-24,independent AI review session,approved,"batch 41: byte-exact; verify 0 failures, all mutants killed (source 697b16e13675187c); readable"
-0x02c124d0,leaf_copies_qword_and_dword_of_second_to_0x108_02c124d0,2026-12-24,independent AI review session,approved,"batch 41: byte-exact; verify 0 failures, all mutants killed (source 697b16e13675187c); readable"
+0x02c10760,leaf_copies_qword_and_dword_of_second_to_0x108_02c10760,2026-12-24,independent AI review session,approved,"batch 41, re-checked with batch 43: overlap case, qword-first mutant killed (source 697b16e13675187c); readable"
+0x02c124d0,leaf_copies_qword_and_dword_of_second_to_0x108_02c124d0,2026-12-24,independent AI review session,approved,"batch 41, re-checked with batch 43: overlap case, qword-first mutant killed (source 697b16e13675187c); readable"

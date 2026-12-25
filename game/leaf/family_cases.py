@@ -4227,3 +4227,244 @@ MUTANTS.update({
                                            'bb_mutant_wide_text_at_0x508_signed_capacity',
                                            'bb_mutant_wide_text_at_0x508_low_dword_capacity'],
 })
+
+
+# Batch 42: reads, stores and addresses of entries of arrays held at fixed offsets, a two-dword copy.
+
+INDEXED_ELEMENTS = 16   # room for a mutant with a wider stride at the largest index
+INDEXED_START = 2   # the array pointer starts this many entries into its buffer
+SIGNED_INDEXES = (0, 3, -2)   # a signed index reaches before the pointer
+UNSIGNED_INDEXES = (0, 3, 5)
+ADDRESS_ONLY_INDEXES = (0, 3, 5, 0x80000000, 0xffffffff)   # an address is never read, so any index is safe
+INDEX_UPPER_BITS = 0xdeadbeef00000000
+STORED_VALUE = 0x0123456789abcdef
+
+
+def indexed_array_cases(array_at: int, entry_bytes: int, returns: str, indexes: tuple[int, ...] = SIGNED_INDEXES):
+    def cases(address: str, value: int | None) -> list[dict]:
+        """An array of ENTRY_BYTES-byte entries of distinct bytes, the pointer at ARRAY_AT aimed
+        INDEXED_START entries into its buffer, at each index under nonzero upper bits of rsi; a
+        stored value (rdx) with every width's bits distinct."""
+        out = []
+        size = entry_bytes * INDEXED_ELEMENTS
+        for n, index in enumerate(indexes):
+            case = record_case(address, f'index_{index & 0xffffffff:x}', 3 + 13 * n, returns, None,
+                               {'rsi': INDEX_UPPER_BITS | (index & 0xffffffff), 'rdx': STORED_VALUE})
+            fill = probe_bytes(50 + n, size) if size <= PROBE_LIMIT else object_bytes(50 + n, size)
+            case['buffers']['entries'] = {'size': size, 'bytes': fill}
+            case['memory'].append({'addr': f'buf:object+0x{array_at:x}', 'pointer': f'entries+0x{entry_bytes * INDEXED_START:x}'})
+            out.append(case)
+        return out
+    return cases
+
+
+def two_dword_copy_cases(address: str, value: int | None) -> list[dict]:
+    """A source of distinct bytes from two seeds, and a destination four bytes past the source
+    (copied one dword at a time, the second dword read after the first is stored)."""
+    out = source_buffer_cases('void')(address, value)
+    overlap = record_case(address, 'destination_over_source', 211, 'void', None, {'rdi': 'buf:object+0x4', 'rsi': 'buf:object'})
+    out.append(overlap)
+    return out
+
+
+CASES.update({
+    'qword_at_0x10_of_entry_at_signed_index_in_0x18_byte_array_at_0': indexed_array_cases(0, 0x18, 'i64'),
+    'qword_at_8_of_entry_at_signed_index_in_0x18_byte_array_at_0': indexed_array_cases(0, 0x18, 'i64'),
+    'stores_qword_at_0x10_of_entry_at_signed_index_in_0x18_byte_array_at_0': indexed_array_cases(0, 0x18, 'void'),
+    'dword_at_0x10_of_entry_at_signed_index_in_0x18_byte_array_at_0': indexed_array_cases(0, 0x18, 'i32'),
+    'stores_dword_at_0x10_of_entry_at_signed_index_in_0x18_byte_array_at_0': indexed_array_cases(0, 0x18, 'void'),
+    'qword_at_8_of_entry_at_signed_index_in_0x18_byte_array_at_0x10': indexed_array_cases(0x10, 0x18, 'i64'),
+    'qword_at_0_of_entry_at_signed_index_in_0x18_byte_array_at_0x10': indexed_array_cases(0x10, 0x18, 'i64'),
+    'address_of_entry_at_signed_index_in_0x30_byte_array_at_0': indexed_array_cases(0, 0x30, 'i64'),
+    'address_of_entry_at_signed_index_in_0x18_byte_array_at_0': indexed_array_cases(0, 0x18, 'i64'),
+    'address_of_entry_at_signed_index_in_0x28_byte_array_at_8': indexed_array_cases(0x8, 0x28, 'i64'),
+    'stores_word_at_signed_index_in_array_at_0x10': indexed_array_cases(0x10, 0x2, 'void'),
+    'stores_dword_at_signed_index_in_array_at_0x10': indexed_array_cases(0x10, 0x4, 'void'),
+    'qword_at_signed_index_in_array_at_0x20': indexed_array_cases(0x20, 0x8, 'i64'),
+    'qword_at_signed_index_in_array_at_0x18': indexed_array_cases(0x18, 0x8, 'i64'),
+    'qword_at_unsigned_index_in_array_at_0x40': indexed_array_cases(0x40, 0x8, 'i64', UNSIGNED_INDEXES),
+    'qword_at_unsigned_index_in_array_at_0x18': indexed_array_cases(0x18, 0x8, 'i64', UNSIGNED_INDEXES),
+    'qword_at_unsigned_index_in_array_at_0x10': indexed_array_cases(0x10, 0x8, 'i64', UNSIGNED_INDEXES),
+    'address_of_entry_at_unsigned_index_in_0x10_byte_array_at_8': indexed_array_cases(0x8, 0x10, 'i64', ADDRESS_ONLY_INDEXES),
+    'copies_two_dwords_from_second_to_first': two_dword_copy_cases,
+})
+
+MUTANTS.update({
+    'qword_at_0x10_of_entry_at_signed_index_in_0x18_byte_array_at_0': ['bb_mutant_returns_zero', 'bb_mutant_qword_at_0x10_signed_in_0x18_array_0_next_index', 'bb_mutant_qword_at_0x10_signed_in_0x18_array_0_low_dword', 'bb_mutant_qword_at_0x10_signed_in_0x18_array_0_stride_0x20'],
+    'qword_at_8_of_entry_at_signed_index_in_0x18_byte_array_at_0': ['bb_mutant_returns_zero', 'bb_mutant_qword_at_8_signed_in_0x18_array_0_next_index', 'bb_mutant_qword_at_8_signed_in_0x18_array_0_low_dword', 'bb_mutant_qword_at_8_signed_in_0x18_array_0_stride_0x20'],
+    'stores_qword_at_0x10_of_entry_at_signed_index_in_0x18_byte_array_at_0': ['bb_mutant_does_nothing', 'bb_mutant_stores_qword_at_0x10_signed_in_0x18_array_0_next_index', 'bb_mutant_stores_qword_at_0x10_signed_in_0x18_array_0_half_width', 'bb_mutant_stores_qword_at_0x10_signed_in_0x18_array_0_stride_0x20'],
+    'dword_at_0x10_of_entry_at_signed_index_in_0x18_byte_array_at_0': ['bb_mutant_returns_zero', 'bb_mutant_dword_at_0x10_signed_in_0x18_array_0_next_index', 'bb_mutant_dword_at_0x10_signed_in_0x18_array_0_low_word', 'bb_mutant_dword_at_0x10_signed_in_0x18_array_0_stride_0x20'],
+    'stores_dword_at_0x10_of_entry_at_signed_index_in_0x18_byte_array_at_0': ['bb_mutant_does_nothing', 'bb_mutant_stores_dword_at_0x10_signed_in_0x18_array_0_next_index', 'bb_mutant_stores_dword_at_0x10_signed_in_0x18_array_0_half_width', 'bb_mutant_stores_dword_at_0x10_signed_in_0x18_array_0_stride_0x20'],
+    'qword_at_8_of_entry_at_signed_index_in_0x18_byte_array_at_0x10': ['bb_mutant_returns_zero', 'bb_mutant_qword_at_8_signed_in_0x18_array_0x10_next_index', 'bb_mutant_qword_at_8_signed_in_0x18_array_0x10_low_dword', 'bb_mutant_qword_at_8_signed_in_0x18_array_0x10_stride_0x20'],
+    'qword_at_0_of_entry_at_signed_index_in_0x18_byte_array_at_0x10': ['bb_mutant_returns_zero', 'bb_mutant_qword_at_0_signed_in_0x18_array_0x10_next_index', 'bb_mutant_qword_at_0_signed_in_0x18_array_0x10_low_dword', 'bb_mutant_qword_at_0_signed_in_0x18_array_0x10_stride_0x20'],
+    'address_of_entry_at_signed_index_in_0x30_byte_array_at_0': ['bb_mutant_returns_zero', 'bb_mutant_address_signed_in_0x30_array_0_next_index', 'bb_mutant_address_signed_in_0x30_array_0_stride_0x38', 'bb_mutant_address_signed_in_0x30_array_0_plus_8'],
+    'address_of_entry_at_signed_index_in_0x18_byte_array_at_0': ['bb_mutant_returns_zero', 'bb_mutant_address_signed_in_0x18_array_0_next_index', 'bb_mutant_address_signed_in_0x18_array_0_stride_0x20', 'bb_mutant_address_signed_in_0x18_array_0_plus_8'],
+    'address_of_entry_at_signed_index_in_0x28_byte_array_at_8': ['bb_mutant_returns_zero', 'bb_mutant_address_signed_in_0x28_array_8_next_index', 'bb_mutant_address_signed_in_0x28_array_8_stride_0x30', 'bb_mutant_address_signed_in_0x28_array_8_plus_8'],
+    'stores_word_at_signed_index_in_array_at_0x10': ['bb_mutant_does_nothing', 'bb_mutant_stores_word_at_signed_array_0x10_next_index', 'bb_mutant_stores_word_at_signed_array_0x10_half_width', 'bb_mutant_stores_word_at_signed_array_0x10_stride_4'],
+    'stores_dword_at_signed_index_in_array_at_0x10': ['bb_mutant_does_nothing', 'bb_mutant_stores_dword_at_signed_array_0x10_next_index', 'bb_mutant_stores_dword_at_signed_array_0x10_half_width', 'bb_mutant_stores_dword_at_signed_array_0x10_stride_8'],
+    'qword_at_signed_index_in_array_at_0x20': ['bb_mutant_returns_zero', 'bb_mutant_qword_at_signed_array_0x20_next_index', 'bb_mutant_qword_at_signed_array_0x20_low_dword', 'bb_mutant_qword_at_signed_array_0x20_stride_0x10'],
+    'qword_at_signed_index_in_array_at_0x18': ['bb_mutant_returns_zero', 'bb_mutant_qword_at_signed_array_0x18_next_index', 'bb_mutant_qword_at_signed_array_0x18_low_dword', 'bb_mutant_qword_at_signed_array_0x18_stride_0x10'],
+    'qword_at_unsigned_index_in_array_at_0x40': ['bb_mutant_returns_zero', 'bb_mutant_qword_at_unsigned_array_0x40_next_index', 'bb_mutant_qword_at_unsigned_array_0x40_low_dword', 'bb_mutant_qword_at_unsigned_array_0x40_stride_0x10'],
+    'qword_at_unsigned_index_in_array_at_0x18': ['bb_mutant_returns_zero', 'bb_mutant_qword_at_unsigned_array_0x18_next_index', 'bb_mutant_qword_at_unsigned_array_0x18_low_dword', 'bb_mutant_qword_at_unsigned_array_0x18_stride_0x10'],
+    'qword_at_unsigned_index_in_array_at_0x10': ['bb_mutant_returns_zero', 'bb_mutant_qword_at_unsigned_array_0x10_next_index', 'bb_mutant_qword_at_unsigned_array_0x10_low_dword', 'bb_mutant_qword_at_unsigned_array_0x10_stride_0x10'],
+    'address_of_entry_at_unsigned_index_in_0x10_byte_array_at_8': ['bb_mutant_returns_zero', 'bb_mutant_address_unsigned_in_0x10_array_8_next_index', 'bb_mutant_address_unsigned_in_0x10_array_8_stride_0x18', 'bb_mutant_address_unsigned_in_0x10_array_8_plus_8', 'bb_mutant_address_signed_in_0x10_array_8'],
+    'copies_two_dwords_from_second_to_first': ['bb_mutant_does_nothing', 'bb_mutant_copies_first_dword_only', 'bb_mutant_copies_two_dwords_as_one_qword', 'bb_mutant_copies_two_dwords_swapped'],
+})
+
+
+# Batch 43: record copies, low-bit fields, compares and tests of fields, guarded reads through a held pointer.
+
+def sized_record_case(address: str, case_id: str, seed: int, returns: str, size: int, fields: dict[int, str]) -> dict:
+    """record_case with an object of SIZE distinct bytes."""
+    case = record_case(address, case_id, seed, returns)
+    case['buffers']['object'] = {'size': size, 'bytes': object_bytes(seed, size)}
+    case['memory'] = [{'addr': f'buf:object+0x{offset:x}', 'bytes': value} for offset, value in fields.items()]
+    return case
+
+
+COUNT_LIMITS = ((0, 1), (1, 0), (5, 5), (0x80000000, 1), (1, 0x80000000), (0xffffffff, 0), (0, 0xffffffff))
+
+
+def count_below_limit_cases(address: str, value: int | None) -> list[dict]:
+    """Counts below, above and equal to the limit, and pairs with bit 31 set on either side (an
+    unsigned compare)."""
+    return [record_case(address, f'count_{n}', 3 + 7 * n, 'i8', {0x98: dword(count), 0x88: dword(limit)})
+            for n, (count, limit) in enumerate(COUNT_LIMITS)]
+
+
+STATE_RECORD_SIZE = 0x130
+STATES = (0, 1, 2, 0xffffffff, 0x101)
+
+
+def state_one_cases(address: str, value: int | None) -> list[dict]:
+    """The dword at 0x124 zero, one, two, every bit and one with a bit above the low byte."""
+    return [sized_record_case(address, f'state_{n}', 3 + 7 * n, 'i8', STATE_RECORD_SIZE, {0x124: dword(state)})
+            for n, state in enumerate(STATES)]
+
+
+POINTER_VALUES = (0, 1, 1 << 63, 1 << 32)
+
+
+def pointer_set_cases(pointer_at: int, returns: str):
+    def cases(address: str, value: int | None) -> list[dict]:
+        """The pointer at POINTER_AT clear, set in the lowest bit, only in the highest and only in
+        the upper half (the whole qword counts)."""
+        return [record_case(address, f'pointer_{n}', 3 + 7 * n, returns, {pointer_at: qword(pointer)})
+                for n, pointer in enumerate(POINTER_VALUES)]
+    return cases
+
+
+ONCE_BYTES = (0, 1, 2, 0x80)
+
+
+def once_cases(address: str, value: int | None) -> list[dict]:
+    """The byte at 0xc clear, one, two and the high bit alone (any nonzero counts as set)."""
+    return [record_case(address, f'done_{n}', 3 + 7 * n, 'i8', {0xc: f'{done:02x}'}) for n, done in enumerate(ONCE_BYTES)]
+
+
+OPTIONAL_DWORDS = ((1, 5), (1, 0x80000000), (1, 0xffffffff), (0, 5), (2, 0x80000001), (0x80, 7))
+
+
+def optional_dword_cases(address: str, value: int | None) -> list[dict]:
+    """Present (one, two, the high bit alone) or not, with positive and negative values (sign-extended
+    to the qword)."""
+    return [record_case(address, f'optional_{n}', 3 + 7 * n, 'i64', {0x20: f'{present:02x}', 0x24: dword(held)})
+            for n, (present, held) in enumerate(OPTIONAL_DWORDS)]
+
+
+def optional_qword_cases(address: str, value: int | None) -> list[dict]:
+    """The pointer at 0x40 clear, set in the lowest bit, only in the highest and only in the upper
+    half, the qword at 0x60 distinct."""
+    return [record_case(address, f'present_{n}', 3 + 7 * n, 'i64', {0x40: qword(present)})
+            for n, present in enumerate(POINTER_VALUES)]
+
+
+GUARDED_VALUES = (None, 0, 0xffffffff, 0x80000000)
+
+
+def guarded_field_cases(holder_at: int, field_at: int, returns: str):
+    def cases(address: str, value: int | None) -> list[dict]:
+        """No object at HOLDER_AT, and an object of distinct bytes whose field at FIELD_AT keeps its
+        bytes, is zero, every bit of the low dword and bit 31 alone."""
+        out = [record_case(address, 'no_object', 41, returns, {holder_at: qword(0)})]
+        for n, held in enumerate(GUARDED_VALUES):
+            case = target_case(address, f'object_{n}', 3 + 7 * n, returns, holder_at, PROBE_SIZE,
+                               {} if held is None else {field_at: dword(held)})
+            out.append(case)
+        return out
+    return cases
+
+
+COPIED_AT_43 = (0x14, 0x20, 0x40)
+
+
+
+def overlapping_copy_cases(copied_at: int):
+    def cases(address: str, value: int | None) -> list[dict]:
+        """The cases of far_copy_cases, and a source four bytes into the record's own qword at
+        COPIED_AT: the dword stored first lands inside the qword read after it, so copying the
+        qword first gives other bytes."""
+        out = far_copy_cases(address, value)
+        case = record_case(address, 'source_over_destination', 57, 'void', None, {'rsi': f'buf:object+0x{copied_at + 4:x}'})
+        case['buffers']['object'] = {'size': FAR_COPY_RECORD_SIZE, 'bytes': object_bytes(57, FAR_COPY_RECORD_SIZE)}
+        out.append(case)
+        return out
+    return cases
+
+
+COPIED_AT_ALL = COPIED_AT + COPIED_AT_43   # batch 41's three copy families get the overlap case too
+
+CASES.update({f'copies_qword_and_dword_of_second_to_0x{at:x}': overlapping_copy_cases(at) for at in COPIED_AT_ALL})
+CASES.update({
+    'stores_low_two_bits_at_bit_0_of_first_dword': field_bits_cases,
+    'stores_low_three_bits_at_bit_0_of_first_dword': field_bits_cases,
+    'stores_upper_half_mask_qword': seeded_record_cases('void'),
+    'dword_at_0x98_below_dword_at_0x88': count_below_limit_cases,
+    'dword_at_0x124_is_one': state_one_cases,
+    'pointer_at_0x18_set_as_dword': pointer_set_cases(0x18, 'i32'),
+    'sets_byte_at_0xc_returning_whether_it_was_set': once_cases,
+    'signed_dword_at_0x24_when_byte_at_0x20_set_else_zero': optional_dword_cases,
+    'qword_at_0x60_when_pointer_at_0x40_set_else_zero': optional_qword_cases,
+    'dword_at_0x28_of_object_at_0x28_or_zero': guarded_field_cases(0x28, 0x28, 'i32'),
+    'qword_at_8_of_object_at_0x70_or_zero': guarded_field_cases(0x70, 0x8, 'i64'),
+    'qword_at_8_of_object_at_8_or_zero': guarded_field_cases(0x8, 0x8, 'i64'),
+    'dword_at_0xc_of_object_at_0_or_minus_one': guarded_field_cases(0x0, 0xc, 'i32'),
+    'dword_at_8_of_object_at_0_or_minus_one': guarded_field_cases(0x0, 0x8, 'i32'),
+})
+
+MUTANTS.update({f'copies_qword_and_dword_of_second_to_0x{at:x}':
+                ['bb_mutant_does_nothing', f'bb_mutant_copies_qword_only_to_0x{at:x}', f'bb_mutant_copies_two_qwords_to_0x{at:x}',
+                 f'bb_mutant_copies_qword_and_dword_to_0x{at + 4:x}', f'bb_mutant_copies_qword_then_dword_to_0x{at:x}']
+                for at in COPIED_AT_ALL})
+MUTANTS.update({
+    'stores_low_two_bits_at_bit_0_of_first_dword': ['bb_mutant_does_nothing', 'bb_mutant_stores_low_three_bits_at_bit_0',
+                                                    'bb_mutant_stores_low_two_bits_at_bit_1',
+                                                    'bb_mutant_sets_low_two_bits_at_bit_0_without_clearing'],
+    'stores_low_three_bits_at_bit_0_of_first_dword': ['bb_mutant_does_nothing', 'bb_mutant_stores_low_four_bits_at_bit_0',
+                                                      'bb_mutant_stores_low_three_bits_at_bit_1',
+                                                      'bb_mutant_sets_low_three_bits_at_bit_0_without_clearing'],
+    'stores_upper_half_mask_qword': ['bb_mutant_does_nothing', 'bb_mutant_stores_lower_half_mask_qword',
+                                     'bb_mutant_stores_upper_half_mask_dword_at_4', 'bb_mutant_stores_all_bits_qword'],
+    'dword_at_0x98_below_dword_at_0x88': ['bb_mutant_returns_zero', 'bb_mutant_count_at_0x98_at_most_limit',
+                                          'bb_mutant_count_at_0x98_below_limit_signed', 'bb_mutant_limit_at_0x88_below_count'],
+    'dword_at_0x124_is_one': ['bb_mutant_returns_zero', 'bb_mutant_dword_at_0x124_nonzero', 'bb_mutant_low_byte_at_0x124_is_one'],
+    'pointer_at_0x18_set_as_dword': ['bb_mutant_returns_zero', 'bb_mutant_low_dword_at_0x18_set', 'bb_mutant_pointer_at_0x18_clear'],
+    'sets_byte_at_0xc_returning_whether_it_was_set': ['bb_mutant_returns_zero', 'bb_mutant_returns_true_only',
+                                                      'bb_mutant_sets_byte_at_0xc_always', 'bb_mutant_tests_low_bit_at_0xc'],
+    'signed_dword_at_0x24_when_byte_at_0x20_set_else_zero': ['bb_mutant_returns_zero', 'bb_mutant_unsigned_dword_at_0x24_when_set',
+                                                             'bb_mutant_signed_dword_at_0x24_always',
+                                                             'bb_mutant_signed_dword_at_0x24_when_low_bit_set'],
+    'qword_at_0x60_when_pointer_at_0x40_set_else_zero': ['bb_mutant_returns_zero', 'bb_mutant_qword_at_0x60_always',
+                                                         'bb_mutant_qword_at_0x60_when_low_dword_at_0x40_set',
+                                                         'bb_mutant_qword_at_0x58_when_pointer_at_0x40_set'],
+    'dword_at_0x28_of_object_at_0x28_or_zero': ['bb_mutant_returns_zero', 'bb_mutant_dword_at_0x2c_of_object_at_0x28_or_zero',
+                                                'bb_mutant_dword_at_0x28_of_object_at_0x28_or_minus_one'],
+    'qword_at_8_of_object_at_0x70_or_zero': ['bb_mutant_returns_zero', 'bb_mutant_qword_at_0x10_of_object_at_0x70_or_zero',
+                                             'bb_mutant_low_dword_at_8_of_object_at_0x70_or_zero'],
+    'qword_at_8_of_object_at_8_or_zero': ['bb_mutant_returns_zero', 'bb_mutant_qword_at_0x10_of_object_at_8_or_zero',
+                                          'bb_mutant_low_dword_at_8_of_object_at_8_or_zero'],
+    'dword_at_0xc_of_object_at_0_or_minus_one': ['bb_mutant_returns_zero', 'bb_mutant_dword_at_0x10_of_object_at_0_or_minus_one',
+                                                 'bb_mutant_dword_at_0xc_of_object_at_0_or_zero'],
+    'dword_at_8_of_object_at_0_or_minus_one': ['bb_mutant_returns_zero', 'bb_mutant_dword_at_0xc_of_object_at_0_or_minus_one',
+                                               'bb_mutant_dword_at_8_of_object_at_0_or_zero'],
+})
