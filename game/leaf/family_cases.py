@@ -5788,9 +5788,13 @@ def word_point_cases(address: str, value: int | None) -> list[dict]:
 POWER_VALUES = (0, 1, 3, 4, 5, 8, 9, 0x40, 0x41, 100, -5, -0x80000000, 0x1000, 0x4000_0000)
 
 
-def power_cases(address: str, value: int | None) -> list[dict]:
-    return [_fields_case(address, f'value_{v & 0xffffffff:x}', 'i32', 0x10, 53, args={'rdi': 0xabcd_0000_0000_0000 | (v & 0xffffffff)})
-            for v in POWER_VALUES if v < 0x4000_0000]
+def power_cases(twice: bool):
+    """0x40000000 doubled wraps to a negative size wanted (the loop stops at once); taken once it ends the loop at
+    0x40000000, where a wrong compare would loop for ever, so only the doubling families get it."""
+    def cases(address: str, value: int | None) -> list[dict]:
+        return [_fields_case(address, f'value_{v & 0xffffffff:x}', 'i32', 0x10, 53, args={'rdi': 0xabcd_0000_0000_0000 | (v & 0xffffffff)})
+                for v in POWER_VALUES if twice or v < 0x4000_0000]
+    return cases
 
 
 def tick_counter_cases(address: str, value: int | None) -> list[dict]:
@@ -5809,7 +5813,7 @@ def tested_holder_case(address: str, case_id: str, result: int | None) -> dict:
 
 
 def tested_holder_cases(address: str, value: int | None) -> list[dict]:
-    return [tested_holder_case(address, f'result_{r:x}', r) for r in (0, 1, 0x101)] + [tested_holder_case(address, 'none', None)]
+    return [tested_holder_case(address, f'result_{r:x}', r) for r in (0, 1, 0x100, 0x101)] + [tested_holder_case(address, 'none', None)]
 
 
 def marked_record_cases(address: str, value: int | None) -> list[dict]:
@@ -5843,7 +5847,7 @@ def aligned_buffer_cases(address: str, value: int | None) -> list[dict]:
 def ring_cases(address: str, value: int | None) -> list[dict]:
     out = []
     for limit, offset, size in ((0x100, 0x10, 0x20), (0x100, 0xe0, 0x20), (0x100, 0xe1, 0x20), (0x100, 0x100, 0),
-                                (0x100, 0xffff_fff0, 0x20), (0, 0, 0)):
+                                (0x100, 0xffff_fff0, 0x20), (0x100, 0x7fff_fff0, 0x20), (0, 0, 0)):
         out.append(_fields_case(address, f'offset_{offset:x}_size_{size:x}_limit_{limit:x}', 'void', 0x10, 101,
                                 {8: _u32(limit), 0xc: _u32(offset)}, {'rsi': 'buf:object', 'rdx': 0x7777_0000_0000_0000 | size}))
     out.append(_fields_case(address, 'no_data', 'void', 0x10, 103, {8: _u32(0x100), 0xc: _u32(0x10)}, {'rsi': 0, 'rdx': 0x20}))
@@ -5904,7 +5908,7 @@ def counted_part_case(address: str, case_id: str, references: int) -> dict:
 
 
 def counted_part_cases(address: str, value: int | None) -> list[dict]:
-    return [counted_part_case(address, f'references_{r & 0xffffffff:x}', r) for r in (1, 2, 0, -1)]
+    return [counted_part_case(address, f'references_{r & 0xffffffff:x}', r) for r in (1, 2, 0, -1, -0x80000000)]
 
 
 def moded_cases(address: str, value: int | None) -> list[dict]:
@@ -6044,9 +6048,9 @@ CASES.update({
     'copies_dword_0x174_to_0x178_then_calls_slot_0x150_with_4': remembering_cases,
     'reads_word_at_cursor_below_end_at_0x10_or_zero': word_cursor_cases,
     'stores_floats_of_words_at_0x10_and_0x12_of_third': word_point_cases,
-    'power_of_two_from_8_at_least_twice_value_times_0x10': power_cases,
-    'power_of_two_from_8_at_least_twice_value_times_0x18': power_cases,
-    'power_of_two_from_4_at_least_value_times_0x20': power_cases,
+    'power_of_two_from_8_at_least_twice_value_times_0x10': power_cases(True),
+    'power_of_two_from_8_at_least_twice_value_times_0x18': power_cases(True),
+    'power_of_two_from_4_at_least_value_times_0x20': power_cases(False),
     'counts_dword_at_4_to_8_then_counts_qword_0x10_and_dword_0': tick_counter_cases,
     'result_of_bool_slot_0x40_of_object_at_0x90_or_false': tested_holder_cases,
     'marks_record_at_0_with_minus_ones_and_byte_0x14': marked_record_cases,
@@ -6105,7 +6109,8 @@ MUTANTS.update({
     'counts_dword_at_4_to_8_then_counts_qword_0x10_and_dword_0': [
         'bb_mutant_counts_ticks_to_9', 'bb_mutant_counts_ticks_without_restarting', 'bb_mutant_counts_ticks_without_total'],
     'result_of_bool_slot_0x40_of_object_at_0x90_or_false': [
-        'bb_mutant_result_of_bool_slot_0x48_at_0x90', 'bb_mutant_result_of_bool_slot_0x40_or_true', 'bb_mutant_negated_bool_slot_0x40_at_0x90'],
+        'bb_mutant_result_of_bool_slot_0x48_at_0x90', 'bb_mutant_result_of_bool_slot_0x40_or_true', 'bb_mutant_negated_bool_slot_0x40_at_0x90',
+        'bb_mutant_result_of_whole_slot_0x40_at_0x90'],
     'marks_record_at_0_with_minus_ones_and_byte_0x14': [
         'bb_mutant_marks_record_first_only', 'bb_mutant_marks_record_with_zero_byte', 'bb_mutant_marks_record_giving_one'],
     'value_at_8_as_int_by_kind_at_0x10': [
@@ -6113,7 +6118,8 @@ MUTANTS.update({
     'space_below_end_at_8_after_cursor_at_0x10_aligned': [
         'bb_mutant_space_below_end_without_footer', 'bb_mutant_space_below_end_cursor_rounded_down', 'bb_mutant_space_below_end_unaligned'],
     'advances_dword_0xc_by_size_restarting_past_limit_at_8': [
-        'bb_mutant_advances_offset_restarting_at_limit', 'bb_mutant_advances_offset_never_restarting', 'bb_mutant_advances_offset_without_data'],
+        'bb_mutant_advances_offset_restarting_at_limit', 'bb_mutant_advances_offset_never_restarting', 'bb_mutant_advances_offset_without_data',
+        'bb_mutant_advances_offset_comparing_signed'],
     'clears_string_with_text_at_0x10_back_to_buffer_at_8': [
         'bb_mutant_clears_string_keeping_length', 'bb_mutant_clears_string_unterminated', 'bb_mutant_clears_string_text_to_null'],
     'address_of_20_byte_entry_from_base_plus_offset_0x54_or_null': [

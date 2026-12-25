@@ -6138,6 +6138,13 @@ uint8_t bb_mutant_negated_bool_slot_0x40_at_0x90(const uint8_t *holder)
     return bb_mutant_tested(holder, 0x40, 0, 1);
 }
 
+/* The slot's whole result tested instead of its low byte. */
+uint8_t bb_mutant_result_of_whole_slot_0x40_at_0x90(const uint8_t *holder)
+{
+    void *object = bb_mutant_held_at(holder, 0x90);
+    return object && ((bb_mutant_read_method)bb_mutant_table_slot(object, 0x40))(object) != 0;
+}
+
 /* Marks the record at 0 (the second identifier too when BOTH, the byte with MARK), giving RESULT. */
 static int32_t bb_mutant_mark(const uint8_t *holder, int both, uint8_t mark, int32_t result)
 {
@@ -6248,6 +6255,15 @@ void bb_mutant_advances_offset_never_restarting(uint8_t *ring, const void *data,
 void bb_mutant_advances_offset_without_data(uint8_t *ring, const void *data, uint32_t size)
 {
     bb_mutant_ring(ring, data, size, 0, 1, 1);
+}
+
+void bb_mutant_advances_offset_comparing_signed(uint8_t *ring, const void *data, uint32_t size)
+{
+    if (!data)
+        return;
+    int32_t offset = (int32_t)bb_mutant_dword_at(ring, 0xc), limit = (int32_t)bb_mutant_dword_at(ring, 8);
+    int32_t end = (int32_t)((uint32_t)offset + size);
+    bb_mutant_store_dword(ring, 0xc, (uint32_t)(end > limit ? 0 : offset) + size);
 }
 
 /* Empties the string with text: the text goes back to the buffer (to null when NULL_TEXT), terminated when

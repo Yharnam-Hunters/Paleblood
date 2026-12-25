@@ -29,6 +29,7 @@
 
 #include "../engine/scalar.h"
 #include "../engine/vector.h"
+#include "forwarding.h"
 #include "virtual_call.h"
 
 using engine::Vec4;
@@ -405,15 +406,10 @@ constexpr std::size_t forwarded_slot_0x48 = 0x48;
 constexpr std::size_t forwarded_slot_0x50 = 0x50;
 constexpr std::size_t forwarded_slot_0x58 = 0x58;
 
-// Passes the call on to slot SlotOffset of the held object, arguments unchanged; zero without one.
-template <std::size_t SlotOffset>
-uint64_t forward_to_held(const ForwardingHolder *holder, uint64_t second, uint64_t third, uint64_t fourth,
-                         uint64_t fifth, uint64_t sixth)
+// The held object whose slot a forwarding family calls, or null.
+void *forwarding_target(void *holder)
 {
-    void *object = holder->object;
-    if (!object)
-        return 0;
-    return virtual_function<SlotOffset>(object)(object, second, third, fourth, fifth, sixth);
+    return static_cast<const ForwardingHolder *>(holder)->object;
 }
 
 struct Visitor {
@@ -421,6 +417,12 @@ struct Visitor {
     void *target;
 };
 static_assert(offsetof(Visitor, target) == 0x38);
+
+struct VisitedValue {
+    uint8_t unknown_0x0[0x8];
+    uint64_t value;
+};
+static_assert(offsetof(VisitedValue, value) == 0x8);
 
 struct VisitedPointer {
     uint8_t unknown_0x0[0x8];
@@ -432,7 +434,6 @@ using VisitMethod = void (*)(void *target, void *value);
 constexpr std::size_t visit_slot_0x20 = 0x20;
 constexpr std::size_t visit_slot_0x40 = 0x40;
 constexpr std::size_t visit_slot_0x58 = 0x58;
-constexpr std::size_t visited_value_at = 0x8;
 
 template <std::size_t SlotOffset>
 void visit(const Visitor *visitor, void *value)
@@ -445,7 +446,8 @@ void visit(const Visitor *visitor, void *value)
 template <std::size_t SlotOffset>
 void release_reference(Referenced *object)
 {
-    if (--object->references == 0)
+    object->references = static_cast<int32_t>(static_cast<uint32_t>(object->references) - 1);
+    if (object->references == 0)
         virtual_function<SlotOffset, Procedure>(object)(object);
 }
 
@@ -651,25 +653,37 @@ extern "C" int32_t bb_leaf_dword_0_plus_bits_at_4_in_bytes(const BitExtent *exte
     return static_cast<int32_t>(static_cast<uint32_t>(extent->bytes) + static_cast<uint32_t>(rounded / bits_per_byte));
 }
 
-extern "C" uint64_t bb_leaf_forwards_to_slot_0x58_of_object_at_0x10_or_zero(const ForwardingHolder *holder, uint64_t second,
-                                                                          uint64_t third, uint64_t fourth, uint64_t fifth,
-                                                                          uint64_t sixth)
+// Takes its holder as void * so that the forwarded call has its own signature (musttail).
+extern "C" uint64_t bb_leaf_forwards_to_slot_0x58_of_object_at_0x10_or_zero(void *holder, uint64_t second, uint64_t third,
+                                                                          uint64_t fourth, uint64_t fifth, uint64_t sixth)
 {
-    return forward_to_held<forwarded_slot_0x58>(holder, second, third, fourth, fifth, sixth);
+    void *object = forwarding_target(holder);
+    if (!object)
+        return 0;
+    BB_TAIL_CALL return virtual_function<forwarded_slot_0x58, ForwardedFunction>(object)(object, second, third, fourth,
+                                                                                        fifth, sixth);
 }
 
-extern "C" uint64_t bb_leaf_forwards_to_slot_0x50_of_object_at_0x10_or_zero(const ForwardingHolder *holder, uint64_t second,
-                                                                          uint64_t third, uint64_t fourth, uint64_t fifth,
-                                                                          uint64_t sixth)
+// Takes its holder as void * so that the forwarded call has its own signature (musttail).
+extern "C" uint64_t bb_leaf_forwards_to_slot_0x50_of_object_at_0x10_or_zero(void *holder, uint64_t second, uint64_t third,
+                                                                          uint64_t fourth, uint64_t fifth, uint64_t sixth)
 {
-    return forward_to_held<forwarded_slot_0x50>(holder, second, third, fourth, fifth, sixth);
+    void *object = forwarding_target(holder);
+    if (!object)
+        return 0;
+    BB_TAIL_CALL return virtual_function<forwarded_slot_0x50, ForwardedFunction>(object)(object, second, third, fourth,
+                                                                                        fifth, sixth);
 }
 
-extern "C" uint64_t bb_leaf_forwards_to_slot_0x48_of_object_at_0x10_or_zero(const ForwardingHolder *holder, uint64_t second,
-                                                                          uint64_t third, uint64_t fourth, uint64_t fifth,
-                                                                          uint64_t sixth)
+// Takes its holder as void * so that the forwarded call has its own signature (musttail).
+extern "C" uint64_t bb_leaf_forwards_to_slot_0x48_of_object_at_0x10_or_zero(void *holder, uint64_t second, uint64_t third,
+                                                                          uint64_t fourth, uint64_t fifth, uint64_t sixth)
 {
-    return forward_to_held<forwarded_slot_0x48>(holder, second, third, fourth, fifth, sixth);
+    void *object = forwarding_target(holder);
+    if (!object)
+        return 0;
+    BB_TAIL_CALL return virtual_function<forwarded_slot_0x48, ForwardedFunction>(object)(object, second, third, fourth,
+                                                                                        fifth, sixth);
 }
 
 extern "C" void bb_leaf_stores_byte_0xb0_of_second_unless_byte_0xc5_set(void *, Lockable *object, uint8_t value)
@@ -694,9 +708,9 @@ extern "C" uint64_t *bb_leaf_address_of_0x10_when_dword_0x18_is_2_or_3(StatedPay
     return (object->state & ~state_detail_bit) == ready_state ? &object->payload : nullptr;
 }
 
-extern "C" void bb_leaf_calls_slot_0x40_of_object_at_0x38_of_second_with_address_of_8(uint8_t *visited, const Visitor *visitor)
+extern "C" void bb_leaf_calls_slot_0x40_of_object_at_0x38_of_second_with_address_of_8(VisitedValue *visited, const Visitor *visitor)
 {
-    visit<visit_slot_0x40>(visitor, visited + visited_value_at);
+    visit<visit_slot_0x40>(visitor, &visited->value);
 }
 
 extern "C" void bb_leaf_calls_slot_0x58_of_object_at_0x38_of_second_with_qword_at_8(const VisitedPointer *visited,
