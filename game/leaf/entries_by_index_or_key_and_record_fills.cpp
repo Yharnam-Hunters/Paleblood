@@ -71,6 +71,7 @@ struct FloatSource {
     uint8_t unknown_0x0[0x8];
     float amount;
 };
+static_assert(offsetof(FloatSource, amount) == 0x8);
 
 struct FloatTarget {
     uint8_t unknown_0x0[0x10];
@@ -114,11 +115,13 @@ struct FirstSource {
     uint8_t unknown_0x0[0x130];
     uint64_t value;
 };
+static_assert(offsetof(FirstSource, value) == 0x130);
 
 struct SecondSource {
     uint8_t unknown_0x0[0x108];
     uint64_t value;
 };
+static_assert(offsetof(SecondSource, value) == 0x108);
 
 struct TwoSources {
     uint8_t unknown_0x0[0x8];
@@ -145,6 +148,7 @@ static_assert(offsetof(ValuedEntries, entries) == 0x28);
 struct LargeEntry {
     uint8_t unknown_0x0[0x140];
 };
+static_assert(sizeof(LargeEntry) == 0x140);
 
 struct LargeEntries {
     uint8_t unknown_0x0[0x90];
@@ -170,6 +174,7 @@ struct KeyedObject {
     uint64_t unknown_0x0;
     uint64_t key;
 };
+static_assert(offsetof(KeyedObject, key) == 0x8);
 
 struct KeyedObjects {
     uint8_t unknown_0x0[0x18];
@@ -226,6 +231,7 @@ struct BlockOwnerHolder {
     uint8_t unknown_0x0[0x8];
     const BlockOwner *owner;
 };
+static_assert(offsetof(BlockOwnerHolder, owner) == 0x8);
 
 }  // namespace
 
@@ -251,6 +257,7 @@ extern "C" void bb_leaf_clears_four_qwords_then_stores_second_twice_and_third(Fo
     record->first = 0;
     record->third = value;
     record->second = value;
+    // The count goes in the low dword of the fourth qword, leaving its high dword cleared.
     std::memcpy(&record->fourth, &count, sizeof count);
 }
 
