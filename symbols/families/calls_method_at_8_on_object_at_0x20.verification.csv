@@ -1,0 +1,4 @@
+function,cases,option,total,passed,failed,quarantined,source,date
+leaf_calls_method_at_8_on_object_at_0x20_018bdf70,edge,,6,6,0,0,edaa6b43ffb6d928,2026-12-24
+leaf_calls_method_at_8_on_object_at_0x20_02262be0,edge,,6,6,0,0,edaa6b43ffb6d928,2026-12-24
+leaf_calls_method_at_8_on_object_at_0x20_022a7cd0,edge,,6,6,0,0,edaa6b43ffb6d928,2026-12-24
