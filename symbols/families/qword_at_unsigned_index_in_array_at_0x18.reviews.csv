@@ -1,0 +1,3 @@
+address,name,date,reviewer,verdict,notes
+0x025cd8f0,leaf_qword_at_unsigned_index_in_array_at_0x18_025cd8f0,2026-12-24,independent AI review session,approved,"batch 42 re-check: byte-exact; verify 0 failures, all mutants killed (source c2539082e8b2485c); readable"
+0x027790b0,leaf_qword_at_unsigned_index_in_array_at_0x18_027790b0,2026-12-24,independent AI review session,approved,"batch 42 re-check: byte-exact; verify 0 failures, all mutants killed (source c2539082e8b2485c); readable"
