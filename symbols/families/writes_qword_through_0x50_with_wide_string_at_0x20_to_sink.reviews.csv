@@ -1,0 +1,6 @@
+address,name,date,reviewer,verdict,notes
+0x01ad4780,leaf_writes_qword_through_0x50_with_wide_string_at_0x20_to_sink_01ad4780,2026-12-24,independent AI review session,approved,"batch 45: byte-exact; verify 0 failures, all mutants killed (source edaa6b43ffb6d928); readable"
+0x01ad4860,leaf_writes_qword_through_0x50_with_wide_string_at_0x20_to_sink_01ad4860,2026-12-24,independent AI review session,approved,"batch 45: byte-exact; verify 0 failures, all mutants killed (source edaa6b43ffb6d928); readable"
+0x02db65b0,leaf_writes_qword_through_0x50_with_wide_string_at_0x20_to_sink_02db65b0,2026-12-24,independent AI review session,approved,"batch 45: byte-exact; verify 0 failures, all mutants killed (source edaa6b43ffb6d928); readable"
+0x02db6c50,leaf_writes_qword_through_0x50_with_wide_string_at_0x20_to_sink_02db6c50,2026-12-24,independent AI review session,approved,"batch 45: byte-exact; verify 0 failures, all mutants killed (source edaa6b43ffb6d928); readable"
+0x02dd05d0,leaf_writes_qword_through_0x50_with_wide_string_at_0x20_to_sink_02dd05d0,2026-12-24,independent AI review session,approved,"batch 45: byte-exact; verify 0 failures, all mutants killed (source edaa6b43ffb6d928); readable"
