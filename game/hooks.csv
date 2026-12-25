@@ -2,6 +2,8 @@ address,replacement,system,returns
 0x00819040,bb_engine_hk_array_reserve_00819040,engine,i32
 0x00819100,bb_engine_hk_array_reserve_more_00819100,engine,void
 0x01088550,bb_frame_timing_time_of_day_ticks,frame_timing,i64
+0x01245560,bb_engine_bump_allocator_allocate_01245560,engine,i64
+0x01248060,bb_engine_crc64_update_01248060,engine,void
 0x01314320,bb_engine_entry_manager_resolve,engine,i64
 0x0132c590,bb_engine_release_owner_storage,engine,void
 0x0132c6c0,bb_engine_resize_owner_storage,engine,void
@@ -349,6 +351,7 @@ address,replacement,system,returns
 0x01b3bc90,bb_engine_array64_push_back_01b3bc90,engine,void
 0x01b91b30,bb_engine_list64_push_back_01b91b30,engine,void
 0x01bd2650,bb_engine_tree_free_subtree_01bd2650,engine,void
+0x01bf8030,bb_engine_pair_filter_allows_01bf8030,engine,i8
 0x01c0c2b0,bb_physics_instance_construct_01c0c2b0,physics,void
 0x01c15110,bb_engine_array32_push_back_01c15110,engine,void
 0x01c42780,bb_engine_array64_reserve_01c42780,engine,void
@@ -496,6 +499,7 @@ address,replacement,system,returns
 0x02232a60,bb_ai_draw_layer_color_02232a60,ai,vec
 0x0223b420,bb_engine_array64_push_back_0223b420,engine,void
 0x0223f000,bb_engine_list64_push_back_0223f000,engine,void
+0x02240270,bb_engine_tracked_slot_value_set_02240270,engine,void
 0x02255a70,bb_engine_array64_push_back_02255a70,engine,void
 0x02255b50,bb_engine_array64_reserve_02255b50,engine,void
 0x02265170,bb_frame_timing_pass_on_in_local_mode_02265170,frame_timing,i8
@@ -906,6 +910,8 @@ address,replacement,system,returns
 0x02571d60,bb_render_prepare_swap_chain_resource_info,render,i32
 0x02572290,bb_render_clear_swap_chain_cached_record,render,void
 0x025b2fb0,bb_render_swap_chain_present,render,void
+0x025c41a0,bb_engine_handler_list_notify_in_reverse_025c41a0,engine,void
+0x025c4200,bb_engine_handler_list_any_answers_025c4200,engine,i8
 0x025c4550,bb_engine_array64_push_back_025c4550,engine,void
 0x025c4630,bb_engine_array64_reserve_025c4630,engine,void
 0x025c7e80,bb_engine_array64_reserve_025c7e80,engine,void
