@@ -1,0 +1,8 @@
+address,name,date,reviewer,verdict,notes
+0x016a2750,leaf_returns_vector_at_0x10_016a2750,2026-12-24,independent AI review session,approved,"batch 35: byte-exact, edge cases pass, every mutant killed; C++ in game/leaf/copies_tests_and_indexed_reads.cpp"
+0x016a28a0,leaf_returns_vector_at_0x10_016a28a0,2026-12-24,independent AI review session,approved,"batch 35: byte-exact, edge cases pass, every mutant killed; C++ in game/leaf/copies_tests_and_indexed_reads.cpp"
+0x02c80480,leaf_returns_vector_at_0x10_02c80480,2026-12-24,independent AI review session,approved,"batch 35: byte-exact, edge cases pass, every mutant killed; C++ in game/leaf/copies_tests_and_indexed_reads.cpp"
+0x02c89310,leaf_returns_vector_at_0x10_02c89310,2026-12-24,independent AI review session,approved,"batch 35: byte-exact, edge cases pass, every mutant killed; C++ in game/leaf/copies_tests_and_indexed_reads.cpp"
+0x02c89330,leaf_returns_vector_at_0x10_02c89330,2026-12-24,independent AI review session,approved,"batch 35: byte-exact, edge cases pass, every mutant killed; C++ in game/leaf/copies_tests_and_indexed_reads.cpp"
+0x02f050e0,leaf_returns_vector_at_0x10_02f050e0,2026-12-24,independent AI review session,approved,"batch 35: byte-exact, edge cases pass, every mutant killed; C++ in game/leaf/copies_tests_and_indexed_reads.cpp"
+0x02f05100,leaf_returns_vector_at_0x10_02f05100,2026-12-24,independent AI review session,approved,"batch 35: byte-exact, edge cases pass, every mutant killed; C++ in game/leaf/copies_tests_and_indexed_reads.cpp"
