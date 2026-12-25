@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Copies of the engine's vector arrays that may sit off their 16-byte alignment (Havok arrays of
-// vectors in loaded resources are only 8-byte aligned at times), as the original copies them: one
-// vector at a time, in order, with unaligned moves.
+// Copies of the engine's vector arrays as the original copies them: one vector at a time, in
+// order, with unaligned moves, so an array off its 16-byte alignment is copied without a fault.
 #pragma once
 
 #include <immintrin.h>
