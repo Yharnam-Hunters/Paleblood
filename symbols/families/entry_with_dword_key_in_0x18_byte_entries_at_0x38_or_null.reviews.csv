@@ -1,0 +1,3 @@
+address,name,date,reviewer,verdict,notes
+0x010e72d0,leaf_entry_with_dword_key_in_0x18_byte_entries_at_0x38_or_null_010e72d0,2026-12-24,independent AI review session,approved,"batch 46: byte-exact; verify 0 failures, all mutants killed (source db33632a848d3546); readable"
+0x010e7300,leaf_entry_with_dword_key_in_0x18_byte_entries_at_0x38_or_null_010e7300,2026-12-24,independent AI review session,approved,"batch 46: byte-exact; verify 0 failures, all mutants killed (source db33632a848d3546); readable"
