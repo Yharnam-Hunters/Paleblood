@@ -5324,6 +5324,70 @@ MATCHING_TEMPLATES['copies_two_dwords_from_second_to_first'] = _batch_32_templat
     'void {symbol}(struct two_dwords *destination, const struct two_dwords *source)\n{{\n'
     '    destination->first = source->first;\n    destination->second = source->second;\n}}\n')
 
+# Batch 43: record copies, low-bit fields, compares and tests of fields, guarded reads through a held pointer.
+
+for _at in (0x14, 0x20, 0x40):
+    MATCHING_TEMPLATES[f'copies_qword_and_dword_of_second_to_0x{_at:x}'] = _qword_dword_copy_template(_at)
+
+MATCHING_TEMPLATES['stores_low_two_bits_at_bit_0_of_first_dword'] = _field_bits_template(0, 2)
+MATCHING_TEMPLATES['stores_low_three_bits_at_bit_0_of_first_dword'] = _field_bits_template(0, 3)
+
+MATCHING_TEMPLATES['stores_upper_half_mask_qword'] = _batch_32_template(
+    '// Store the mask of the upper 32 bits of a qword.',
+    '\n#define UPPER_HALF_MASK 0xffffffff00000000ull\n',
+    'void {symbol}(uint64_t *mask)\n{{\n    *mask = UPPER_HALF_MASK;\n}}\n')
+
+MATCHING_TEMPLATES['dword_at_0x98_below_dword_at_0x88'] = _batch_32_template(
+    '// Whether the count at 0x98 is still below the limit at 0x88.',
+    '\nstruct counted {\n    uint8_t unknown_0x0[0x88];\n    uint32_t limit;\n    uint8_t unknown_0x8c[0xc];\n    uint32_t count;\n};\n',
+    'bool {symbol}(const struct counted *object)\n{{\n    return object->count < object->limit;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['dword_at_0x124_is_one'] = _batch_32_template(
+    '// Whether the dword at 0x124 is one.',
+    '\nstruct state_at_0x124 {\n    uint8_t unknown_0x0[0x124];\n    int32_t state;\n};\n',
+    'bool {symbol}(const struct state_at_0x124 *object)\n{{\n    return object->state == 1;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['pointer_at_0x18_set_as_dword'] = _batch_32_template(
+    '// One when the pointer at 0x18 is set, as a dword.',
+    '\nstruct link_at_0x18 {\n    uint8_t unknown_0x0[0x18];\n    const void *link;\n};\n',
+    'uint32_t {symbol}(const struct link_at_0x18 *object)\n{{\n    return object->link != 0;\n}}\n')
+
+MATCHING_TEMPLATES['sets_byte_at_0xc_returning_whether_it_was_set'] = _batch_32_template(
+    '// Set the byte at 0xc once: true when it was already set.',
+    '\nstruct once {\n    uint8_t unknown_0x0[0xc];\n    bool done;\n};\n',
+    'bool {symbol}(struct once *object)\n{{\n    if (object->done)\n        return true;\n    object->done = true;\n'
+    '    return false;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['signed_dword_at_0x24_when_byte_at_0x20_set_else_zero'] = _batch_32_template(
+    '// The dword at 0x24, sign-extended, while the byte at 0x20 is set; else zero.',
+    '\nstruct optional_dword {\n    uint8_t unknown_0x0[0x20];\n    bool present;\n    uint8_t unknown_0x21[0x3];\n    int32_t value;\n};\n',
+    'int64_t {symbol}(const struct optional_dword *object)\n{{\n    return object->present ? object->value : 0;\n}}\n',
+    booleans=True)
+
+MATCHING_TEMPLATES['qword_at_0x60_when_pointer_at_0x40_set_else_zero'] = _batch_32_template(
+    '// The qword at 0x60 while the pointer at 0x40 is set; else zero.',
+    '\nstruct optional_qword {\n    uint8_t unknown_0x0[0x40];\n    const void *present;\n    uint8_t unknown_0x48[0x18];\n'
+    '    uint64_t value;\n};\n',
+    'uint64_t {symbol}(const struct optional_qword *object)\n{{\n    return object->present ? object->value : 0;\n}}\n')
+
+
+def _guarded_field_template(holder_at, field_at, field_type, missing):
+    padding = f'    uint8_t unknown_0x0[0x{holder_at:x}];\n' if holder_at else ''
+    field_padding = f'    uint8_t unknown_0x0[0x{field_at:x}];\n' if field_at else ''
+    return _batch_32_template(
+        f'// The {field_type} at 0x{field_at:x} of the object at 0x{holder_at:x}, or {missing} without one.',
+        f'\nstruct guarded_target {{\n{field_padding}    {field_type} value;\n}};\n\n'
+        f'struct guarded_holder {{\n{padding}    const struct guarded_target *target;\n}};\n',
+        f'{field_type} {{symbol}}(const struct guarded_holder *holder)\n{{{{\n'
+        f'    return holder->target ? holder->target->value : {missing};\n}}}}\n')
+
+
+MATCHING_TEMPLATES['dword_at_0x28_of_object_at_0x28_or_zero'] = _guarded_field_template(0x28, 0x28, 'uint32_t', '0')
+MATCHING_TEMPLATES['qword_at_8_of_object_at_0x70_or_zero'] = _guarded_field_template(0x70, 0x8, 'uint64_t', '0')
+MATCHING_TEMPLATES['qword_at_8_of_object_at_8_or_zero'] = _guarded_field_template(0x8, 0x8, 'uint64_t', '0')
+MATCHING_TEMPLATES['dword_at_0xc_of_object_at_0_or_minus_one'] = _guarded_field_template(0, 0xc, 'int32_t', '-1')
+MATCHING_TEMPLATES['dword_at_8_of_object_at_0_or_minus_one'] = _guarded_field_template(0, 0x8, 'int32_t', '-1')
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
