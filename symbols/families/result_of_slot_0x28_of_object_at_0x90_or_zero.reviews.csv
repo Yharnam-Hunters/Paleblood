@@ -1,0 +1,3 @@
+address,name,date,reviewer,verdict,notes
+0x02a1d510,leaf_result_of_slot_0x28_of_object_at_0x90_or_zero_02a1d510,2026-12-24,independent AI review session,approved,"batch 40: byte-exact; verify 0 failures, all mutants killed (source 140fb2def4781afd); readable"
+0x02a25060,leaf_result_of_slot_0x28_of_object_at_0x90_or_zero_02a25060,2026-12-24,independent AI review session,approved,"batch 40: byte-exact; verify 0 failures, all mutants killed (source 140fb2def4781afd); readable"
