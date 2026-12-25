@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Engine: a virtual test (the vtable slot at 0x05787720) of
+// Engine: a virtual test (the vtable slot at 0x05787718) of
 // whether two items may interact. Each item carries a filter word: its low six bits are a
 // layer, bits 6 and 7 a group. The filter object holds one 64-bit mask per layer; what the items,
 // the layers and the groups are is not established, so they are named after what the code does.

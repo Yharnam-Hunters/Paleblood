@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Engine: the running CRC-64 the engine keeps over byte runs. The table at 0x05521f40 is the
 // reflected ECMA-182 one (entry 128 is the reflected polynomial 0xc96c5795d7870f42); the update
-// applies no initial or final xor, so a caller chains several runs into one value.
+// applies no initial or final xor (its callers clear the CRC to
+// zero before each run).
 #include <cstddef>
 #include <cstdint>
 

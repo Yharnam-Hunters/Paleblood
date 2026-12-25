@@ -73,6 +73,15 @@ def any_owner_moves_end(cid, new_end_index):
     return c
 
 
+def any_owner_moves_begin(cid):
+    """Handler 0 is the owner itself: when asked it moves the begin to list[1] (read only once by
+    the original, so the walk goes on to handler 1 regardless) and answers 0; handler 1 answers 1."""
+    c = any_owner_moves_end(cid, 2)
+    stub = c['stubs'][0]
+    stub['writes'] = [{'arg': 0, 'offset': BEGIN, 'pointer': 'list+0x10'}]
+    return c
+
+
 def notify_case(cid, count, first='buf:first', second=0x1234567890abcdef, move=None):
     c = base('notify', cid, count)
     c['buffers']['first'] = {'size': 0x10, 'bytes': '46' * 0x10}
@@ -99,6 +108,7 @@ def cases(mode):
         out.append(any_case('junk_above_byte_true', [0xffffff00, 0xabcdef01]))
         out.append(any_owner_moves_end('end_moves_past_second', 2))
         out.append(any_owner_moves_end('end_moves_onto_second', 1))
+        out.append(any_owner_moves_begin('begin_moves_past_end'))
     else:
         for n in range(0, 6):
             out.append(notify_case(f'notify_{n}', n))

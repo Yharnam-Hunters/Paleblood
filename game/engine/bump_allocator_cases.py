@@ -76,6 +76,9 @@ def cases():
     out.append(case('alignment_0x1000', 0x40, 0x1000, cursor=0x10, end=0x200, block_size=0x2000))
     out.append(case('cursor_past_end', 0x10, 8, cursor=0x100, end=0x80))
     out.append(case('large_size', 0x100000000, 8, cursor=0x10, end=0x200, min_block=0x100, answer=0))
+    # Sizes with the top bit set: the room is compared unsigned, so they never fit.
+    out.append(case('size_top_bit', 0x8000000000000000, 8, cursor=0x10, end=0x200, answer=0))
+    out.append(case('size_all_ones', 0xffffffffffffffff, 8, cursor=0x10, end=0x200, answer=0))
     # 64-bit room 0x1_0000_0100 reads 0x100: too small, a new block is taken.
     out.append(absolute_range('room_cut_to_32_bits_small', 0x200, 0x1000, 0x1_0000_1100))
     # 64-bit room 0x8000_0010 reads negative: no room, a new block is taken.
