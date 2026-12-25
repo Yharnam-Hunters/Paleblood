@@ -2202,6 +2202,11 @@ render_update_model_wind,edge,60,120,120,0,0,4d23637bf11c299c,2026-11-10
 render_update_model_wind,edge,uncapped,120,120,0,0,4d23637bf11c299c,2026-11-10
 render_update_vs_shader,edge,,199,199,0,0,7db46237e67ccfae,2026-11-13
 render_wait_register,edge,,442,442,0,0,6573ac11f48a18ec,2026-11-14
+save_data_load_step_load_options_01dc5500,edge,,28,28,0,0,e10276472d86c11d,2026-12-22
+save_data_load_step_load_slot_01dc52f0,edge,,12,12,0,0,e10276472d86c11d,2026-12-22
+save_data_load_step_next_slot_01dc54d0,edge,,7,7,0,0,e10276472d86c11d,2026-12-22
+save_data_load_step_select_storage_01dc51d0,edge,,11,11,0,0,e10276472d86c11d,2026-12-22
+save_data_load_step_wait_storage_01dc52a0,edge,,5,5,0,0,e10276472d86c11d,2026-12-22
 trophy_step_begin_024204c0,recorded,,4,4,0,0,b7597e19b9b75927,2026-12-22
 trophy_step_begin_024204c0,edge,,5,5,0,0,b7597e19b9b75927,2026-12-22
 trophy_step_create_context_024204f0,recorded,,4,4,0,0,b7597e19b9b75927,2026-12-22
