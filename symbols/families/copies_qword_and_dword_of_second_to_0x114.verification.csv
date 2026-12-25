@@ -1,3 +1,3 @@
 function,cases,option,total,passed,failed,quarantined,source,date
-leaf_copies_qword_and_dword_of_second_to_0x114_02c10780,edge,,2,2,0,0,697b16e13675187c,2026-12-24
-leaf_copies_qword_and_dword_of_second_to_0x114_02c124f0,edge,,2,2,0,0,697b16e13675187c,2026-12-24
+leaf_copies_qword_and_dword_of_second_to_0x114_02c10780,edge,,3,3,0,0,697b16e13675187c,2026-12-24
+leaf_copies_qword_and_dword_of_second_to_0x114_02c124f0,edge,,3,3,0,0,697b16e13675187c,2026-12-24
