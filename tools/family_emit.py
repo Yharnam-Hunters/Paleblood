@@ -5574,6 +5574,137 @@ MATCHING_TEMPLATES['calls_method_at_8_on_object_at_0x20'] = {
                '    (binding->target->*binding->method)();\n}}\n'),
 }
 
+# Batch 46: a compare, record fills, guarded reads through held objects, entries of arrays by index or key,
+# a fill loop, float flags.
+
+MATCHING_TEMPLATES['low_dword_of_second_at_most_dword_at_0xc'] = _batch_32_template(
+    '// Whether the value (its low 32 bits, signed) is at most the limit at 0xc.',
+    '\nstruct signed_limit {\n    uint8_t unknown_0x0[0xc];\n    int32_t limit;\n};\n',
+    'bool {symbol}(const struct signed_limit *object, int64_t value)\n{{\n    return (int32_t)value <= object->limit;\n}}\n',
+    booleans=True)
+
+MATCHING_TEMPLATES['clears_record_with_minimums_at_0xc_and_0x18'] = _batch_32_template(
+    '// Clear the record, its two lowest-so-far values set to the smallest int32 and int64.',
+    '\n#define SMALLEST_INT32 (-0x7fffffff - 1)\n#define SMALLEST_INT64 (-0x7fffffffffffffffLL - 1)\n\n'
+    'struct minimum_record {\n    uint64_t first;\n    uint32_t second;\n    int32_t lowest;\n    uint64_t third;\n'
+    '    int64_t lowest_wide;\n};\n',
+    'void {symbol}(struct minimum_record *record)\n{{\n    record->first = 0;\n    record->second = 0;\n'
+    '    record->lowest = SMALLEST_INT32;\n    record->third = 0;\n    record->lowest_wide = SMALLEST_INT64;\n}}\n')
+
+MATCHING_TEMPLATES['clears_four_qwords_then_stores_second_twice_and_third'] = _batch_32_template(
+    '// Clear the four qwords, then store the value in the second and third and the count in the fourth.',
+    '\nstruct four_qwords {\n    uint64_t first;\n    uint64_t second;\n    uint64_t third;\n    union {\n'
+    '        uint64_t whole;\n        uint32_t count;\n    } fourth;\n};\n',
+    'void {symbol}(struct four_qwords *record, uint64_t value, uint32_t count)\n{{\n    record->fourth.whole = 0;\n'
+    '    record->third = 0;\n    record->second = 0;\n    record->first = 0;\n    record->third = value;\n'
+    '    record->second = value;\n    record->fourth.count = count;\n}}\n')
+
+MATCHING_TEMPLATES['stores_float_at_0x14_and_source_float_at_0x20_resetting_unless_positive'] = _batch_32_template(
+    '// Store the value and the source\'s amount; an amount that is not positive also resets the start and the amount.',
+    '\nstruct float_source {\n    uint8_t unknown_0x0[0x8];\n    float amount;\n};\n\n'
+    'struct float_target {\n    uint8_t unknown_0x0[0x10];\n    float start;\n    float value;\n    uint8_t unknown_0x18[0x8];\n'
+    '    float amount;\n};\n',
+    'void {symbol}(struct float_target *target, float value, const struct float_source *source)\n{{\n'
+    '    target->value = value;\n    float amount = source->amount;\n    target->amount = amount;\n'
+    '    if (amount <= 0.0f) {{\n        target->start = value;\n        target->amount = 0;\n    }}\n}}\n')
+
+MATCHING_TEMPLATES['qword_at_0x130_of_object_at_8_else_0x108_of_object_at_0x10'] = _batch_32_template(
+    '// The first object\'s value when there is one, else the second\'s, else zero.',
+    '\nstruct first_source {\n    uint8_t unknown_0x0[0x130];\n    uint64_t value;\n};\n\n'
+    'struct second_source {\n    uint8_t unknown_0x0[0x108];\n    uint64_t value;\n};\n\n'
+    'struct two_sources {\n    uint8_t unknown_0x0[0x8];\n    const struct first_source *first;\n'
+    '    const struct second_source *second;\n};\n',
+    'uint64_t {symbol}(const struct two_sources *sources)\n{{\n    if (sources->first)\n        return sources->first->value;\n'
+    '    if (sources->second)\n        return sources->second->value;\n    return 0;\n}}\n')
+
+MATCHING_TEMPLATES['stores_byte_0x13e_and_tests_of_byte_0x13d_and_bit_9_of_word_0x158'] = _batch_32_template(
+    '// Copy the kind, whether the mode is two, and flag bit 9.',
+    '\nenum { wanted_mode = 2, flag_bit = 9 };\n\n'
+    'struct mode_source {\n    uint8_t unknown_0x0[0x13d];\n    uint8_t mode;\n    uint8_t kind;\n'
+    '    uint8_t unknown_0x13f[0x19];\n    uint16_t flags;\n};\n\n'
+    'struct mode_summary {\n    uint32_t kind;\n    bool mode_two;\n    uint8_t flag;\n};\n',
+    'void {symbol}(struct mode_summary *summary, const struct mode_source *source)\n{{\n    summary->kind = source->kind;\n'
+    '    summary->mode_two = source->mode == wanted_mode;\n    summary->flag = (source->flags >> flag_bit) & 1;\n}}\n',
+    booleans=True)
+
+MATCHING_TEMPLATES['qword_at_0xc8_of_entry_in_0xd8_byte_array_at_0x28_or_zero'] = _batch_32_template(
+    '// The value of entry INDEX when the index is in range, else zero.',
+    '\nstruct valued_entry {\n    uint8_t unknown_0x0[0xc8];\n    uint64_t value;\n    uint8_t unknown_0xd0[0x8];\n};\n\n'
+    'struct valued_entries {\n    uint8_t unknown_0x0[0x20];\n    int32_t count;\n    uint32_t unknown_0x24;\n'
+    '    const struct valued_entry *entries;\n};\n',
+    'uint64_t {symbol}(const struct valued_entries *array, int32_t index)\n{{\n    if (index < 0)\n        return 0;\n'
+    '    if (index >= array->count)\n        return 0;\n    return array->entries[index].value;\n}}\n')
+
+MATCHING_TEMPLATES['address_of_entry_in_0x140_byte_array_at_0x90_or_null'] = _batch_32_template(
+    '// Entry INDEX when the index is in range, else null.',
+    '\nstruct large_entry {\n    uint8_t unknown_0x0[0x140];\n};\n\n'
+    'struct large_entries {\n    uint8_t unknown_0x0[0x90];\n    struct large_entry *entries;\n    int32_t count;\n};\n',
+    'struct large_entry *{symbol}(struct large_entries *array, int32_t index)\n{{\n    if (index < 0)\n        return 0;\n'
+    '    if (index >= array->count)\n        return 0;\n    return &array->entries[index];\n}}\n')
+
+MATCHING_TEMPLATES['fills_12_byte_entries_with_minus_one_and_two_zeros'] = _batch_32_template(
+    '// Reset COUNT entries: no identifier, nothing in either field.',
+    '\nenum { no_identifier = -1 };\n\nstruct identified_entry {\n    int32_t identifier;\n    int32_t first;\n'
+    '    int32_t second;\n};\n',
+    'void {symbol}(void *unused, struct identified_entry *entries, uint32_t count)\n{{\n'
+    '    for (uint32_t index = 0; index < count; ++index) {{\n        entries[index].identifier = no_identifier;\n'
+    '        entries[index].first = 0;\n        entries[index].second = 0;\n    }}\n}}\n')
+
+MATCHING_TEMPLATES['flags_of_floats_at_8_and_0xc_or_0xc_when_unequal'] = _batch_32_template(
+    '// Unequal values: both flags; equal ones: the nonzero flag when they are not zero.',
+    '\nenum { unequal_flags = 0xc, nonzero_shift = 2 };\n\nstruct float_pair {\n    uint8_t unknown_0x0[0x8];\n'
+    '    float first;\n    float second;\n};\n',
+    'uint32_t {symbol}(const struct float_pair *pair)\n{{\n    if (pair->first == pair->second)\n'
+    '        return (pair->first != 0.0f) << nonzero_shift;\n    return unequal_flags;\n}}\n')
+
+MATCHING_TEMPLATES['count_at_0xa8_positive_clearing_first_and_giving_count'] = _batch_32_template(
+    '// With a positive count: clear the first output (it may be the object), give the count, succeed.',
+    '\nstruct counted_object {\n    uint8_t unknown_0x0[0xa8];\n    int32_t count;\n};\n',
+    'bool {symbol}(const struct counted_object *object, void *first, int64_t *count)\n{{\n    if (object->count <= 0)\n'
+    '        return false;\n    __builtin_memset(first, 0, sizeof(uint64_t));\n    if (count)\n        *count = object->count;\n'
+    '    return true;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['entry_with_dword_key_in_0x18_byte_entries_at_0x38_or_null'] = _batch_32_template(
+    '// The first entry with the key, or null.',
+    '\nstruct keyed_entry {\n    int32_t key;\n    uint8_t unknown_0x4[0x14];\n};\n\n'
+    'struct keyed_entries {\n    uint8_t unknown_0x0[0x38];\n    struct keyed_entry *begin;\n    struct keyed_entry *end;\n};\n',
+    'struct keyed_entry *{symbol}(struct keyed_entries *entries, int32_t key)\n{{\n    struct keyed_entry *entry = entries->begin;\n'
+    '    while (entry != entries->end)\n        if ((entry++)->key == key)\n            return entry - 1;\n    return 0;\n}}\n')
+
+MATCHING_TEMPLATES['entry_with_qword_at_8_matching_in_pointers_at_0x18_or_null'] = _batch_32_template(
+    '// The first entry whose key matches, or null.',
+    '\nstruct keyed_object {\n    uint64_t unknown_0x0;\n    uint64_t key;\n};\n\n'
+    'struct keyed_objects {\n    uint8_t unknown_0x0[0x18];\n    struct keyed_object **begin;\n    struct keyed_object **end;\n};\n',
+    'struct keyed_object *{symbol}(struct keyed_objects *objects, uint64_t key)\n{{\n'
+    '    struct keyed_object **entry = objects->begin;\n    for (;;) {{\n        if (entry == objects->end)\n            return 0;\n'
+    '        struct keyed_object *object = *entry++;\n        if (object->key == key)\n            return object;\n    }}\n}}\n')
+
+
+def _keyed_array_template(entry_size):
+    """The first of COUNT entries (32-bit index) of ENTRY_SIZE bytes whose first dword is the key."""
+    padding = f'    uint8_t unknown_0x4[0x{entry_size - 4:x}];\n'
+    return _batch_32_template(
+        '// The first of the entries with the key, or null.',
+        '\nstruct keyed_record {\n    int32_t key;\n' + padding + '};\n',
+        'struct keyed_record *{symbol}(void *unused, struct keyed_record *records, uint64_t count, int32_t key)\n{{\n'
+        '    for (uint32_t index = 0; index < count;) {{\n        struct keyed_record *record = &records[index];\n'
+        '        ++index;\n        if (record->key == key)\n            return record;\n    }}\n    return 0;\n}}\n')
+
+
+MATCHING_TEMPLATES['entry_with_dword_key_in_8_byte_array_or_null'] = _keyed_array_template(0x8)
+MATCHING_TEMPLATES['entry_with_dword_key_in_0x18_byte_array_or_null'] = _keyed_array_template(0x18)
+MATCHING_TEMPLATES['entry_with_dword_key_in_0x78_byte_array_or_null'] = _keyed_array_template(0x78)
+
+MATCHING_TEMPLATES['block_at_slot_0x68_of_entry_in_object_at_8'] = _batch_32_template(
+    '// The block an entry\'s slot names.',
+    '\nstruct block {\n    uint8_t unknown_0x0[0x80];\n};\n\n'
+    'struct slotted_entry {\n    uint8_t unknown_0x0[0x68];\n    int32_t slot;\n    uint8_t unknown_0x6c[0x24];\n};\n\n'
+    'struct block_owner {\n    uint8_t unknown_0x0[0x20];\n    const struct slotted_entry *entries;\n'
+    '    uint8_t unknown_0x28[0xb8];\n    struct block *blocks;\n};\n\n'
+    'struct block_owner_holder {\n    uint8_t unknown_0x0[0x8];\n    const struct block_owner *owner;\n};\n',
+    'struct block *{symbol}(const struct block_owner_holder *holder, int32_t index)\n{{\n'
+    '    const struct block_owner *owner = holder->owner;\n    return owner->blocks + owner->entries[index].slot;\n}}\n')
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])

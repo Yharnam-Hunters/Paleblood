@@ -4916,3 +4916,337 @@ MUTANTS.update({
                                             'bb_mutant_calls_method_on_unadjusted_object',
                                             'bb_mutant_calls_method_with_negated_adjustment'],
 })
+
+
+# Batch 46: a compare, record fills, guarded reads through held objects, entries of arrays by index or key,
+# a fill loop, float flags.
+
+import struct as _struct
+
+
+def _floats(*values: float) -> str:
+    return _struct.pack(f'<{len(values)}f', *values).hex()
+
+
+def _dwords(*values: int) -> str:
+    return b''.join((v & 0xffffffff).to_bytes(4, 'little') for v in values).hex()
+
+
+def _qwords(*values: int) -> str:
+    return b''.join((v & (2**64 - 1)).to_bytes(8, 'little') for v in values).hex()
+
+
+def _object_case(address: str, case_id: str, returns: str, size: int, seed: int, fields: dict[int, str]) -> dict:
+    """An object of SIZE distinct bytes with FIELDS (offset: hex bytes) written over them, in rdi."""
+    case = base_case(address, case_id, returns)
+    pattern = bytearray.fromhex(probe_bytes(seed % 200 + 1, min(size, 255)) * (size // 255 + 1))[:size]
+    for offset, data in fields.items():
+        raw = bytes.fromhex(data)
+        pattern[offset:offset + len(raw)] = raw
+    case['buffers'] = {'object': {'size': size, 'bytes': pattern.hex()}}
+    case['args'] = {'rdi': 'buf:object', 'rax': hex(RAX_SEED)}
+    return case
+
+
+LIMITS = (0, 5, -1, -0x80000000, 0x7fffffff)
+LIMIT_VALUES = (5, 4, 6, 0xffffffff00000005, 0x00000001_00000004, 0xffffffff, 0x80000000, 0x7fffffff, 0)
+
+
+def signed_limit_cases(address: str, value: int | None) -> list[dict]:
+    """Each limit against values whose low halves are just below, at and above it, with the upper
+    halves of the register set or clear."""
+    cases = []
+    for i, limit in enumerate(LIMITS):
+        for j, candidate in enumerate(LIMIT_VALUES + ((limit & 0xffffffff) | 0xdead_0000_0000_0000,)):
+            case = _object_case(address, f'limit_{i}_{j}', 'i8', 0x20, 7 + i, {0xc: _dwords(limit)})
+            case['args']['rsi'] = hex(candidate)
+            cases.append(case)
+    return cases
+
+
+def minimum_record_cases(address: str, value: int | None) -> list[dict]:
+    return [_object_case(address, f'probe_{seed}', 'void', 0x28, seed, {}) for seed in (11, 97)]
+
+
+def four_qwords_cases(address: str, value: int | None) -> list[dict]:
+    cases = []
+    for i, (stored, count) in enumerate(((0x1122334455667788, 0xdeadbeef_00000003), (0xffffffffffffffff, 0xffffffff),
+                                         (0, 0x80000000))):
+        case = _object_case(address, f'store_{i}', 'void', 0x28, 17 + i, {})
+        case['args'].update({'rsi': hex(stored), 'rdx': hex(count)})
+        cases.append(case)
+    return cases
+
+
+AMOUNTS = (1.0, 0.0, -0.0, -1.0, float('nan'), 1e-45, -1e-45)
+
+
+def float_target_case(address: str, case_id: str, amount: float, overlap: bool = False) -> dict:
+    """A target of distinct bytes, the value 2.5 in xmm0 and a source with AMOUNT at 8; OVERLAP: the
+    source is the target plus 0xc, so its amount is the value the member stores first."""
+    case = _object_case(address, case_id, 'void', 0x30, 29, {})
+    case['buffers']['source'] = {'size': 0x10, 'bytes': probe_bytes(31, 8) + _floats(amount) + probe_bytes(32, 4)}
+    case['args'].update({'rsi': 'buf:object+0xc' if overlap else 'buf:source',
+                         'xmm0': _floats(2.5, 7.0, 9.0, 11.0)})
+    return case
+
+
+def float_target_cases(address: str, value: int | None) -> list[dict]:
+    return ([float_target_case(address, f'amount_{i}', amount) for i, amount in enumerate(AMOUNTS)]
+            + [float_target_case(address, 'source_inside_target', 0.0, overlap=True)])
+
+
+def two_sources_case(address: str, case_id: str, first: bool, second: bool) -> dict:
+    case = _object_case(address, case_id, 'i64', 0x20, 41, {8: _qwords(0, 0)})
+    case['buffers'].update({'first': {'size': 0x140, 'bytes': (probe_bytes(43) * 6)[:0x280]},
+                            'second': {'size': 0x110, 'bytes': (probe_bytes(47) * 5)[:0x220]}})
+    if first:
+        case['memory'].append({'addr': 'buf:object+0x8', 'pointer': 'first'})
+    if second:
+        case['memory'].append({'addr': 'buf:object+0x10', 'pointer': 'second'})
+    return case
+
+
+def two_sources_cases(address: str, value: int | None) -> list[dict]:
+    return [two_sources_case(address, 'both', True, True), two_sources_case(address, 'first_only', True, False),
+            two_sources_case(address, 'second_only', False, True), two_sources_case(address, 'neither', False, False)]
+
+
+MODE_SOURCES = ((2, 0x81, 0x0200), (3, 0x02, 0xfdff), (0x82, 0x7f, 0xffff), (2, 0x00, 0x0100), (0, 0xff, 0x0000))
+
+
+def mode_summary_case(address: str, case_id: str, mode: int, kind: int, flags: int, overlap: bool = False) -> dict:
+    """A source with MODE at 0x13d, KIND at 0x13e and FLAGS at 0x158, summarised into an 8-byte
+    summary of distinct bytes; OVERLAP: the summary is the source plus 0x13d, so storing the kind
+    overwrites the mode the member reads next."""
+    case = _object_case(address, case_id, 'void', 0x160, 53, {0x13d: f'{mode:02x}{kind:02x}', 0x158: _dwords(flags)[:4]})
+    case['buffers']['summary'] = {'size': 0x8, 'bytes': probe_bytes(59, 8)}
+    case['args'] = {'rdi': 'buf:object+0x13d' if overlap else 'buf:summary', 'rsi': 'buf:object', 'rax': hex(RAX_SEED)}
+    return case
+
+
+def mode_summary_cases(address: str, value: int | None) -> list[dict]:
+    return ([mode_summary_case(address, f'source_{i}', *source) for i, source in enumerate(MODE_SOURCES)]
+            + [mode_summary_case(address, 'summary_inside_source', 0x05, 0x02, 0x0200, overlap=True)])
+
+
+INDEXES = (0, 2, 3, 4, -1, -0x80000000, 0x7fffffff)
+
+
+def indexed_array_case(address: str, case_id: str, count_at: int, array_at: int, entry_size: int, count: int,
+                       index: int, returns: str) -> dict:
+    """An array of four ENTRY_SIZE-byte entries of distinct bytes (the pointer at ARRAY_AT) with COUNT
+    at COUNT_AT, and INDEX (upper half of the register set)."""
+    case = _object_case(address, case_id, returns, 0xa0, 61, {count_at: _dwords(count)})
+    case['buffers']['entries'] = {'size': 4 * entry_size, 'bytes': (probe_bytes(67, 251) * 6)[:8 * entry_size]}
+    case['memory'].append({'addr': f'buf:object+0x{array_at:x}', 'pointer': 'entries'})
+    case['args']['rsi'] = hex(0xabcd_0000_0000_0000 | (index & 0xffffffff))
+    return case
+
+
+def indexed_array_cases(count_at: int, array_at: int, entry_size: int, returns: str):
+    def cases(address: str, value: int | None) -> list[dict]:
+        return [indexed_array_case(address, f'count_{count & 0xffffffff:x}_index_{index & 0xffffffff:x}', count_at, array_at,
+                                   entry_size, count, index, returns)
+                for count in (3, 0, -1) for index in INDEXES if index < 3 or count == 3]
+    return cases
+
+
+def fill_entries_cases(address: str, value: int | None) -> list[dict]:
+    cases = []
+    for count in (0, 1, 3):
+        case = base_case(address, f'count_{count}', 'void')
+        case['buffers'] = {'entries': {'size': 0x30, 'bytes': probe_bytes(71, 0x30)}}
+        case['args'] = {'rdi': '0x1234', 'rsi': 'buf:entries', 'rdx': hex(0xffffffff_00000000 | count), 'rax': hex(RAX_SEED)}
+        cases.append(case)
+    return cases
+
+
+FLOAT_PAIRS = ((1.5, 1.5), (0.0, 0.0), (0.0, -0.0), (-0.0, -0.0), (1.5, 2.5), (float('nan'), float('nan')),
+               (float('nan'), 1.0), (0.0, 1e-45), (-3.0, -3.0))
+
+
+def float_pair_flag_cases(address: str, value: int | None) -> list[dict]:
+    return [_object_case(address, f'pair_{i}', 'i32', 0x18, 73, {8: _floats(first, second)})
+            for i, (first, second) in enumerate(FLOAT_PAIRS)]
+
+
+def counted_object_case(address: str, case_id: str, count: int, with_count: bool, overlap: bool = False) -> dict:
+    """COUNT at 0xa8; the first output a qword of distinct bytes (OVERLAP: the object at 0xa4, which
+    clearing it zeroes the count); the count output another (or null)."""
+    case = _object_case(address, case_id, 'i8', 0xb0, 79, {0xa8: _dwords(count)})
+    case['buffers'].update({'first': {'size': 8, 'bytes': probe_bytes(83, 8)}, 'count': {'size': 8, 'bytes': probe_bytes(89, 8)}})
+    case['args'].update({'rsi': 'buf:object+0xa4' if overlap else 'buf:first', 'rdx': 'buf:count' if with_count else '0x0'})
+    return case
+
+
+def counted_object_cases(address: str, value: int | None) -> list[dict]:
+    return ([counted_object_case(address, f'count_{count & 0xffffffff:x}', count, True) for count in (5, 1, 0, -1, -0x80000000, 0x7fffffff)]
+            + [counted_object_case(address, 'no_count_output', 5, False),
+               counted_object_case(address, 'first_output_over_count', 5, True, overlap=True)])
+
+
+KEYS = (0x11223344, 0x55667788, 0x11223344, -1)
+
+
+def keyed_range_case(address: str, case_id: str, keys: tuple[int, ...], key: int) -> dict:
+    """Entries from 0x38 to 0x40 (0x18 bytes each, distinct bytes) whose first dwords are KEYS; KEY
+    in the second argument (upper half set)."""
+    case = _object_case(address, case_id, 'i64', 0x48, 97, {})
+    data = bytearray.fromhex(probe_bytes(101, 0x18 * 4 + 4))
+    for i, k in enumerate(keys):
+        data[0x18 * i:0x18 * i + 4] = (k & 0xffffffff).to_bytes(4, 'little')
+    case['buffers']['entries'] = {'size': len(data), 'bytes': data.hex()}
+    case['memory'] += [{'addr': 'buf:object+0x38', 'pointer': 'entries'},
+                       {'addr': 'buf:object+0x40', 'pointer': f'entries+0x{0x18 * len(keys):x}'}]
+    case['args']['rsi'] = hex(0x7777_0000_0000_0000 | (key & 0xffffffff))
+    return case
+
+
+def keyed_range_cases(address: str, value: int | None) -> list[dict]:
+    a, b, _, d = KEYS
+    return [keyed_range_case(address, 'first', KEYS, a), keyed_range_case(address, 'second', KEYS, b),
+            keyed_range_case(address, 'last', KEYS, d), keyed_range_case(address, 'absent', KEYS, 0x01020304),
+            keyed_range_case(address, 'empty', (), a), keyed_range_case(address, 'low_half_only', (0x1234_5678,), 0x0000_5678)]
+
+
+def keyed_pointers_case(address: str, case_id: str, keys: tuple[int, ...], key: int) -> dict:
+    """Pointers from 0x18 to 0x20 to objects whose qword at 8 is each of KEYS; KEY in the second argument."""
+    case = _object_case(address, case_id, 'i64', 0x28, 103, {})
+    case['buffers']['pointers'] = {'size': 8 * len(keys) + 8, 'bytes': probe_bytes(107, 8 * len(keys) + 8)}
+    for i, k in enumerate(keys):
+        case['buffers'][f'keyed_{i}'] = {'size': 0x10, 'bytes': probe_bytes(109 + i, 8) + _qwords(k)}
+        case['memory'].append({'addr': f'buf:pointers+0x{8 * i:x}', 'pointer': f'keyed_{i}'})
+    case['memory'] += [{'addr': 'buf:object+0x18', 'pointer': 'pointers'},
+                       {'addr': 'buf:object+0x20', 'pointer': f'pointers+0x{8 * len(keys):x}'}]
+    case['args']['rsi'] = hex(key)
+    return case
+
+
+def keyed_pointers_cases(address: str, value: int | None) -> list[dict]:
+    keys = (0x1111_2222_3333_4444, 0x5555_6666_7777_8888, 0x1111_2222_3333_4444, 0x9999_0000_3333_4444)
+    return [keyed_pointers_case(address, 'first', keys, keys[0]), keyed_pointers_case(address, 'second', keys, keys[1]),
+            keyed_pointers_case(address, 'last', keys, keys[3]), keyed_pointers_case(address, 'absent', keys, 0x42),
+            keyed_pointers_case(address, 'empty', (), keys[0])]
+
+
+def keyed_array_case(address: str, case_id: str, entry_size: int, keys: tuple[int, ...], count: int, key: int) -> dict:
+    """An array (second argument) of entries of ENTRY_SIZE bytes whose first dwords are KEYS; COUNT
+    entries searched for KEY (the fourth argument, upper half set)."""
+    case = base_case(address, case_id, 'i64')
+    data = bytearray.fromhex((probe_bytes(113, 251) * 4)[:2 * entry_size * (len(keys) + 1)])
+    for i, k in enumerate(keys):
+        data[entry_size * i:entry_size * i + 4] = (k & 0xffffffff).to_bytes(4, 'little')
+    case['buffers'] = {'records': {'size': len(data), 'bytes': data.hex()}}
+    case['args'] = {'rdi': '0x5678', 'rsi': 'buf:records', 'rdx': hex(count), 'rcx': hex(0x4444_0000_0000_0000 | (key & 0xffffffff)),
+                    'rax': hex(RAX_SEED)}
+    return case
+
+
+def keyed_array_cases(entry_size: int):
+    def cases(address: str, value: int | None) -> list[dict]:
+        keys = (0x0a0b0c0d, -2, 0x0a0b0c0d, 0x7f000001)
+        return [keyed_array_case(address, 'first', entry_size, keys, 4, keys[0]),
+                keyed_array_case(address, 'second', entry_size, keys, 4, keys[1]),
+                keyed_array_case(address, 'last', entry_size, keys, 4, keys[3]),
+                keyed_array_case(address, 'beyond_count', entry_size, keys, 3, keys[3]),
+                keyed_array_case(address, 'absent', entry_size, keys, 4, 0x0a0b0c0e),
+                keyed_array_case(address, 'low_byte_only', entry_size, keys, 4, 0x7f00000d),
+                keyed_array_case(address, 'none', entry_size, keys, 0, keys[0])]
+    return cases
+
+
+def slotted_block_case(address: str, case_id: str, index: int, slot: int) -> dict:
+    """An owner (the pointer at 8) whose entries (0x20, pointing one entry into a buffer of three)
+    hold SLOT at 0x68 of entry INDEX and whose blocks pointer (0xe0) points into a probe buffer."""
+    case = _object_case(address, case_id, 'i64', 0x10, 127, {})
+    entries = bytearray.fromhex((probe_bytes(131, 251) * 3)[:2 * 3 * 0x90])
+    at = 0x90 * (index + 1) + 0x68
+    entries[at:at + 4] = (slot & 0xffffffff).to_bytes(4, 'little')
+    case['buffers'].update({'owner': {'size': 0xe8, 'bytes': (probe_bytes(137) * 4)[:0x1d0]},
+                            'entries': {'size': 3 * 0x90, 'bytes': entries.hex()},
+                            'blocks': {'size': 0x400, 'bytes': ''}})
+    case['buffers']['blocks'] = {'size': 0x400}
+    case['memory'] += [{'addr': 'buf:object+0x8', 'pointer': 'owner'}, {'addr': 'buf:owner+0x20', 'pointer': 'entries+0x90'},
+                       {'addr': 'buf:owner+0xe0', 'pointer': 'blocks+0x200'}]
+    case['args']['rsi'] = hex(0xfeed_0000_0000_0000 | (index & 0xffffffff))
+    return case
+
+
+def slotted_block_cases(address: str, value: int | None) -> list[dict]:
+    return [slotted_block_case(address, f'index_{index & 0xff:x}_slot_{slot & 0xff:x}', index, slot)
+            for index in (0, 1, -1) for slot in (0, 3, -2)]
+
+
+CASES.update({
+    'low_dword_of_second_at_most_dword_at_0xc': signed_limit_cases,
+    'clears_record_with_minimums_at_0xc_and_0x18': minimum_record_cases,
+    'clears_four_qwords_then_stores_second_twice_and_third': four_qwords_cases,
+    'stores_float_at_0x14_and_source_float_at_0x20_resetting_unless_positive': float_target_cases,
+    'qword_at_0x130_of_object_at_8_else_0x108_of_object_at_0x10': two_sources_cases,
+    'stores_byte_0x13e_and_tests_of_byte_0x13d_and_bit_9_of_word_0x158': mode_summary_cases,
+    'qword_at_0xc8_of_entry_in_0xd8_byte_array_at_0x28_or_zero': indexed_array_cases(0x20, 0x28, 0xd8, 'i64'),
+    'address_of_entry_in_0x140_byte_array_at_0x90_or_null': indexed_array_cases(0x98, 0x90, 0x140, 'i64'),
+    'fills_12_byte_entries_with_minus_one_and_two_zeros': fill_entries_cases,
+    'flags_of_floats_at_8_and_0xc_or_0xc_when_unequal': float_pair_flag_cases,
+    'count_at_0xa8_positive_clearing_first_and_giving_count': counted_object_cases,
+    'entry_with_dword_key_in_0x18_byte_entries_at_0x38_or_null': keyed_range_cases,
+    'entry_with_qword_at_8_matching_in_pointers_at_0x18_or_null': keyed_pointers_cases,
+    'entry_with_dword_key_in_8_byte_array_or_null': keyed_array_cases(0x8),
+    'entry_with_dword_key_in_0x18_byte_array_or_null': keyed_array_cases(0x18),
+    'entry_with_dword_key_in_0x78_byte_array_or_null': keyed_array_cases(0x78),
+    'block_at_slot_0x68_of_entry_in_object_at_8': slotted_block_cases,
+})
+
+
+def _keyed_array_mutants(size: str) -> list[str]:
+    return [f'bb_mutant_last_entry_with_dword_key_in_{size}_byte_array', f'bb_mutant_entry_with_byte_key_in_{size}_byte_array',
+            f'bb_mutant_entry_with_dword_key_in_{size}_byte_array_past_count']
+
+
+MUTANTS.update({
+    'low_dword_of_second_at_most_dword_at_0xc': ['bb_mutant_returns_zero', 'bb_mutant_qword_second_at_most_dword_at_0xc',
+                                                 'bb_mutant_low_dword_of_second_at_most_dword_at_0xc_unsigned',
+                                                 'bb_mutant_low_dword_of_second_below_dword_at_0xc'],
+    'clears_record_with_minimums_at_0xc_and_0x18': ['bb_mutant_does_nothing', 'bb_mutant_clears_record_with_maximums_at_0xc_and_0x18',
+                                                    'bb_mutant_clears_record_with_minimums_keeping_0x10',
+                                                    'bb_mutant_clears_record_with_minimum_dword_only'],
+    'clears_four_qwords_then_stores_second_twice_and_third': ['bb_mutant_does_nothing', 'bb_mutant_stores_second_twice_and_whole_third',
+                                                              'bb_mutant_clears_three_qwords_then_stores_second_twice_and_third',
+                                                              'bb_mutant_clears_four_qwords_then_stores_second_once_and_third'],
+    'stores_float_at_0x14_and_source_float_at_0x20_resetting_unless_positive': [
+        'bb_mutant_does_nothing', 'bb_mutant_stores_float_resetting_when_negative', 'bb_mutant_stores_float_resetting_unless_above_zero',
+        'bb_mutant_stores_float_reading_amount_first', 'bb_mutant_stores_float_resetting_start_only'],
+    'qword_at_0x130_of_object_at_8_else_0x108_of_object_at_0x10': [
+        'bb_mutant_returns_zero', 'bb_mutant_qword_at_0x108_of_object_at_0x10_else_0x130_of_object_at_8',
+        'bb_mutant_qword_at_0x128_of_object_at_8_else_0x108_of_object_at_0x10', 'bb_mutant_qword_at_0x130_of_object_at_8_or_zero'],
+    'stores_byte_0x13e_and_tests_of_byte_0x13d_and_bit_9_of_word_0x158': [
+        'bb_mutant_does_nothing', 'bb_mutant_summary_with_signed_kind', 'bb_mutant_summary_with_any_mode',
+        'bb_mutant_summary_with_flag_bit_8', 'bb_mutant_summary_reading_source_first'],
+    'qword_at_0xc8_of_entry_in_0xd8_byte_array_at_0x28_or_zero': [
+        'bb_mutant_returns_zero', 'bb_mutant_qword_at_0xc8_of_entry_up_to_count_at_0x20',
+        'bb_mutant_qword_at_0xc0_of_entry_in_0xd8_byte_array_at_0x28', 'bb_mutant_qword_at_0xc8_of_entry_in_0xd0_byte_array_at_0x28'],
+    'address_of_entry_in_0x140_byte_array_at_0x90_or_null': [
+        'bb_mutant_returns_zero', 'bb_mutant_address_of_entry_up_to_count_at_0x98',
+        'bb_mutant_address_of_entry_in_0x100_byte_array_at_0x90', 'bb_mutant_address_of_entry_in_0x140_byte_array_without_sign_check'],
+    'fills_12_byte_entries_with_minus_one_and_two_zeros': ['bb_mutant_does_nothing', 'bb_mutant_fills_12_byte_entries_with_zero_identifiers',
+                                                           'bb_mutant_fills_12_byte_entries_keeping_first',
+                                                           'bb_mutant_fills_one_more_12_byte_entry'],
+    'flags_of_floats_at_8_and_0xc_or_0xc_when_unequal': ['bb_mutant_returns_zero', 'bb_mutant_flags_of_float_bits_at_8_and_0xc',
+                                                         'bb_mutant_flags_of_floats_at_8_and_0xc_or_4_when_unequal',
+                                                         'bb_mutant_flags_of_float_bits_at_8_nonzero'],
+    'count_at_0xa8_positive_clearing_first_and_giving_count': [
+        'bb_mutant_returns_zero', 'bb_mutant_count_at_0xa8_nonnegative_giving_count',
+        'bb_mutant_count_at_0xa8_positive_clearing_half_of_first', 'bb_mutant_count_at_0xa8_positive_giving_count_read_first'],
+    'entry_with_dword_key_in_0x18_byte_entries_at_0x38_or_null': ['bb_mutant_returns_zero', 'bb_mutant_last_entry_with_dword_key_at_0x38',
+                                                                  'bb_mutant_entry_with_word_key_at_0x38',
+                                                                  'bb_mutant_entry_after_dword_key_at_0x38'],
+    'entry_with_qword_at_8_matching_in_pointers_at_0x18_or_null': [
+        'bb_mutant_returns_zero', 'bb_mutant_last_object_with_qword_at_8_in_pointers_at_0x18',
+        'bb_mutant_object_with_low_dword_at_8_in_pointers_at_0x18', 'bb_mutant_pointer_slot_with_qword_at_8_in_pointers_at_0x18'],
+    'entry_with_dword_key_in_8_byte_array_or_null': ['bb_mutant_returns_zero'] + _keyed_array_mutants('0x8'),
+    'entry_with_dword_key_in_0x18_byte_array_or_null': ['bb_mutant_returns_zero'] + _keyed_array_mutants('0x18'),
+    'entry_with_dword_key_in_0x78_byte_array_or_null': ['bb_mutant_returns_zero'] + _keyed_array_mutants('0x78'),
+    'block_at_slot_0x68_of_entry_in_object_at_8': ['bb_mutant_returns_zero', 'bb_mutant_block_at_unsigned_slot_0x68',
+                                                   'bb_mutant_block_at_slot_0x6c', 'bb_mutant_block_of_0x40_bytes_at_slot_0x68'],
+})
