@@ -3666,6 +3666,318 @@ void bb_mutant_copies_qword_and_dword_to_0x100(uint8_t *destination, const uint8
 }
 
 
+/* Batch 42: reads, stores and addresses of entries of arrays held at fixed offsets, a two-dword copy. */
+/* The address FIELD_AT bytes into entry INDEX (signed or zero-extended) of the STRIDE-byte entries at ARRAY_AT. */
+static uint8_t *bb_mutant_indexed(const uint8_t *holder, int array_at, int stride, int field_at, uint32_t index, int is_signed)
+{
+    uint8_t *entries = *(uint8_t *const *)(holder + array_at);
+    int64_t i = is_signed ? (int64_t)(int32_t)index : (int64_t)index;
+    return entries + i * stride + field_at;
+}
+
+static uint64_t bb_mutant_indexed_read(const uint8_t *holder, int array_at, int stride, int field_at, uint32_t index,
+                                       int is_signed, int width)
+{
+    uint64_t value = 0;
+    __builtin_memcpy(&value, bb_mutant_indexed(holder, array_at, stride, field_at, index, is_signed), width);
+    return value;
+}
+
+static void bb_mutant_indexed_store(uint8_t *holder, int array_at, int stride, int field_at, uint32_t index, int width,
+                                    uint64_t value)
+{
+    __builtin_memcpy(bb_mutant_indexed(holder, array_at, stride, field_at, index, 1), &value, width);
+}
+
+uint64_t bb_mutant_qword_at_0x10_signed_in_0x18_array_0_next_index(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 0, 24, 16, index + 1, 1, 8);
+}
+
+uint64_t bb_mutant_qword_at_0x10_signed_in_0x18_array_0_low_dword(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 0, 24, 16, index, 1, 4);
+}
+
+uint64_t bb_mutant_qword_at_0x10_signed_in_0x18_array_0_stride_0x20(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 0, 32, 16, index, 1, 8);
+}
+
+uint64_t bb_mutant_qword_at_8_signed_in_0x18_array_0_next_index(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 0, 24, 8, index + 1, 1, 8);
+}
+
+uint64_t bb_mutant_qword_at_8_signed_in_0x18_array_0_low_dword(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 0, 24, 8, index, 1, 4);
+}
+
+uint64_t bb_mutant_qword_at_8_signed_in_0x18_array_0_stride_0x20(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 0, 32, 8, index, 1, 8);
+}
+
+void bb_mutant_stores_qword_at_0x10_signed_in_0x18_array_0_next_index(uint8_t *holder, uint32_t index, uint64_t value)
+{
+    bb_mutant_indexed_store(holder, 0, 24, 16, index + 1, 8, value);
+}
+
+void bb_mutant_stores_qword_at_0x10_signed_in_0x18_array_0_half_width(uint8_t *holder, uint32_t index, uint64_t value)
+{
+    bb_mutant_indexed_store(holder, 0, 24, 16, index, 4, value);
+}
+
+void bb_mutant_stores_qword_at_0x10_signed_in_0x18_array_0_stride_0x20(uint8_t *holder, uint32_t index, uint64_t value)
+{
+    bb_mutant_indexed_store(holder, 0, 32, 16, index, 8, value);
+}
+
+uint32_t bb_mutant_dword_at_0x10_signed_in_0x18_array_0_next_index(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 0, 24, 16, index + 1, 1, 4);
+}
+
+uint32_t bb_mutant_dword_at_0x10_signed_in_0x18_array_0_low_word(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 0, 24, 16, index, 1, 2);
+}
+
+uint32_t bb_mutant_dword_at_0x10_signed_in_0x18_array_0_stride_0x20(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 0, 32, 16, index, 1, 4);
+}
+
+void bb_mutant_stores_dword_at_0x10_signed_in_0x18_array_0_next_index(uint8_t *holder, uint32_t index, uint64_t value)
+{
+    bb_mutant_indexed_store(holder, 0, 24, 16, index + 1, 4, value);
+}
+
+void bb_mutant_stores_dword_at_0x10_signed_in_0x18_array_0_half_width(uint8_t *holder, uint32_t index, uint64_t value)
+{
+    bb_mutant_indexed_store(holder, 0, 24, 16, index, 2, value);
+}
+
+void bb_mutant_stores_dword_at_0x10_signed_in_0x18_array_0_stride_0x20(uint8_t *holder, uint32_t index, uint64_t value)
+{
+    bb_mutant_indexed_store(holder, 0, 32, 16, index, 4, value);
+}
+
+uint64_t bb_mutant_qword_at_8_signed_in_0x18_array_0x10_next_index(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 16, 24, 8, index + 1, 1, 8);
+}
+
+uint64_t bb_mutant_qword_at_8_signed_in_0x18_array_0x10_low_dword(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 16, 24, 8, index, 1, 4);
+}
+
+uint64_t bb_mutant_qword_at_8_signed_in_0x18_array_0x10_stride_0x20(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 16, 32, 8, index, 1, 8);
+}
+
+uint64_t bb_mutant_qword_at_0_signed_in_0x18_array_0x10_next_index(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 16, 24, 0, index + 1, 1, 8);
+}
+
+uint64_t bb_mutant_qword_at_0_signed_in_0x18_array_0x10_low_dword(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 16, 24, 0, index, 1, 4);
+}
+
+uint64_t bb_mutant_qword_at_0_signed_in_0x18_array_0x10_stride_0x20(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 16, 32, 0, index, 1, 8);
+}
+
+uint8_t *bb_mutant_address_signed_in_0x30_array_0_next_index(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed(holder, 0, 48, 0, index + 1, 1);
+}
+
+uint8_t *bb_mutant_address_signed_in_0x30_array_0_stride_0x38(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed(holder, 0, 56, 0, index, 1);
+}
+
+uint8_t *bb_mutant_address_signed_in_0x30_array_0_plus_8(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed(holder, 0, 48, 8, index, 1);
+}
+
+uint8_t *bb_mutant_address_signed_in_0x18_array_0_next_index(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed(holder, 0, 24, 0, index + 1, 1);
+}
+
+uint8_t *bb_mutant_address_signed_in_0x18_array_0_stride_0x20(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed(holder, 0, 32, 0, index, 1);
+}
+
+uint8_t *bb_mutant_address_signed_in_0x18_array_0_plus_8(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed(holder, 0, 24, 8, index, 1);
+}
+
+uint8_t *bb_mutant_address_signed_in_0x28_array_8_next_index(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed(holder, 8, 40, 0, index + 1, 1);
+}
+
+uint8_t *bb_mutant_address_signed_in_0x28_array_8_stride_0x30(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed(holder, 8, 48, 0, index, 1);
+}
+
+uint8_t *bb_mutant_address_signed_in_0x28_array_8_plus_8(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed(holder, 8, 40, 8, index, 1);
+}
+
+void bb_mutant_stores_word_at_signed_array_0x10_next_index(uint8_t *holder, uint32_t index, uint64_t value)
+{
+    bb_mutant_indexed_store(holder, 16, 2, 0, index + 1, 2, value);
+}
+
+void bb_mutant_stores_word_at_signed_array_0x10_half_width(uint8_t *holder, uint32_t index, uint64_t value)
+{
+    bb_mutant_indexed_store(holder, 16, 2, 0, index, 1, value);
+}
+
+void bb_mutant_stores_word_at_signed_array_0x10_stride_4(uint8_t *holder, uint32_t index, uint64_t value)
+{
+    bb_mutant_indexed_store(holder, 16, 4, 0, index, 2, value);
+}
+
+void bb_mutant_stores_dword_at_signed_array_0x10_next_index(uint8_t *holder, uint32_t index, uint64_t value)
+{
+    bb_mutant_indexed_store(holder, 16, 4, 0, index + 1, 4, value);
+}
+
+void bb_mutant_stores_dword_at_signed_array_0x10_half_width(uint8_t *holder, uint32_t index, uint64_t value)
+{
+    bb_mutant_indexed_store(holder, 16, 4, 0, index, 2, value);
+}
+
+void bb_mutant_stores_dword_at_signed_array_0x10_stride_8(uint8_t *holder, uint32_t index, uint64_t value)
+{
+    bb_mutant_indexed_store(holder, 16, 8, 0, index, 4, value);
+}
+
+uint64_t bb_mutant_qword_at_signed_array_0x20_next_index(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 32, 8, 0, index + 1, 1, 8);
+}
+
+uint64_t bb_mutant_qword_at_signed_array_0x20_low_dword(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 32, 8, 0, index, 1, 4);
+}
+
+uint64_t bb_mutant_qword_at_signed_array_0x20_stride_0x10(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 32, 16, 0, index, 1, 8);
+}
+
+uint64_t bb_mutant_qword_at_signed_array_0x18_next_index(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 24, 8, 0, index + 1, 1, 8);
+}
+
+uint64_t bb_mutant_qword_at_signed_array_0x18_low_dword(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 24, 8, 0, index, 1, 4);
+}
+
+uint64_t bb_mutant_qword_at_signed_array_0x18_stride_0x10(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 24, 16, 0, index, 1, 8);
+}
+
+uint64_t bb_mutant_qword_at_unsigned_array_0x40_next_index(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 64, 8, 0, index + 1, 0, 8);
+}
+
+uint64_t bb_mutant_qword_at_unsigned_array_0x40_low_dword(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 64, 8, 0, index, 0, 4);
+}
+
+uint64_t bb_mutant_qword_at_unsigned_array_0x40_stride_0x10(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 64, 16, 0, index, 0, 8);
+}
+
+uint64_t bb_mutant_qword_at_unsigned_array_0x18_next_index(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 24, 8, 0, index + 1, 0, 8);
+}
+
+uint64_t bb_mutant_qword_at_unsigned_array_0x18_low_dword(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 24, 8, 0, index, 0, 4);
+}
+
+uint64_t bb_mutant_qword_at_unsigned_array_0x18_stride_0x10(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 24, 16, 0, index, 0, 8);
+}
+
+uint64_t bb_mutant_qword_at_unsigned_array_0x10_next_index(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 16, 8, 0, index + 1, 0, 8);
+}
+
+uint64_t bb_mutant_qword_at_unsigned_array_0x10_low_dword(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 16, 8, 0, index, 0, 4);
+}
+
+uint64_t bb_mutant_qword_at_unsigned_array_0x10_stride_0x10(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed_read(holder, 16, 16, 0, index, 0, 8);
+}
+
+uint8_t *bb_mutant_address_unsigned_in_0x10_array_8_next_index(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed(holder, 8, 16, 0, index + 1, 0);
+}
+
+uint8_t *bb_mutant_address_unsigned_in_0x10_array_8_stride_0x18(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed(holder, 8, 24, 0, index, 0);
+}
+
+uint8_t *bb_mutant_address_unsigned_in_0x10_array_8_plus_8(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed(holder, 8, 16, 8, index, 0);
+}
+
+void bb_mutant_copies_first_dword_only(uint32_t *destination, const uint32_t *source)
+{
+    destination[0] = source[0];
+}
+
+void bb_mutant_copies_two_dwords_as_one_qword(uint32_t *destination, const uint32_t *source)
+{
+    uint64_t both;
+    __builtin_memcpy(&both, source, 8);
+    __builtin_memcpy(destination, &both, 8);
+}
+
+void bb_mutant_copies_two_dwords_swapped(uint32_t *destination, const uint32_t *source)
+{
+    uint32_t first = source[0];
+    destination[0] = source[1];
+    destination[1] = first;
+}
+
 void bb_mutant_clears_0x18_keys_reading_table_once(uint8_t *table)
 {
     bb_mutant_clear_keys(table, 0, 0, 0x18);
@@ -3691,4 +4003,9 @@ void bb_mutant_takes_flag_at_0x68_reading_source_first(uint8_t *object, uint32_t
 void bb_mutant_takes_flag_at_0x50_reading_source_first(uint8_t *object, uint32_t flag)
 {
     bb_mutant_take_flag_reading_source_first(object, flag, 0x50, 0x40, 0x3e, 2);
+}
+
+uint8_t *bb_mutant_address_signed_in_0x10_array_8(const uint8_t *holder, uint32_t index)
+{
+    return bb_mutant_indexed(holder, 8, 16, 0, index, 1);
 }
