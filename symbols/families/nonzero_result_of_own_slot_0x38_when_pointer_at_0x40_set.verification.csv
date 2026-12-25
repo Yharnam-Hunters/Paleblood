@@ -1,0 +1,4 @@
+function,cases,option,total,passed,failed,quarantined,source,date
+leaf_nonzero_result_of_own_slot_0x38_when_pointer_at_0x40_set_0259f8b0,edge,,6,6,0,0,c7c675711757b0d8,2026-12-24
+leaf_nonzero_result_of_own_slot_0x38_when_pointer_at_0x40_set_02d053b0,edge,,6,6,0,0,c7c675711757b0d8,2026-12-24
+leaf_nonzero_result_of_own_slot_0x38_when_pointer_at_0x40_set_02d055b0,edge,,6,6,0,0,c7c675711757b0d8,2026-12-24
