@@ -1510,6 +1510,16 @@ loading_load_request_construct_tail_024be8e0,recorded,,490,490,0,0,c019875521580
 loading_load_request_construct_tail_024be8e0,edge,,8,8,0,0,c019875521580ac5,2026-11-17
 loading_load_request_copy_024be3b0,recorded,,110,110,0,0,c019875521580ac5,2026-11-17
 loading_load_request_copy_024be3b0,edge,,10,10,0,0,c019875521580ac5,2026-11-17
+loading_map_res_step_hi_tex_finish_0198d0a0,edge,,18,18,0,0,1ca6a07ab790b25d,2026-12-23
+loading_map_res_step_hi_tex_init_0198ce80,edge,,19,19,0,0,1ca6a07ab790b25d,2026-12-23
+loading_map_res_step_lo_hi_tex_finish_0198cd70,edge,,18,18,0,0,1ca6a07ab790b25d,2026-12-23
+loading_map_res_step_lo_hi_tex_init_0198cbe0,edge,,19,19,0,0,1ca6a07ab790b25d,2026-12-23
+loading_map_res_step_lo_hi_tex_release_0198cdb0,edge,,26,26,0,0,1ca6a07ab790b25d,2026-12-23
+loading_map_res_step_lo_tex_finish_0198ca30,edge,,24,24,0,0,1ca6a07ab790b25d,2026-12-23
+loading_map_res_step_lo_tex_init_0198c810,edge,,19,19,0,0,1ca6a07ab790b25d,2026-12-23
+loading_map_res_step_model_finish_0198c680,edge,,35,35,0,0,1ca6a07ab790b25d,2026-12-23
+loading_map_res_step_model_init_0198c300,edge,,5,5,0,0,1ca6a07ab790b25d,2026-12-23
+loading_map_res_step_no_data_0198c2d0,edge,,18,18,0,0,1ca6a07ab790b25d,2026-12-23
 loading_memory_stream_read_024de230,recorded,,639,639,0,0,0de848db403b0c24,2026-11-17
 loading_memory_stream_read_024de230,edge,,12,12,0,0,0de848db403b0c24,2026-11-12
 loading_mount_table_push_back_02470d50,recorded,,429,429,0,0,56c29f3bfad4ccf6,2026-11-17
