@@ -4210,6 +4210,251 @@ int32_t bb_mutant_dword_at_8_of_object_at_0_or_zero(const uint8_t *holder)
     return (int32_t)bb_mutant_held_field(holder, 0x0, 0x8, 4, 0);
 }
 
+/* Batch 44: held-object calls, a counter with a reset, guarded tests and reads, record clears, vectors, a float compare. */
+static void bb_mutant_notify_at_8(const uint8_t *holder, int slot, int with_holder)
+{
+    void *object = *(void *const *)(holder + 8);
+    if (object)
+        (*(bb_mutant_notify const *const *)object)[slot / 8](with_holder ? (void *)holder : object);
+}
+
+void bb_mutant_notifies_slot_0x158_of_object_at_8(const uint8_t *holder)
+{
+    bb_mutant_notify_at_8(holder, 0x158, 0);
+}
+
+void bb_mutant_notifies_slot_0x168_of_object_at_8(const uint8_t *holder)
+{
+    bb_mutant_notify_at_8(holder, 0x168, 0);
+}
+
+void bb_mutant_notifies_slot_0x160_with_holder_at_8(const uint8_t *holder)
+{
+    bb_mutant_notify_at_8(holder, 0x160, 1);
+}
+
+uint64_t bb_mutant_result_slot_0x20_at_0x18_or_zero(const uint8_t *holder)
+{
+    return bb_mutant_held_result(holder, 0x18, 0x20, 0);
+}
+
+uint64_t bb_mutant_result_slot_0x28_at_0x18_or_minus_one(const uint8_t *holder)
+{
+    return bb_mutant_held_result(holder, 0x18, 0x28, ~(uint64_t)0);
+}
+
+uint64_t bb_mutant_result_slot_0x28_at_0x18_low_dword(const uint8_t *holder)
+{
+    return (uint32_t)bb_mutant_held_result(holder, 0x18, 0x28, 0);
+}
+
+/* Count the dword at 0xc up and mark the byte at 0x18 (when MARK), or reset it to RESET while the byte at 0x40 is set (when CHECK). */
+static void bb_mutant_count(uint8_t *counter, int check, int32_t reset, int mark)
+{
+    uint32_t count = bb_mutant_dword_at(counter, 0xc);
+    if (check && counter[0x40]) {
+        __builtin_memcpy(counter + 0xc, &reset, 4);
+        return;
+    }
+    count++;
+    __builtin_memcpy(counter + 0xc, &count, 4);
+    if (mark)
+        counter[0x18] = 1;
+}
+
+void bb_mutant_counts_dword_at_0xc_ignoring_reset(uint8_t *counter)
+{
+    bb_mutant_count(counter, 0, 8, 1);
+}
+
+void bb_mutant_counts_dword_at_0xc_or_resets_it_to_7(uint8_t *counter)
+{
+    bb_mutant_count(counter, 1, 7, 1);
+}
+
+void bb_mutant_counts_dword_at_0xc_without_marking(uint8_t *counter)
+{
+    bb_mutant_count(counter, 1, 8, 0);
+}
+
+uint8_t bb_mutant_object_at_0x28_present(const uint8_t *holder)
+{
+    return bb_mutant_pointer_at(holder, 0x28) != 0;
+}
+
+uint8_t bb_mutant_low_bit_of_byte_at_0x20_of_object_at_0x28(const uint8_t *holder)
+{
+    const uint8_t *object = bb_mutant_pointer_at(holder, 0x28);
+    return object && (object[0x20] & 1);
+}
+
+uint8_t bb_mutant_low_dword_at_0_set_and_word_at_0xc_nonzero(const uint8_t *buffer)
+{
+    uint16_t count;
+    __builtin_memcpy(&count, buffer + 0xc, 2);
+    return bb_mutant_dword_at(buffer, 0) && count;
+}
+
+uint8_t bb_mutant_pointer_at_0_set_and_byte_at_0xc_nonzero(const uint8_t *buffer)
+{
+    return bb_mutant_qword_at(buffer, 0) && buffer[0xc];
+}
+
+const uint8_t *bb_mutant_object_at_0x10_plus_signed_offset(const uint8_t *holder)
+{
+    const uint8_t *block = bb_mutant_pointer_at(holder, 0x10);
+    return block ? block + (int32_t)bb_mutant_dword_at(block, 0xc) : 0;
+}
+
+const uint8_t *bb_mutant_object_at_0x10_without_offset(const uint8_t *holder)
+{
+    return bb_mutant_pointer_at(holder, 0x10);
+}
+
+const uint8_t *bb_mutant_object_at_0x10_plus_offset_at_8(const uint8_t *holder)
+{
+    const uint8_t *block = bb_mutant_pointer_at(holder, 0x10);
+    return block ? block + bb_mutant_dword_at(block, 0x8) : 0;
+}
+
+int32_t bb_mutant_dword_at_0x20_of_object_at_8_or_minus_one(const uint8_t *holder)
+{
+    return (int32_t)bb_mutant_held_field(holder, 0x8, 0x20, 4, 0xffffffffu);
+}
+
+int32_t bb_mutant_dword_at_0x1c_of_object_at_8_or_zero(const uint8_t *holder)
+{
+    return (int32_t)bb_mutant_held_field(holder, 0x8, 0x1c, 4, 0);
+}
+
+int32_t bb_mutant_dword_at_8_of_object_at_8_or_minus_one(const uint8_t *holder)
+{
+    return (int32_t)bb_mutant_held_field(holder, 0x8, 0x8, 4, 0xffffffffu);
+}
+
+int32_t bb_mutant_dword_at_4_of_object_at_8_or_zero(const uint8_t *holder)
+{
+    return (int32_t)bb_mutant_held_field(holder, 0x8, 0x4, 4, 0);
+}
+
+uint8_t bb_mutant_clears_qword_at_0x10_returning_true(uint8_t *record)
+{
+    bb_mutant_clear_bytes(record, 0x10, 8);
+    return 1;
+}
+
+uint8_t bb_mutant_clears_three_qwords_returning_true(uint8_t *record)
+{
+    bb_mutant_clear_bytes(record, 0, 0x18);
+    return 1;
+}
+
+void bb_mutant_clears_qword_and_dword_keeping_byte_at_0xc(uint8_t *record)
+{
+    bb_mutant_clear_bytes(record, 0, 0xc);
+}
+
+void bb_mutant_clears_two_qwords_at_0_and_8(uint8_t *record)
+{
+    bb_mutant_clear_bytes(record, 0, 0x10);
+}
+
+void bb_mutant_stores_qword_clearing_only_qword_at_0x10(uint8_t *record, uint64_t first)
+{
+    __builtin_memcpy(record, &first, 8);
+    bb_mutant_clear_bytes(record, 0x10, 8);
+}
+
+void bb_mutant_stores_qword_clearing_three_qwords_after(uint8_t *record, uint64_t first)
+{
+    __builtin_memcpy(record, &first, 8);
+    bb_mutant_clear_bytes(record, 8, 0x18);
+}
+
+void bb_mutant_copies_vectors_one_at_a_time_to_0x10(uint8_t *record, const uint8_t *source)
+{
+    __builtin_memmove(record + 0x10, source, 0x10);
+    __builtin_memmove(record + 0x20, source + 0x10, 0x10);
+}
+
+void bb_mutant_copies_first_vector_only_to_0x10(uint8_t *record, const uint8_t *source)
+{
+    __builtin_memmove(record + 0x10, source, 0x10);
+}
+
+void bb_mutant_copies_vectors_swapped_to_0x10(uint8_t *record, const uint8_t *source)
+{
+    uint8_t pair[0x20];
+    __builtin_memcpy(pair, source, 0x20);
+    __builtin_memcpy(record + 0x10, pair + 0x10, 0x10);
+    __builtin_memcpy(record + 0x20, pair, 0x10);
+}
+
+/* The floats at AT, AT + 4 and AT + 8 (in ORDER) as x, y and z, w zero or the float at AT + 0xc. */
+static bb_mutant_vector4 bb_mutant_gather_floats(const uint8_t *object, int at, int swap_y_z, int with_w)
+{
+    float lanes[4] = {0, 0, 0, 0};
+    __builtin_memcpy(&lanes[0], object + at, 4);
+    __builtin_memcpy(&lanes[swap_y_z ? 2 : 1], object + at + 4, 4);
+    __builtin_memcpy(&lanes[swap_y_z ? 1 : 2], object + at + 8, 4);
+    if (with_w)
+        __builtin_memcpy(&lanes[3], object + at + 0xc, 4);
+    bb_mutant_vector4 vector;
+    __builtin_memcpy(&vector, lanes, sizeof vector);
+    return vector;
+}
+
+bb_mutant_vector4 bb_mutant_vector_of_floats_at_0x10(const uint8_t *object)
+{
+    return bb_mutant_gather_floats(object, 0x10, 0, 0);
+}
+
+bb_mutant_vector4 bb_mutant_vector_of_floats_at_0x14_with_w(const uint8_t *object)
+{
+    return bb_mutant_gather_floats(object, 0x14, 0, 1);
+}
+
+bb_mutant_vector4 bb_mutant_vector_of_floats_at_0x14_x_z_y(const uint8_t *object)
+{
+    return bb_mutant_gather_floats(object, 0x14, 1, 0);
+}
+
+uint8_t bb_mutant_own_slot_0x58_at_least_two(void *object)
+{
+    return (int32_t)bb_mutant_own_slot(object, 0x58) >= 2;
+}
+
+uint8_t bb_mutant_own_slot_0x58_above_two_unsigned(void *object)
+{
+    return (uint32_t)bb_mutant_own_slot(object, 0x58) > 2;
+}
+
+uint8_t bb_mutant_own_slot_0x50_above_two(void *object)
+{
+    return (int32_t)bb_mutant_own_slot(object, 0x50) > 2;
+}
+
+uint32_t bb_mutant_float_bits_at_8_and_0xc_equal(const uint8_t *pair)
+{
+    return bb_mutant_dword_at(pair, 0x8) == bb_mutant_dword_at(pair, 0xc);
+}
+
+uint32_t bb_mutant_floats_at_8_and_0xc_differ(const uint8_t *pair)
+{
+    float first, second;
+    __builtin_memcpy(&first, pair + 0x8, 4);
+    __builtin_memcpy(&second, pair + 0xc, 4);
+    return first != second;
+}
+
+uint32_t bb_mutant_floats_at_8_and_0x10_equal(const uint8_t *pair)
+{
+    float first, second;
+    __builtin_memcpy(&first, pair + 0x8, 4);
+    __builtin_memcpy(&second, pair + 0x10, 4);
+    return first == second;
+}
+
 void bb_mutant_clears_0x18_keys_reading_table_once(uint8_t *table)
 {
     bb_mutant_clear_keys(table, 0, 0, 0x18);

@@ -5388,6 +5388,92 @@ MATCHING_TEMPLATES['qword_at_8_of_object_at_8_or_zero'] = _guarded_field_templat
 MATCHING_TEMPLATES['dword_at_0xc_of_object_at_0_or_minus_one'] = _guarded_field_template(0, 0xc, 'int32_t', '-1')
 MATCHING_TEMPLATES['dword_at_8_of_object_at_0_or_minus_one'] = _guarded_field_template(0, 0x8, 'int32_t', '-1')
 
+# Batch 44: held-object calls, a counter with a reset, guarded tests and reads, record clears, vectors, a float compare.
+
+MATCHING_TEMPLATES['calls_slot_0x160_of_object_at_8_when_set'] = _batch_32_template(
+    '// Call slot 0x160 of the object at 8 when there is one.',
+    '\nstruct notified;\ntypedef void (*notify_method)(struct notified *object);\n\n'
+    'struct notified {\n    const notify_method *virtual_table;\n};\n\n'
+    'struct notified_holder {\n    uint8_t unknown_0x0[0x8];\n    struct notified *object;\n};\n\n'
+    'enum { notify_slot = 0x160 };\n',
+    'void {symbol}(const struct notified_holder *holder)\n{{\n    struct notified *object = holder->object;\n'
+    '    if (object)\n        object->virtual_table[notify_slot / sizeof(notify_method)](object);\n}}\n')
+
+MATCHING_TEMPLATES['result_of_slot_0x28_of_object_at_0x18_or_zero'] = _held_result_template(0x18, 0x28, 'uint64_t', '0')
+
+MATCHING_TEMPLATES['counts_dword_at_0xc_or_resets_it_to_8'] = _batch_32_template(
+    '// Reset the count to eight while the reset byte is set; else count up and mark it counted.',
+    '\nenum { reset_count = 8 };\n\nstruct counter {\n    uint8_t unknown_0x0[0xc];\n    int32_t count;\n'
+    '    uint8_t unknown_0x10[0x8];\n    bool counted;\n    uint8_t unknown_0x19[0x27];\n    bool reset;\n};\n',
+    'void {symbol}(struct counter *object)\n{{\n    if (object->reset) {{\n        object->count = reset_count;\n'
+    '        return;\n    }}\n    object->count++;\n    object->counted = true;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['true_when_object_at_0x28_has_byte_at_0x20_set'] = _batch_32_template(
+    '// True when the object at 0x28 exists and its byte at 0x20 is set.',
+    '\nstruct flagged {\n    uint8_t unknown_0x0[0x20];\n    uint8_t flag;\n};\n\n'
+    'struct flagged_holder {\n    uint8_t unknown_0x0[0x28];\n    const struct flagged *object;\n};\n',
+    'bool {symbol}(const struct flagged_holder *holder)\n{{\n    return holder->object && holder->object->flag;\n}}\n',
+    booleans=True)
+
+MATCHING_TEMPLATES['true_when_pointer_at_0_set_and_word_at_0xc_nonzero'] = _batch_32_template(
+    '// True when the pointer at 0 is set and the count at 0xc is nonzero.',
+    '\nstruct counted_buffer {\n    const void *data;\n    uint32_t unknown_0x8;\n    uint16_t count;\n};\n',
+    'bool {symbol}(const struct counted_buffer *buffer)\n{{\n    return buffer->data && buffer->count;\n}}\n',
+    booleans=True)
+
+MATCHING_TEMPLATES['address_at_dword_offset_0xc_of_object_at_0x10_or_null'] = _batch_32_template(
+    '// The object at 0x10 plus the byte offset it stores at 0xc, or null without an object.',
+    '\nstruct offset_block {\n    uint8_t unknown_0x0[0xc];\n    uint32_t offset;\n};\n\n'
+    'struct offset_block_holder {\n    uint8_t unknown_0x0[0x10];\n    const struct offset_block *block;\n};\n',
+    'const uint8_t *{symbol}(const struct offset_block_holder *holder)\n{{\n    const struct offset_block *block = holder->block;\n'
+    '    return block ? (const uint8_t *)block + block->offset : 0;\n}}\n')
+
+MATCHING_TEMPLATES['dword_at_0x1c_of_object_at_8_or_minus_one'] = _guarded_field_template(0x8, 0x1c, 'int32_t', '-1')
+MATCHING_TEMPLATES['dword_at_4_of_object_at_8_or_minus_one'] = _guarded_field_template(0x8, 0x4, 'int32_t', '-1')
+
+MATCHING_TEMPLATES['clears_qwords_at_0x10_and_8_returning_true'] = _batch_32_template(
+    '// Clear the qwords at 0x10 and 8; report success.',
+    '\nstruct three_qwords {\n    uint64_t first;\n    uint64_t second;\n    uint64_t third;\n};\n',
+    'bool {symbol}(struct three_qwords *object)\n{{\n    object->third = 0;\n    object->second = 0;\n    return true;\n}}\n',
+    booleans=True)
+
+MATCHING_TEMPLATES['clears_qword_at_0_dword_at_8_and_byte_at_0xc'] = _batch_32_template(
+    '// Clear a qword, a dword and a byte, in order.',
+    '\nstruct qword_dword_byte {\n    uint64_t first;\n    uint32_t second;\n    uint8_t third;\n};\n',
+    'void {symbol}(struct qword_dword_byte *object)\n{{\n    object->first = 0;\n    object->second = 0;\n'
+    '    object->third = 0;\n}}\n')
+
+MATCHING_TEMPLATES['stores_qword_then_clears_qwords_at_0x10_and_8'] = _batch_32_template(
+    '// Store the first qword, then clear the third and the second.',
+    '\nstruct three_qwords {\n    uint64_t first;\n    uint64_t second;\n    uint64_t third;\n};\n',
+    'void {symbol}(struct three_qwords *object, uint64_t first)\n{{\n    object->first = first;\n    object->third = 0;\n'
+    '    object->second = 0;\n}}\n')
+
+MATCHING_TEMPLATES['copies_two_vectors_of_second_to_0x10_and_0x20'] = _batch_32_template(
+    '// Copy a pair of vectors into the record at 0x10 (both read before either is stored).',
+    VECTOR4_SHARED + '\nstruct vector_pair {\n    vector4 first;\n    vector4 second;\n};\n\n'
+    'struct vector_pair_record {\n    uint8_t unknown_0x0[0x10];\n    struct vector_pair pair;\n};\n',
+    'void {symbol}(struct vector_pair_record *record, const struct vector_pair *source)\n{{\n'
+    '    vector4 first = source->first;\n    vector4 second = source->second;\n    record->pair.second = second;\n'
+    '    record->pair.first = first;\n}}\n')
+
+MATCHING_TEMPLATES['vector_of_floats_at_0x14_0x18_and_0x1c'] = _batch_32_template(
+    '// The three floats at 0x14 as a vector, w zero.',
+    VECTOR4_SHARED + '\nstruct three_floats {\n    uint8_t unknown_0x0[0x14];\n    float x;\n    float y;\n    float z;\n};\n',
+    'vector4 {symbol}(const struct three_floats *object)\n{{\n    return (vector4){{object->x, object->y, object->z, 0}};\n}}\n')
+
+MATCHING_TEMPLATES['result_of_own_slot_0x58_above_two'] = _batch_32_template(
+    '// Whether slot 0x58 of the object\'s own table gives more than two.',
+    '\nstruct counted_object;\ntypedef int32_t (*count_method)(struct counted_object *object);\n\n'
+    'struct counted_object {\n    const count_method *virtual_table;\n};\n\nenum { count_slot = 0x58, count_limit = 2 };\n',
+    'bool {symbol}(struct counted_object *object)\n{{\n'
+    '    return object->virtual_table[count_slot / sizeof(count_method)](object) > count_limit;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['floats_at_8_and_0xc_equal_as_dword'] = _batch_32_template(
+    '// One when the floats at 8 and 0xc compare equal, as a dword.',
+    '\nstruct float_pair {\n    uint8_t unknown_0x0[0x8];\n    float first;\n    float second;\n};\n',
+    'uint32_t {symbol}(const struct float_pair *pair)\n{{\n    return pair->first == pair->second;\n}}\n')
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
