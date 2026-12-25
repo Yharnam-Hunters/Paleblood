@@ -6201,7 +6201,7 @@ def own_forward_cases(address: str, value: int | None) -> list[dict]:
     return [own_forward_case(address, 'forward')]
 
 
-ENTRY_SPANS = (0, 1, 10, 0x1_0000_0001, -1, -3)
+ENTRY_SPANS = (0, 1, 10, 0x0800_0000, 0x1_0000_0001, -1, -3)
 
 
 def spanned_entry_cases(address: str, value: int | None) -> list[dict]:
@@ -6512,7 +6512,8 @@ MUTANTS.update({
     'forwards_to_slot_0x38_of_object_at_0_when_set': [
         'bb_mutant_forwards_held_at_0_to_slot_0x40', 'bb_mutant_forwards_held_at_0_to_slot_0x38_swapped', 'bb_mutant_does_nothing'],
     'count_of_24_byte_entries_from_0x10_to_0x18': [
-        'bb_mutant_count_of_16_byte_entries', 'bb_mutant_count_of_24_byte_entries_reversed', 'bb_mutant_count_of_24_byte_entries_plus_one'],
+        'bb_mutant_count_of_16_byte_entries', 'bb_mutant_count_of_24_byte_entries_reversed', 'bb_mutant_count_of_24_byte_entries_plus_one',
+        'bb_mutant_count_of_24_byte_entries_narrowed_first'],
     'pointer_at_40_byte_entry_of_array_at_8_plus_8': [
         'bb_mutant_pointer_at_32_byte_entry_plus_8', 'bb_mutant_pointer_at_40_byte_entry', 'bb_mutant_pointer_at_40_byte_entry_plus_16'],
     'stores_3_when_third_is_1_else_1': [

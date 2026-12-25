@@ -6808,6 +6808,12 @@ uint32_t bb_mutant_count_of_24_byte_entries_plus_one(const uint8_t *range)
     return (uint32_t)((int64_t)(bb_mutant_qword_at(range, 0x18) - bb_mutant_qword_at(range, 0x10)) / 24) + 1;
 }
 
+/* Narrows the byte difference to 32 bits before dividing. */
+uint32_t bb_mutant_count_of_24_byte_entries_narrowed_first(const uint8_t *range)
+{
+    return (uint32_t)((int32_t)(bb_mutant_qword_at(range, 0x18) - bb_mutant_qword_at(range, 0x10)) / 24);
+}
+
 /* The first qword of entry INDEX (SIZE bytes each) of the array at 8, plus PLUS. */
 static uint64_t bb_mutant_entry_data(const uint8_t *array, uint32_t index, int size, int plus)
 {
