@@ -622,3 +622,18 @@ qword_at_8_of_object_at_0x70_or_zero,leaf,48 8b 4f 70 31 c0 48 85 c9 74 04 48 8b
 qword_at_8_of_object_at_8_or_zero,leaf,48 8b 4f 08 31 c0 48 85 c9 74 04 48 8b 41 08 c3,i64,2,32,the qword at 8 of the object the pointer at 8 points at; zero without one
 dword_at_0xc_of_object_at_0_or_minus_one,leaf,48 8b 0f b8 ff ff ff ff 48 85 c9 74 03 8b 41 0c c3,i32,2,34,the dword at 0xc of the object the first qword points at; -1 without one
 dword_at_8_of_object_at_0_or_minus_one,leaf,48 8b 0f b8 ff ff ff ff 48 85 c9 74 03 8b 41 08 c3,i32,2,34,the dword at 8 of the object the first qword points at; -1 without one
+calls_slot_0x160_of_object_at_8_when_set,leaf,48 8b 7f 08 48 85 ff 74 09 48 8b 07 ff a0 60 01 00 00 c3,void,2,38,calls slot 0x160 of the object the pointer at 8 points at (with it alone) when there is one
+result_of_slot_0x28_of_object_at_0x18_or_zero,leaf,48 8b 7f 18 48 85 ff 74 06 48 8b 07 ff 60 28 31 c0 c3,i64,2,36,tail-calls slot 0x28 of the object the pointer at 0x18 points at (with it alone); zero when there is no object
+counts_dword_at_0xc_or_resets_it_to_8,leaf,80 7f 40 00 74 08 c7 47 0c 08 00 00 00 c3 ff 47 0c c6 47 18 01 c3,void,2,44,when the byte at 0x40 is set: stores 8 in the dword at 0xc; else counts that dword up and sets the byte at 0x18
+true_when_object_at_0x28_has_byte_at_0x20_set,leaf,48 8b 47 28 48 85 c0 74 08 80 78 20 00 0f 95 c0 c3 31 c0 c3,i8,2,40,true when the pointer at 0x28 is set and the byte at 0x20 of what it points at is nonzero
+true_when_pointer_at_0_set_and_word_at_0xc_nonzero,leaf,48 83 3f 00 74 09 66 83 7f 0c 00 0f 95 c0 c3 31 c0 c3,i8,2,36,true when the first qword is set and the word at 0xc is nonzero
+address_at_dword_offset_0xc_of_object_at_0x10_or_null,leaf,48 8b 4f 10 31 c0 48 85 c9 74 06 8b 41 0c 48 01 c8 c3,i64,2,36,the object the pointer at 0x10 points at plus the dword offset at 0xc of it; null when there is no object
+dword_at_0x1c_of_object_at_8_or_minus_one,leaf,48 8b 4f 08 b8 ff ff ff ff 48 85 c9 74 03 8b 41 1c c3,i32,2,36,the dword at 0x1c of the object the pointer at 8 points at; -1 without one
+dword_at_4_of_object_at_8_or_minus_one,leaf,48 8b 4f 08 b8 ff ff ff ff 48 85 c9 74 03 8b 41 04 c3,i32,2,36,the dword at 4 of the object the pointer at 8 points at; -1 without one
+clears_qwords_at_0x10_and_8_returning_true,leaf,48 c7 47 10 00 00 00 00 48 c7 47 08 00 00 00 00 b0 01 c3,i8,2,38,clears the qwords at 0x10 and 8 and returns true
+clears_qword_at_0_dword_at_8_and_byte_at_0xc,leaf,48 c7 07 00 00 00 00 c7 47 08 00 00 00 00 c6 47 0c 00 c3,void,2,38,"clears the qword at 0, the dword at 8 and the byte at 0xc"
+stores_qword_then_clears_qwords_at_0x10_and_8,leaf,48 89 37 48 c7 47 10 00 00 00 00 48 c7 47 08 00 00 00 00 c3,void,2,40,"stores the second argument as the qword at 0, then clears the qwords at 0x10 and 8"
+copies_two_vectors_of_second_to_0x10_and_0x20,leaf,c5 f8 28 06 c5 f8 28 4e 10 c5 f8 29 4f 20 c5 f8 29 47 10 c3,void,2,40,"copies the 16-byte vectors at 0 and 0x10 of the second argument to 0x10 and 0x20 of the first (both read first, the second stored first)"
+vector_of_floats_at_0x14_0x18_and_0x1c,leaf,c5 fa 10 47 14 c5 fa 10 4f 18 c5 f8 14 c1 c5 fa 10 4f 1c c5 f8 16 c1 c3,vec,2,48,"the three floats at 0x14, 0x18 and 0x1c as the x, y and z of a vector (w zero)"
+result_of_own_slot_0x58_above_two,leaf,55 48 89 e5 48 8b 07 ff 50 58 83 f8 02 0f 9f c0 5d c3,i8,2,36,whether slot 0x58 of the object's own table gives a signed dword above two
+floats_at_8_and_0xc_equal_as_dword,leaf,c5 fa 10 47 08 c5 fa c2 47 0c 00 c5 f9 7e c0 83 e0 01 c3,i32,2,38,"one when the floats at 8 and 0xc compare equal (not when either is NaN), else zero, as a dword"

@@ -1,0 +1,3 @@
+address,name,date,reviewer,verdict,notes
+0x02c1b760,leaf_copies_two_vectors_of_second_to_0x10_and_0x20_02c1b760,2026-12-24,independent AI review session,approved,"batch 44: byte-exact; verify 0 failures, all mutants killed (source 5ad91b4a55522b0e); readable"
+0x02c1cd10,leaf_copies_two_vectors_of_second_to_0x10_and_0x20_02c1cd10,2026-12-24,independent AI review session,approved,"batch 44: byte-exact; verify 0 failures, all mutants killed (source 5ad91b4a55522b0e); readable"
