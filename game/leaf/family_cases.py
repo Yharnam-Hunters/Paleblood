@@ -5152,7 +5152,8 @@ def keyed_array_cases(entry_size: int):
                 keyed_array_case(address, 'beyond_count', entry_size, keys, 3, keys[3]),
                 keyed_array_case(address, 'absent', entry_size, keys, 4, 0x0a0b0c0e),
                 keyed_array_case(address, 'low_byte_only', entry_size, keys, 4, 0x7f00000d),
-                keyed_array_case(address, 'none', entry_size, keys, 0, keys[0])]
+                keyed_array_case(address, 'none', entry_size, keys, 0, keys[0]),
+                keyed_array_case(address, 'count_above_32_bits', entry_size, keys, 0x1_0000_0000, keys[3])]
     return cases
 
 
@@ -5165,8 +5166,7 @@ def slotted_block_case(address: str, case_id: str, index: int, slot: int) -> dic
     entries[at:at + 4] = (slot & 0xffffffff).to_bytes(4, 'little')
     case['buffers'].update({'owner': {'size': 0xe8, 'bytes': (probe_bytes(137) * 4)[:0x1d0]},
                             'entries': {'size': 3 * 0x90, 'bytes': entries.hex()},
-                            'blocks': {'size': 0x400, 'bytes': ''}})
-    case['buffers']['blocks'] = {'size': 0x400}
+                            'blocks': {'size': 0x400}})
     case['memory'] += [{'addr': 'buf:object+0x8', 'pointer': 'owner'}, {'addr': 'buf:owner+0x20', 'pointer': 'entries+0x90'},
                        {'addr': 'buf:owner+0xe0', 'pointer': 'blocks+0x200'}]
     case['args']['rsi'] = hex(0xfeed_0000_0000_0000 | (index & 0xffffffff))
@@ -5200,8 +5200,10 @@ CASES.update({
 
 
 def _keyed_array_mutants(size: str) -> list[str]:
-    return [f'bb_mutant_last_entry_with_dword_key_in_{size}_byte_array', f'bb_mutant_entry_with_byte_key_in_{size}_byte_array',
-            f'bb_mutant_entry_with_dword_key_in_{size}_byte_array_past_count']
+    return [f'bb_mutant_entry_with_dword_key_in_{size}_byte_array_from_second',
+            f'bb_mutant_entry_with_byte_key_in_{size}_byte_array',
+            f'bb_mutant_entry_with_dword_key_in_{size}_byte_array_past_count',
+            f'bb_mutant_entry_with_dword_key_in_{size}_byte_array_with_32_bit_count']
 
 
 MUTANTS.update({

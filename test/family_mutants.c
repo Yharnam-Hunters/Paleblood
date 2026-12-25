@@ -5173,23 +5173,18 @@ uint64_t bb_mutant_pointer_slot_with_qword_at_8_in_pointers_at_0x18(const uint8_
     return bb_mutant_keyed_pointers(object, key, 0, 0, 1);
 }
 
-/* The first (or LAST) of COUNT (one more when EXTRA) entries of SIZE bytes whose key (low MASK bits) matches. */
-static uint64_t bb_mutant_keyed_array(const uint8_t *records, uint64_t count, uint64_t key, int size, int last, uint32_t mask, int extra)
+/* The first of COUNT (one more when EXTRA) entries of SIZE bytes from entry FIRST whose key (low MASK bits) matches. */
+static uint64_t bb_mutant_keyed_array(const uint8_t *records, uint64_t count, uint64_t key, int size, uint32_t first, uint32_t mask, int extra)
 {
-    uint64_t found = 0;
-    for (uint32_t i = 0; i < count + (extra ? 1 : 0); ++i) {
-        if ((bb_mutant_dword_at(records, (int)(i * size)) & mask) == ((uint32_t)key & mask)) {
-            found = (uint64_t)(uintptr_t)(records + (uint64_t)i * size);
-            if (!last)
-                break;
-        }
-    }
-    return found;
+    for (uint32_t i = first; i < count + (extra ? 1 : 0); ++i)
+        if ((bb_mutant_dword_at(records, (int)(i * size)) & mask) == ((uint32_t)key & mask))
+            return (uint64_t)(uintptr_t)(records + (uint64_t)i * size);
+    return 0;
 }
 
 #define BB_MUTANT_KEYED_ARRAY(size)                                                                                         \
-    uint64_t bb_mutant_last_entry_with_dword_key_in_##size##_byte_array(void *unused, const uint8_t *records, uint64_t count, \
-                                                                        uint64_t key)                                     \
+    uint64_t bb_mutant_entry_with_dword_key_in_##size##_byte_array_from_second(void *unused, const uint8_t *records,         \
+                                                                               uint64_t count, uint64_t key)              \
     {                                                                                                                       \
         (void)unused;                                                                                                       \
         return bb_mutant_keyed_array(records, count, key, size, 1, 0xffffffffu, 0);                                         \
@@ -5205,6 +5200,12 @@ static uint64_t bb_mutant_keyed_array(const uint8_t *records, uint64_t count, ui
     {                                                                                                                       \
         (void)unused;                                                                                                       \
         return bb_mutant_keyed_array(records, count, key, size, 0, 0xffffffffu, 1);                                         \
+    }                                                                                                                       \
+    uint64_t bb_mutant_entry_with_dword_key_in_##size##_byte_array_with_32_bit_count(void *unused, const uint8_t *records,   \
+                                                                                     uint64_t count, uint64_t key)        \
+    {                                                                                                                       \
+        (void)unused;                                                                                                       \
+        return bb_mutant_keyed_array(records, (uint32_t)count, key, size, 0, 0xffffffffu, 0);                               \
     }
 
 BB_MUTANT_KEYED_ARRAY(0x8)
