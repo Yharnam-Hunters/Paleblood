@@ -146,6 +146,10 @@ character_counters_refill_01e5c440,recorded,,178,178,0,0,82d09cd3e2c7e953,2026-1
 character_counters_refill_01e5c440,edge,,18,18,0,0,82d09cd3e2c7e953,2026-12-21
 character_data_update_01913c10,recorded,,6,6,0,0,aa45c0a5823b99d5,2026-12-22
 character_data_update_01913c10,edge,,77,77,0,0,aa45c0a5823b99d5,2026-12-22
+character_display_ghost_step_init_message_ghost_01e67fc0,edge,,27,27,0,0,42ba40fcd29eca62,2026-12-23
+character_display_ghost_step_update_message_ghost_01e680c0,edge,,15,15,0,0,42ba40fcd29eca62,2026-12-23
+character_display_ghost_step_wait_fade_out_01e68110,edge,,30,30,0,0,42ba40fcd29eca62,2026-12-23
+character_display_ghost_step_wait_load_01e67f60,edge,,19,19,0,0,42ba40fcd29eca62,2026-12-23
 character_event_request_update_01e59250,recorded,,221,221,0,0,82d09cd3e2c7e953,2026-12-21
 character_event_request_update_01e59250,edge,,27,27,0,0,82d09cd3e2c7e953,2026-12-21
 character_frame_update_01cbdb20,recorded,,467,467,0,0,5e22676c219d4a26,2026-12-21
