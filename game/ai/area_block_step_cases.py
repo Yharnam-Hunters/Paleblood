@@ -362,75 +362,78 @@ def build_cases():
     cases.append(c)
 
     # Substate 0: rebuild links from parts_container (matching + non-matching + empty counts + capacity doubling)
-    c = Case('sub0_rebuild_links')
-    set_block_fields(c, state=1, substate=0)
-    setup_shape_heap(c)
-    c.ptr(NVM_MANAGER, None, c.buf('nvm_mgr', 8))
-    c.ptr(AI_MANAGER, None, c.buf('ai_mgr', 8))
-    c.bytes(REBUILD_LINKS_FLAG, None, '00')
-    parts_res = setup_res(c, 'parts_res', 4)
-    nvm_res = setup_res(c, 'nvm_res', 4)
-    c.ptr('block', 0x48, parts_res)
-    c.ptr('block', 0x40, nvm_res)
-    parts = c.buf('parts', 0xe0)
-    c.ptr(parts_res, 0x88, parts)
-    c.buf('entries', 0x90 * 2)
-    c.bytes('entries', 0x30, u32s(100, 7))
-    c.bytes('entries', 0x90 + 0x30, u32s(200, 999))
-    c.ptr(parts, 0x78, 'entries')
-    c.bytes(parts, 0xc0, u32s(2))
-    c.buf('links_a', 0x20 * 3)
-    # link 0: part 100 -> sec 7, data_a_count=2, data_b_count=2
-    c.bytes('links_a', 0x00, u32s(100, 500, 2, 2))
-    c.bytes('links_a', 0x10, u64s(1, 0))
-    # link 1: missing part 999
-    c.bytes('links_a', 0x20, u32s(999, 501, 1, 1))
-    # link 2: part 200 -> missing section 999
-    c.bytes('links_a', 0x40, u32s(200, 502, 0, 0))
-    c.ptr(parts, 0x98, 'links_a')
-    c.buf('data_a', 0x10 * 3, f32s(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12))
-    c.ptr(parts, 0xa0, 'data_a')
-    c.buf('data_b', 0x08 * 2, u32s(11, 22, 33, 44))
-    c.ptr(parts, 0xa8, 'data_b')
-    c.bytes(parts, 0xd0, u32s(3, 3, 2, 0))
+    # The second pass places the vector data and its destination 8 bytes off 16-byte alignment: the
+    # original copies them with unaligned moves.
+    for shift in (0, 8):
+        c = Case('sub0_rebuild_links' + ('_unaligned' if shift else ''))
+        set_block_fields(c, state=1, substate=0)
+        setup_shape_heap(c)
+        c.ptr(NVM_MANAGER, None, c.buf('nvm_mgr', 8))
+        c.ptr(AI_MANAGER, None, c.buf('ai_mgr', 8))
+        c.bytes(REBUILD_LINKS_FLAG, None, '00')
+        parts_res = setup_res(c, 'parts_res', 4)
+        nvm_res = setup_res(c, 'nvm_res', 4)
+        c.ptr('block', 0x48, parts_res)
+        c.ptr('block', 0x40, nvm_res)
+        parts = c.buf('parts', 0xe0)
+        c.ptr(parts_res, 0x88, parts)
+        c.buf('entries', 0x90 * 2)
+        c.bytes('entries', 0x30, u32s(100, 7))
+        c.bytes('entries', 0x90 + 0x30, u32s(200, 999))
+        c.ptr(parts, 0x78, 'entries')
+        c.bytes(parts, 0xc0, u32s(2))
+        c.buf('links_a', 0x20 * 3)
+        # link 0: part 100 -> sec 7, data_a_count=2, data_b_count=2
+        c.bytes('links_a', 0x00, u32s(100, 500, 2, 2))
+        c.bytes('links_a', 0x10, u64s(1, 0))
+        # link 1: missing part 999
+        c.bytes('links_a', 0x20, u32s(999, 501, 1, 1))
+        # link 2: part 200 -> missing section 999
+        c.bytes('links_a', 0x40, u32s(200, 502, 0, 0))
+        c.ptr(parts, 0x98, 'links_a')
+        c.buf('data_a', 0x10 * 3 + shift, '00' * shift + f32s(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12))
+        c.ptr(parts, 0xa0, f'data_a+{shift:#x}')
+        c.buf('data_b', 0x08 * 2, u32s(11, 22, 33, 44))
+        c.ptr(parts, 0xa8, 'data_b')
+        c.bytes(parts, 0xd0, u32s(3, 3, 2, 0))
 
-    sec = c.buf('sec', 0xd0)
-    c.bytes(sec, 0xc0, u32s(7))
-    c.buf('secs', 8)
-    c.ptr('secs', 0, sec)
-    c.bytes(nvm_res, 0x88, u32s(1))
-    c.ptr(nvm_res, 0x90, 'secs')
-    ga_p = c.buf('ga_p', 8)
-    gb_p = c.buf('gb_p', 8)
-    c.ptr(sec, 0x88, ga_p)
-    c.ptr(sec, 0x98, gb_p)
-    ga = c.buf('ga', 0x50)
-    gb = c.buf('gb', 0x80)
-    c.ptr(ga_p, 0, ga)
-    c.ptr(gb_p, 0, gb)
-    c.bytes(ga, 0x48, u32s(0, 0x80000000))
-    c.bytes(gb, 0x70, u32s(0, 0x80000000))
-    c.buf('ga_nodes_buf', 0x38 * 2)
-    c.buf('ga_a_buf', 0x10 * 2)
-    c.buf('gb_nodes_buf', 0x38 * 2)
-    c.buf('gb_b_buf', 0x10 * 2)
-    c.stub(HK_ARRAY_RESERVE, 4, writes=[
-        {'arg': 1, 'offset': 0x0, 'pointer': 'ga_nodes_buf+0x0'},
-        {'arg': 1, 'offset': 0xc, 'bytes': u32s(2)},
-    ])
-    c.stub(HK_ARRAY_RESERVE, 4, writes=[
-        {'arg': 1, 'offset': 0x0, 'pointer': 'ga_a_buf+0x0'},
-        {'arg': 1, 'offset': 0xc, 'bytes': u32s(2)},
-    ])
-    c.stub(HK_ARRAY_RESERVE, 4, writes=[
-        {'arg': 1, 'offset': 0x0, 'pointer': 'gb_nodes_buf+0x0'},
-        {'arg': 1, 'offset': 0xc, 'bytes': u32s(2)},
-    ])
-    c.stub(HK_ARRAY_RESERVE, 4, writes=[
-        {'arg': 1, 'offset': 0x0, 'pointer': 'gb_b_buf+0x0'},
-        {'arg': 1, 'offset': 0xc, 'bytes': u32s(2)},
-    ])
-    cases.append(c)
+        sec = c.buf('sec', 0xd0)
+        c.bytes(sec, 0xc0, u32s(7))
+        c.buf('secs', 8)
+        c.ptr('secs', 0, sec)
+        c.bytes(nvm_res, 0x88, u32s(1))
+        c.ptr(nvm_res, 0x90, 'secs')
+        ga_p = c.buf('ga_p', 8)
+        gb_p = c.buf('gb_p', 8)
+        c.ptr(sec, 0x88, ga_p)
+        c.ptr(sec, 0x98, gb_p)
+        ga = c.buf('ga', 0x50)
+        gb = c.buf('gb', 0x80)
+        c.ptr(ga_p, 0, ga)
+        c.ptr(gb_p, 0, gb)
+        c.bytes(ga, 0x48, u32s(0, 0x80000000))
+        c.bytes(gb, 0x70, u32s(0, 0x80000000))
+        c.buf('ga_nodes_buf', 0x38 * 2)
+        c.buf('ga_a_buf', 0x10 * 2 + shift)
+        c.buf('gb_nodes_buf', 0x38 * 2)
+        c.buf('gb_b_buf', 0x10 * 2)
+        c.stub(HK_ARRAY_RESERVE, 4, writes=[
+            {'arg': 1, 'offset': 0x0, 'pointer': 'ga_nodes_buf+0x0'},
+            {'arg': 1, 'offset': 0xc, 'bytes': u32s(2)},
+        ])
+        c.stub(HK_ARRAY_RESERVE, 4, writes=[
+            {'arg': 1, 'offset': 0x0, 'pointer': f'ga_a_buf+{shift:#x}'},
+            {'arg': 1, 'offset': 0xc, 'bytes': u32s(2)},
+        ])
+        c.stub(HK_ARRAY_RESERVE, 4, writes=[
+            {'arg': 1, 'offset': 0x0, 'pointer': 'gb_nodes_buf+0x0'},
+            {'arg': 1, 'offset': 0xc, 'bytes': u32s(2)},
+        ])
+        c.stub(HK_ARRAY_RESERVE, 4, writes=[
+            {'arg': 1, 'offset': 0x0, 'pointer': 'gb_b_buf+0x0'},
+            {'arg': 1, 'offset': 0xc, 'bytes': u32s(2)},
+        ])
+        cases.append(c)
 
     # Substate 0: link rebuild boundary where data_a_index == data_a_count (must leave src null).
     c = Case('sub0_rebuild_data_a_index_eq_count')
