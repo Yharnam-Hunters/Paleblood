@@ -1,0 +1,3 @@
+address,name,date,reviewer,verdict,notes
+0x02f8b830,leaf_reads_double_through_slot_0x80_of_source_at_0x10_advancing_0x18_by_8_02f8b830,2026-12-24,independent AI review session,approved,"batch 47: byte-exact; verify 0 failures, all mutants killed (source cb34e226de621fe7); readable"
+0x02f8bdb0,leaf_reads_double_through_slot_0x80_of_source_at_0x10_advancing_0x18_by_8_02f8bdb0,2026-12-24,independent AI review session,approved,"batch 47: byte-exact; verify 0 failures, all mutants killed (source cb34e226de621fe7); readable"
