@@ -3353,3 +3353,205 @@ MUTANTS.update({
                                                                  'bb_mutant_passes_zero_to_slot_0x10_at_0x100',
                                                                  'bb_mutant_passes_one_to_slot_8_at_0x100'],
 })
+
+
+# Batch 37: list searches, table scans, small-buffer strings, swaps, rectangle sizes and own-table calls.
+STRING_PAIR_RECORD_SIZE = 0x60
+STRING_CHOICES = (('second_empty_first_inline', 0, 8, 7), ('second_empty_first_heap', 0, 7, 8),
+                  ('second_inline', 1, 7, 9), ('second_heap', 1, 8, 0), ('second_size_upper_half', 1 << 32, 1 << 63, 0),
+                  ('second_capacity_upper_half', 5, 1 << 32 | 7, 0))
+
+
+def string_pair_cases(address: str, value: int | None) -> list[dict]:
+    """The second string empty or not (one size set only in its upper half) with each string's
+    capacity below, at and above 8, bit 63 set or an upper-half bit set; the text bytes distinct."""
+    return [target_case(address, case_id, 3 + 11 * n, 'i64', 0x30, STRING_PAIR_RECORD_SIZE,
+                        {0x50: qword(size), 0x58: qword(second_capacity), 0x20: qword(first_capacity)})
+            for n, (case_id, size, second_capacity, first_capacity) in enumerate(STRING_CHOICES)]
+
+
+LIST_NODE_SIZE = 0x30
+LIST_KEYS = (0x11223344, 0x55667788, 0x99aabbcc)
+LIST_SEARCHES = (('first', 0x11223344, None), ('middle', 0x55667788, None), ('last', 0x99aabbcc, None),
+                 ('missing', 0x11233344, None), ('upper_bits', 0xffffffff00000000 | 0x99aabbcc, None),
+                 ('duplicate', 0x55667788, 0x55667788), ('empty_list', 0x11223344, 'empty'))
+
+
+def keyed_list_cases(address: str, value: int | None) -> list[dict]:
+    """A list of three nodes of distinct bytes (keys at 0x18) searched for each key, a key that
+    differs above bit 16, a key under set upper bits of rsi, a list whose last two keys are the
+    same (the first wins) and an empty list; the output buffer distinct."""
+    out = []
+    for n, (case_id, key, duplicate) in enumerate(LIST_SEARCHES):
+        case = record_case(address, case_id, 3 + 7 * n, 'i8', None, {'rsi': key, 'rdx': 'buf:out'})
+        case['buffers']['out'] = {'size': PROBE_SIZE, 'bytes': probe_bytes(90 + n)}
+        if duplicate == 'empty':
+            case['memory'].append({'addr': 'buf:object+0x30', 'bytes': qword(0)})
+            out.append(case)
+            continue
+        keys = list(LIST_KEYS) if duplicate is None else [LIST_KEYS[0], duplicate, duplicate]
+        for i, node_key in enumerate(keys):
+            case['buffers'][f'node{i}'] = {'size': LIST_NODE_SIZE, 'bytes': probe_bytes(60 + 3 * n + i, LIST_NODE_SIZE)}
+            case['memory'].append({'addr': f'buf:node{i}+0x18', 'bytes': dword(node_key)})
+            following = {'pointer': f'node{i + 1}'} if i + 1 < len(keys) else {'bytes': qword(0)}
+            case['memory'].append({'addr': f'buf:node{i}+0x10', **following})
+        case['memory'].append({'addr': 'buf:object+0x30', 'pointer': 'node0'})
+        out.append(case)
+    return out
+
+
+FLAG_CHANGES = (('same_clear', 0, 0), ('set', 0, 1), ('clear', 1, 0), ('same_set', 1, 1), ('upper_bits_same', 0, 0xffffff00),
+                ('upper_bits_change', 1, 0xabcdef00), ('other_byte', 2, 1))
+
+
+def flag_change_cases(flag_at: int):
+    def cases(address: str, value: int | None) -> list[dict]:
+        """The byte at FLAG_AT against each new flag (some in a register with upper bits set: only
+        the low byte counts, and a stored 2 against 1); the source the pointer at 0x28 points at
+        distinct."""
+        out = []
+        for n, (case_id, held, flag) in enumerate(FLAG_CHANGES):
+            case = record_case(address, case_id, 3 + 7 * n, 'void', {flag_at: f'{held:02x}'}, {'rsi': flag})
+            case['buffers']['source'] = {'size': PROBE_SIZE, 'bytes': probe_bytes(70 + n)}
+            case['memory'].append({'addr': 'buf:object+0x28', 'pointer': 'source+0x4'})
+            out.append(case)
+        return out
+    return cases
+
+
+RECTANGLE_RECORD_SIZE = 0x50
+RECTANGLE_CHOICES = (('flagged', 0x40, (10, 20, 110, 70)), ('not_flagged', 0x00, (10, 20, 110, 70)),
+                     ('other_flags', 0xbf, (1, 2, 3, 4)), ('all_flags', 0xff, (-5, -7, 5, 7)),
+                     ('wrapping', 0x40, (-0x80000000, 0x7fffffff, 0x7fffffff, -0x80000000)), ('inverted', 0x41, (9, 9, 1, 1)))
+
+
+def rectangle_cases(address: str, value: int | None) -> list[dict]:
+    """The record at 0x10 with the flag bit alone, none, every other bit and every bit, and edges
+    that give positive, negative and wrapping spans."""
+    out = []
+    for n, (case_id, flags, edges) in enumerate(RECTANGLE_CHOICES):
+        fields = {0xb: f'{flags:02x}'}
+        fields.update({0x40 + 4 * i: dword(edge & 0xffffffff) for i, edge in enumerate(edges)})
+        out.append(target_case(address, case_id, 3 + 11 * n, 'i64', 0x10, RECTANGLE_RECORD_SIZE, fields))
+    return out
+
+
+WORD_RECTANGLES = ((10, 20, 110, 70), (-5, -7, 5, 7), (-0x8000, 0x7fff, 0x7fff, -0x8000), (9, 9, 1, 1), (0, 0, 0, 0))
+
+
+def word_rectangle_cases(address: str, value: int | None) -> list[dict]:
+    """Edges that give positive, negative, zero and 16-bit wrapping spans; rax enters seeded."""
+    return [record_case(address, f'edges_{n}', 3 + 7 * n, 'i64',
+                        {0x28 + 2 * i: (edge & 0xffff).to_bytes(2, 'little').hex() for i, edge in enumerate(edges)})
+            for n, edges in enumerate(WORD_RECTANGLES)]
+
+
+def held_at_0x80_cases(address: str, value: int | None) -> list[dict]:
+    """The pointer at 0x80 aimed at an object with a table of stubs, from two seeds; the second
+    argument points at a buffer of distinct bytes."""
+    out = []
+    for case_id, seed in (('held_a', 3), ('held_b', 101)):
+        case = record_case(address, case_id, seed, 'void', None, {'rsi': 'buf:out'})
+        case['buffers'].update({'held': {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 1)},
+                                'out': {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 2)}})
+        stubbed_table(case, 'held', 0, seed, {})
+        case['memory'].append({'addr': 'buf:object+0x80', 'pointer': 'held'})
+        out.append(case)
+    return out
+
+
+def own_slots_cases(address: str, value: int | None) -> list[dict]:
+    """An object with a table of stubs at +0 (slot 0x28's compares two arguments), from two seeds."""
+    return [own_table_case(address, case_id, seed, {0x28: 2}, 'void') for case_id, seed in (('table_a', 3), ('table_b', 101))]
+
+
+TABLE_ENTRIES_SIZE = 0x80
+TABLE_LAST_INDEXES = (-1, 0, 3, 4)
+TABLE_FLAGS = (0x9abcdef0, 0x7abcdef0, 0xffffffff, 0x7fffffff)
+
+
+def cleared_table_cases(address: str, value: int | None) -> list[dict]:
+    """Tables with no entries (last index -1), one, four and five, in a buffer of distinct bytes
+    that reaches past the last entry; the flags distinct and every bit set, each with bit 31 set
+    and clear."""
+    out = []
+    for n, (last, flags) in enumerate((last, flags) for last in TABLE_LAST_INDEXES for flags in TABLE_FLAGS):
+        case = record_case(address, f'last_{n}', 3 + 7 * n, 'void', {0x8: dword(flags), 0xc: dword(last & 0xffffffff)})
+        case['buffers']['entries'] = {'size': TABLE_ENTRIES_SIZE, 'bytes': probe_bytes(40 + n, TABLE_ENTRIES_SIZE)}
+        case['memory'].append({'addr': 'buf:object+0x0', 'pointer': 'entries'})
+        out.append(case)
+    return out
+
+
+EMPTY = 0xffffffffffffffff
+SCANNED_TABLES = (('first_used', 3, (5, EMPTY, EMPTY, EMPTY)), ('third_used', 3, (EMPTY, EMPTY, 7, EMPTY)),
+                  ('all_empty', 3, (EMPTY, EMPTY, EMPTY, EMPTY)), ('no_entries', -1, (5, 5, 5, 5)),
+                  ('low_dword_empty', 2, (EMPTY, 0x00000000ffffffff, EMPTY, EMPTY)),
+                  ('one_bit_off', 1, (EMPTY, 0xfffffffffffffffe, EMPTY, EMPTY)), ('used_past_last', 1, (EMPTY, EMPTY, 3, 3)))
+
+
+def scanned_table_cases(entry_bytes: int):
+    def cases(address: str, value: int | None) -> list[dict]:
+        """Keys (every ENTRY_BYTES bytes) used first, third, never, past the last index, with only
+        the low dword all ones, and one bit off empty; and a table with no entries."""
+        out = []
+        for n, (case_id, last, keys) in enumerate(SCANNED_TABLES):
+            case = record_case(address, case_id, 3 + 7 * n, 'i64', {0xc: dword(last & 0xffffffff)})
+            case['buffers']['entries'] = {'size': TABLE_ENTRIES_SIZE, 'bytes': probe_bytes(40 + n, TABLE_ENTRIES_SIZE)}
+            case['memory'].append({'addr': 'buf:object+0x0', 'pointer': 'entries'})
+            case['memory'] += [{'addr': f'buf:entries+0x{entry_bytes * i:x}', 'bytes': qword(key)} for i, key in enumerate(keys)]
+            out.append(case)
+        return out
+    return cases
+
+
+CASES.update({
+    'swaps_qword_and_two_dwords': source_buffer_cases('void'),
+    'text_of_nonempty_second_string_or_first_at_0x30': string_pair_cases,
+    'finds_vector_by_key_in_list_at_0x30': keyed_list_cases,
+    'finds_dword_by_key_in_list_at_0x30': keyed_list_cases,
+    'finds_byte_by_key_in_list_at_0x30': keyed_list_cases,
+    'takes_flag_at_0x58_refreshing_dword_and_float_on_change': flag_change_cases(0x58),
+    'takes_flag_at_0x4c_refreshing_byte_and_float_on_change': flag_change_cases(0x4c),
+    'rect_size_through_pointer_at_0x10_when_flag_0x40_set': rectangle_cases,
+    'size_of_word_rect_at_0x28': word_rectangle_cases,
+    'calls_slot_8_of_object_at_0x80_and_stores_it': held_at_0x80_cases,
+    'calls_own_slot_0x28_with_7_then_slot_0x38': own_slots_cases,
+    'clears_keys_of_table_keeping_bit_31_of_flags': cleared_table_cases,
+    'first_used_slot_of_table_of_0x18_byte_entries': scanned_table_cases(0x18),
+    'first_used_slot_of_table_of_0x10_byte_entries': scanned_table_cases(0x10),
+})
+
+MUTANTS.update({
+    'swaps_qword_and_two_dwords': ['bb_mutant_does_nothing', 'bb_mutant_swaps_qword_only', 'bb_mutant_copies_second_record_into_first',
+                                   'bb_mutant_swaps_without_last_dword'],
+    'text_of_nonempty_second_string_or_first_at_0x30': ['bb_mutant_returns_zero', 'bb_mutant_text_of_first_string_only',
+                                                        'bb_mutant_text_by_size_of_first', 'bb_mutant_text_of_inline_strings'],
+    'finds_vector_by_key_in_list_at_0x30': ['bb_mutant_returns_zero', 'bb_mutant_finds_vector_after_first_node',
+                                            'bb_mutant_finds_vector_by_low_word', 'bb_mutant_finds_last_vector_by_key'],
+    'finds_dword_by_key_in_list_at_0x30': ['bb_mutant_returns_zero', 'bb_mutant_finds_dword_after_first_node',
+                                           'bb_mutant_finds_dword_by_low_word', 'bb_mutant_finds_last_dword_by_key'],
+    'finds_byte_by_key_in_list_at_0x30': ['bb_mutant_returns_zero', 'bb_mutant_finds_byte_after_first_node',
+                                          'bb_mutant_finds_byte_by_low_word', 'bb_mutant_finds_last_byte_by_key'],
+    'takes_flag_at_0x58_refreshing_dword_and_float_on_change': ['bb_mutant_does_nothing', 'bb_mutant_takes_flag_at_0x58_always',
+                                                                'bb_mutant_takes_flag_at_0x58_keeping_previous',
+                                                                'bb_mutant_takes_whole_flag_at_0x58'],
+    'takes_flag_at_0x4c_refreshing_byte_and_float_on_change': ['bb_mutant_does_nothing', 'bb_mutant_takes_flag_at_0x4c_always',
+                                                               'bb_mutant_takes_flag_at_0x4c_keeping_previous',
+                                                               'bb_mutant_takes_whole_flag_at_0x4c'],
+    'rect_size_through_pointer_at_0x10_when_flag_0x40_set': ['bb_mutant_returns_zero', 'bb_mutant_rect_size_ignoring_flag',
+                                                             'bb_mutant_rect_size_swapped', 'bb_mutant_rect_size_under_flag_0x80'],
+    'size_of_word_rect_at_0x28': ['bb_mutant_returns_zero', 'bb_mutant_word_rect_size_unwrapped',
+                                  'bb_mutant_word_rect_size_zero_extended', 'bb_mutant_word_rect_size_swapped'],
+    'calls_slot_8_of_object_at_0x80_and_stores_it': ['bb_mutant_does_nothing', 'bb_mutant_stores_object_at_0x80_without_call',
+                                                     'bb_mutant_calls_slot_0x10_of_object_at_0x80_and_stores_it'],
+    'calls_own_slot_0x28_with_7_then_slot_0x38': ['bb_mutant_does_nothing', 'bb_mutant_calls_own_slot_0x28_with_7_only',
+                                                  'bb_mutant_calls_own_slot_0x28_with_8_then_slot_0x38'],
+    'clears_keys_of_table_keeping_bit_31_of_flags': ['bb_mutant_does_nothing', 'bb_mutant_clears_keys_below_last',
+                                                     'bb_mutant_clears_keys_and_all_flags', 'bb_mutant_clears_keys_of_0x18_byte_entries',
+                                                     'bb_mutant_clears_keys_setting_bit_31'],
+    'first_used_slot_of_table_of_0x18_byte_entries': ['bb_mutant_returns_zero', 'bb_mutant_first_used_0x18_by_low_dword',
+                                                      'bb_mutant_first_used_0x18_with_wrong_stride', 'bb_mutant_first_used_0x18_or_last'],
+    'first_used_slot_of_table_of_0x10_byte_entries': ['bb_mutant_returns_zero', 'bb_mutant_first_used_0x10_by_low_dword',
+                                                      'bb_mutant_first_used_0x10_with_wrong_stride', 'bb_mutant_first_used_0x10_or_last'],
+})
