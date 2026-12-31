@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Engine: the graphics layer's bookkeeping of bound slots in its command context (called from
-// the binding code at 0x0124b0c0..0x012553b0 with the context, the context's +0xb730, which none of
-// them reads, a first slot and a count).
+// Engine: the graphics layer's bookkeeping of bound slots in its command context. The callers
+// (289, 85 and 11 direct calls, from 0x0124b0c0 to 0x02cff3f2) pass the context, a pointer that
+// none of the three reads, a first slot and a count.
 //
 // - 0x025692e0 sets the slots [first, first + count) in a 128-bit mask at +0x1968, two words, each
-//   word's part found without branches.
+//   word's part found without branches. That holds for a range that ends below slot 128: one that
+//   ends at 128 or beyond gets a first-word end of 128 & 64 = 0 and sets other bits, as the
+//   original does (the recorded calls pass ranges far below that).
 // - 0x02569370 and 0x02568ff0 set the count bits above bit 16 + first in a word of their own
 //   (+0x1978 and +0xcf8), then flag each bound object (a null one is skipped): in the object's
 //   flag word at +0x44 they set the slot's bit and a bit of their own (bit 20 and bit 18),
@@ -40,8 +42,9 @@ struct CommandContext {
 static_assert(offsetof(CommandContext, pending_0xcf8) == 0xcf8 && offsetof(CommandContext, slot_range) == 0x1968 &&
               offsetof(CommandContext, pending_0x1978) == 0x1978);
 
-// The low `count` bits set, `count` taken modulo 64 except that a count with bit 6 set (64..127)
-// gives all 64, as the original's `(1 << (n & 63)) - 1 - (n >> 6)` does.
+// The low `count` bits set for a count from 0 to 64 (64 gives all 64: the shift wraps to 0 and the
+// `- (n >> 6)` borrows), as the original's `(1 << (n & 63)) - 1 - (n >> 6)` does. Larger counts
+// give other values (65 gives 0).
 uint64_t low_bits(uint64_t count)
 {
     return (uint64_t{1} << (count & shift_mask)) - 1 - (count >> word_shift);
@@ -55,7 +58,8 @@ uint64_t bound_in_first_word(uint64_t bit)
     return bit & (beyond | word_bits);
 }
 
-// Where `bit` falls in the second word: 0 below 64, bit - 64 from 64 on (`(bit - 64) & ~beyond`).
+// Where `bit` falls in the second word: 0 below 64, bit - 64 from 64 to 127 (`(bit - 64) & ~beyond`;
+// past 127 it gives other values).
 uint64_t bound_in_second_word(uint64_t bit)
 {
     const auto beyond = static_cast<uint64_t>(static_cast<int64_t>(bit - word_bits) >> word_shift);
