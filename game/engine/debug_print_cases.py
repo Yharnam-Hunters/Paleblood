@@ -9,9 +9,9 @@ print lock's real one) or built in its static storage. Its lock and unlock (0x02
 0x02a3aa00) are stubbed, as is the system mutex creation (0x02483fe0); the C++ static guard's
 acquire and release and vprintf are scripted imports. vprintf's format is compared, not its
 va_list, whose address differs between the two runs. Cases cover printing enabled or not, forced
-or not, an "enabled" byte other than 1; building the lock with the light mutex already there or
+or not, an "enabled" byte other than 1; building the lock with the singleton mutex already there or
 not, with its creation failing, with the guards' first byte clear (acquired or not), and an
-instance that appears while the light mutex is being built (the second check finds it).
+instance that appears while the singleton mutex is being built (the second check finds it).
 """
 import json
 import os
@@ -59,10 +59,10 @@ def case(variant, cid, force, existing=None, constructed=1, light_guard=1, stora
             if light_acquire:
                 imports.append({'name': '__cxa_guard_release', 'argc': 1})
         if not constructed or light_acquire:
-            # An acquired guard clears the "constructed" byte, so the light mutex is built.
+            # An acquired guard clears the "constructed" byte, so the singleton mutex is built.
             entry = {'address': SYSTEM_MUTEX_CREATE, 'argc': 0, 'ret': create_result}
             if appears:
-                # The creation (given the light mutex's handle) sets the instance meanwhile.
+                # The creation (given the singleton mutex's handle) sets the instance meanwhile.
                 buffers['lock'] = {'size': PRINT_LOCK_SIZE, 'bytes': '00' * ENABLED + '01'}
                 memory.append({'addr': 'buf:lock+0x0', 'guest': PRINT_LOCK_VTABLE})
                 entry['writes'] = [{'arg': 0, 'offset': INSTANCE_FROM_LIGHT_HANDLE, 'pointer': 'lock'}]
