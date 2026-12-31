@@ -4523,3 +4523,716 @@ void bb_mutant_copies_qword_then_dword_to_0x40(uint8_t *destination, const uint8
 {
     bb_mutant_copy_qword_then_dword(destination, source, 0x40);
 }
+
+/* Batch 45: values written to a text sink, a release through the owner, a read chosen by a version, a list search, flags of a float or a count, a call through a pointer to member function. */
+static const void *bb_mutant_wide_text_at_0x20(const uint8_t *record, uint64_t heap_from)
+{
+    return bb_mutant_qword_at(record, 0x38) >= heap_from ? *(const void *const *)(record + 0x20) : (const void *)(record + 0x20);
+}
+
+uint64_t bb_mutant_writes_qword_through_0x20_with_text_at_0x18(const uint8_t *record, void *sink)
+{
+    return bb_mutant_slot(sink, 0x90)(sink, *(const void *const *)(record + 0x18), **(const uint64_t *const *)(record + 0x20));
+}
+
+uint64_t bb_mutant_writes_signed_dword_through_0x20_with_text_at_0x18(const uint8_t *record, void *sink)
+{
+    return bb_mutant_slot(sink, 0x90)(sink, *(const void *const *)(record + 0x18), (int64_t)**(const int32_t *const *)(record + 0x20));
+}
+
+uint64_t bb_mutant_writes_dword_through_0x20_with_text_at_0x20(const uint8_t *record, void *sink)
+{
+    return bb_mutant_slot(sink, 0x90)(sink, *(const void *const *)(record + 0x20), **(const uint32_t *const *)(record + 0x20));
+}
+
+uint64_t bb_mutant_writes_dword_through_0x50_with_wide_string_at_0x20(const uint8_t *record, void *sink)
+{
+    return bb_mutant_slot(sink, 0x90)(sink, bb_mutant_wide_text_at_0x20(record, 8), **(const uint32_t *const *)(record + 0x50));
+}
+
+uint64_t bb_mutant_writes_qword_through_0x50_with_wide_string_at_0x20(const uint8_t *record, void *sink)
+{
+    return bb_mutant_slot(sink, 0x90)(sink, bb_mutant_wide_text_at_0x20(record, 8), **(const uint64_t *const *)(record + 0x50));
+}
+
+uint64_t bb_mutant_writes_qword_through_0x50_with_inline_text_at_0x20(const uint8_t *record, void *sink)
+{
+    return bb_mutant_slot(sink, 0x90)(sink, record + 0x20, **(const uint64_t *const *)(record + 0x50));
+}
+
+uint64_t bb_mutant_writes_qword_through_0x50_with_heap_text_from_capacity_9(const uint8_t *record, void *sink)
+{
+    return bb_mutant_slot(sink, 0x90)(sink, bb_mutant_wide_text_at_0x20(record, 9), **(const uint64_t *const *)(record + 0x50));
+}
+
+uint64_t bb_mutant_writes_signed_dword_through_0x50_with_wide_string_at_0x20(const uint8_t *record, void *sink)
+{
+    return bb_mutant_slot(sink, 0x90)(sink, bb_mutant_wide_text_at_0x20(record, 8), (int64_t)**(const int32_t *const *)(record + 0x50));
+}
+
+uint64_t bb_mutant_writes_dword_through_0x50_with_inline_text_at_0x20(const uint8_t *record, void *sink)
+{
+    return bb_mutant_slot(sink, 0x90)(sink, record + 0x20, **(const uint32_t *const *)(record + 0x50));
+}
+
+uint64_t bb_mutant_writes_signed_byte_through_0x50_with_wide_string_at_0x20(const uint8_t *record, void *sink)
+{
+    return bb_mutant_slot(sink, 0x90)(sink, bb_mutant_wide_text_at_0x20(record, 8), (int64_t)**(const int8_t *const *)(record + 0x50));
+}
+
+uint64_t bb_mutant_writes_byte_through_0x50_with_inline_text_at_0x20(const uint8_t *record, void *sink)
+{
+    return bb_mutant_slot(sink, 0x90)(sink, record + 0x20, (uint64_t)**(const uint8_t *const *)(record + 0x50));
+}
+
+/* Release the item at 0x10 through slot SLOT of the owner at 8: when CHECK_ITEM only with an item; clear it (when CLEAR) after the call, or before it (when EARLY). */
+static void bb_mutant_release_at_0x10(uint8_t *holder, unsigned slot, int check_item, int clear, int early)
+{
+    void *owner = *(void **)(holder + 8);
+    void *item = *(void **)(holder + 0x10);
+    if (!owner || (check_item && !item))
+        return;
+    if (early)
+        *(void **)(holder + 0x10) = 0;
+    bb_mutant_slot(owner, slot)(owner, item);
+    if (clear)
+        *(void **)(holder + 0x10) = 0;
+}
+
+void bb_mutant_releases_item_at_0x10_whenever_owner_set(uint8_t *holder)
+{
+    bb_mutant_release_at_0x10(holder, 0x70, 0, 1, 0);
+}
+
+void bb_mutant_releases_item_at_0x10_keeping_it(uint8_t *holder)
+{
+    bb_mutant_release_at_0x10(holder, 0x70, 1, 0, 0);
+}
+
+void bb_mutant_releases_item_at_0x10_clearing_it_first(uint8_t *holder)
+{
+    bb_mutant_release_at_0x10(holder, 0x70, 1, 0, 1);
+}
+
+void bb_mutant_releases_item_at_0x10_through_slot_0x68(uint8_t *holder)
+{
+    bb_mutant_release_at_0x10(holder, 0x68, 1, 1, 0);
+}
+
+/* The dword of the record chosen by the version: SIGNED compares it signed, from version FIRST_CURRENT on the current record. */
+static int32_t bb_mutant_versioned_dword(const uint8_t *holder, int is_signed, uint32_t first_current, int swapped)
+{
+    const uint8_t *object = *(const uint8_t *const *)(holder + 0x10);
+    if (!object)
+        return 0;
+    uint32_t version = **(const uint32_t *const *)(*(const uint8_t *const *)(holder + 8) + 0x88);
+    int current = is_signed ? (int32_t)version >= (int32_t)first_current : version >= first_current;
+    if (swapped)
+        current = !current;
+    if (current)
+        return (int32_t)bb_mutant_dword_at(*(const uint8_t *const *)(object + 0xb8), 0xc);
+    return (int32_t)bb_mutant_dword_at(*(const uint8_t *const *)(object + 0x70), 0x28);
+}
+
+int32_t bb_mutant_dword_of_record_chosen_by_signed_version(const uint8_t *holder)
+{
+    return bb_mutant_versioned_dword(holder, 1, 3, 0);
+}
+
+int32_t bb_mutant_dword_of_record_chosen_from_version_4(const uint8_t *holder)
+{
+    return bb_mutant_versioned_dword(holder, 0, 4, 0);
+}
+
+int32_t bb_mutant_dword_of_record_chosen_by_version_swapped(const uint8_t *holder)
+{
+    return bb_mutant_versioned_dword(holder, 0, 3, 1);
+}
+
+/* Search the circular list at 0x10 for (first, second): MATCH_SECOND also compares the second dword, ONLY_FIRST_NODE stops after one node, WIDE compares 64-bit arguments with the dwords. */
+static uint8_t bb_mutant_list_holds(const uint8_t *holder, uint64_t first, uint64_t second, int match_second, int only_first_node,
+                                    int wide)
+{
+    const uint8_t *head = *(const uint8_t *const *)(holder + 0x10);
+    for (const uint8_t *node = *(const uint8_t *const *)head; node != head; node = *(const uint8_t *const *)node) {
+        const uint8_t *pair = *(const uint8_t *const *)(node + 0x10);
+        uint64_t a = bb_mutant_dword_at(pair, 0), b = bb_mutant_dword_at(pair, 4);
+        if (!wide) {
+            first = (uint32_t)first;
+            second = (uint32_t)second;
+        }
+        if (a == first && (!match_second || b == second))
+            return 1;
+        if (only_first_node)
+            break;
+    }
+    return 0;
+}
+
+uint8_t bb_mutant_list_at_0x10_holds_first_dword(const uint8_t *holder, uint64_t first, uint64_t second)
+{
+    return bb_mutant_list_holds(holder, first, second, 0, 0, 0);
+}
+
+uint8_t bb_mutant_first_node_of_list_at_0x10_holds_pair(const uint8_t *holder, uint64_t first, uint64_t second)
+{
+    return bb_mutant_list_holds(holder, first, second, 1, 1, 0);
+}
+
+uint8_t bb_mutant_list_at_0x10_holds_qword_arguments(const uint8_t *holder, uint64_t first, uint64_t second)
+{
+    return bb_mutant_list_holds(holder, first, second, 1, 0, 1);
+}
+
+/* Flags of the values: UNSIGNED_COUNT compares the count unsigned, LIMIT is the first count with flags, ORDERED treats NaN as zero, BITS compares the float's bits, ELEMENT is the float read (-1: the index). */
+static uint32_t bb_mutant_float_flags(const uint8_t *values, uint32_t index, uint32_t set_bits, int unsigned_count, int32_t limit,
+                                      int ordered, int bits, int element)
+{
+    int32_t count = (int32_t)bb_mutant_dword_at(values, 0x18);
+    int many = unsigned_count ? (uint32_t)count >= (uint32_t)limit : count >= limit;
+    if (many)
+        return ((uint32_t)count << 4) | set_bits;
+    const uint8_t *floats = *(const uint8_t *const *)(values + 0x10);
+    uint32_t at = element < 0 ? index : (uint32_t)element;
+    float value;
+    __builtin_memcpy(&value, floats + 4 * at, 4);
+    if (bits)
+        return bb_mutant_dword_at(floats, 4 * at) != 0 ? 4 : 0;
+    if (ordered)
+        return value > 0.0f || value < 0.0f ? 4 : 0;
+    return value == 0.0f ? 0 : 4;
+}
+
+uint32_t bb_mutant_indexed_float_flags_0xc_unsigned_count(const uint8_t *values, uint32_t index)
+{
+    return bb_mutant_float_flags(values, index, 0xc, 1, 2, 0, 0, -1);
+}
+
+uint32_t bb_mutant_indexed_float_flags_0xc_from_count_3(const uint8_t *values, uint32_t index)
+{
+    return bb_mutant_float_flags(values, index, 0xc, 0, 3, 0, 0, -1);
+}
+
+uint32_t bb_mutant_indexed_float_flags_0xc_nan_as_zero(const uint8_t *values, uint32_t index)
+{
+    return bb_mutant_float_flags(values, index, 0xc, 0, 2, 1, 0, -1);
+}
+
+uint32_t bb_mutant_indexed_float_flags_0xc_first_float(const uint8_t *values, uint32_t index)
+{
+    return bb_mutant_float_flags(values, index, 0xc, 0, 2, 0, 0, 0);
+}
+
+uint32_t bb_mutant_indexed_float_flags_with_4(const uint8_t *values, uint32_t index)
+{
+    return bb_mutant_float_flags(values, index, 4, 0, 2, 0, 0, -1);
+}
+
+uint32_t bb_mutant_indexed_float_flags_with_0xc(const uint8_t *values, uint32_t index)
+{
+    return bb_mutant_float_flags(values, index, 0xc, 0, 2, 0, 0, -1);
+}
+
+uint32_t bb_mutant_indexed_float_flags_4_unsigned_count(const uint8_t *values, uint32_t index)
+{
+    return bb_mutant_float_flags(values, index, 4, 1, 2, 0, 0, -1);
+}
+
+uint32_t bb_mutant_indexed_float_flags_4_float_bits(const uint8_t *values, uint32_t index)
+{
+    return bb_mutant_float_flags(values, index, 4, 0, 2, 0, 1, -1);
+}
+
+uint32_t bb_mutant_indexed_float_flags_4_first_float(const uint8_t *values, uint32_t index)
+{
+    return bb_mutant_float_flags(values, index, 4, 0, 2, 0, 0, 0);
+}
+
+uint32_t bb_mutant_first_float_flags_0xc_unsigned_count(const uint8_t *values)
+{
+    return bb_mutant_float_flags(values, 0, 0xc, 1, 2, 0, 0, 0);
+}
+
+uint32_t bb_mutant_first_float_flags_0xc_nan_as_zero(const uint8_t *values)
+{
+    return bb_mutant_float_flags(values, 0, 0xc, 0, 2, 1, 0, 0);
+}
+
+uint32_t bb_mutant_first_float_flags_0xc_second_float(const uint8_t *values)
+{
+    return bb_mutant_float_flags(values, 0, 0xc, 0, 2, 0, 0, 1);
+}
+
+uint32_t bb_mutant_first_float_flags_with_4(const uint8_t *values)
+{
+    return bb_mutant_float_flags(values, 0, 4, 0, 2, 0, 0, 0);
+}
+
+uint32_t bb_mutant_first_float_flags_with_0xc(const uint8_t *values)
+{
+    return bb_mutant_float_flags(values, 0, 0xc, 0, 2, 0, 0, 0);
+}
+
+uint32_t bb_mutant_first_float_flags_4_from_count_3(const uint8_t *values)
+{
+    return bb_mutant_float_flags(values, 0, 4, 0, 3, 0, 0, 0);
+}
+
+uint32_t bb_mutant_first_float_flags_4_float_bits(const uint8_t *values)
+{
+    return bb_mutant_float_flags(values, 0, 4, 0, 2, 0, 1, 0);
+}
+
+/* Call the pointer to member at 8 on the object at 0x20: TABLE_FIRST reads a virtual one's table before adjusting, UNADJUSTED passes the object without the adjustment, NEGATED subtracts the adjustment. */
+typedef void (*bb_mutant_method)(void *object);
+
+static void bb_mutant_call_bound_method(const uint8_t *binding, int table_first, int unadjusted, int negated)
+{
+    uint64_t function = bb_mutant_qword_at(binding, 8);
+    int64_t adjustment = (int64_t)bb_mutant_qword_at(binding, 0x10);
+    uint8_t *object = *(uint8_t *const *)(binding + 0x20);
+    uint8_t *target = negated ? object - adjustment : object + adjustment;
+    bb_mutant_method call = (bb_mutant_method)function;
+    if (function & 1) {
+        const uint8_t *table = *(const uint8_t *const *)(table_first ? object : target);
+        call = *(const bb_mutant_method *)(table + function - 1);
+    }
+    call(unadjusted ? object : target);
+}
+
+void bb_mutant_calls_method_reading_table_before_adjusting(const uint8_t *binding)
+{
+    bb_mutant_call_bound_method(binding, 1, 0, 0);
+}
+
+void bb_mutant_calls_method_on_unadjusted_object(const uint8_t *binding)
+{
+    bb_mutant_call_bound_method(binding, 0, 1, 0);
+}
+
+void bb_mutant_calls_method_with_negated_adjustment(const uint8_t *binding)
+{
+    bb_mutant_call_bound_method(binding, 0, 0, 1);
+}
+
+/* Batch 46: a compare, record fills, guarded reads through held objects, entries of arrays by index or key, a fill loop, float flags. */
+uint8_t bb_mutant_qword_second_at_most_dword_at_0xc(const uint8_t *object, int64_t value)
+{
+    return value <= (int32_t)bb_mutant_dword_at(object, 0xc);
+}
+
+uint8_t bb_mutant_low_dword_of_second_at_most_dword_at_0xc_unsigned(const uint8_t *object, uint64_t value)
+{
+    return (uint32_t)value <= bb_mutant_dword_at(object, 0xc);
+}
+
+uint8_t bb_mutant_low_dword_of_second_below_dword_at_0xc(const uint8_t *object, uint64_t value)
+{
+    return (int32_t)value < (int32_t)bb_mutant_dword_at(object, 0xc);
+}
+
+/* The minimum record: LOWEST at 0xc and LOWEST_WIDE at 0x18, the qword at 0x10 cleared when CLEAR_THIRD. */
+static void bb_mutant_minimum_record(uint8_t *record, int32_t lowest, int64_t lowest_wide, int clear_third)
+{
+    __builtin_memset(record, 0, 0xc);
+    __builtin_memcpy(record + 0xc, &lowest, 4);
+    if (clear_third)
+        __builtin_memset(record + 0x10, 0, 8);
+    __builtin_memcpy(record + 0x18, &lowest_wide, 8);
+}
+
+void bb_mutant_clears_record_with_maximums_at_0xc_and_0x18(uint8_t *record)
+{
+    bb_mutant_minimum_record(record, 0x7fffffff, 0x7fffffffffffffffLL, 1);
+}
+
+void bb_mutant_clears_record_with_minimums_keeping_0x10(uint8_t *record)
+{
+    bb_mutant_minimum_record(record, (int32_t)0x80000000u, (int64_t)0x8000000000000000ull, 0);
+}
+
+void bb_mutant_clears_record_with_minimum_dword_only(uint8_t *record)
+{
+    bb_mutant_minimum_record(record, (int32_t)0x80000000u, (int64_t)0x80000000u, 1);
+}
+
+/* Clear the four qwords (from FIRST_CLEARED), store the value at 0x10 and (when TWICE) 8, and the count at 0x18 (whole when WIDE). */
+static void bb_mutant_four_qwords(uint8_t *record, uint64_t value, uint64_t count, int first_cleared, int twice, int wide)
+{
+    __builtin_memset(record + first_cleared, 0, 0x20 - first_cleared);
+    __builtin_memcpy(record + 0x10, &value, 8);
+    if (twice)
+        __builtin_memcpy(record + 8, &value, 8);
+    __builtin_memcpy(record + 0x18, &count, wide ? 8 : 4);
+}
+
+void bb_mutant_stores_second_twice_and_whole_third(uint8_t *record, uint64_t value, uint64_t count)
+{
+    bb_mutant_four_qwords(record, value, count, 0, 1, 1);
+}
+
+void bb_mutant_clears_three_qwords_then_stores_second_twice_and_third(uint8_t *record, uint64_t value, uint64_t count)
+{
+    bb_mutant_four_qwords(record, value, count, 8, 1, 0);
+}
+
+void bb_mutant_clears_four_qwords_then_stores_second_once_and_third(uint8_t *record, uint64_t value, uint64_t count)
+{
+    bb_mutant_four_qwords(record, value, count, 0, 0, 0);
+}
+
+/* Store the value at 0x14 and the source amount at 0x20, resetting by the test KIND (0: <= 0, 1: < 0, 2: not above 0); EARLY reads the amount first; KEEP leaves the amount. */
+static void bb_mutant_float_target(uint8_t *target, float value, const uint8_t *source, int kind, int early, int keep)
+{
+    float amount;
+    if (early)
+        __builtin_memcpy(&amount, source + 8, 4);
+    __builtin_memcpy(target + 0x14, &value, 4);
+    if (!early)
+        __builtin_memcpy(&amount, source + 8, 4);
+    __builtin_memcpy(target + 0x20, &amount, 4);
+    int reset = kind == 0 ? amount <= 0.0f : kind == 1 ? amount < 0.0f : !(amount > 0.0f);
+    if (reset) {
+        float zero = 0.0f;
+        __builtin_memcpy(target + 0x10, &value, 4);
+        if (!keep)
+            __builtin_memcpy(target + 0x20, &zero, 4);
+    }
+}
+
+void bb_mutant_stores_float_resetting_when_negative(uint8_t *target, float value, const uint8_t *source)
+{
+    bb_mutant_float_target(target, value, source, 1, 0, 0);
+}
+
+void bb_mutant_stores_float_resetting_unless_above_zero(uint8_t *target, float value, const uint8_t *source)
+{
+    bb_mutant_float_target(target, value, source, 2, 0, 0);
+}
+
+void bb_mutant_stores_float_reading_amount_first(uint8_t *target, float value, const uint8_t *source)
+{
+    bb_mutant_float_target(target, value, source, 0, 1, 0);
+}
+
+void bb_mutant_stores_float_resetting_start_only(uint8_t *target, float value, const uint8_t *source)
+{
+    bb_mutant_float_target(target, value, source, 0, 0, 1);
+}
+
+uint64_t bb_mutant_qword_at_0x108_of_object_at_0x10_else_0x130_of_object_at_8(const uint8_t *object)
+{
+    const uint8_t *first = *(const uint8_t *const *)(object + 8), *second = *(const uint8_t *const *)(object + 0x10);
+    if (second)
+        return bb_mutant_qword_at(second, 0x108);
+    return first ? bb_mutant_qword_at(first, 0x130) : 0;
+}
+
+uint64_t bb_mutant_qword_at_0x128_of_object_at_8_else_0x108_of_object_at_0x10(const uint8_t *object)
+{
+    const uint8_t *first = *(const uint8_t *const *)(object + 8), *second = *(const uint8_t *const *)(object + 0x10);
+    if (first)
+        return bb_mutant_qword_at(first, 0x128);
+    return second ? bb_mutant_qword_at(second, 0x108) : 0;
+}
+
+uint64_t bb_mutant_qword_at_0x130_of_object_at_8_or_zero(const uint8_t *object)
+{
+    const uint8_t *first = *(const uint8_t *const *)(object + 8);
+    return first ? bb_mutant_qword_at(first, 0x130) : 0;
+}
+
+/* Summarise the source: the kind (signed when SIGNED_KIND), the mode test (any nonzero when ANY_MODE), flag bit BIT; EARLY reads all before storing. */
+static void bb_mutant_mode_summary(uint8_t *summary, const uint8_t *source, int signed_kind, int any_mode, int bit, int early)
+{
+    uint8_t mode = source[0x13d], kind = source[0x13e];
+    uint16_t flags;
+    __builtin_memcpy(&flags, source + 0x158, 2);
+    uint32_t stored = signed_kind ? (uint32_t)(int32_t)(int8_t)kind : kind;
+    __builtin_memcpy(summary, &stored, 4);
+    if (!early) {
+        mode = source[0x13d];
+        __builtin_memcpy(&flags, source + 0x158, 2);
+    }
+    summary[4] = any_mode ? mode != 0 : mode == 2;
+    summary[5] = (flags >> bit) & 1;
+}
+
+void bb_mutant_summary_with_signed_kind(uint8_t *summary, const uint8_t *source)
+{
+    bb_mutant_mode_summary(summary, source, 1, 0, 9, 0);
+}
+
+void bb_mutant_summary_with_any_mode(uint8_t *summary, const uint8_t *source)
+{
+    bb_mutant_mode_summary(summary, source, 0, 1, 9, 0);
+}
+
+void bb_mutant_summary_with_flag_bit_8(uint8_t *summary, const uint8_t *source)
+{
+    bb_mutant_mode_summary(summary, source, 0, 0, 8, 0);
+}
+
+void bb_mutant_summary_reading_source_first(uint8_t *summary, const uint8_t *source)
+{
+    bb_mutant_mode_summary(summary, source, 0, 0, 9, 1);
+}
+
+/* Entry INDEX of the array at ARRAY_AT (ENTRY_SIZE bytes) when 0 <= index < count (count at COUNT_AT; <= when INCLUSIVE); the qword at FIELD of it, or (FIELD < 0) its address. */
+static uint64_t bb_mutant_indexed_entry(const uint8_t *object, int32_t index, int count_at, int array_at, int entry_size, int field,
+                                        int inclusive)
+{
+    int32_t count = (int32_t)bb_mutant_dword_at(object, count_at);
+    if (index < 0 || (inclusive ? index > count : index >= count))
+        return 0;
+    const uint8_t *entry = *(const uint8_t *const *)(object + array_at) + (int64_t)index * entry_size;
+    return field < 0 ? (uint64_t)(uintptr_t)entry : bb_mutant_qword_at(entry, field);
+}
+
+uint64_t bb_mutant_qword_at_0xc8_of_entry_up_to_count_at_0x20(const uint8_t *object, int32_t index)
+{
+    return bb_mutant_indexed_entry(object, index, 0x20, 0x28, 0xd8, 0xc8, 1);
+}
+
+uint64_t bb_mutant_qword_at_0xc0_of_entry_in_0xd8_byte_array_at_0x28(const uint8_t *object, int32_t index)
+{
+    return bb_mutant_indexed_entry(object, index, 0x20, 0x28, 0xd8, 0xc0, 0);
+}
+
+uint64_t bb_mutant_qword_at_0xc8_of_entry_in_0xd0_byte_array_at_0x28(const uint8_t *object, int32_t index)
+{
+    return bb_mutant_indexed_entry(object, index, 0x20, 0x28, 0xd0, 0xc8, 0);
+}
+
+uint64_t bb_mutant_address_of_entry_up_to_count_at_0x98(const uint8_t *object, int32_t index)
+{
+    return bb_mutant_indexed_entry(object, index, 0x98, 0x90, 0x140, -1, 1);
+}
+
+uint64_t bb_mutant_address_of_entry_in_0x100_byte_array_at_0x90(const uint8_t *object, int32_t index)
+{
+    return bb_mutant_indexed_entry(object, index, 0x98, 0x90, 0x100, -1, 0);
+}
+
+uint64_t bb_mutant_address_of_entry_in_0x140_byte_array_without_sign_check(const uint8_t *object, int32_t index)
+{
+    int32_t count = (int32_t)bb_mutant_dword_at(object, 0x98);
+    if (index >= count)
+        return 0;
+    return (uint64_t)(uintptr_t)(*(const uint8_t *const *)(object + 0x90) + (int64_t)index * 0x140);
+}
+
+/* Reset COUNT 12-byte entries to IDENTIFIER, FIRST, 0 (one more entry when EXTRA). */
+static void bb_mutant_fill_entries(uint8_t *entries, uint32_t count, int32_t identifier, int32_t first, int extra)
+{
+    for (uint32_t i = 0; i < count + (extra && count ? 1 : 0); ++i) {
+        int32_t zero = 0;
+        __builtin_memcpy(entries + 12 * i, &identifier, 4);
+        __builtin_memcpy(entries + 12 * i + 4, &first, 4);
+        __builtin_memcpy(entries + 12 * i + 8, &zero, 4);
+    }
+}
+
+void bb_mutant_fills_12_byte_entries_with_zero_identifiers(void *unused, uint8_t *entries, uint32_t count)
+{
+    (void)unused;
+    bb_mutant_fill_entries(entries, count, 0, 0, 0);
+}
+
+void bb_mutant_fills_12_byte_entries_keeping_first(void *unused, uint8_t *entries, uint32_t count)
+{
+    (void)unused;
+    for (uint32_t i = 0; i < count; ++i) {
+        int32_t identifier = -1, zero = 0;
+        __builtin_memcpy(entries + 12 * i, &identifier, 4);
+        __builtin_memcpy(entries + 12 * i + 8, &zero, 4);
+    }
+}
+
+void bb_mutant_fills_one_more_12_byte_entry(void *unused, uint8_t *entries, uint32_t count)
+{
+    (void)unused;
+    bb_mutant_fill_entries(entries, count, -1, 0, 1);
+}
+
+/* Flags of the float pair at 8: BITS compares the bits, NONZERO_BITS tests the first float's bits (so -0.0 counts), UNEQUAL is what unequal ones give. */
+static uint32_t bb_mutant_pair_flags(const uint8_t *pair, int bits, int nonzero_bits, uint32_t unequal)
+{
+    float first, second;
+    __builtin_memcpy(&first, pair + 8, 4);
+    __builtin_memcpy(&second, pair + 0xc, 4);
+    int equal = bits ? bb_mutant_dword_at(pair, 8) == bb_mutant_dword_at(pair, 0xc) : first == second;
+    if (!equal)
+        return unequal;
+    return (nonzero_bits ? bb_mutant_dword_at(pair, 8) != 0 : first != 0.0f) << 2;
+}
+
+uint32_t bb_mutant_flags_of_float_bits_at_8_and_0xc(const uint8_t *pair)
+{
+    return bb_mutant_pair_flags(pair, 1, 0, 0xc);
+}
+
+uint32_t bb_mutant_flags_of_floats_at_8_and_0xc_or_4_when_unequal(const uint8_t *pair)
+{
+    return bb_mutant_pair_flags(pair, 0, 0, 4);
+}
+
+uint32_t bb_mutant_flags_of_float_bits_at_8_nonzero(const uint8_t *pair)
+{
+    return bb_mutant_pair_flags(pair, 0, 1, 0xc);
+}
+
+/* A positive count (or nonnegative when ZERO_TOO) clears 8 bytes (4 when HALF) of FIRST and gives the count read before the clear when EARLY. */
+static uint8_t bb_mutant_counted(const uint8_t *object, uint8_t *first, int64_t *count, int zero_too, int half, int early)
+{
+    int32_t current = (int32_t)bb_mutant_dword_at(object, 0xa8);
+    if (zero_too ? current < 0 : current <= 0)
+        return 0;
+    __builtin_memset(first, 0, half ? 4 : 8);
+    if (!early)
+        current = (int32_t)bb_mutant_dword_at(object, 0xa8);
+    if (count)
+        *count = current;
+    return 1;
+}
+
+uint8_t bb_mutant_count_at_0xa8_nonnegative_giving_count(const uint8_t *object, uint8_t *first, int64_t *count)
+{
+    return bb_mutant_counted(object, first, count, 1, 0, 0);
+}
+
+uint8_t bb_mutant_count_at_0xa8_positive_clearing_half_of_first(const uint8_t *object, uint8_t *first, int64_t *count)
+{
+    return bb_mutant_counted(object, first, count, 0, 1, 0);
+}
+
+uint8_t bb_mutant_count_at_0xa8_positive_giving_count_read_first(const uint8_t *object, uint8_t *first, int64_t *count)
+{
+    return bb_mutant_counted(object, first, count, 0, 0, 1);
+}
+
+/* The first (or LAST) 0x18-byte entry from 0x38 to 0x40 whose key (low MASK bits) matches; AFTER gives the entry after it. */
+static uint64_t bb_mutant_keyed_range(const uint8_t *object, uint64_t key, int last, uint32_t mask, int after)
+{
+    const uint8_t *entry = *(const uint8_t *const *)(object + 0x38), *end = *(const uint8_t *const *)(object + 0x40);
+    const uint8_t *found = 0;
+    for (; entry != end; entry += 0x18) {
+        if ((bb_mutant_dword_at(entry, 0) & mask) == ((uint32_t)key & mask)) {
+            found = entry;
+            if (!last)
+                break;
+        }
+    }
+    return found ? (uint64_t)(uintptr_t)(found + (after ? 0x18 : 0)) : 0;
+}
+
+uint64_t bb_mutant_last_entry_with_dword_key_at_0x38(const uint8_t *object, uint64_t key)
+{
+    return bb_mutant_keyed_range(object, key, 1, 0xffffffffu, 0);
+}
+
+uint64_t bb_mutant_entry_with_word_key_at_0x38(const uint8_t *object, uint64_t key)
+{
+    return bb_mutant_keyed_range(object, key, 0, 0xffffu, 0);
+}
+
+uint64_t bb_mutant_entry_after_dword_key_at_0x38(const uint8_t *object, uint64_t key)
+{
+    return bb_mutant_keyed_range(object, key, 0, 0xffffffffu, 1);
+}
+
+/* The first (or LAST) object of the pointers from 0x18 to 0x20 whose key (its low dword when LOW) matches; SLOT gives the pointer's address. */
+static uint64_t bb_mutant_keyed_pointers(const uint8_t *object, uint64_t key, int last, int low, int slot)
+{
+    const uint8_t *const *entry = *(const uint8_t *const *const *)(object + 0x18);
+    const uint8_t *const *end = *(const uint8_t *const *const *)(object + 0x20);
+    uint64_t found = 0;
+    for (; entry != end; ++entry) {
+        uint64_t k = bb_mutant_qword_at(*entry, 8);
+        if (low ? (uint32_t)k == (uint32_t)key : k == key) {
+            found = slot ? (uint64_t)(uintptr_t)entry : (uint64_t)(uintptr_t)*entry;
+            if (!last)
+                break;
+        }
+    }
+    return found;
+}
+
+uint64_t bb_mutant_last_object_with_qword_at_8_in_pointers_at_0x18(const uint8_t *object, uint64_t key)
+{
+    return bb_mutant_keyed_pointers(object, key, 1, 0, 0);
+}
+
+uint64_t bb_mutant_object_with_low_dword_at_8_in_pointers_at_0x18(const uint8_t *object, uint64_t key)
+{
+    return bb_mutant_keyed_pointers(object, key, 0, 1, 0);
+}
+
+uint64_t bb_mutant_pointer_slot_with_qword_at_8_in_pointers_at_0x18(const uint8_t *object, uint64_t key)
+{
+    return bb_mutant_keyed_pointers(object, key, 0, 0, 1);
+}
+
+/* The first of COUNT (one more when EXTRA) entries of SIZE bytes from entry FIRST whose key (low MASK bits) matches. */
+static uint64_t bb_mutant_keyed_array(const uint8_t *records, uint64_t count, uint64_t key, int size, uint32_t first, uint32_t mask, int extra)
+{
+    for (uint32_t i = first; i < count + (extra ? 1 : 0); ++i)
+        if ((bb_mutant_dword_at(records, (int)(i * size)) & mask) == ((uint32_t)key & mask))
+            return (uint64_t)(uintptr_t)(records + (uint64_t)i * size);
+    return 0;
+}
+
+#define BB_MUTANT_KEYED_ARRAY(size)                                                                                         \
+    uint64_t bb_mutant_entry_with_dword_key_in_##size##_byte_array_from_second(void *unused, const uint8_t *records,         \
+                                                                               uint64_t count, uint64_t key)              \
+    {                                                                                                                       \
+        (void)unused;                                                                                                       \
+        return bb_mutant_keyed_array(records, count, key, size, 1, 0xffffffffu, 0);                                         \
+    }                                                                                                                       \
+    uint64_t bb_mutant_entry_with_byte_key_in_##size##_byte_array(void *unused, const uint8_t *records, uint64_t count,       \
+                                                                  uint64_t key)                                           \
+    {                                                                                                                       \
+        (void)unused;                                                                                                       \
+        return bb_mutant_keyed_array(records, count, key, size, 0, 0xffu, 0);                                               \
+    }                                                                                                                       \
+    uint64_t bb_mutant_entry_with_dword_key_in_##size##_byte_array_past_count(void *unused, const uint8_t *records,          \
+                                                                              uint64_t count, uint64_t key)               \
+    {                                                                                                                       \
+        (void)unused;                                                                                                       \
+        return bb_mutant_keyed_array(records, count, key, size, 0, 0xffffffffu, 1);                                         \
+    }                                                                                                                       \
+    uint64_t bb_mutant_entry_with_dword_key_in_##size##_byte_array_with_32_bit_count(void *unused, const uint8_t *records,   \
+                                                                                     uint64_t count, uint64_t key)        \
+    {                                                                                                                       \
+        (void)unused;                                                                                                       \
+        return bb_mutant_keyed_array(records, (uint32_t)count, key, size, 0, 0xffffffffu, 0);                               \
+    }
+
+BB_MUTANT_KEYED_ARRAY(0x8)
+BB_MUTANT_KEYED_ARRAY(0x18)
+BB_MUTANT_KEYED_ARRAY(0x78)
+
+/* The block numbered by the slot (at SLOT_AT, unsigned when UNSIGNED_SLOT) of entry INDEX (0x90 bytes), blocks of BLOCK_SIZE bytes. */
+static uint64_t bb_mutant_slotted_block(const uint8_t *holder, int32_t index, int slot_at, int unsigned_slot, int block_size)
+{
+    const uint8_t *owner = *(const uint8_t *const *)(holder + 8);
+    const uint8_t *entry = *(const uint8_t *const *)(owner + 0x20) + (int64_t)index * 0x90;
+    uint32_t raw = bb_mutant_dword_at(entry, slot_at);
+    int64_t slot = unsigned_slot ? (int64_t)raw : (int64_t)(int32_t)raw;
+    return bb_mutant_qword_at(owner, 0xe0) + (uint64_t)(slot * block_size);
+}
+
+uint64_t bb_mutant_block_at_unsigned_slot_0x68(const uint8_t *holder, int32_t index)
+{
+    return bb_mutant_slotted_block(holder, index, 0x68, 1, 0x80);
+}
+
+uint64_t bb_mutant_block_at_slot_0x6c(const uint8_t *holder, int32_t index)
+{
+    return bb_mutant_slotted_block(holder, index, 0x6c, 0, 0x80);
+}
+
+uint64_t bb_mutant_block_of_0x40_bytes_at_slot_0x68(const uint8_t *holder, int32_t index)
+{
+    return bb_mutant_slotted_block(holder, index, 0x68, 0, 0x40);
+}
