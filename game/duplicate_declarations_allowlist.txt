@@ -65,8 +65,6 @@
 0x02fa1c20  # game/engine/allocator_forward_and_equality_families.cpp:sized_free, game/engine/keyed_store_and_layout_block.cpp:free_sized, game/engine/kind_sized_dword_free_family.cpp:sized_free, game/engine/kind_sized_storage.cpp:sized_free, game/engine/member_release_destructors.cpp:free_sized, game/engine/owner_of_two_family.cpp:sized_free, game/engine/release_and_free_thunks.cpp:free_sized
 0x02fa2b10  # game/ai/debug_display.cpp:default_allocator_create, game/engine/static_wide_string.h:acquire_default_allocator, game/engine/temporary_heap.h:default_allocator_create, game/engine/thread_construct.cpp:default_allocator_create, game/frame_timing/fixed_step_helpers.cpp:make_default_heap, game/frame_timing/fixed_step_states.cpp:make_container_heap
 0x02fa7940  # game/engine/array_resize_families.cpp:handle_destroy, game/engine/small_relative_families.cpp:release_element
-0x02fbe538  # game/engine/static_guard.h:static_guard_acquire, game/loading/transfer_task_callees.cpp:static_guard_acquire
-0x02fbe558  # game/engine/static_guard.h:static_guard_release, game/loading/transfer_task_callees.cpp:static_guard_release
 0x02fbe578  # game/engine/hk_array.cpp:copy_bytes, game/engine/keyed_store_and_layout_block.cpp:copy_bytes, game/engine/string_assign_text.cpp:c_memcpy, game/render/byte_copy_calls.h:copy_bytes
 0x02fbe588  # game/engine/condition_signal.cpp:operator_delete, game/engine/deleting_destructors.cpp:operator_delete, game/engine/destroy_then_delete_families.cpp:operator_delete, game/engine/fast_small_object_allocator.h:operator_delete, game/engine/forwarding_method_families.cpp:operator_delete, game/engine/member_release_destructors.cpp:operator_delete, game/engine/release_and_free_thunks.cpp:operator_delete, game/engine/small_object_allocator_destroy.cpp:operator_delete, game/engine/small_relative_families.cpp:operator_delete, game/engine/vtable_0x0579c8a0_destructor_family.cpp:operator_delete, game/engine/wide_string_owner_family.cpp:operator_delete, game/engine/work_holder_delete_family.cpp:operator_delete, game/kernel/light_mutex.cpp:operator_delete, game/kernel/read_write_lock.cpp:operator_delete, game/loading/file_copy_resource.h:operator_delete
 0x02fbe608  # game/engine/format_string.cpp:c_strlen, game/engine/text_encoding.h:c_strlen, game/engine/thread_construct.cpp:string_length
@@ -83,7 +81,6 @@
 0x02fbfee8  # game/engine/pthread_mutex.h:sce_mutex_destroy, game/kernel/light_mutex.cpp:sce_mutex_destroy, game/kernel/pthread_mutex.cpp:sce_mutex_destroy
 0x02fbfef8  # game/engine/pthread_mutex.h:sce_mutex_lock, game/kernel/light_mutex.cpp:sce_mutex_lock, game/kernel/pthread_mutex.cpp:sce_mutex_lock
 0x02fbff08  # game/engine/pthread_mutex.h:sce_mutex_unlock, game/kernel/light_mutex.cpp:sce_mutex_unlock, game/kernel/pthread_mutex.cpp:sce_mutex_unlock
-0x02fc0ca8  # game/engine/allocator_of.cpp:sce_rwlock_unlock, game/engine/heap_manager_register_area.cpp:sce_rwlock_unlock, game/kernel/read_write_lock.cpp:sce_rwlock_unlock
 0x02fc0cb8  # game/kernel/light_mutex.cpp:sce_mutex_trylock, game/kernel/pthread_mutex.cpp:sce_mutex_trylock
 0x04b37dc0  # game/ai/debug_display.cpp:incompatible_heap_message, game/character/frame_update.cpp:message_invalid_heap, game/engine/static_wide_string.h:invalid_heap_message, game/frame_timing/fixed_step_helpers.cpp:message_incompatible_heap, game/frame_timing/fixed_step_states.cpp:message_incompatible_heap, game/frame_timing/handle_pass_on.cpp:message_incompatible_heap, game/physics/instance_construct.cpp:message_invalid_heap
 0x04b388a8  # game/character/gaitem_handle.cpp:empty_message, game/engine/empty_message.h:empty_message, game/engine/instance_update.cpp:empty_message
@@ -97,9 +94,6 @@
 0x04d3b1e1  # game/ai/hk_ai.h:rend_man_name, game/camera/update/territory.h:render_singleton_name, game/render/frame_update.cpp:rend_man_name, game/render/update_list_and_level_copy.cpp:rend_man_name
 0x04d3b26b  # game/ai/hearing.cpp:world_characters_name, game/ai/perception.cpp:world_character_manager_name
 0x04d3b41e  # game/ai/area_block_step.h:debug_menu_manager_name, game/ai/debug_display.cpp:debug_menu_manager_name
-0x04d3bd2b  # game/engine/allocator_of.cpp:lock_source_file, game/engine/heap_manager_register_area.cpp:lock_source_file, game/kernel/read_write_lock.cpp:source_file
-0x04d3be69  # game/engine/allocator_of.cpp:message_invalid_lock, game/engine/heap_manager_register_area.cpp:message_invalid_lock, game/kernel/read_write_lock.cpp:message_invalid_lock
-0x04d3be94  # game/engine/allocator_of.cpp:message_not_created, game/engine/heap_manager_register_area.cpp:message_not_created, game/kernel/read_write_lock.cpp:message_not_created
 0x04d3c0af  # game/engine/condition_signal.cpp:condition_source_file, game/kernel/condition_wait.cpp:source_file
 0x04d3c20e  # game/engine/pthread_mutex.h:source_file, game/kernel/light_mutex.cpp:mutex_source_file, game/kernel/pthread_mutex.cpp:source_file
 0x04d3c275  # game/engine/pthread_mutex.h:message_einval, game/kernel/light_mutex.cpp:message_invalid_attribute, game/kernel/pthread_mutex.cpp:message_invalid_attribute, game/kernel/read_write_lock.cpp:message_invalid_attribute
@@ -122,7 +116,6 @@
 0x0575b670  # game/engine/small_object_allocator_construct.cpp:plain_vtable, game/engine/small_object_allocator_destroy.cpp:plain_vtable
 0x057b1a80  # game/engine/shared_work_holder_family.cpp:work_holder_base_vtable, game/engine/work_holder_delete_family.cpp:work_holder_base_vtable, game/menu/scaleform_glue.h:work_holder_base_vtable
 0x057b2f60  # game/engine/condition_signal.cpp:condition_signal_vtable, game/engine/thread_construct.cpp:condition_signal_vtable
-0x057b2fa0  # game/engine/locked_regular_heap.cpp:light_mutex_vtable, game/engine/pthread_mutex.h:mutex_vtable, game/kernel/light_mutex.cpp:light_mutex_vtable
 0x057b3240  # game/engine/small_object_allocator_construct.cpp:locked_vtable, game/engine/small_object_allocator_destroy.cpp:locked_vtable
 0x057e40f8  # game/engine/thread_allocator_free.h:thread_allocator_offset, game/frame_timing/part_0x10_update.cpp:thread_allocator_offset, game/loading/fios.h:thread_allocator_offset, game/physics/instance_construct.cpp:thread_allocator_offset
 0x057e4568  # game/engine/temporary_heap.h:thread_heap_offset, game/loading/disk_file_device.h:thread_heap_offset
@@ -149,7 +142,4 @@
 0x05973810  # game/menu/localize_request.h:request_pending, game/menu/text_input_steps.cpp:localize_request_pending
 0x0597be80  # game/camera/follow_camera_state.h:subject_yaw_axis, game/camera/update/subject_transform.h:subject_yaw_axis
 0x05aa54f8  # game/engine/temporary_heap.h:quit_query_instance, game/frame_timing/frame_step.cpp:quit_query_instance, game/loading/transfer_task_callees.cpp:quit_query_instance
-0x05aa5720  # game/engine/debug_print.cpp:light_mutex_storage, game/loading/transfer_task_callees.cpp:light_mutex_storage
-0x05aa573f  # game/engine/debug_print.cpp:light_mutex_constructed, game/loading/transfer_task_callees.cpp:light_mutex_constructed
-0x05aa5740  # game/engine/debug_print.cpp:light_mutex_guard, game/loading/transfer_task_callees.cpp:light_mutex_guard
 0x05ac8288  # game/engine/allocator_forward_and_equality_families.cpp:engine_allocator, game/engine/keyed_store_and_layout_block.cpp:block_allocator, game/engine/kind_sized_dword_free_family.cpp:storage_allocator, game/engine/kind_sized_storage.cpp:storage_allocator, game/engine/member_release_destructors.cpp:object_allocator, game/engine/owner_of_two_family.cpp:owner_allocator, game/engine/release_and_free_thunks.cpp:block_allocator
