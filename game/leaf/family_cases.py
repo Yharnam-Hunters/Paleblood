@@ -4640,3 +4640,279 @@ MUTANTS.update({
     'floats_at_8_and_0xc_equal_as_dword': ['bb_mutant_returns_zero', 'bb_mutant_float_bits_at_8_and_0xc_equal',
                                            'bb_mutant_floats_at_8_and_0xc_differ', 'bb_mutant_floats_at_8_and_0x10_equal'],
 })
+
+
+# Batch 45: values written to a text sink, a release through the owner, a read chosen by a version, a list search,
+# flags of a float or a count, a call through a pointer to member function.
+
+VALUE_SINK_SEEDS = (19, 200)   # the value's first byte is below 0x80 for one and above for the other
+
+
+def value_sink_case(address: str, case_id: str, seed: int, wide: bool, capacity: int) -> dict:
+    """A record holding a text (a plain pointer at 0x18, or a wide string at 0x20 whose text is
+    inline below capacity 8, else on the heap) and a pointer to a value (at 0x20, or 0x50) of
+    distinct bytes; the sink's slot 0x90 (compared: sink, text, value) returns the result."""
+    case = base_case(address, case_id, 'i64')
+    record = bytearray.fromhex(probe_bytes(seed, 0x60))
+    case['buffers'] = {'sink': {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 1)},
+                       'heap': {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 2)},
+                       'value': {'size': PROBE_SIZE, 'bytes': probe_bytes(seed)}}
+    if wide:
+        record[0x20:0x40] = wide_string_bytes(seed + 3, capacity)
+        if capacity >= WIDE_HEAP_CAPACITY:
+            case['memory'].append({'addr': 'buf:record+0x20', 'pointer': 'heap'})
+        case['memory'].append({'addr': 'buf:record+0x50', 'pointer': 'value'})
+    else:
+        case['memory'] += [{'addr': 'buf:record+0x18', 'pointer': 'heap'}, {'addr': 'buf:record+0x20', 'pointer': 'value'}]
+    case['buffers']['record'] = {'size': 0x60, 'bytes': record.hex()}
+    stubbed_table(case, 'sink', 1, seed, {SINK_WRITE: 3})
+    for i, reg in enumerate(ARGUMENT_REGISTERS[2:]):
+        case['args'][reg] = hex((seed * 0x9e3779b97f4a7c15 + 0x0123456789abcdef * (i + 1)) & (2**64 - 1))
+    case['args'].update({'rdi': 'buf:record', 'rsi': 'buf:sink', 'rax': hex(RAX_SEED)})
+    return case
+
+
+def value_sink_cases(wide: bool):
+    def cases(address: str, value: int | None) -> list[dict]:
+        if not wide:
+            return [value_sink_case(address, f'text_{seed}', seed, False, 0) for seed in VALUE_SINK_SEEDS]
+        return [value_sink_case(address, f'capacity_{capacity:x}_{seed}', seed, True, capacity)
+                for seed in VALUE_SINK_SEEDS for capacity in WIDE_CAPACITIES]
+    return cases
+
+
+RELEASE_SLOT = 0x70
+
+
+def release_case(address: str, case_id: str, seed: int, owner: bool, item: bool, rewrites: bool = False) -> dict:
+    """A holder whose owner (at 8) and item (at 0x10) are each set or not; the owner's slot 0x70
+    (compared: owner, item) returns its own value. REWRITES: the holder is its own owner and the
+    release stores a new item, which the original then clears."""
+    case = base_case(address, case_id, 'void')
+    holder = bytearray.fromhex(probe_bytes(seed, 0x20))
+    if not owner:
+        holder[8:0x10] = bytes(8)
+    if not item:
+        holder[0x10:0x18] = bytes(8)
+    case['buffers'] = {'holder': {'size': 0x20, 'bytes': holder.hex()},
+                       'owner': {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 1)}}
+    owner_name = 'holder' if rewrites else 'owner'
+    if owner:
+        case['memory'].append({'addr': 'buf:holder+0x8', 'pointer': owner_name})
+    stubbed_table(case, owner_name, 0, seed, {RELEASE_SLOT: 2})
+    if rewrites:
+        del case['buffers']['owner']
+        for stub in case['stubs']:
+            if stub['address'] == record_stub(0, RELEASE_SLOT // 8):
+                stub['writes'] = [{'arg': 0, 'offset': 0x10, 'bytes': probe_bytes(seed + 5, 8)}]
+    case['args'] = {'rdi': 'buf:holder', 'rax': hex(RAX_SEED)}
+    return case
+
+
+def release_cases(address: str, value: int | None) -> list[dict]:
+    return [release_case(address, 'both', 37, True, True), release_case(address, 'both_b', 151, True, True),
+            release_case(address, 'no_owner', 37, False, True), release_case(address, 'no_item', 37, True, False),
+            release_case(address, 'neither', 37, False, False),
+            release_case(address, 'release_stores_item', 83, True, True, rewrites=True)]
+
+
+VERSIONS = (0, 2, 3, 4, 0x7fffffff, 0x80000000, 0xffffffff)
+
+
+def version_case(address: str, case_id: str, seed: int, version: int | None) -> dict:
+    """A holder with a context (at 8) pointing at VERSION (from 0x88) and an object (at 0x10, none
+    for None) whose old (0x70) and current (0xb8) records are distinct bytes."""
+    case = base_case(address, case_id, 'i32')
+    holder = bytearray.fromhex(probe_bytes(seed, 0x20))
+    case['buffers'] = {'holder': {'size': 0x20, 'bytes': holder.hex()},
+                       'context': {'size': 0x90, 'bytes': probe_bytes(seed + 1, 0x90)},
+                       'version': {'size': 8, 'bytes': (version or 0).to_bytes(4, 'little').hex() + probe_bytes(seed + 2, 4)},
+                       'object': {'size': 0xc0, 'bytes': probe_bytes(seed + 3, 0xc0)},
+                       'old': {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 4)},
+                       'current': {'size': PROBE_SIZE, 'bytes': probe_bytes(seed + 5)}}
+    case['memory'] += [{'addr': 'buf:holder+0x8', 'pointer': 'context'}, {'addr': 'buf:context+0x88', 'pointer': 'version'},
+                       {'addr': 'buf:object+0x70', 'pointer': 'old'}, {'addr': 'buf:object+0xb8', 'pointer': 'current'}]
+    if version is None:
+        case['memory'].append({'addr': 'buf:holder+0x10', 'bytes': '00' * 8})
+    else:
+        case['memory'].append({'addr': 'buf:holder+0x10', 'pointer': 'object'})
+    case['args'] = {'rdi': 'buf:holder', 'rax': hex(RAX_SEED)}
+    return case
+
+
+def version_cases(address: str, value: int | None) -> list[dict]:
+    return ([version_case(address, f'version_{v:x}', 41 + i, v) for i, v in enumerate(VERSIONS)]
+            + [version_case(address, 'no_object', 97, None)])
+
+
+PAIR_PROBES = (0x11223344, 0x55667788, 0x80000001, 0xffffffff)
+
+
+def pair_list_case(address: str, case_id: str, pairs: list[tuple[int, int]], wanted: tuple[int, int]) -> dict:
+    """A circular list (head at 0x10 of the holder) of nodes pointing at PAIRS, searched for WANTED
+    (the second and third arguments, upper halves of the registers set)."""
+    case = base_case(address, case_id, 'i8')
+    case['buffers'] = {'holder': {'size': 0x20, 'bytes': probe_bytes(23, 0x20)},
+                       'head': {'size': 0x18, 'bytes': probe_bytes(24, 0x18)}}
+    names = ['head'] + [f'node_{i}' for i in range(len(pairs))]
+    for i, (first, second) in enumerate(pairs):
+        case['buffers'][f'node_{i}'] = {'size': 0x18, 'bytes': probe_bytes(30 + i, 0x18)}
+        case['buffers'][f'pair_{i}'] = {'size': 0x10, 'bytes': (first.to_bytes(4, 'little') + second.to_bytes(4, 'little')).hex()
+                                        + probe_bytes(40 + i, 8)}
+        case['memory'].append({'addr': f'buf:node_{i}+0x10', 'pointer': f'pair_{i}'})
+    for i, name in enumerate(names):
+        following, previous = names[(i + 1) % len(names)], names[i - 1]
+        case['memory'] += [{'addr': f'buf:{name}+0x0', 'pointer': following}, {'addr': f'buf:{name}+0x8', 'pointer': previous}]
+    case['memory'].append({'addr': 'buf:holder+0x10', 'pointer': 'head'})
+    case['args'] = {'rdi': 'buf:holder', 'rsi': hex(0xdead000000000000 | wanted[0]), 'rdx': hex(0xbeef000000000000 | wanted[1]),
+                    'rax': hex(RAX_SEED)}
+    return case
+
+
+def pair_list_cases(address: str, value: int | None) -> list[dict]:
+    a, b, c, d = PAIR_PROBES
+    return [pair_list_case(address, 'empty', [], (a, b)),
+            pair_list_case(address, 'first', [(a, b), (c, d)], (a, b)),
+            pair_list_case(address, 'last', [(c, d), (b, a), (a, c), (a, b)], (a, b)),
+            pair_list_case(address, 'first_only_matches', [(a, c), (d, b)], (a, b)),
+            pair_list_case(address, 'second_only_matches', [(c, b), (b, a)], (a, b)),
+            pair_list_case(address, 'swapped', [(b, a)], (a, b)),
+            pair_list_case(address, 'top_bits', [(d, c), (c, d)], (c, d)),
+            pair_list_case(address, 'none', [(a, a), (b, b), (c, c)], (a, b))]
+
+
+FLAG_COUNTS = (1, 2, 0, -5, 0x7fffffff, -0x80000000, 3)
+FLAG_FLOATS = (0.0, -0.0, float('nan'), 1.0, 1e-45, -2.5)
+FLAG_INDEXES = (0, 3, 0xffffffff00000005)   # the last: a 32-bit index 5 with the upper half set
+
+
+def float_flags_case(address: str, case_id: str, count: int, value: float, index: int | None) -> dict:
+    """Values with COUNT at 0x18 and floats at 0x10, VALUE at INDEX (the first for None), the
+    other floats distinct nonzero values."""
+    import struct
+    case = base_case(address, case_id, 'i32')
+    slot = 0 if index is None else index & 0xffffffff
+    floats = [float(i + 1) * 1.5 for i in range(8)]
+    floats[slot] = value
+    values = bytearray.fromhex(probe_bytes(53, 0x20))
+    values[0x18:0x1c] = (count & 0xffffffff).to_bytes(4, 'little')
+    case['buffers'] = {'values': {'size': 0x20, 'bytes': values.hex()},
+                       'floats': {'size': 0x20, 'bytes': struct.pack('<8f', *floats).hex()}}
+    case['memory'].append({'addr': 'buf:values+0x10', 'pointer': 'floats'})
+    case['args'] = {'rdi': 'buf:values', 'rax': hex(RAX_SEED)}
+    if index is not None:
+        case['args']['rsi'] = hex(index)
+    return case
+
+
+def float_flags_cases(indexed: bool):
+    def cases(address: str, value: int | None) -> list[dict]:
+        indexes = FLAG_INDEXES if indexed else (None,)
+        out = [float_flags_case(address, f'count_{count & 0xffffffff:x}', count, 0.0, indexes[0]) for count in FLAG_COUNTS]
+        out += [float_flags_case(address, f'float_{i}_at_{(index or 0) & 0xffffffff:x}', 1, value, index)
+                for i, value in enumerate(FLAG_FLOATS) for index in indexes]
+        return out
+    return cases
+
+
+METHOD_BINDING_SIZE = 0x30
+
+
+def method_binding_case(address: str, case_id: str, seed: int, virtual: bool, adjustment: int) -> dict:
+    """A binding whose pointer to member (at 8, adjustment at 0x10) names slot DELEGATE_SLOT of
+    the target's table (VIRTUAL) or a plain function, called on the object at 0x20 plus
+    ADJUSTMENT (compared: the object; the method takes nothing else, and the original leaves rcx
+    holding the function). Every other place an adjustment could lead holds a decoy table."""
+    case = base_case(address, case_id, 'void')
+    binding = bytearray.fromhex(probe_bytes(seed, METHOD_BINDING_SIZE))
+    function = 8 * DELEGATE_SLOT + 1 if virtual else 0
+    binding[8:0x18] = function.to_bytes(8, 'little') + (adjustment & (2**64 - 1)).to_bytes(8, 'little')
+    case['buffers'] = {'binding': {'size': METHOD_BINDING_SIZE, 'bytes': binding.hex()},
+                       'object': {'size': DELEGATE_OBJECT_SIZE, 'bytes': probe_bytes(seed + 2, DELEGATE_OBJECT_SIZE)},
+                       'table': {'size': 8 * DELEGATE_SLOTS}, 'decoy': {'size': 8 * DELEGATE_SLOTS}}
+    base = 0x10   # the object pointer sits 0x10 into its buffer so negative adjustments stay inside it
+    case['memory'].append({'addr': 'buf:binding+0x20', 'pointer': f'object+0x{base:x}'})
+    for offset in (-8, 0, 8, 0x10):   # the real table where the adjustment points, decoys around it
+        table = 'table' if offset == adjustment else 'decoy'
+        case['memory'].append({'addr': f'buf:object+0x{base + offset:x}', 'pointer': table})
+    if not virtual:
+        case['memory'].append({'addr': 'buf:binding+0x8', 'guest': f'0x{DELEGATE_FUNCTION:08x}'})
+    stub = {'argc': 1}
+    for slot in range(DELEGATE_SLOTS):
+        case['memory'] += [{'addr': f'buf:table+0x{8 * slot:x}', 'guest': delegate_stub(slot)},
+                           {'addr': f'buf:decoy+0x{8 * slot:x}', 'guest': delegate_stub(DELEGATE_SLOTS + slot)}]
+        for at in (slot, DELEGATE_SLOTS + slot):
+            case['stubs'].append(dict(stub, address=delegate_stub(at), ret=seed << 32 | at))
+    case['stubs'].append(dict(stub, address=f'0x{DELEGATE_FUNCTION:08x}', ret=seed << 32 | 0xff))
+    for i, reg in enumerate(ARGUMENT_REGISTERS[1:]):
+        case['args'][reg] = hex((seed * 0x9e3779b97f4a7c15 + 0x0123456789abcdef * (i + 1)) & (2**64 - 1))
+    case['args'].update({'rdi': 'buf:binding', 'rax': hex(RAX_SEED)})
+    return case
+
+
+def method_binding_cases(address: str, value: int | None) -> list[dict]:
+    return [method_binding_case(address, f'{kind}_{adjustment & 0xff:x}', seed, kind == 'virtual', adjustment)
+            for kind, seed in (('virtual', 13), ('direct', 47)) for adjustment in (0, 8, -8)]
+
+
+CASES.update({
+    'writes_dword_through_0x20_with_text_at_0x18_to_sink': value_sink_cases(False),
+    'writes_qword_through_0x50_with_wide_string_at_0x20_to_sink': value_sink_cases(True),
+    'writes_dword_through_0x50_with_wide_string_at_0x20_to_sink': value_sink_cases(True),
+    'writes_byte_through_0x50_with_wide_string_at_0x20_to_sink': value_sink_cases(True),
+    'releases_item_at_0x10_through_slot_0x70_of_owner_at_8': release_cases,
+    'dword_of_record_chosen_by_version_or_zero': version_cases,
+    'true_when_list_at_0x10_holds_dword_pair': pair_list_cases,
+    'flags_of_indexed_float_at_0x10_or_count_at_0x18_with_0xc': float_flags_cases(True),
+    'flags_of_indexed_float_at_0x10_or_count_at_0x18_with_4': float_flags_cases(True),
+    'flags_of_first_float_at_0x10_or_count_at_0x18_with_0xc': float_flags_cases(False),
+    'flags_of_first_float_at_0x10_or_count_at_0x18_with_4': float_flags_cases(False),
+    'calls_method_at_8_on_object_at_0x20': method_binding_cases,
+})
+
+MUTANTS.update({
+    'writes_dword_through_0x20_with_text_at_0x18_to_sink': ['bb_mutant_returns_zero', 'bb_mutant_writes_qword_through_0x20_with_text_at_0x18',
+                                                            'bb_mutant_writes_signed_dword_through_0x20_with_text_at_0x18',
+                                                            'bb_mutant_writes_dword_through_0x20_with_text_at_0x20'],
+    'writes_qword_through_0x50_with_wide_string_at_0x20_to_sink': ['bb_mutant_returns_zero',
+                                                                   'bb_mutant_writes_dword_through_0x50_with_wide_string_at_0x20',
+                                                                   'bb_mutant_writes_qword_through_0x50_with_inline_text_at_0x20',
+                                                                   'bb_mutant_writes_qword_through_0x50_with_heap_text_from_capacity_9'],
+    'writes_dword_through_0x50_with_wide_string_at_0x20_to_sink': ['bb_mutant_returns_zero',
+                                                                   'bb_mutant_writes_qword_through_0x50_with_wide_string_at_0x20',
+                                                                   'bb_mutant_writes_signed_dword_through_0x50_with_wide_string_at_0x20',
+                                                                   'bb_mutant_writes_dword_through_0x50_with_inline_text_at_0x20'],
+    'writes_byte_through_0x50_with_wide_string_at_0x20_to_sink': ['bb_mutant_returns_zero',
+                                                                  'bb_mutant_writes_dword_through_0x50_with_wide_string_at_0x20',
+                                                                  'bb_mutant_writes_signed_byte_through_0x50_with_wide_string_at_0x20',
+                                                                  'bb_mutant_writes_byte_through_0x50_with_inline_text_at_0x20'],
+    'releases_item_at_0x10_through_slot_0x70_of_owner_at_8': ['bb_mutant_does_nothing', 'bb_mutant_releases_item_at_0x10_whenever_owner_set',
+                                                              'bb_mutant_releases_item_at_0x10_keeping_it',
+                                                              'bb_mutant_releases_item_at_0x10_clearing_it_first',
+                                                              'bb_mutant_releases_item_at_0x10_through_slot_0x68'],
+    'dword_of_record_chosen_by_version_or_zero': ['bb_mutant_returns_zero', 'bb_mutant_dword_of_record_chosen_by_signed_version',
+                                                  'bb_mutant_dword_of_record_chosen_from_version_4',
+                                                  'bb_mutant_dword_of_record_chosen_by_version_swapped'],
+    'true_when_list_at_0x10_holds_dword_pair': ['bb_mutant_returns_zero', 'bb_mutant_list_at_0x10_holds_first_dword',
+                                                'bb_mutant_first_node_of_list_at_0x10_holds_pair',
+                                                'bb_mutant_list_at_0x10_holds_qword_arguments'],
+    'flags_of_indexed_float_at_0x10_or_count_at_0x18_with_0xc': ['bb_mutant_indexed_float_flags_0xc_unsigned_count',
+                                                                 'bb_mutant_indexed_float_flags_0xc_from_count_3',
+                                                                 'bb_mutant_indexed_float_flags_0xc_nan_as_zero',
+                                                                 'bb_mutant_indexed_float_flags_0xc_first_float',
+                                                                 'bb_mutant_indexed_float_flags_with_4'],
+    'flags_of_indexed_float_at_0x10_or_count_at_0x18_with_4': ['bb_mutant_indexed_float_flags_4_unsigned_count',
+                                                               'bb_mutant_indexed_float_flags_4_float_bits',
+                                                               'bb_mutant_indexed_float_flags_4_first_float',
+                                                               'bb_mutant_indexed_float_flags_with_0xc'],
+    'flags_of_first_float_at_0x10_or_count_at_0x18_with_0xc': ['bb_mutant_first_float_flags_0xc_unsigned_count',
+                                                               'bb_mutant_first_float_flags_0xc_nan_as_zero',
+                                                               'bb_mutant_first_float_flags_0xc_second_float',
+                                                               'bb_mutant_first_float_flags_with_4'],
+    'flags_of_first_float_at_0x10_or_count_at_0x18_with_4': ['bb_mutant_first_float_flags_4_from_count_3',
+                                                             'bb_mutant_first_float_flags_4_float_bits',
+                                                             'bb_mutant_first_float_flags_with_0xc'],
+    'calls_method_at_8_on_object_at_0x20': ['bb_mutant_calls_method_reading_table_before_adjusting',
+                                            'bb_mutant_calls_method_on_unadjusted_object',
+                                            'bb_mutant_calls_method_with_negated_adjustment'],
+})
