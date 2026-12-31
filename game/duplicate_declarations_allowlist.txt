@@ -114,7 +114,7 @@
 0x04d3c7ee  # game/engine/regular_heap_check_block.cpp:message_misaligned, game/engine/robust_heap_check_block.cpp:message_misaligned
 0x04d3c801  # game/engine/linear_heap.h:message_not_ours, game/engine/regular_heap_check_block.cpp:message_foreign, game/engine/robust_heap_check_block.cpp:message_foreign
 0x04d3cc44  # game/engine/regular_heap_free.cpp:message_not_in_use, game/engine/segregated_regular_heap_free.cpp:message_not_allocated
-0x04d40378  # game/engine/list_push_back.cpp:list_too_long_message, game/render/update_list_and_level_copy.cpp:message_list_too_long
+0x04d40378  # game/engine/list_push_back.cpp:list_too_long_message, game/loading/prefetch_steps.cpp:prefetch_list_too_long_message, game/render/update_list_and_level_copy.cpp:message_list_too_long
 0x04da3552  # game/ai/area_block_step.h:area_menu_key_name, game/ai/debug_display.cpp:area_menu_key_name
 0x04dd85f0  # game/ai/area_block_step.h:empty_wide_text, game/engine/debug_menu_entry_family.cpp:entry_key_name, game/frame_timing/fixed_step_states.cpp:default_name, game/loading/resource_manager_release.cpp:empty_text
 0x056b5dc0  # game/engine/fast_small_object_allocator_construct.cpp:placeholder_lock_vtable, game/engine/small_object_allocator_construct.cpp:placeholder_lock_vtable
