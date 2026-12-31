@@ -1,0 +1,229 @@
+# CodeRabbit AI review settings: https://docs.coderabbit.ai/reference/configuration
+#
+# CodeRabbit is an advisory reviewer. Its comments never replace CI, the required GitHub review,
+# or the independent review a function needs before it is marked `verified` (CONTRIBUTING.md).
+# It never approves or requests changes; it comments, and failures of its two `error` pre-merge
+# checks (clean room, gates) show in its walkthrough comment, not as a failing status check.
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+tone_instructions: >-
+  Be brief and concrete. Point at the line, say what is wrong and why. Skip praise and
+  restating the diff.
+early_access: false
+
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  high_level_summary_in_walkthrough: true
+  review_status: true
+  collapse_walkthrough: true
+  poem: false
+  sequence_diagrams: false
+  changed_files_summary: true
+  suggested_reviewers: false
+  estimate_code_review_effort: true
+  assess_linked_issues: true
+  related_issues: true
+  related_prs: true
+  # The PR body carries the CI-validated session report: CodeRabbit never edits it. Its summary
+  # goes in the walkthrough comment instead.
+  high_level_summary_placeholder: "@coderabbitai summary"
+  auto_title_placeholder: "@coderabbitai title"
+  merge_risk_instructions: |
+    High risk: changes to runtime/ loader, memory, threading or the renderer's GPU write tracking;
+    changes to CI, hooks, tools/check_*.py or allowlists; anything that marks a function `verified`.
+    Medium risk: new game/ replacements (edge-verified) and shared headers under game/engine/.
+    Low risk: documentation-only changes and new edge cases for existing replacements.
+
+  # Labels follow CI's report path (tools/runtime_pr.py classify_paths): exactly one track per PR,
+  # checked in the order runtime, documentation, decompilation.
+  suggested_labels: true
+  auto_apply_labels: true
+  labeling_instructions:
+    - label: runtime
+      instructions: >-
+        At least one runtime code or test file changed (a file under runtime/ with a code suffix,
+        a runtime/ CMakeLists.txt or Kbuild, a C file directly in test/syslib/, or a runtime test
+        file listed in tools/runtime_pr.py), and every changed file is one that
+        tools/runtime_pr.py's is_runtime_change_path accepts: those, the runtime documents
+        (docs/runtime*.md, docs/runtime/**/*.md and the listed system documents), runtime/README.md,
+        the root, runtime/ and test/ CMakeLists.txt, test/test_syslib.c and tools/runtime_pr.py.
+    - label: documentation
+      instructions: >-
+        Not runtime, and every changed file is a Markdown document at the repository root, under
+        docs/ or under .github/ (or a generated docs/assets/status-*.svg). Runtime documents
+        changed without any runtime code change belong here.
+    - label: decompilation
+      instructions: Neither runtime nor documentation, in particular any PR that changes game/ or symbols/.
+    - label: performance
+      instructions: The PR's stated purpose is speed (frame time, CPU or GPU cost), as in issue 1332.
+    - label: bug
+      instructions: The PR fixes a defect in existing behaviour rather than replacing or adding code.
+  mutually_exclusive_groups:
+    track: [runtime, documentation, decompilation]
+
+  # CodeRabbit pushes no commits: they would skip the repository's hooks and the Co-Authored-By
+  # rule, and CSV conflicts are resolved with tools/remerge.py.
+  finishing_touches:
+    unit_tests:
+      enabled: false
+    autofix:
+      enabled: false
+    fix_ci:
+      enabled: false
+    resolve_merge_conflict:
+      enabled: false
+    simplify:
+      enabled: false
+  auto_approvals:
+    enabled: false
+
+  slop_detection:
+    enabled: true
+    label: needs-triage
+
+  auto_review:
+    enabled: true
+    drafts: false
+    auto_incremental_review: true
+    # Contributors push many review rounds; never stop reviewing them.
+    auto_pause_after_reviewed_commits: 0
+    ignore_title_keywords:
+      - "[skip review]"
+      - WIP
+    base_branches:
+      - main
+  path_filters:
+    - "!third_party/**"
+    - "!docs/assets/status-*.svg"
+    - "!**/compile_commands.json"
+  path_instructions:
+    - path: "**"
+      instructions: |
+        Paleblood is a public clean-room project. Flag at once any game file, extracted asset,
+        binary, decompiler project, raw decompiler output (FUN_/DAT_/undefined8/local_ names),
+        screenshot or clip of the game, link to game files, secret or local machine path.
+        Flag code that looks copied or adapted from shadPS4, bbport or another PS4 runtime.
+    - path: "game/**"
+      instructions: |
+        Reconstructed game code. Review readability against STYLE.md: maintainable names,
+        no raw addresses or magic numbers, no byte-pointer math with offsets, no recording code,
+        `_mm_` intrinsics only under game/engine/. Prefer an existing helper, accessor or struct
+        over open-coded member access. Do not suggest changes that would alter compiled
+        behaviour unless you point at a bug; byte-exact matches in symbols/matching.csv must
+        stay byte-exact.
+    - path: "runtime/**"
+      instructions: |
+        The runtime must stay game-agnostic (tools/check_agnostic.py). Unknown target behaviour
+        must fail explicitly rather than be guessed. Check error paths, thread safety and
+        portability between Linux and macOS.
+    - path: "symbols/**/*.csv"
+      instructions: |
+        Keep the CSV schema intact. Generated progress counts, percentages, hashes and tables
+        must not be hand-edited. A `verified` status needs a matching symbols/reviews.csv row
+        from a reviewer who is not the author.
+    - path: "tools/**/*.py"
+      instructions: |
+        Contributor and CI tooling. Check argument handling, error exits and that no gate is
+        weakened (tools/readable_allowlist.txt may only shrink).
+    - path: ".github/**"
+      instructions: |
+        Never weaken a required check, the session-report validation or the game-data scan.
+  pre_merge_checks:
+    title:
+      mode: warning
+      requirements: >-
+        Start with the subsystem or track (for example "camera:", "runtime:", "docs:"),
+        then say what changed in plain words.
+    description:
+      mode: warning
+    docstrings:
+      mode: "off"
+    custom_checks:
+      - name: Clean room and game data
+        mode: error
+        instructions: |
+          Fail if the diff adds a game file, extracted asset, binary, decompiler project, raw
+          decompiler output (FUN_, DAT_, undefined8, local_ names), a screenshot or clip of the
+          game, a link to game files, a secret, or a local machine path. Fail if added code is
+          copied or closely adapted from shadPS4, bbport or another PS4 runtime or emulator.
+      - name: Readable replacement
+        mode: warning
+        instructions: |
+          For changes under game/, check STYLE.md: no address literals in expressions or
+          rt::fn<...>(0x...) casts (use one RT_ORIGINAL / RT_GLOBAL declaration per address),
+          no get<T>/put<T>/ptr_at/p[0x..] or byte-pointer math with an offset (use structs
+          with static_assert(offsetof(...))), named constants for meaningful numbers, `_mm_`
+          intrinsics only under game/engine/, no recording or capture code. Flag a repeated
+          expression or open-coded container/member access that should be a helper or accessor
+          already present in the codebase. Pass when no file under game/ changed.
+      - name: Fakematch
+        mode: warning
+        instructions: |
+          For changed game/ code, flag constructs that exist only to coax the compiler into
+          the original bytes and that the original developers would not have written: dummy
+          volatile reads, pointless casts or temporaries, do { } while (0) wrappers around
+          straight code, register-forcing tricks, gotos that replace ordinary control flow.
+          Ask the author to explain each one or replace it with idiomatic source.
+      - name: Symbols and review records
+        mode: warning
+        instructions: |
+          If a function is replaced or its status changes, symbols/functions.csv and
+          game/hooks.csv must carry its rows. A status of `verified` needs a
+          symbols/reviews.csv row from a reviewer who is not the commit author. Generated
+          progress counts, percentages, hashes and tables must not be hand-edited. Pass when
+          no symbol status changed.
+      - name: Gates not weakened
+        mode: error
+        instructions: |
+          Fail if the diff removes or loosens a CI job, required check, pre-commit or pre-push
+          hook, the session-report validation, tools/check_no_game_data.py, check_readable.py
+          or check_agnostic.py, or adds entries to tools/readable_allowlist.txt,
+          tools/offset_arithmetic_allowlist.txt or game/duplicate_declarations_allowlist.txt
+          (these lists may only shrink).
+      - name: Runtime stays generic
+        mode: warning
+        instructions: |
+          For changes under runtime/, flag anything specific to one game (titles, addresses,
+          game structs, game file names). Unknown target behaviour must fail explicitly, not
+          be guessed. Pass when no file under runtime/ changed.
+  tools:
+    shellcheck:
+      enabled: true
+    ruff:
+      enabled: true
+    markdownlint:
+      enabled: true
+    yamllint:
+      enabled: true
+    actionlint:
+      enabled: true
+    gitleaks:
+      enabled: true
+
+chat:
+  auto_reply: true
+
+issue_enrichment:
+  auto_enrich:
+    enabled: false
+
+knowledge_base:
+  opt_out: false
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - STYLE.md
+      - CONTRIBUTING.md
+      - QUIRKS.md
+      - docs/VERIFY.md
+      - docs/MATCHING.md
+      - docs/ARCHITECTURE.md
+      - docs/runtime-syscalls.md
+  learnings:
+    scope: local
+  issues:
+    scope: local
+  pull_requests:
+    scope: local
