@@ -26,11 +26,14 @@ constexpr unsigned pending_slots_shift = 16;
 constexpr uint64_t object_flag_0x1978 = uint64_t{1} << 20;
 constexpr uint64_t object_flag_0xcf8 = uint64_t{1} << 18;
 
+// The flag word is 64 bits at +0x44, only 4-aligned: the original reads and sets it as one qword.
+#pragma pack(push, 4)
 struct BoundObject {
     uint8_t unknown_0x00[0x44];
-    uint32_t flags_low;   // the low half of the 64-bit flag word set atomically below
+    uint64_t flags;   // bit k: bound to slot k; object_flag_* are the callers' own bits
 };
-static_assert(offsetof(BoundObject, flags_low) == 0x44);
+#pragma pack(pop)
+static_assert(offsetof(BoundObject, flags) == 0x44 && sizeof(BoundObject) == 0x4c);
 
 struct CommandContext {
     uint8_t unknown_0x0000[0xcf8];
@@ -42,49 +45,60 @@ struct CommandContext {
 static_assert(offsetof(CommandContext, pending_0xcf8) == 0xcf8 && offsetof(CommandContext, slot_range) == 0x1968 &&
               offsetof(CommandContext, pending_0x1978) == 0x1978);
 
+// Bit n of a word, n taken as a shift by a register takes it: its low six bits.
+uint64_t bit_at(uint64_t n)
+{
+    return uint64_t{1} << (n & shift_mask);
+}
+
 // The low `count` bits set for a count from 0 to 64 (64 gives all 64: the shift wraps to 0 and the
 // `- (n >> 6)` borrows), as the original's `(1 << (n & 63)) - 1 - (n >> 6)` does. Larger counts
 // give other values (65 gives 0).
 uint64_t low_bits(uint64_t count)
 {
-    return (uint64_t{1} << (count & shift_mask)) - 1 - (count >> word_shift);
+    return bit_at(count) - 1 - (count >> word_shift);
 }
 
-// Where `bit` falls in the first word: itself below 64, 64 from 64 to 127 (the clamp the
-// original computes as `bit & (((bit - 64) >> 6) | 64)`, with an arithmetic shift).
-uint64_t bound_in_first_word(uint64_t bit)
+// All ones when `slot` is in the first word (below 64), zero from 64 to 127: the original's
+// `(slot - 64) >> 6` with an arithmetic shift.
+uint64_t past_first_word_mask(uint64_t slot)
 {
-    const auto beyond = static_cast<uint64_t>(static_cast<int64_t>(bit - word_bits) >> word_shift);
-    return bit & (beyond | word_bits);
+    return static_cast<uint64_t>(static_cast<int64_t>(slot - word_bits) >> word_shift);
 }
 
-// Where `bit` falls in the second word: 0 below 64, bit - 64 from 64 to 127 (`(bit - 64) & ~beyond`;
-// past 127 it gives other values).
-uint64_t bound_in_second_word(uint64_t bit)
+// Where a bound falls in the first word: itself below 64, 64 from 64 to 127 (the original's
+// `bit & (mask | 64)`). MASK is past_first_word_mask of the slot that decides the word.
+uint64_t bound_in_first_word(uint64_t bit, uint64_t mask)
 {
-    const auto beyond = static_cast<uint64_t>(static_cast<int64_t>(bit - word_bits) >> word_shift);
-    return (bit - word_bits) & ~beyond;
+    return bit & (mask | word_bits);
+}
+
+// Where a bound falls in the second word: 0 below 64, bit - 64 from 64 to 127 (the original's
+// `(bit - 64) & ~mask`; past 127 it gives other values).
+uint64_t bound_in_second_word(uint64_t bit, uint64_t mask)
+{
+    return (bit - word_bits) & ~mask;
 }
 
 // Each object's flag word gets the slot's bit (doubling per object, from bit `first`) and the
 // caller's own bit.
 void flag_objects(BoundObject *const *objects, uint32_t first, uint32_t count, uint64_t own_flag)
 {
-    uint64_t slot_bit = uint64_t{1} << (first & shift_mask);
+    uint64_t slot_bit = bit_at(first);
     for (uint32_t k = 0; k < count; k++, slot_bit += slot_bit) {
         BoundObject *object = objects[k];
         if (object == nullptr)
             continue;
         const uint64_t flags = slot_bit | own_flag;
-        if ((object->flags_low & flags) == flags)
+        if ((object->flags & flags) == flags)
             continue;
-        __atomic_fetch_or(reinterpret_cast<uint64_t *>(&object->flags_low), flags, __ATOMIC_SEQ_CST);
+        __atomic_fetch_or(&object->flags, flags, __ATOMIC_SEQ_CST);
     }
 }
 
 uint64_t pending_bits(uint32_t first, uint32_t count)
 {
-    return ((uint64_t{1} << (count & shift_mask)) - 1) << ((first + pending_slots_shift) & shift_mask);
+    return (bit_at(count) - 1) << ((first + pending_slots_shift) & shift_mask);
 }
 
 }  // namespace
@@ -94,12 +108,13 @@ extern "C" void bb_engine_gx_set_slot_range_025692e0(CommandContext *context, co
 {
     const uint64_t begin = first;
     const uint64_t end = begin + count;
-    const uint64_t first_word_begin = bound_in_first_word(begin);
-    const uint64_t second_word_begin = bound_in_second_word(begin);
-    // The end's bounds use end - 1 for the shift (the last slot's word), as the original does.
-    const auto end_beyond = static_cast<uint64_t>(static_cast<int64_t>(end - word_bits - 1) >> word_shift);
-    const uint64_t first_word_end = end & (end_beyond | word_bits);
-    const uint64_t second_word_end = (end - word_bits) & ~end_beyond;
+    const uint64_t begin_mask = past_first_word_mask(begin);
+    // The end's word is the last slot's (end - 1), as the original computes it.
+    const uint64_t end_mask = past_first_word_mask(end - 1);
+    const uint64_t first_word_begin = bound_in_first_word(begin, begin_mask);
+    const uint64_t second_word_begin = bound_in_second_word(begin, begin_mask);
+    const uint64_t first_word_end = bound_in_first_word(end, end_mask);
+    const uint64_t second_word_end = bound_in_second_word(end, end_mask);
     context->slot_range[0] |= low_bits(first_word_end - first_word_begin) << (first_word_begin & shift_mask);
     context->slot_range[1] |= low_bits(second_word_end - second_word_begin) << (second_word_begin & shift_mask);
 }
