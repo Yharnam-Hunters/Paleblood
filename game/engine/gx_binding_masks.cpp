@@ -26,14 +26,24 @@ constexpr unsigned pending_slots_shift = 16;
 constexpr uint64_t object_flag_0x1978 = uint64_t{1} << 20;
 constexpr uint64_t object_flag_0xcf8 = uint64_t{1} << 18;
 
-// The flag word is 64 bits at +0x44, only 4-aligned: the original reads and sets it as one qword.
-#pragma pack(push, 4)
+constexpr unsigned flag_word_halves = 2;
+
+// The flag word at +0x44 is 64 bits but only 4-aligned. The original tests its low half (a dword
+// read) and sets it with one qword `lock or`.
 struct BoundObject {
     uint8_t unknown_0x00[0x44];
-    uint64_t flags;   // bit k: bound to slot k; object_flag_* are the callers' own bits
+    uint32_t flag_halves[flag_word_halves];   // low half first; bit k: bound to slot k
 };
-#pragma pack(pop)
-static_assert(offsetof(BoundObject, flags) == 0x44 && sizeof(BoundObject) == 0x4c);
+static_assert(offsetof(BoundObject, flag_halves) == 0x44);
+
+// The qword `lock or` on the 4-aligned flag word. Clang rejects an atomic on a uint64_t it knows
+// is under-aligned (or calls a library routine instead), so the address goes through an integer,
+// which keeps the single locked instruction the original uses.
+void atomic_or_flag_word(BoundObject *object, uint64_t flags)
+{
+    auto *word = reinterpret_cast<uint64_t *>(reinterpret_cast<uintptr_t>(object->flag_halves));
+    __atomic_fetch_or(word, flags, __ATOMIC_SEQ_CST);
+}
 
 struct CommandContext {
     uint8_t unknown_0x0000[0xcf8];
@@ -90,9 +100,9 @@ void flag_objects(BoundObject *const *objects, uint32_t first, uint32_t count, u
         if (object == nullptr)
             continue;
         const uint64_t flags = slot_bit | own_flag;
-        if ((object->flags & flags) == flags)
+        if ((object->flag_halves[0] & flags) == flags)   // only the low half, as the original tests
             continue;
-        __atomic_fetch_or(&object->flags, flags, __ATOMIC_SEQ_CST);
+        atomic_or_flag_word(object, flags);
     }
 }
 
