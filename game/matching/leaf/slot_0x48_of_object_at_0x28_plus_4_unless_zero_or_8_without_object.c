@@ -26,5 +26,5 @@ int32_t leaf_slot_0x48_of_object_at_0x28_plus_4_unless_zero_or_8_without_object(
     if (!object)
         return absent_size;
     int32_t size = object->virtual_table[size_slot / sizeof(size_method)](object);
-    return size ? size + header_size : 0;
+    return size ? (int32_t)((uint32_t)size + header_size) : 0;   /* wraps in 32 bits, as the lea does */
 }

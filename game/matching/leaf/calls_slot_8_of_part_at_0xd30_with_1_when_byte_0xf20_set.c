@@ -18,7 +18,7 @@ struct switched_object {
     uint8_t unknown_0x0[0xd30];
     struct switched_part part;
     uint8_t unknown_0xd38[0x1e8];
-    bool active;
+    uint8_t active;   /* a byte flag: any nonzero value is active */
 };
 
 struct switched_holder {
@@ -31,6 +31,6 @@ enum { switch_slot = 8 };
 void leaf_calls_slot_8_of_part_at_0xd30_with_1_when_byte_0xf20_set(const struct switched_holder *holder)
 {
     struct switched_object *object = holder->object;
-    if (object->active)
+    if (object->active != 0)
         object->part.virtual_table[switch_slot / sizeof(switch_method)](&object->part, true);
 }

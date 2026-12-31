@@ -18,15 +18,15 @@ struct busy_owner {
     uint8_t unknown_0x0[0x50];
     struct part part;
     uint8_t unknown_0x58[0x400];
-    bool busy;
+    uint8_t busy;   /* a byte flag: any nonzero value is busy */
 };
 
 enum { run_slot = 0xa8 };
 
 void leaf_calls_slot_0xa8_of_part_at_0x50_unless_byte_at_0x458_then_clears_it(struct busy_owner *object)
 {
-    if (object->busy)
+    if (object->busy != 0)
         return;
     object->part.virtual_table[run_slot / sizeof(part_method)](&object->part);
-    object->busy = false;
+    object->busy = 0;
 }

@@ -57,7 +57,7 @@ constexpr std::size_t release_slot_0x20 = 0x20;
 struct BusyObject {
     void *virtual_table;
     uint8_t unknown_0x8[0x400];
-    bool busy;
+    uint8_t busy;   // a byte flag: any nonzero value is busy
 };
 static_assert(offsetof(BusyObject, busy) == 0x408);
 
@@ -66,7 +66,7 @@ struct BusyOwner {
     uint8_t unknown_0x0[0x50];
     void *part_virtual_table;
     uint8_t unknown_0x58[0x400];
-    bool busy;
+    uint8_t busy;   // a byte flag: any nonzero value is busy
 };
 static_assert(offsetof(BusyOwner, part_virtual_table) == 0x50);
 static_assert(offsetof(BusyOwner, busy) == 0x458);
@@ -114,7 +114,7 @@ struct SwitchedObject {
     uint8_t unknown_0x0[0xd30];
     void *part_virtual_table;
     uint8_t unknown_0xd38[0x1e8];
-    bool active;
+    uint8_t active;   // a byte flag: any nonzero value is active
 };
 static_assert(offsetof(SwitchedObject, part_virtual_table) == 0xd30);
 static_assert(offsetof(SwitchedObject, active) == 0xf20);
@@ -250,19 +250,19 @@ extern "C" void bb_leaf_packs_four_3_bit_fields_into_low_12_bits_of_dword_at_0xc
 // The call may set the flag again; it is cleared after it.
 extern "C" void bb_leaf_calls_slot_0xa8_unless_byte_at_0x408_then_clears_it(BusyObject *object)
 {
-    if (object->busy)
+    if (object->busy != 0)
         return;
     virtual_function<run_slot_0xa8, Procedure>(object)(object);
-    object->busy = false;
+    object->busy = 0;
 }
 
 extern "C" void bb_leaf_calls_slot_0xa8_of_part_at_0x50_unless_byte_at_0x458_then_clears_it(BusyOwner *object)
 {
-    if (object->busy)
+    if (object->busy != 0)
         return;
     void *part = &object->part_virtual_table;
     virtual_function<run_slot_0xa8, Procedure>(part)(part);
-    object->busy = false;
+    object->busy = 0;
 }
 
 extern "C" float bb_leaf_float_of_word_at_0x118_of_object_at_8_of_slot_0x168_result_or_zero(void *source)
@@ -313,7 +313,7 @@ namespace {
 void switch_part(const Holder<at_0x8> *holder, bool on)
 {
     SwitchedObject *object = static_cast<SwitchedObject *>(holder->object);
-    if (!object->active)
+    if (object->active == 0)
         return;
     void *part = &object->part_virtual_table;
     virtual_function<switch_slot_0x8, SwitchMethod>(part)(part, on);

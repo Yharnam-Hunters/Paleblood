@@ -5777,17 +5777,17 @@ typedef void (*busy_method)(struct busy_object *object);
 struct busy_object {
     const busy_method *virtual_table;
     uint8_t unknown_0x8[0x400];
-    bool busy;
+    uint8_t busy;   /* a byte flag: any nonzero value is busy */
 };
 
 enum { run_slot = 0xa8 };
 ''',
     '''void {symbol}(struct busy_object *object)
 {
-    if (object->busy)
+    if (object->busy != 0)
         return;
     object->virtual_table[run_slot / sizeof(busy_method)](object);
-    object->busy = false;
+    object->busy = 0;
 }
 ''', booleans=True)
 
@@ -5805,17 +5805,17 @@ struct busy_owner {
     uint8_t unknown_0x0[0x50];
     struct part part;
     uint8_t unknown_0x58[0x400];
-    bool busy;
+    uint8_t busy;   /* a byte flag: any nonzero value is busy */
 };
 
 enum { run_slot = 0xa8 };
 ''',
     '''void {symbol}(struct busy_owner *object)
 {
-    if (object->busy)
+    if (object->busy != 0)
         return;
     object->part.virtual_table[run_slot / sizeof(part_method)](&object->part);
-    object->busy = false;
+    object->busy = 0;
 }
 ''', booleans=True)
 
@@ -5966,7 +5966,7 @@ struct switched_object {
     uint8_t unknown_0x0[0xd30];
     struct switched_part part;
     uint8_t unknown_0xd38[0x1e8];
-    bool active;
+    uint8_t active;   /* a byte flag: any nonzero value is active */
 };
 
 struct switched_holder {
@@ -5979,7 +5979,7 @@ enum { switch_slot = 8 };
         f'''void {{symbol}}(const struct switched_holder *holder)
 {{
     struct switched_object *object = holder->object;
-    if (object->active)
+    if (object->active != 0)
         object->part.virtual_table[switch_slot / sizeof(switch_method)](&object->part, {state});
 }}
 ''', booleans=True)
@@ -6101,7 +6101,7 @@ enum { size_slot = 0x48, header_size = 4, absent_size = 8 };
     if (!object)
         return absent_size;
     int32_t size = object->virtual_table[size_slot / sizeof(size_method)](object);
-    return size ? size + header_size : 0;
+    return size ? (int32_t)((uint32_t)size + header_size) : 0;   /* wraps in 32 bits, as the lea does */
 }
 ''')
 
