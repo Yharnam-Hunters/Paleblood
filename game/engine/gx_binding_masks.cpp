@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Engine: the graphics layer's bookkeeping of bound slots in its command context. The callers
-// (289, 85 and 11 direct calls, from 0x0124b0c0 to 0x02cff3f2) pass the context, a pointer that
+// (289, 85 and 11 direct calls, from 0x01248e33 to 0x02cff3f2) pass the context, a pointer that
 // none of the three reads, a first slot and a count.
 //
 // - 0x025692e0 sets the slots [first, first + count) in a 128-bit mask at +0x1968, two words, each
 //   word's part found without branches. That holds for a range that ends below slot 128: one that
-//   ends at 128 or beyond gets a first-word end of 128 & 64 = 0 and sets other bits, as the
-//   original does (the recorded calls pass ranges far below that).
+//   ends at 128 or beyond gets a wrong first-word end (at 128 exactly, 128 & 64 = 0) and sets
+//   other bits, as the original does (the recorded calls pass ranges far below that).
 // - 0x02569370 and 0x02568ff0 set the count bits above bit 16 + first in a word of their own
 //   (+0x1978 and +0xcf8), then flag each bound object (a null one is skipped): in the object's
 //   flag word at +0x44 they set the slot's bit and a bit of their own (bit 20 and bit 18),
