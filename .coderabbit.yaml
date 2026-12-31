@@ -2,7 +2,8 @@
 #
 # CodeRabbit is an advisory reviewer. Its comments never replace CI, the required GitHub review,
 # or the independent review a function needs before it is marked `verified` (CONTRIBUTING.md).
-# It never approves or requests changes; it only comments.
+# It never approves or requests changes; it comments, and its two `error` pre-merge checks
+# (clean room, gates) show as a failing CodeRabbit check that is not a required status check.
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 language: en-US
 tone_instructions: >-
@@ -64,6 +65,64 @@ reviews:
     - path: ".github/**"
       instructions: |
         Never weaken a required check, the session-report validation or the game-data scan.
+  pre_merge_checks:
+    title:
+      mode: warning
+      requirements: >-
+        Start with the subsystem or track (for example "camera:", "runtime:", "docs:"),
+        then say what changed in plain words.
+    description:
+      mode: warning
+    docstrings:
+      mode: "off"
+    custom_checks:
+      - name: Clean room and game data
+        mode: error
+        instructions: |
+          Fail if the diff adds a game file, extracted asset, binary, decompiler project, raw
+          decompiler output (FUN_, DAT_, undefined8, local_ names), a screenshot or clip of the
+          game, a link to game files, a secret, or a local machine path. Fail if added code is
+          copied or closely adapted from shadPS4, bbport or another PS4 runtime or emulator.
+      - name: Readable replacement
+        mode: warning
+        instructions: |
+          For changes under game/, check STYLE.md: no address literals in expressions or
+          rt::fn<...>(0x...) casts (use one RT_ORIGINAL / RT_GLOBAL declaration per address),
+          no get<T>/put<T>/ptr_at/p[0x..] or byte-pointer math with an offset (use structs
+          with static_assert(offsetof(...))), named constants for meaningful numbers, `_mm_`
+          intrinsics only under game/engine/, no recording or capture code. Flag a repeated
+          expression or open-coded container/member access that should be a helper or accessor
+          already present in the codebase. Pass when no file under game/ changed.
+      - name: Fakematch
+        mode: warning
+        instructions: |
+          For changed game/ code, flag constructs that exist only to coax the compiler into
+          the original bytes and that the original developers would not have written: dummy
+          volatile reads, pointless casts or temporaries, do { } while (0) wrappers around
+          straight code, register-forcing tricks, gotos that replace ordinary control flow.
+          Ask the author to explain each one or replace it with idiomatic source.
+      - name: Symbols and review records
+        mode: warning
+        instructions: |
+          If a function is replaced or its status changes, symbols/functions.csv and
+          game/hooks.csv must carry its rows. A status of `verified` needs a
+          symbols/reviews.csv row from a reviewer who is not the commit author. Generated
+          progress counts, percentages, hashes and tables must not be hand-edited. Pass when
+          no symbol status changed.
+      - name: Gates not weakened
+        mode: error
+        instructions: |
+          Fail if the diff removes or loosens a CI job, required check, pre-commit or pre-push
+          hook, the session-report validation, tools/check_no_game_data.py, check_readable.py
+          or check_agnostic.py, or adds entries to tools/readable_allowlist.txt,
+          tools/offset_arithmetic_allowlist.txt or game/duplicate_declarations_allowlist.txt
+          (these lists may only shrink).
+      - name: Runtime stays generic
+        mode: warning
+        instructions: |
+          For changes under runtime/, flag anything specific to one game (titles, addresses,
+          game structs, game file names). Unknown target behaviour must fail explicitly, not
+          be guessed. Pass when no file under runtime/ changed.
   tools:
     shellcheck:
       enabled: true
@@ -83,6 +142,16 @@ chat:
 
 knowledge_base:
   opt_out: false
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - STYLE.md
+      - CONTRIBUTING.md
+      - QUIRKS.md
+      - docs/VERIFY.md
+      - docs/MATCHING.md
+      - docs/ARCHITECTURE.md
+      - docs/runtime-syscalls.md
   learnings:
     scope: local
   issues:
