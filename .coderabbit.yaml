@@ -1,0 +1,91 @@
+# CodeRabbit AI review settings: https://docs.coderabbit.ai/reference/configuration
+#
+# CodeRabbit is an advisory reviewer. Its comments never replace CI, the required GitHub review,
+# or the independent review a function needs before it is marked `verified` (CONTRIBUTING.md).
+# It never approves or requests changes; it only comments.
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+tone_instructions: >-
+  Be brief and concrete. Point at the line, say what is wrong and why. Skip praise and
+  restating the diff.
+early_access: false
+
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  high_level_summary_in_walkthrough: true
+  review_status: true
+  collapse_walkthrough: true
+  poem: false
+  sequence_diagrams: false
+  changed_files_summary: true
+  suggested_labels: false
+  auto_apply_labels: false
+  suggested_reviewers: false
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - main
+  path_filters:
+    - "!third_party/**"
+    - "!docs/assets/status-*.svg"
+    - "!**/compile_commands.json"
+  path_instructions:
+    - path: "**"
+      instructions: |
+        Paleblood is a public clean-room project. Flag at once any game file, extracted asset,
+        binary, decompiler project, raw decompiler output (FUN_/DAT_/undefined8/local_ names),
+        screenshot or clip of the game, link to game files, secret or local machine path.
+        Flag code that looks copied or adapted from shadPS4, bbport or another PS4 runtime.
+    - path: "game/**"
+      instructions: |
+        Reconstructed game code. Review readability against STYLE.md: maintainable names,
+        no raw addresses or magic numbers, no byte-pointer math with offsets, no recording code,
+        `_mm_` intrinsics only under game/engine/. Prefer an existing helper, accessor or struct
+        over open-coded member access. Do not suggest changes that would alter compiled
+        behaviour unless you point at a bug; byte-exact matches in symbols/matching.csv must
+        stay byte-exact.
+    - path: "runtime/**"
+      instructions: |
+        The runtime must stay game-agnostic (tools/check_agnostic.py). Unknown target behaviour
+        must fail explicitly rather than be guessed. Check error paths, thread safety and
+        portability between Linux and macOS.
+    - path: "symbols/**/*.csv"
+      instructions: |
+        Keep the CSV schema intact. Generated progress counts, percentages, hashes and tables
+        must not be hand-edited. A `verified` status needs a matching symbols/reviews.csv row
+        from a reviewer who is not the author.
+    - path: "tools/**/*.py"
+      instructions: |
+        Contributor and CI tooling. Check argument handling, error exits and that no gate is
+        weakened (tools/readable_allowlist.txt may only shrink).
+    - path: ".github/**"
+      instructions: |
+        Never weaken a required check, the session-report validation or the game-data scan.
+  tools:
+    shellcheck:
+      enabled: true
+    ruff:
+      enabled: true
+    markdownlint:
+      enabled: true
+    yamllint:
+      enabled: true
+    actionlint:
+      enabled: true
+    gitleaks:
+      enabled: true
+
+chat:
+  auto_reply: true
+
+knowledge_base:
+  opt_out: false
+  learnings:
+    scope: local
+  issues:
+    scope: local
+  pull_requests:
+    scope: local
