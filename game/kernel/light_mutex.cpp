@@ -45,7 +45,10 @@ RT_GLOBAL(0x04d3bd11, message_not_initialized, const char);
 constexpr int32_t line_lock_not_initialized = 0x7e, line_try_lock_not_initialized = 0x8c,
                   line_unlock_not_initialized = 0x99;
 // The try lock's reports come from its own lines; the lock's are pthread_mutex::lock_lines.
-constexpr pthread_mutex::LockReportLines try_lock_lines = {0xa5, 0xa7, 0xa9, 0xab};
+constexpr int32_t line_try_lock_deadlock = 0xa5, line_try_lock_invalid = 0xa7, line_try_lock_limit = 0xa9,
+                  line_try_lock_runtime = 0xab;
+constexpr pthread_mutex::LockReportLines try_lock_lines = {line_try_lock_deadlock, line_try_lock_invalid,
+                                                           line_try_lock_limit, line_try_lock_runtime};
 
 constexpr int32_t busy = -2, timed_out = -3;
 
@@ -65,6 +68,8 @@ extern "C" void bb_kernel_light_mutex_construct(Mutex *mutex)
 
 extern "C" void bb_kernel_light_mutex_delete(Mutex *mutex)
 {
+    // A deleting destructor: the memory is freed next, so, like the original, it leaves the
+    // initialized flag as it is.
     pthread_mutex::destroy_base(mutex, /*clear_last=*/false);
     operator_delete(mutex);
 }

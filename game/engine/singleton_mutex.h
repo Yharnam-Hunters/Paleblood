@@ -4,6 +4,7 @@
 // whose vtable is at 0x056b6220. Each user inlines its construction on first use (instance below).
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 #include "engine.h"
@@ -16,7 +17,16 @@ namespace engine::singleton_mutex {
 RT_GLOBAL(0x05aa5720, storage, pthread_mutex::Mutex);  // already 8-aligned
 RT_GLOBAL(0x05aa573f, constructed, bool);
 RT_GLOBAL(0x05aa5740, guard, StaticGuard);
-RT_GLOBAL(0x056b6220, class_vtable, const uint8_t);  // address point: + vtable_address_point
+// The class's vtable block: the offset to the top and the type info, then the functions an
+// object's vtable pointer points at.
+struct ClassVtableBlock {
+    std::ptrdiff_t offset_to_top;
+    const void *type_info;
+    pthread_mutex::MutexVtable functions;
+};
+static_assert(offsetof(ClassVtableBlock, functions) == vtable_address_point);
+
+RT_GLOBAL(0x056b6220, class_vtable, const ClassVtableBlock);
 
 // The mutex's "is it initialized" (its vtable's third function, called directly here) and the
 // engine's PthreadMutex initialize.
@@ -27,6 +37,8 @@ RT_ORIGINAL(0x02483fe0, system_mutex_create, int32_t(void **handle));
 // system mutex created unless the mutex already says it is initialized.
 inline pthread_mutex::Mutex *instance()
 {
+    // The original's function-local static: its guard and its flag are game memory that other
+    // original code reads, so both are kept as the original leaves them.
     StaticGuard *first = guard.address();
     if (static_guard_first_time(first)) {
         constructed.get() = false;
@@ -35,8 +47,7 @@ inline pthread_mutex::Mutex *instance()
     pthread_mutex::Mutex *mutex = storage.address();
     if (!constructed.get()) {
         mutex->initialized = false;
-        mutex->vtable =
-            reinterpret_cast<const pthread_mutex::MutexVtable *>(class_vtable.address() + vtable_address_point);
+        mutex->vtable = &class_vtable.address()->functions;
         if (!is_initialized(mutex) && system_mutex_create(&mutex->handle) == 0)
             mutex->initialized = true;
         constructed.get() = true;

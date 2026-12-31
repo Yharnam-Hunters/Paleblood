@@ -37,15 +37,16 @@ struct PrintLockVtable {
     void (*unlock)(PrintLock *);
 };
 
-// Where the print lock's own bytes start; what lies between the mutex and them is never read here.
+// Where the print lock's own bytes start; what lies between the mutex and them is not known yet.
 constexpr size_t print_lock_fields_offset = 0x47;
 
 struct PrintLock {
     const PrintLockVtable *vtable;
     uint64_t handle;
     bool created;
-    uint8_t unread[print_lock_fields_offset - offsetof(engine::pthread_mutex::Mutex, initialized) - sizeof(bool)];
-    uint8_t cleared_at_creation;  // +0x47: cleared when the lock is built; the print never reads it
+    uint8_t unknown_0x11[print_lock_fields_offset - offsetof(engine::pthread_mutex::Mutex, initialized) -
+                         sizeof(bool)];
+    uint8_t cleared_at_creation;  // +0x47: cleared when the lock is built (game memory, so kept)
     uint8_t enabled;              // +0x48: any nonzero value prints
 };
 static_assert(offsetof(PrintLock, created) + sizeof(PrintLock::created) == 0x11);
@@ -76,6 +77,8 @@ PrintLock *print_lock()
     lock = print_lock_instance.get();
     if (lock != nullptr)
         return lock;
+    // The storage is the original's function-local static with an empty constructor: the
+    // original still takes and releases its guard, which is game memory other code reads.
     StaticGuard *guard = print_lock_guard.address();
     if (static_guard_first_time(guard))
         static_guard_release(guard);
