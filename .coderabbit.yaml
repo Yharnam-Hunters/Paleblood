@@ -21,12 +21,67 @@ reviews:
   poem: false
   sequence_diagrams: false
   changed_files_summary: true
-  suggested_labels: false
-  auto_apply_labels: false
   suggested_reviewers: false
+  estimate_code_review_effort: true
+  assess_linked_issues: true
+  related_issues: true
+  related_prs: true
+  # The PR body carries the CI-validated session report: CodeRabbit never edits it. Its summary
+  # goes in the walkthrough comment instead.
+  high_level_summary_placeholder: "@coderabbitai summary"
+  auto_title_placeholder: "@coderabbitai title"
+  merge_risk_instructions: |
+    High risk: changes to runtime/ loader, memory, threading or the renderer's GPU write tracking;
+    changes to CI, hooks, tools/check_*.py or allowlists; anything that marks a function `verified`.
+    Medium risk: new game/ replacements (edge-verified) and shared headers under game/engine/.
+    Low risk: documentation-only changes and new edge cases for existing replacements.
+
+  # Labels follow CI's report path (tools/runtime_pr.py): exactly one track per PR.
+  suggested_labels: true
+  auto_apply_labels: true
+  labeling_instructions:
+    - label: runtime
+      instructions: Every changed file is under runtime/ or is a runtime document (docs/runtime*.md, runtime/README.md).
+    - label: documentation
+      instructions: Every changed file is a Markdown document at the repository root, under docs/ or under .github/, and no code changes.
+    - label: decompilation
+      instructions: Any other PR, in particular one that changes game/, symbols/ or tools/.
+    - label: performance
+      instructions: The PR's stated purpose is speed (frame time, CPU or GPU cost), as in issue 1332.
+    - label: bug
+      instructions: The PR fixes a defect in existing behaviour rather than replacing or adding code.
+  mutually_exclusive_groups:
+    track: [runtime, documentation, decompilation]
+
+  # CodeRabbit pushes no commits: they would skip the repository's hooks and the Co-Authored-By
+  # rule, and CSV conflicts are resolved with tools/remerge.py.
+  finishing_touches:
+    unit_tests:
+      enabled: false
+    autofix:
+      enabled: false
+    fix_ci:
+      enabled: false
+    resolve_merge_conflict:
+      enabled: false
+    simplify:
+      enabled: false
+  auto_approvals:
+    enabled: false
+
+  slop_detection:
+    enabled: true
+    label: needs-triage
+
   auto_review:
     enabled: true
     drafts: false
+    auto_incremental_review: true
+    # Contributors push many review rounds; never stop reviewing them.
+    auto_pause_after_reviewed_commits: 0
+    ignore_title_keywords:
+      - "[skip review]"
+      - WIP
     base_branches:
       - main
   path_filters:
@@ -139,6 +194,10 @@ reviews:
 
 chat:
   auto_reply: true
+
+issue_enrichment:
+  auto_enrich:
+    enabled: false
 
 knowledge_base:
   opt_out: false
