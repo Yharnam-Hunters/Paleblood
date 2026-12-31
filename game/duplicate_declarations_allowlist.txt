@@ -24,9 +24,9 @@
 0x0247d250  # game/engine/temporary_heap.h:create_for_thread, game/loading/disk_file_device.h:thread_heap_init
 0x0247e780  # game/engine/shared_work_holder_family.cpp:condition_signal_set, game/engine/work_holder_delete_family.cpp:condition_signal_set, game/loading/resource_queue.h:condition_signal_set, game/menu/scaleform_glue.h:condition_signal_set
 0x0247ebd0  # game/render/resource_info_finish.cpp:atomic_fetch_increment, game/render/resource_info_queries.cpp:atomic_fetch_increment
-0x0247ee80  # game/engine/debug_print.cpp:light_mutex_is_created, game/engine/fast_small_object_allocator_construct.cpp:mutex_is_initialized, game/engine/small_object_allocator_construct.cpp:mutex_is_initialized, game/loading/transfer_task_callees.cpp:light_mutex_is_created
-0x0247f640  # game/engine/allocator_of.cpp:read_write_lock_read, game/loading/resource_queue.h:read_write_lock_read
-0x02483fe0  # game/engine/condition_signal.cpp:mutex_create, game/engine/debug_print.cpp:system_mutex_create, game/engine/fast_small_object_allocator_construct.cpp:mutex_create, game/engine/locked_regular_heap.cpp:pthread_mutex_initialize, game/engine/mutex.cpp:pthread_mutex_initialize, game/engine/small_object_allocator_construct.cpp:mutex_create, game/engine/thread_construct.cpp:mutex_create, game/kernel/light_mutex.cpp:pthread_mutex_initialize, game/loading/transfer_task_callees.cpp:system_mutex_create
+0x0247ee80  # game/engine/fast_small_object_allocator_construct.cpp:mutex_is_initialized, game/engine/singleton_mutex.h:is_initialized, game/engine/small_object_allocator_construct.cpp:mutex_is_initialized
+0x0247f640  # game/engine/read_write_lock.h:read_lock, game/loading/resource_queue.h:read_write_lock_read
+0x02483fe0  # game/engine/condition_signal.cpp:mutex_create, game/engine/fast_small_object_allocator_construct.cpp:mutex_create, game/engine/locked_regular_heap.cpp:pthread_mutex_initialize, game/engine/mutex.cpp:pthread_mutex_initialize, game/engine/singleton_mutex.h:system_mutex_create, game/engine/small_object_allocator_construct.cpp:mutex_create, game/engine/thread_construct.cpp:mutex_create, game/kernel/light_mutex.cpp:pthread_mutex_initialize
 0x02484c70  # game/engine/segregated_bi_heap.h:pool_allocate, game/engine/segregated_regular_heap.h:descriptor_allocate
 0x02484de0  # game/engine/segregated_bi_heap.h:pool_free, game/engine/segregated_regular_heap.h:descriptor_free
 0x02485730  # game/engine/heap_manager_register_area.cpp:regular_heap_allocate, game/engine/regular_heap_allocate_aligned.cpp:allocate
@@ -78,9 +78,9 @@
 0x02fbf218  # game/engine/string_assign_text.cpp:c_wmemmove, game/engine/wide_string_assign.cpp:c_wmemmove
 0x02fbf228  # game/character/frame_update.cpp:c_wcslen, game/engine/delegate_text_event.cpp:c_wcslen, game/engine/format_string.cpp:c_wcslen, game/engine/text_encoding.h:c_wcslen, game/engine/wide_string_construct.cpp:c_wcslen, game/frame_timing/config_get_int.cpp:c_wcslen, game/frame_timing/listener_take.cpp:c_wcslen, game/loading/disk_file_device.h:c_wcslen, game/loading/resource_queue.h:c_wcslen
 0x02fbfe68  # game/frame_timing/time_of_day.h:kernel_usleep, game/render/swap_chain_present.cpp:kernel_usleep
-0x02fbfee8  # game/engine/pthread_mutex.h:sce_mutex_destroy, game/kernel/light_mutex.cpp:sce_mutex_destroy, game/kernel/pthread_mutex.cpp:sce_mutex_destroy
-0x02fbfef8  # game/engine/pthread_mutex.h:sce_mutex_lock, game/kernel/light_mutex.cpp:sce_mutex_lock, game/kernel/pthread_mutex.cpp:sce_mutex_lock
-0x02fbff08  # game/engine/pthread_mutex.h:sce_mutex_unlock, game/kernel/light_mutex.cpp:sce_mutex_unlock, game/kernel/pthread_mutex.cpp:sce_mutex_unlock
+0x02fbfee8  # game/engine/pthread_mutex.h:sce_mutex_destroy, game/kernel/pthread_mutex.cpp:sce_mutex_destroy
+0x02fbfef8  # game/engine/pthread_mutex.h:sce_mutex_lock, game/kernel/pthread_mutex.cpp:sce_mutex_lock
+0x02fbff08  # game/engine/pthread_mutex.h:sce_mutex_unlock, game/kernel/pthread_mutex.cpp:sce_mutex_unlock
 0x02fc0cb8  # game/kernel/light_mutex.cpp:sce_mutex_trylock, game/kernel/pthread_mutex.cpp:sce_mutex_trylock
 0x04b37dc0  # game/ai/debug_display.cpp:incompatible_heap_message, game/character/frame_update.cpp:message_invalid_heap, game/engine/static_wide_string.h:invalid_heap_message, game/frame_timing/fixed_step_helpers.cpp:message_incompatible_heap, game/frame_timing/fixed_step_states.cpp:message_incompatible_heap, game/frame_timing/handle_pass_on.cpp:message_incompatible_heap, game/physics/instance_construct.cpp:message_invalid_heap
 0x04b388a8  # game/character/gaitem_handle.cpp:empty_message, game/engine/empty_message.h:empty_message, game/engine/instance_update.cpp:empty_message
@@ -95,13 +95,13 @@
 0x04d3b26b  # game/ai/hearing.cpp:world_characters_name, game/ai/perception.cpp:world_character_manager_name
 0x04d3b41e  # game/ai/area_block_step.h:debug_menu_manager_name, game/ai/debug_display.cpp:debug_menu_manager_name
 0x04d3c0af  # game/engine/condition_signal.cpp:condition_source_file, game/kernel/condition_wait.cpp:source_file
-0x04d3c20e  # game/engine/pthread_mutex.h:source_file, game/kernel/light_mutex.cpp:mutex_source_file, game/kernel/pthread_mutex.cpp:source_file
-0x04d3c275  # game/engine/pthread_mutex.h:message_einval, game/kernel/light_mutex.cpp:message_invalid_attribute, game/kernel/pthread_mutex.cpp:message_invalid_attribute, game/kernel/read_write_lock.cpp:message_invalid_attribute
-0x04d3c2ae  # game/engine/pthread_mutex.h:message_unknown_error, game/kernel/condition_wait.cpp:message_unknown_error, game/kernel/light_mutex.cpp:message_unknown_error, game/kernel/pthread_mutex.cpp:message_unknown_error
-0x04d3c2bd  # game/engine/pthread_mutex.h:message_deadlock, game/kernel/light_mutex.cpp:message_deadlock, game/kernel/pthread_mutex.cpp:message_deadlock
-0x04d3c2f3  # game/engine/pthread_mutex.h:message_invalid_mutex, game/kernel/light_mutex.cpp:message_invalid_mutex, game/kernel/pthread_mutex.cpp:message_invalid_mutex
-0x04d3c319  # game/engine/pthread_mutex.h:message_too_many_locks, game/kernel/light_mutex.cpp:message_lock_limit, game/kernel/pthread_mutex.cpp:message_lock_limit
-0x04d3c34d  # game/engine/pthread_mutex.h:message_runtime_error, game/kernel/light_mutex.cpp:message_runtime_error, game/kernel/pthread_mutex.cpp:message_runtime_error
+0x04d3c20e  # game/engine/pthread_mutex.h:source_file, game/kernel/pthread_mutex.cpp:source_file
+0x04d3c275  # game/engine/pthread_mutex.h:message_einval, game/kernel/pthread_mutex.cpp:message_invalid_attribute, game/kernel/read_write_lock.cpp:message_invalid_attribute
+0x04d3c2ae  # game/engine/pthread_mutex.h:message_unknown_error, game/kernel/condition_wait.cpp:message_unknown_error, game/kernel/pthread_mutex.cpp:message_unknown_error
+0x04d3c2bd  # game/engine/pthread_mutex.h:message_deadlock, game/kernel/pthread_mutex.cpp:message_deadlock
+0x04d3c2f3  # game/engine/pthread_mutex.h:message_invalid_mutex, game/kernel/pthread_mutex.cpp:message_invalid_mutex
+0x04d3c319  # game/engine/pthread_mutex.h:message_too_many_locks, game/kernel/pthread_mutex.cpp:message_lock_limit
+0x04d3c34d  # game/engine/pthread_mutex.h:message_runtime_error, game/kernel/pthread_mutex.cpp:message_runtime_error
 0x04d3c555  # game/engine/fixed_allocator_free.cpp:source_file, game/engine/fixed_allocator_initialize.h:initialize_source_file
 0x04d3c6d4  # game/engine/regular_heap_check_block.cpp:source_file, game/engine/regular_heap_free.cpp:source_file
 0x04d3c78b  # game/engine/robust_heap_check_block.cpp:source_file, game/engine/robust_heap_free.cpp:source_file
