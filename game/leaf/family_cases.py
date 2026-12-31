@@ -5480,6 +5480,9 @@ def resulting_cases(address: str, value: int | None) -> list[dict]:
 
 
 BOOL_BINDING_SIZE = 0x30
+BOOL_BINDING_FUNCTION_AT = 0x18     # the pointer to member: function, then this-adjustment
+BOOL_BINDING_ADJUSTMENT_AT = 0x20
+POINTER_SIZE = 8
 
 
 def bool_binding_case(address: str, case_id: str, seed: int, virtual: bool, adjustment: int, value: int) -> dict:
@@ -5490,7 +5493,9 @@ def bool_binding_case(address: str, case_id: str, seed: int, virtual: bool, adju
     case = base_case(address, case_id, 'void')
     binding = bytearray.fromhex(probe_bytes(seed, BOOL_BINDING_SIZE))
     function = 8 * DELEGATE_SLOT + 1 if virtual else 0
-    binding[0x18:0x28] = function.to_bytes(8, 'little') + (adjustment & (2**64 - 1)).to_bytes(8, 'little')
+    binding[BOOL_BINDING_FUNCTION_AT:BOOL_BINDING_ADJUSTMENT_AT] = function.to_bytes(POINTER_SIZE, 'little')
+    binding[BOOL_BINDING_ADJUSTMENT_AT:BOOL_BINDING_ADJUSTMENT_AT + POINTER_SIZE] = \
+        (adjustment & (2**64 - 1)).to_bytes(POINTER_SIZE, 'little')
     case['buffers'] = {'binding': {'size': BOOL_BINDING_SIZE, 'bytes': binding.hex()},
                        'object': {'size': DELEGATE_OBJECT_SIZE, 'bytes': probe_bytes(seed + 2, DELEGATE_OBJECT_SIZE)},
                        'table': {'size': 8 * DELEGATE_SLOTS}, 'decoy': {'size': 8 * DELEGATE_SLOTS}}
