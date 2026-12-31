@@ -2,8 +2,8 @@
 #
 # CodeRabbit is an advisory reviewer. Its comments never replace CI, the required GitHub review,
 # or the independent review a function needs before it is marked `verified` (CONTRIBUTING.md).
-# It never approves or requests changes; it comments, and its two `error` pre-merge checks
-# (clean room, gates) show as a failing CodeRabbit check that is not a required status check.
+# It never approves or requests changes; it comments, and failures of its two `error` pre-merge
+# checks (clean room, gates) show in its walkthrough comment, not as a failing status check.
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 language: en-US
 tone_instructions: >-
@@ -36,16 +36,26 @@ reviews:
     Medium risk: new game/ replacements (edge-verified) and shared headers under game/engine/.
     Low risk: documentation-only changes and new edge cases for existing replacements.
 
-  # Labels follow CI's report path (tools/runtime_pr.py): exactly one track per PR.
+  # Labels follow CI's report path (tools/runtime_pr.py classify_paths): exactly one track per PR,
+  # checked in the order runtime, documentation, decompilation.
   suggested_labels: true
   auto_apply_labels: true
   labeling_instructions:
     - label: runtime
-      instructions: Every changed file is under runtime/ or is a runtime document (docs/runtime*.md, runtime/README.md).
+      instructions: >-
+        At least one runtime code or test file changed (a file under runtime/ with a code suffix,
+        a runtime/ CMakeLists.txt or Kbuild, a C file directly in test/syslib/, or a runtime test
+        file listed in tools/runtime_pr.py), and every changed file is one that
+        tools/runtime_pr.py's is_runtime_change_path accepts: those, the runtime documents
+        (docs/runtime*.md, docs/runtime/**/*.md and the listed system documents), runtime/README.md,
+        the root, runtime/ and test/ CMakeLists.txt, test/test_syslib.c and tools/runtime_pr.py.
     - label: documentation
-      instructions: Every changed file is a Markdown document at the repository root, under docs/ or under .github/, and no code changes.
+      instructions: >-
+        Not runtime, and every changed file is a Markdown document at the repository root, under
+        docs/ or under .github/ (or a generated docs/assets/status-*.svg). Runtime documents
+        changed without any runtime code change belong here.
     - label: decompilation
-      instructions: Any other PR, in particular one that changes game/, symbols/ or tools/.
+      instructions: Neither runtime nor documentation, in particular any PR that changes game/ or symbols/.
     - label: performance
       instructions: The PR's stated purpose is speed (frame time, CPU or GPU cost), as in issue 1332.
     - label: bug
