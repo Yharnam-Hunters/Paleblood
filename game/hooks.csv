@@ -898,6 +898,9 @@ address,replacement,system,returns
 0x02565130,bb_render_present_record_bit_width,render,i32
 0x02565f90,bb_render_initialize_swap_chain_resource,render,i32
 0x02568530,bb_render_finish_present_context,render,void
+0x02568ff0,bb_engine_gx_mark_bound_objects_02568ff0,engine,void
+0x025692e0,bb_engine_gx_set_slot_range_025692e0,engine,void
+0x02569370,bb_engine_gx_mark_bound_objects_02569370,engine,void
 0x0256e1d0,bb_render_build_present_source_record,render,i32
 0x025710a0,bb_render_record_normalize_mode2,render,void
 0x025711d0,bb_render_record_normalize_mode3,render,void
