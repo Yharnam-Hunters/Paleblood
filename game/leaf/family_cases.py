@@ -2825,7 +2825,7 @@ def flag_bit_cases(address: str, value: int | None) -> list[dict]:
             for n, (case_id, bits, flag) in enumerate(FLAG_CHOICES)]
 
 
-def advance_cases(address: str, value: int | None) -> list[dict]:
+def wrapping_pointer_advance_cases(address: str, value: int | None) -> list[dict]:
     """The pointer at 0x18 into a buffer, zero, and one that wraps past the top."""
     out = [record_case(address, 'pointer', 3, 'i64'), record_case(address, 'zero', 17, 'i64', {0x18: qword(0)}),
            record_case(address, 'wraps', 31, 'i64', {0x18: qword(0xfffffffffffffffc)})]
@@ -2898,7 +2898,7 @@ CASES.update({
                                                                    {'rsi': 0xffffffff00000001}),
     'sets_bit_1_of_dword_from_flag': flag_bit_cases,
     'sets_bit_0_of_dword_from_flag': flag_bit_cases,
-    'advances_qword_pointer_at_0x18_returning_self': advance_cases,
+    'advances_qword_pointer_at_0x18_returning_self': wrapping_pointer_advance_cases,
     'copies_qword_through_pointer_at_0x18_of_second_to_0x10': copied_qword_cases,
     'claims_empty_pointer_slot': pointer_slot_cases,
     'dword_through_pointer_at_8_or_zero': nullable_target_cases('i32', 4, (0, 0x80000001, 0xffffffff)),
@@ -4146,7 +4146,7 @@ HELD_DWORDS = (0x00000000, 0xffffffff, 0x5aa5c33c)
 BIT_FLAGS = (0, 1, 2, 0xff, 0x100, 0xffffff01)   # only the low byte counts, shifted whole
 
 
-def flag_bit_cases(address: str, value: int | None) -> list[dict]:
+def held_dword_flag_bit_cases(address: str, value: int | None) -> list[dict]:
     """Each held dword (clear, every bit, a mix) against flags of zero, one, two and every bit in
     the low byte (they reach the bits above), and with only upper bits or upper bits and one."""
     return [record_case(address, f'flag_{n}', 3 + 7 * n, 'void', {0x0: dword(held)}, {'rsi': flag})
@@ -4196,10 +4196,10 @@ def far_copy_cases(address: str, value: int | None) -> list[dict]:
 FLAG_BITS = (24, 28, 30, 16, 17, 20, 7, 3, 4)
 COPIED_AT = (0x108, 0x114, 0xfc)
 
-CASES.update({f'stores_flag_in_bit_{bit}_of_first_dword': flag_bit_cases for bit in FLAG_BITS})
+CASES.update({f'stores_flag_in_bit_{bit}_of_first_dword': held_dword_flag_bit_cases for bit in FLAG_BITS})
 CASES.update({f'copies_qword_and_dword_of_second_to_0x{at:x}': far_copy_cases for at in COPIED_AT})
 CASES.update({
-    'stores_inverted_flag_in_bit_20_of_first_dword': flag_bit_cases,
+    'stores_inverted_flag_in_bit_20_of_first_dword': held_dword_flag_bit_cases,
     'stores_low_bit_in_bit_19_of_first_dword': field_bits_cases,
     'stores_low_three_bits_at_bit_8_of_first_dword': field_bits_cases,
     'stores_low_three_bits_at_bit_12_of_first_dword': field_bits_cases,
@@ -4550,7 +4550,7 @@ def offset_block_cases(address: str, value: int | None) -> list[dict]:
     return out
 
 
-def vector_pair_copy_cases(address: str, value: int | None) -> list[dict]:
+def overlapping_vector_pair_cases(address: str, value: int | None) -> list[dict]:
     """A source of distinct bytes from two seeds, and a source at the record itself: its second
     vector is where the first is stored, so reading both before storing either shows."""
     out = source_buffer_cases('void')(address, value)
@@ -4607,7 +4607,7 @@ CASES.update({
     'clears_qword_at_0_dword_at_8_and_byte_at_0xc': seeded_record_cases('void'),
     'stores_qword_then_clears_qwords_at_0x10_and_8': seeded_record_cases(
         'void', {'rsi': STORED_QWORD}, {'rsi': ~STORED_QWORD & WORD_MASK}),
-    'copies_two_vectors_of_second_to_0x10_and_0x20': vector_pair_copy_cases,
+    'copies_two_vectors_of_second_to_0x10_and_0x20': overlapping_vector_pair_cases,
     'vector_of_floats_at_0x14_0x18_and_0x1c': gathered_vector_cases,
     'result_of_own_slot_0x58_above_two': own_count_cases,
     'floats_at_8_and_0xc_equal_as_dword': float_pair_cases,
@@ -5055,7 +5055,7 @@ def indexed_array_case(address: str, case_id: str, count_at: int, array_at: int,
     return case
 
 
-def indexed_array_cases(count_at: int, array_at: int, entry_size: int, returns: str):
+def counted_array_cases(count_at: int, array_at: int, entry_size: int, returns: str):
     def cases(address: str, value: int | None) -> list[dict]:
         return [indexed_array_case(address, f'count_{count & 0xffffffff:x}_index_{index & 0xffffffff:x}', count_at, array_at,
                                    entry_size, count, index, returns)
@@ -5196,8 +5196,8 @@ CASES.update({
     'stores_float_at_0x14_and_source_float_at_0x20_resetting_unless_positive': float_target_cases,
     'qword_at_0x130_of_object_at_8_else_0x108_of_object_at_0x10': two_sources_cases,
     'stores_byte_0x13e_and_tests_of_byte_0x13d_and_bit_9_of_word_0x158': mode_summary_cases,
-    'qword_at_0xc8_of_entry_in_0xd8_byte_array_at_0x28_or_zero': indexed_array_cases(0x20, 0x28, 0xd8, 'i64'),
-    'address_of_entry_in_0x140_byte_array_at_0x90_or_null': indexed_array_cases(0x98, 0x90, 0x140, 'i64'),
+    'qword_at_0xc8_of_entry_in_0xd8_byte_array_at_0x28_or_zero': counted_array_cases(0x20, 0x28, 0xd8, 'i64'),
+    'address_of_entry_in_0x140_byte_array_at_0x90_or_null': counted_array_cases(0x98, 0x90, 0x140, 'i64'),
     'fills_12_byte_entries_with_minus_one_and_two_zeros': fill_entries_cases,
     'flags_of_floats_at_8_and_0xc_or_0xc_when_unequal': float_pair_flag_cases,
     'count_at_0xa8_positive_clearing_first_and_giving_count': counted_object_cases,

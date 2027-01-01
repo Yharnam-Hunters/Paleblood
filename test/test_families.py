@@ -854,5 +854,21 @@ class FarFieldCaseRoom(unittest.TestCase):
                     self.assertGreaterEqual(size, cases.SHIFTED_START + sibling_offset + 8)
 
 
+
+class CaseHelpers(unittest.TestCase):
+    def test_no_case_helper_is_defined_twice(self):
+        # A second definition replaces the first for every caller that looks the name up when it
+        # runs, so an earlier batch's families would be handed a later batch's cases.
+        import ast
+        path = os.path.join(ROOT, 'game', 'leaf', 'family_cases.py')
+        with open(path) as f:
+            tree = ast.parse(f.read())
+        seen = {}
+        for node in tree.body:
+            if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+                self.assertNotIn(node.name, seen, f'{node.name} is defined at lines {seen.get(node.name)} and {node.lineno}')
+                seen[node.name] = node.lineno
+
+
 if __name__ == '__main__':
     unittest.main()
