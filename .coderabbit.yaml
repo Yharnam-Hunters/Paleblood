@@ -148,6 +148,11 @@ reviews:
           decompiler output (FUN_, DAT_, undefined8, local_ names), a screenshot or clip of the
           game, a link to game files, a secret, or a local machine path. Fail if added code is
           copied or closely adapted from shadPS4, bbport or another PS4 runtime or emulator.
+          Project data that names the target is not game data (CONTRIBUTING.md): function
+          addresses and sizes in symbols/ and game/hooks.csv, RT_ORIGINAL / RT_GLOBAL
+          addresses, and the instruction-byte shape each family is identified by in
+          symbols/families.csv and symbols/families/*.csv. tools/check_no_game_data.py
+          checks the bulk-data side.
       - name: Readable replacement
         mode: warning
         instructions: |
@@ -157,7 +162,12 @@ reviews:
           with static_assert(offsetof(...))), named constants for meaningful numbers, `_mm_`
           intrinsics only under game/engine/, no recording or capture code. Flag a repeated
           expression or open-coded container/member access that should be a helper or accessor
-          already present in the codebase. Pass when no file under game/ changed.
+          already present in the codebase. Pass when no file under game/ changed. The
+          `*_cases.py` edge-case generators under game/ are the project's case format: the
+          case JSON they write (schema, address, memory, buffers, args) and the addresses
+          they name are their job, not recording code in a function; apply the naming rules
+          to them, not the recording or address rules. tools/check_readable.py is the
+          mechanical part of this check.
       - name: Fakematch
         mode: warning
         instructions: |
@@ -165,13 +175,22 @@ reviews:
           the original bytes and that the original developers would not have written: dummy
           volatile reads, pointless casts or temporaries, do { } while (0) wrappers around
           straight code, register-forcing tricks, gotos that replace ordinary control flow.
-          Ask the author to explain each one or replace it with idiomatic source.
+          Ask the author to explain each one or replace it with idiomatic source. A comment
+          next to the construct is the explanation, and the check passes when every kept
+          construct has one that holds: in a replacement, the behaviour it keeps (defined
+          arithmetic, an atomic update, a call the recorded cases check); in a matching source
+          under game/matching/, which docs/MATCHING.md asks to tune "until the compiler agrees",
+          the original's form it reproduces, with the idiomatic spelling's match rate.
       - name: Symbols and review records
         mode: warning
         instructions: |
           If a function is replaced or its status changes, symbols/functions.csv and
-          game/hooks.csv must carry its rows. A status of `verified` needs a
-          symbols/reviews.csv row from a reviewer who is not the commit author. Generated
+          game/hooks.csv must carry its rows; a family member's rows are in its family's
+          tables instead (symbols/families/F.csv, F.matching.csv, F.verification.csv,
+          F.reviews.csv). A status of `verified` needs a review row (symbols/reviews.csv,
+          or F.reviews.csv for a family member) with verdict `approved` from a reviewer who
+          is not the commit author; "independent AI review session" names a separate review
+          session, which the project accepts for this. Generated
           progress counts, percentages, hashes and tables must not be hand-edited. Pass when
           no symbol status changed.
       - name: Gates not weakened

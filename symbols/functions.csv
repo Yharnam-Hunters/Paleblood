@@ -593,6 +593,11 @@ address,size,name,system,status,notes
 0x01d6c530,35,character_enterleave_step_finish_01d6c530,character,edge-verified,"CSEnterleaveDirectionStep STEP_Finish: sets +0x134 and +0x135; +0xfd clear or +0x100 set: next step -1"
 0x01db3a20,81,engine_tree_free_subtree_01db3a20,engine,edge-verified,"Tree subtree release (MSVC std::_Tree::_Erase), same code as 0x02b3bda0: frees the subtree's nodes through the tree's allocator; right subtree by calling itself, then the node, then its left child"
 0x01db3de0,81,engine_tree_free_subtree_01db3de0,engine,edge-verified,"Tree subtree release (MSVC std::_Tree::_Erase), same code as 0x02b3bda0: frees the subtree's nodes through the tree's allocator; right subtree by calling itself, then the node, then its left child"
+0x01dc51d0,201,save_data_load_step_select_storage_01dc51d0,save,edge-verified,"SprjSaveDataLoadStepForNotTitleFlow STEP_SelectDefaultStorage: no manager storage at +0x28: 0x20 bytes (align 8) from the heap at 0x05940438, built with the first user id (-1 if none); moves on"
+0x01dc52a0,71,save_data_load_step_wait_storage_01dc52a0,save,edge-verified,"SprjSaveDataLoadStepForNotTitleFlow STEP_SelectDefaultStorage_Wait: storage state 1 waits, 0 moves on, else goes to STEP_Finish"
+0x01dc52f0,89,save_data_load_step_load_slot_01dc52f0,save,edge-verified,"SprjSaveDataLoadStepForNotTitleFlow STEP_LoadSaveData: loads busy: to step 6; slot > 9 or load not started: to STEP_Finish; else moves on"
+0x01dc54d0,34,save_data_load_step_next_slot_01dc54d0,save,edge-verified,"SprjSaveDataLoadStepForNotTitleFlow STEP_LoadSaveData_CompleteCheck: raises the slot at 0x05977f70; > 9 moves on, else back to step 3"
+0x01dc5500,158,save_data_load_step_load_options_01dc5500,save,edge-verified,"SprjSaveDataLoadStepForNotTitleFlow STEP_LoadOptionSaveData: state 0: starts slot 10 (started: state 2, moves on); else poll or state 3"
 0x01dcfbf0,81,engine_tree_free_subtree_01dcfbf0,engine,verified,"Tree subtree release (MSVC std::_Tree::_Erase), same code as 0x02b3bda0: frees the subtree's nodes through the tree's allocator; right subtree by calling itself, then the node, then its left child"
 0x01dcfc50,81,engine_tree_free_subtree_01dcfc50,engine,verified,"Tree subtree release (MSVC std::_Tree::_Erase), same code as 0x02b3bda0: frees the subtree's nodes through the tree's allocator; right subtree by calling itself, then the node, then its left child"
 0x01de0230,110,menu_title_flow_step_init_01de0230,menu,edge-verified,"title flow STEP_Init: sets the byte at 0x0593e8a0, builds the 0xf0-byte flow object from the resource heap, hands it (or null) to the owner at +0xd8, moves on"
@@ -873,8 +878,14 @@ address,size,name,system,status,notes
 0x0233ef00,175,menu_sprj_scaleform_queue_0233ef00,menu,edge-verified,"SprjScaleform: unless told to skip, waits for and drops the pending job and hands the request to the player; then steps the request flags"
 0x023411d0,116,menu_heap_adapter_free_023411d0,menu,verified,Scaleform heap adapter free (vtable 0x057ab400): null kept; else DLNew release (thread release heap or the owner heap)
 0x02341330,188,menu_heap_adapter_reallocate_02341330,menu,verified,Scaleform heap adapter reallocate: same size returns the buffer; else allocate from heaps[index] and copy the smaller size; DLNew release of the old one
+0x02354860,99,menu_scaleform_step_init_02354860,menu,edge-verified,"SprjScaleformStep STEP_Init: no singleton yet: 0x28 bytes (align 8) from the allocator at 0x05940440, constructed and stored (null if it failed); counts the step, sets +0x60"
 0x023548d0,168,menu_movie_screen_close_023548d0,menu,verified,movie screen close: with the menu state flush the SprjScaleform player (if any) and close the movie; then queue the request
+0x02354980,370,menu_scaleform_step_init_resident_textures_02354980,menu,edge-verified,"SprjScaleformStep STEP_Init_forResidentTextureLoad: player loads texture groups 5,0,1,2,3,4 (singleton required per group; 1 reuses 0's); counts, sets +0x60"
+0x02354b00,504,menu_scaleform_step_wait_resident_textures_02354b00,menu,edge-verified,"SprjScaleformStep STEP_Wait_forResidentTextureLoad: six player textures ready (+0x78 == 4 or null): menu state +0x31 = 1, count; then queues the request"
+0x02354d00,87,menu_scaleform_step_load_fonts_02354d00,menu,edge-verified,"SprjScaleformStep STEP_FontLoading: the player, if any, loads its fonts; then counts the step"
+0x02354d60,35,menu_scaleform_step_init_resident_resources_02354d60,menu,edge-verified,"SprjScaleformStep STEP_Init_forResidentResourceLoad: clears the try count at +0xd0, counts the step, sets +0x60"
 0x02354d90,219,menu_movie_screen_step_02354d90,menu,edge-verified,movie screen step: the player step up to twice (+0xd0 counts tries); no player or a failed step marks the menu state and closes the movie; queue the request
+0x02354ff0,87,menu_scaleform_step_finish_02354ff0,menu,edge-verified,"SprjScaleformStep STEP_Finish: an existing singleton is destroyed (slot +0x8), freed through its owning heap and the global cleared; +0x5c = -1"
 0x02360d80,176,menu_tex_repository_require_02360d80,menu,verified,ScaleformTexRepository: a missing key gets a texture from the owner source (+0x940; vtable slot 0x130)
 0x02363c00,128,menu_work_holder_destroy_02363c00,menu,verified,work holder destructor (vtable 0x05756bd0): base vtable; one user less (last sets the signal at +0x10); one reference less
 0x02363d20,128,menu_work_holder_destroy_02363d20,menu,verified,work holder destructor (vtable 0x05756c00): the same code as 0x02363c00
@@ -1122,6 +1133,9 @@ address,size,name,system,status,notes
 0x02565130,30,render_present_record_bit_width,render,verified,Return the bit width of the OR of three 32-bit inputs. All-zero input returns zero; the presentation fallback passes one as the third input.
 0x02565f90,872,render_initialize_swap_chain_resource,render,edge-verified,"Validate resource parameters; choose independent allocator and owner defaults; prepare resource storage and publish its wrapper. Allocation failure clears the output and releases prepared storage."
 0x02568530,191,render_finish_present_context,render,verified,Run the presentation context's finishing calls in order with a zeroed snapshot.
+0x02568ff0,97,engine_gx_mark_bound_objects_02568ff0,engine,verified,GX command context: marks a run of bound objects pending in the mask at +0xcf8 (flag bit 18)
+0x025692e0,143,engine_gx_set_slot_range_025692e0,engine,verified,GX command context: sets a run of slots in the 128-bit mask at +0x1968
+0x02569370,97,engine_gx_mark_bound_objects_02569370,engine,verified,GX command context: marks a run of bound objects pending in the mask at +0x1978 (flag bit 20)
 0x0256e1d0,6281,render_build_present_source_record,render,edge-verified,"Build a mode-specific presentation record; preserving partial output; unsigned division and packed auxiliary requirements. Constructor selectors are 32-bit values even in stack slots."
 0x025710a0,301,render_record_normalize_mode2,render,verified,"Normalize mode-2 input; preserve ordered 36-byte copy; supplied parameter bypass and helper error/status ordering."
 0x025711d0,361,render_record_normalize_mode3,render,verified,Normalize mode 3 input through an ordered 48-byte copy; cache mapping across conditional parameter helpers and preserve statuses and padding.
