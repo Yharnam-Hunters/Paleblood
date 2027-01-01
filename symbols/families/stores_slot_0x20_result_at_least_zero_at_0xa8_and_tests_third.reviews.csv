@@ -1,3 +1,3 @@
 address,name,date,reviewer,verdict,notes
-0x02467760,leaf_stores_slot_0x20_result_at_least_zero_at_0xa8_and_tests_third_02467760,2026-12-31,independent AI review session,approved,"re-review at 7b4a61da9 after the CodeRabbit fixes: code unchanged (shared file fingerprint only); fresh verify JSON all passed, mutants killed"
-0x02a26f50,leaf_stores_slot_0x20_result_at_least_zero_at_0xa8_and_tests_third_02a26f50,2026-12-31,independent AI review session,approved,"re-review at 7b4a61da9 after the CodeRabbit fixes: code unchanged (shared file fingerprint only); fresh verify JSON all passed, mutants killed"
+0x02467760,leaf_stores_slot_0x20_result_at_least_zero_at_0xa8_and_tests_third_02467760,2026-12-31,independent AI review session,approved,"family review: template, C++, cases, mutants and verify evidence checked"
+0x02a26f50,leaf_stores_slot_0x20_result_at_least_zero_at_0xa8_and_tests_third_02a26f50,2026-12-31,independent AI review session,approved,"family review: template, C++, cases, mutants and verify evidence checked"

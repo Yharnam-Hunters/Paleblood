@@ -1,3 +1,3 @@
 address,name,date,reviewer,verdict,notes
-0x0145f2a0,leaf_calls_slot_0xa8_of_part_at_0x50_unless_byte_at_0x458_then_clears_it_0145f2a0,2026-12-31,independent AI review session,approved,"re-review at 7b4a61da9 after the CodeRabbit fixes: byte-flag change matches original cmp byte,0; byte-exact; re-verify passes, mutants killed"
-0x0249d5e0,leaf_calls_slot_0xa8_of_part_at_0x50_unless_byte_at_0x458_then_clears_it_0249d5e0,2026-12-31,independent AI review session,approved,"re-review at 7b4a61da9 after the CodeRabbit fixes: byte-flag change matches original cmp byte,0; byte-exact; re-verify passes, mutants killed"
+0x0145f2a0,leaf_calls_slot_0xa8_of_part_at_0x50_unless_byte_at_0x458_then_clears_it_0145f2a0,2026-12-31,independent AI review session,approved,"family review: template, C++, cases, mutants and verify evidence checked"
+0x0249d5e0,leaf_calls_slot_0xa8_of_part_at_0x50_unless_byte_at_0x458_then_clears_it_0249d5e0,2026-12-31,independent AI review session,approved,"family review: template, C++, cases, mutants and verify evidence checked"
