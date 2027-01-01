@@ -383,8 +383,11 @@ extern "C" int32_t bb_leaf_index_of_byte_from_start_in_text_at_8_or_minus_one(co
                                                                              int32_t start)
 {
     const char *bytes = text->bytes;
-    for (int32_t index = start; index != text->length; ++index)
+    // The index is 64 bits, as the original's (it sign-extends the start and the length): from a
+    // start past the length it counts on without overflowing, where a 32-bit index would overflow,
+    // which C++ leaves undefined.
+    for (int64_t index = start; index != text->length; ++index)
         if (bytes[index] == wanted)
-            return index;
+            return static_cast<int32_t>(index);
     return not_found;
 }
