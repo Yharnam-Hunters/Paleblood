@@ -725,18 +725,29 @@ def record_stub(table: int, slot: int) -> str:
     return f'0x{RECORD_STUB_BASE + RECORD_TABLE_STRIDE * table + 0x10 * slot:08x}'
 
 
+def stub_slots(case: dict, name: str, table: int, size: int, slots: range, stub_fields,
+               attach: str | None = None) -> None:
+    """Buffer NAME_table (SIZE bytes): a virtual table whose slots at the byte offsets SLOTS hold
+    stubs; the k-th stub gets stub_fields(k, offset) (argc, ret, writes). ATTACH ('buffer+0xN') is
+    where the table pointer goes; without it the table is only the buffer, for a callback to store."""
+    case['buffers'][f'{name}_table'] = {'size': size}
+    if attach:
+        case['memory'].append({'addr': f'buf:{attach}', 'pointer': f'{name}_table'})
+    for k, offset in enumerate(slots):
+        stub = record_stub(table, k)
+        case['memory'].append({'addr': f'buf:{name}_table+0x{offset:x}', 'guest': stub})
+        case['stubs'].append({'address': stub, **stub_fields(k, offset)})
+
+
 def stubbed_table(case: dict, name: str, table: int, seed: int, argc: dict[int, int],
                   returns: dict[int, int] | None = None, attach: bool = True) -> None:
     """Buffer NAME gets a table of stubs at +0: slot offset K's stub compares argc[K] arguments
     (1 for the rest) and returns returns[K] (else its own value). Unattached, the table is only
     buffer NAME_table, for a callback to store."""
-    case['buffers'][f'{name}_table'] = {'size': 8 * RECORD_TABLE_SLOTS}
-    if attach:
-        case['memory'].append({'addr': f'buf:{name}+0x0', 'pointer': f'{name}_table'})
-    for slot in range(RECORD_TABLE_SLOTS):
-        case['memory'].append({'addr': f'buf:{name}_table+0x{8 * slot:x}', 'guest': record_stub(table, slot)})
-        value = (returns or {}).get(8 * slot, seed << 32 | table << 8 | slot)
-        case['stubs'].append({'address': record_stub(table, slot), 'argc': argc.get(8 * slot, 1), 'ret': value})
+    def fields(k: int, offset: int) -> dict:
+        return {'argc': argc.get(offset, 1), 'ret': (returns or {}).get(offset, seed << 32 | table << 8 | k)}
+    stub_slots(case, name, table, 8 * RECORD_TABLE_SLOTS, range(0, 8 * RECORD_TABLE_SLOTS, 8), fields,
+               f'{name}+0x0' if attach else None)
 
 
 def wide_string_bytes(seed: int, capacity: int, size: int = 0x20) -> bytearray:
@@ -5267,15 +5278,9 @@ def slot_window(case: dict, name: str, table: int, low: int, high: int, scripts:
     """Buffer NAME_table: a virtual table whose slots from LOW to HIGH (byte offsets) hold stubs (the
     ones below are zero). SCRIPTS gives a slot's stub fields (argc, ret, writes); the others compare one
     argument and return their own value. ATTACH ('buffer+0xN') is where the table pointer goes."""
-    case['buffers'][f'{name}_table'] = {'size': high}
-    if attach:
-        case['memory'].append({'addr': f'buf:{attach}', 'pointer': f'{name}_table'})
-    for k, slot in enumerate(range(low, high, 8)):
-        stub = record_stub(table, k)
-        case['memory'].append({'addr': f'buf:{name}_table+0x{slot:x}', 'guest': stub})
-        script = {'argc': 1, 'ret': 0x7700_0000_0000 | table << 16 | slot}
-        script.update((scripts or {}).get(slot, {}))
-        case['stubs'].append(dict(script, address=stub))
+    def fields(k: int, offset: int) -> dict:
+        return {'argc': 1, 'ret': 0x7700_0000_0000 | table << 16 | offset, **(scripts or {}).get(offset, {})}
+    stub_slots(case, name, table, high, range(low, high, 8), fields, attach)
 
 
 def _object_buffer(case: dict, name: str, size: int, seed: int, fields: dict[int, bytes] | None = None) -> None:
