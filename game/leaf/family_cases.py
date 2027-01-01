@@ -5691,14 +5691,6 @@ def _null_at(case: dict, at: str) -> None:
     case['memory'].append({'addr': f'buf:{at}', 'bytes': '00' * 8})
 
 
-def _u32(value: int) -> bytes:
-    return (value & 0xffffffff).to_bytes(4, 'little')
-
-
-def _u64(value: int) -> bytes:
-    return (value & (2**64 - 1)).to_bytes(8, 'little')
-
-
 def owner_records_case(address: str, case_id: str, object_present: bool, index: int = 0) -> dict:
     """An owner whose records (at 0x3b0) hold an indexed record (at 0x28) and a holder (at 0x40) of an
     object with a table of stubs; decoys sit at the records' 0x30 and 0x38."""
@@ -5738,7 +5730,7 @@ def counted_byte_cases(address: str, value: int | None) -> list[dict]:
 def value_view_case(address: str, case_id: str, index: int) -> dict:
     """A view whose table pointer (at 0) points at a slot (0x80 probe bytes) holding the table; the
     signed index at 8 (the dword after it set too)."""
-    case = _fields_case(address, case_id, 'i32', 0x10, 19, {8: _u32(index), 0xc: _u32(0xdeadbeef)})
+    case = _fields_case(address, case_id, 'i32', 0x10, 19, {8: bytes.fromhex(dword(index)), 0xc: bytes.fromhex(dword(0xdeadbeef))})
     _link(case, 'object+0x0', 'slot', 0x80, 23)
     _link(case, 'slot+0x0', 'table', 0x80, 29)
     return case
@@ -5803,7 +5795,7 @@ def power_cases(twice: bool):
 
 
 def tick_counter_cases(address: str, value: int | None) -> list[dict]:
-    return [_fields_case(address, f'ticks_{t & 0xffffffff:x}', 'void', 0x18, 59, {4: _u32(t)})
+    return [_fields_case(address, f'ticks_{t & 0xffffffff:x}', 'void', 0x18, 59, {4: bytes.fromhex(dword(t))})
             for t in (0, 6, 7, 8, -1, 0x7fffffff, -0x80000000)]
 
 
@@ -5833,9 +5825,9 @@ TAGGED_FLOATS = (1.9, -1.9, 0.5, 1e10, float('nan'), -2147483648.0)
 
 
 def tagged_value_cases(address: str, value: int | None) -> list[dict]:
-    cases = [_fields_case(address, f'float_{i}', 'i32', 0x18, 83, {8: bytes.fromhex(_floats(f)), 0x10: _u32(1)})
+    cases = [_fields_case(address, f'float_{i}', 'i32', 0x18, 83, {8: bytes.fromhex(_floats(f)), 0x10: bytes.fromhex(dword(1))})
              for i, f in enumerate(TAGGED_FLOATS)]
-    cases += [_fields_case(address, f'int_kind_{k & 0xffffffff:x}', 'i32', 0x18, 89, {8: _u32(0x3fc00001), 0x10: _u32(k)})
+    cases += [_fields_case(address, f'int_kind_{k & 0xffffffff:x}', 'i32', 0x18, 89, {8: bytes.fromhex(dword(0x3fc00001)), 0x10: bytes.fromhex(dword(k))})
               for k in (0, 2, 3, -1)]
     return cases
 
@@ -5845,7 +5837,7 @@ ALIGNMENTS = (1, 8, 0x10, 0x1000)
 
 def aligned_buffer_cases(address: str, value: int | None) -> list[dict]:
     return [_fields_case(address, f'cursor_{cursor:x}_align_{a:x}', 'i64', 0x18, 97,
-                         {8: _u64(0x7000_0000_2000), 0x10: _u64(cursor)}, {'rsi': a})
+                         {8: bytes.fromhex(qword(0x7000_0000_2000)), 0x10: bytes.fromhex(qword(cursor))}, {'rsi': a})
             for cursor in (0x7000_0000_1000, 0x7000_0000_1001, 0x7000_0000_1fff) for a in ALIGNMENTS]
 
 
@@ -5854,8 +5846,8 @@ def ring_cases(address: str, value: int | None) -> list[dict]:
     for limit, offset, size in ((0x100, 0x10, 0x20), (0x100, 0xe0, 0x20), (0x100, 0xe1, 0x20), (0x100, 0x100, 0),
                                 (0x100, 0xffff_fff0, 0x20), (0x100, 0x7fff_fff0, 0x20), (0, 0, 0)):
         out.append(_fields_case(address, f'offset_{offset:x}_size_{size:x}_limit_{limit:x}', 'void', 0x10, 101,
-                                {8: _u32(limit), 0xc: _u32(offset)}, {'rsi': 'buf:object', 'rdx': 0x7777_0000_0000_0000 | size}))
-    out.append(_fields_case(address, 'no_data', 'void', 0x10, 103, {8: _u32(0x100), 0xc: _u32(0x10)}, {'rsi': 0, 'rdx': 0x20}))
+                                {8: bytes.fromhex(dword(limit)), 0xc: bytes.fromhex(dword(offset))}, {'rsi': 'buf:object', 'rdx': 0x7777_0000_0000_0000 | size}))
+    out.append(_fields_case(address, 'no_data', 'void', 0x10, 103, {8: bytes.fromhex(dword(0x100)), 0xc: bytes.fromhex(dword(0x10))}, {'rsi': 0, 'rdx': 0x20}))
     return out
 
 
@@ -5874,7 +5866,7 @@ def entry_offset_case(address: str, case_id: str, offset: int, index: int) -> di
     case = _fields_case(address, case_id, 'i64', 0x8, 137, args={'rdx': 0x5555_0000_0000_0000 | (index & 0xffffffff)})
     case['buffers']['entries'] = {'size': 0x200}
     case['memory'].append({'addr': 'buf:object+0x0', 'pointer': 'entries+0x100'})
-    _object_buffer(case, 'record', 0x58, 139, {0x54: _u32(offset)})
+    _object_buffer(case, 'record', 0x58, 139, {0x54: bytes.fromhex(dword(offset))})
     case['args']['rsi'] = 'buf:record'
     return case
 
@@ -5906,7 +5898,7 @@ def flagged_pair_cases(address: str, value: int | None) -> list[dict]:
 
 
 def counted_part_case(address: str, case_id: str, references: int) -> dict:
-    case = _fields_case(address, case_id, 'void', 0x18, 167, {0x10: _u32(references)})
+    case = _fields_case(address, case_id, 'void', 0x18, 167, {0x10: bytes.fromhex(dword(references))})
     slot_window(case, 'part', 21, 0x0, 0x30, attach='object+0x8')
     slot_window(case, 'decoy', 22, 0x0, 0x30, attach='object+0x0')
     return case
@@ -5917,13 +5909,13 @@ def counted_part_cases(address: str, value: int | None) -> list[dict]:
 
 
 def moded_cases(address: str, value: int | None) -> list[dict]:
-    return [_fields_case(address, f'mode_{m & 0xffffffff:x}', 'void', 0x108, 173, {0xd0: _u32(m), 0xff: b'\x00\x00'})
+    return [_fields_case(address, f'mode_{m & 0xffffffff:x}', 'void', 0x108, 173, {0xd0: bytes.fromhex(dword(m)), 0xff: b'\x00\x00'})
             for m in (0, 1, 2, 3, 4, -1)]
 
 
 def referenced_case(address: str, case_id: str, references: int) -> dict:
     case = _fields_case(address, case_id, 'void', 0x8, 179)
-    _object_buffer(case, 'referenced', 0x10, 181, {8: _u32(references)})
+    _object_buffer(case, 'referenced', 0x10, 181, {8: bytes.fromhex(dword(references))})
     slot_window(case, 'referenced', 23, 0x0, 0x18, attach='referenced+0x0')
     case['args']['rsi'] = 'buf:referenced'
     return case
@@ -5954,7 +5946,7 @@ def outer_holder_cases(address: str, value: int | None) -> list[dict]:
 
 
 def bit_extent_cases(address: str, value: int | None) -> list[dict]:
-    return [_fields_case(address, f'bits_{b & 0xffffffff:x}', 'i32', 0x8, 223, {0: _u32(0x100), 4: _u32(b)})
+    return [_fields_case(address, f'bits_{b & 0xffffffff:x}', 'i32', 0x8, 223, {0: bytes.fromhex(dword(0x100)), 4: bytes.fromhex(dword(b))})
             for b in (0, 1, 7, 8, 9, -1, -7, -8, -9, 0x7ffffff8, 0x7ffffffc)]
 
 
@@ -6009,7 +6001,7 @@ def vector_array_cases(returns: str, store: bool):
 
 
 def stated_payload_cases(address: str, value: int | None) -> list[dict]:
-    return [_fields_case(address, f'state_{s & 0xffffffff:x}', 'i64', 0x20, 251, {0x18: _u32(s)})
+    return [_fields_case(address, f'state_{s & 0xffffffff:x}', 'i64', 0x20, 251, {0x18: bytes.fromhex(dword(s))})
             for s in (0, 1, 2, 3, 4, 6, 7, -0x7ffffffe)]
 
 
@@ -6031,7 +6023,7 @@ def large_entries_cases(address: str, value: int | None) -> list[dict]:
     out = []
     for index in (0, 1, -1, 0x7fffffff):
         case = _fields_case(address, f'index_{index & 0xffffffff:x}', 'i64', 0x10, 25, args={'rsi': 0x3333_0000_0000_0000 | (index & 0xffffffff)})
-        _link(case, 'object+0x8', 'large', 0x30, 27, {0x20: _u64(0x7000_1000_0000)})
+        _link(case, 'object+0x8', 'large', 0x30, 27, {0x20: bytes.fromhex(qword(0x7000_1000_0000))})
         out.append(case)
     return out
 
