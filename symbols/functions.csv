@@ -950,6 +950,10 @@ address,size,name,system,status,notes
 0x024162a0,94,menu_text_input_open,menu,edge-verified,Text input dialog: opens the system keyboard dialog with the given settings once no other is open
 0x02416300,516,menu_text_input_update,menu,verified,Text input dialog per-frame poll: takes a finished dialog's text (markup characters swapped for glyphs) and how it ended
 0x02418d20,480,frame_timing_frame_step,frame_timing,verified,Per frame: SprjWindow running check; creates SprjFlipper; calls the limiter; runs the task update; returns running and not quitting
+0x0241b710,52,loading_system_step_wait_boot_phase2_0241b710,loading,edge-verified,"SprjSystemStep STEP_Wait_forBootPhase2: once SprjGraphics exists and its byte at +0x80 is set, counts the step and sets the done byte (+0x60)"
+0x0241c0f0,143,loading_system_step_wait_boot_phase4_0241c0f0,loading,edge-verified,"SprjSystemStep STEP_Wait_forBootPhase4: once FaceGenMan is ready and the boot file is loaded or missing, counts the step and sets the done byte (+0x60)"
+0x0241c310,239,loading_system_step_wait_game_flow_0241c310,loading,edge-verified,"SprjSystemStep STEP_Wait_forGameFlow: counts the step when the object at +0x288 is null or done, else sends it the attach-finish request once"
+0x0241cba0,314,loading_system_step_finish_0241cba0,loading,edge-verified,"SprjSystemStep STEP_Finish: releases eighteen owners and the record at 0x059404f0, calls slot +0x30 of the object at +0x298; state -1"
 0x024204c0,38,trophy_step_begin_024204c0,trophy,verified,"trophy step table entry 0: moves the trophy object's step machine on (count call, then machine slot +0x38)"
 0x024204f0,100,trophy_step_create_context_024204f0,trophy,verified,"trophy step: gets the initial user, creates the trophy context into +0x44 (results ignored), moves on"
 0x02420560,47,trophy_step_create_handle_02420560,trophy,verified,"trophy step: creates the trophy handle into +0x48 (result ignored), moves on"
