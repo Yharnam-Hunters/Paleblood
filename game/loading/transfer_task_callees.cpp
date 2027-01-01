@@ -108,6 +108,9 @@ void build_device()
 {
     if (device_state.get() == device_destroyed)
         device_state.get() = 0;
+    // The storage is the original's function-local static with an empty constructor. The
+    // original still calls the C++ runtime's guard acquire and release (0x02fbe538, 0x02fbe558),
+    // so the replacement makes the same calls (the recorded and edge cases check them).
     StaticGuard *guard = device_storage_guard.address();
     if (static_guard_first_time(guard))
         static_guard_release(guard);
