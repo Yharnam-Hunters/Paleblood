@@ -1689,6 +1689,12 @@ menu_named_resource_registry_find_013a2a00,edge,,9,9,0,0,99d14ad81370e4cc,2026-1
 menu_named_resource_registry_release_013a33c0,edge,,10,10,0,0,99d14ad81370e4cc,2026-11-14
 menu_named_resource_release_0238a210,recorded,,20,20,0,0,99d14ad81370e4cc,2026-11-17
 menu_named_resource_release_0238a210,edge,,10,10,0,0,99d14ad81370e4cc,2026-11-14
+menu_scaleform_step_finish_02354ff0,edge,,6,6,0,0,693ad284b80b3874,2026-12-22
+menu_scaleform_step_init_02354860,edge,,6,6,0,0,693ad284b80b3874,2026-12-22
+menu_scaleform_step_init_resident_resources_02354d60,edge,,5,5,0,0,693ad284b80b3874,2026-12-22
+menu_scaleform_step_init_resident_textures_02354980,edge,,19,19,0,0,693ad284b80b3874,2026-12-22
+menu_scaleform_step_load_fonts_02354d00,edge,,5,5,0,0,693ad284b80b3874,2026-12-22
+menu_scaleform_step_wait_resident_textures_02354b00,edge,,43,43,0,0,693ad284b80b3874,2026-12-22
 menu_sprj_scaleform_queue_0233ef00,recorded,,442,421,21,0,99d14ad81370e4cc,2026-12-24
 menu_sprj_scaleform_queue_0233ef00,edge,,17,17,0,0,99d14ad81370e4cc,2026-11-14
 menu_system_text_dialog_open_02d03450,edge,,5,5,0,0,802d419e015e0f93,2026-11-14
@@ -1702,8 +1708,8 @@ menu_text_input_close,edge,,18,18,0,0,95e2e1a30c7ff8eb,2026-12-16
 menu_text_input_destroy,edge,,8,8,0,0,95e2e1a30c7ff8eb,2026-11-14
 menu_text_input_open,edge,,12,12,0,0,95e2e1a30c7ff8eb,2026-11-14
 menu_text_input_step_open_02034c70,edge,,20,20,0,0,4603bd1d0071e083,2026-12-04
-menu_text_input_step_reload_fonts_02034e00,recorded,,4,0,0,4,4603bd1d0071e083,2026-12-31
-menu_text_input_step_reload_fonts_02034e00,edge,,12,12,0,0,4603bd1d0071e083,2026-12-04
+menu_text_input_step_reload_fonts_02034e00,recorded,,4,0,0,4,e3ae763430d02c9d,2026-12-31
+menu_text_input_step_reload_fonts_02034e00,edge,,12,12,0,0,e3ae763430d02c9d,2026-12-22
 menu_text_input_step_status_02034b50,edge,,37,37,0,0,4603bd1d0071e083,2026-12-04
 menu_text_input_step_take_text_02034990,edge,,10,10,0,0,4603bd1d0071e083,2026-12-04
 menu_text_input_step_wait_localize_02034f40,recorded,,97,97,0,0,4603bd1d0071e083,2026-11-17
@@ -2265,6 +2271,11 @@ render_update_model_wind,edge,60,120,120,0,0,4d23637bf11c299c,2026-11-10
 render_update_model_wind,edge,uncapped,120,120,0,0,4d23637bf11c299c,2026-11-10
 render_update_vs_shader,edge,,199,199,0,0,7db46237e67ccfae,2026-11-13
 render_wait_register,edge,,442,442,0,0,6573ac11f48a18ec,2026-11-14
+save_data_load_step_load_options_01dc5500,edge,,28,28,0,0,e10276472d86c11d,2026-12-22
+save_data_load_step_load_slot_01dc52f0,edge,,12,12,0,0,e10276472d86c11d,2026-12-22
+save_data_load_step_next_slot_01dc54d0,edge,,7,7,0,0,e10276472d86c11d,2026-12-22
+save_data_load_step_select_storage_01dc51d0,edge,,11,11,0,0,e10276472d86c11d,2026-12-22
+save_data_load_step_wait_storage_01dc52a0,edge,,5,5,0,0,e10276472d86c11d,2026-12-22
 trophy_step_begin_024204c0,recorded,,4,4,0,0,b7597e19b9b75927,2026-12-24
 trophy_step_begin_024204c0,edge,,5,5,0,0,b7597e19b9b75927,2026-12-22
 trophy_step_create_context_024204f0,recorded,,4,4,0,0,b7597e19b9b75927,2026-12-24
