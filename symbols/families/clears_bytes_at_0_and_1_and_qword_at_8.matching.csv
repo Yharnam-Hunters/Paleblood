@@ -1,0 +1,4 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x0141a630,leaf_clears_bytes_at_0_and_1_and_qword_at_8_0141a630,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_bytes_at_0_and_1_and_qword_at_8.c,089c3fcf10d47dee,2026-12-22
+0x0141a640,leaf_clears_bytes_at_0_and_1_and_qword_at_8_0141a640,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_bytes_at_0_and_1_and_qword_at_8.c,089c3fcf10d47dee,2026-12-22
+0x0141a650,leaf_clears_bytes_at_0_and_1_and_qword_at_8_0141a650,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_bytes_at_0_and_1_and_qword_at_8.c,089c3fcf10d47dee,2026-12-22

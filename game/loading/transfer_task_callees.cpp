@@ -5,8 +5,8 @@
 //
 // loading_disk_file_device_instance_0246be70 (0x0246be70) returns the Ps4DiskFileDevice singleton
 // (called from the device's open and from the loaders, 22 call sites). When the instance pointer
-// is set it is returned at once. Otherwise, under a light mutex of its own (built once in static
-// storage, as the debug print's: a C++ static guard, then its own "constructed" byte), it checks
+// is set it is returned at once. Otherwise, under the engine's singleton mutex (singleton_mutex.h,
+// built on first use, as the debug print also does), it checks
 // again and builds the device: a "destroyed" byte left set by an earlier release at quit is
 // cleared, the storage's static guard is taken and at once released (the storage has no
 // initializer), the device is constructed (0x0246bff0) in its storage (aligned up to 8), the
@@ -42,6 +42,9 @@
 
 #include "../engine/container.h"
 #include "../engine/engine.h"
+#include "../engine/pthread_mutex.h"
+#include "../engine/singleton_mutex.h"
+#include "../engine/static_guard.h"
 #include "../engine/wide_string_assign.h"
 #include "disk_file_device.h"
 #include "resource_queue.h"
@@ -53,25 +56,9 @@ using loading::resource_queue::LoadRequest;
 
 namespace {
 
-// The light mutex the singleton is built under: a vtable (lock with a timeout at slot 3, unlock
-// at slot 5), the system mutex and a "created" flag.
-struct LightMutex;
-struct LightMutexVtable {
-    void *unknown_slots[3];
-    int32_t (*lock)(LightMutex *, int32_t timeout);
-    void *try_lock;
-    void (*unlock)(LightMutex *);
-};
-static_assert(offsetof(LightMutexVtable, lock) == 0x18 && offsetof(LightMutexVtable, unlock) == 0x28);
-struct LightMutex {
-    const LightMutexVtable *vtable;
-    uint64_t handle;
-    bool created;
-};
-static_assert(offsetof(LightMutex, handle) == 0x8 && offsetof(LightMutex, created) == 0x10);
-
-// A C++ static guard: its first byte is set once the object is constructed.
-using StaticGuard = uint64_t;
+using engine::StaticGuard;
+using engine::static_guard_first_time;
+using engine::static_guard_release;
 
 // The quit query singleton: its second vtable slot registers a function to run at quit, in the
 // given order.
@@ -97,15 +84,6 @@ constexpr int32_t location_not_found = 2;   // this device does not know the pat
 constexpr uintptr_t storage_alignment = 8;
 constexpr uint8_t device_destroyed = 1;
 
-RT_ORIGINAL(0x02fbe538, static_guard_acquire, int32_t(StaticGuard *));
-RT_ORIGINAL(0x02fbe558, static_guard_release, void(StaticGuard *));
-RT_ORIGINAL(0x0247ee80, light_mutex_is_created, bool(LightMutex *));
-RT_ORIGINAL(0x02483fe0, system_mutex_create, int32_t(uint64_t *handle));
-RT_GLOBAL(0x05aa5720, light_mutex_storage, uint8_t);
-RT_GLOBAL(0x05aa573f, light_mutex_constructed, bool);
-RT_GLOBAL(0x05aa5740, light_mutex_guard, StaticGuard);
-RT_GLOBAL(0x056b6220, light_mutex_vtable, const uint8_t);
-
 RT_GLOBAL(0x05aa1ab0, device_instance, DiskFileDevice *);
 RT_GLOBAL(0x05aa1ab8, device_state, uint8_t);        // set by the release at quit
 RT_GLOBAL(0x05aa1ab9, device_storage, uint8_t);      // aligned up to 8 before use
@@ -126,37 +104,15 @@ T *align_up(uint8_t *storage)
     return reinterpret_cast<T *>(address + (-address & (storage_alignment - 1)));
 }
 
-// The first time through, takes the guard (the caller runs the initializer, then releases it).
-bool guard_first_time(StaticGuard *guard)
-{
-    return *reinterpret_cast<const uint8_t *>(guard) == 0 && static_guard_acquire(guard) != 0;
-}
-
-LightMutex *singleton_mutex()
-{
-    StaticGuard *guard = light_mutex_guard.address();
-    if (guard_first_time(guard)) {
-        light_mutex_constructed.get() = false;
-        static_guard_release(guard);
-    }
-    LightMutex *mutex = align_up<LightMutex>(light_mutex_storage.address());
-    if (!light_mutex_constructed.get()) {
-        mutex->created = false;
-        mutex->vtable = reinterpret_cast<const LightMutexVtable *>(light_mutex_vtable.address() +
-                                                                   engine::vtable_address_point);
-        if (!light_mutex_is_created(mutex) && system_mutex_create(&mutex->handle) == 0)
-            mutex->created = true;
-        light_mutex_constructed.get() = true;
-    }
-    return mutex;
-}
-
 void build_device()
 {
     if (device_state.get() == device_destroyed)
         device_state.get() = 0;
+    // The storage is the original's function-local static with an empty constructor. The
+    // original still calls the C++ runtime's guard acquire and release (0x02fbe538, 0x02fbe558),
+    // so the replacement makes the same calls (the recorded and edge cases check them).
     StaticGuard *guard = device_storage_guard.address();
-    if (guard_first_time(guard))
+    if (static_guard_first_time(guard))
         static_guard_release(guard);
     auto *device = align_up<DiskFileDevice>(device_storage.address());
     disk_file_device_construct(device);
@@ -218,7 +174,7 @@ extern "C" DiskFileDevice *bb_loading_disk_file_device_instance_0246be70()
 {
     if (DiskFileDevice *device = device_instance.get())
         return device;
-    LightMutex *mutex = singleton_mutex();
+    engine::pthread_mutex::Mutex *mutex = engine::singleton_mutex::instance();
     mutex->vtable->lock(mutex, wait_forever);
     if (!device_instance.get())
         build_device();

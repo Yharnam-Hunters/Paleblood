@@ -1,0 +1,9 @@
+function,cases,option,total,passed,failed,quarantined,source,date
+leaf_tail_calls_far_slot_of_what_0x38_returns_02ee9ad0,edge,,2,2,0,0,84b98e82d1f6f481,2026-12-22
+leaf_tail_calls_far_slot_of_what_0x38_returns_02ee9b00,edge,,2,2,0,0,84b98e82d1f6f481,2026-12-22
+leaf_tail_calls_far_slot_of_what_0x38_returns_02eeacc0,edge,,2,2,0,0,84b98e82d1f6f481,2026-12-22
+leaf_tail_calls_far_slot_of_what_0x38_returns_02eeacf0,edge,,2,2,0,0,84b98e82d1f6f481,2026-12-22
+leaf_tail_calls_far_slot_of_what_0x38_returns_02eec010,edge,,2,2,0,0,84b98e82d1f6f481,2026-12-22
+leaf_tail_calls_far_slot_of_what_0x38_returns_02eec040,edge,,2,2,0,0,84b98e82d1f6f481,2026-12-22
+leaf_tail_calls_far_slot_of_what_0x38_returns_02ef62b0,edge,,2,2,0,0,84b98e82d1f6f481,2026-12-22
+leaf_tail_calls_far_slot_of_what_0x38_returns_02ef62e0,edge,,2,2,0,0,84b98e82d1f6f481,2026-12-22

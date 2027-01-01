@@ -1,0 +1,5 @@
+address,name,date,reviewer,verdict,notes
+0x02d89600,leaf_text_of_nonempty_second_string_or_first_at_0x30_02d89600,2026-12-24,independent AI review session,approved,"batch 37: byte-exact, edge cases pass, every mutant killed; re-checked at 80441483; C++ in game/leaf/list_searches_and_table_scans.cpp"
+0x02d8a010,leaf_text_of_nonempty_second_string_or_first_at_0x30_02d8a010,2026-12-24,independent AI review session,approved,"batch 37: byte-exact, edge cases pass, every mutant killed; re-checked at 80441483; C++ in game/leaf/list_searches_and_table_scans.cpp"
+0x02d8a770,leaf_text_of_nonempty_second_string_or_first_at_0x30_02d8a770,2026-12-24,independent AI review session,approved,"batch 37: byte-exact, edge cases pass, every mutant killed; re-checked at 80441483; C++ in game/leaf/list_searches_and_table_scans.cpp"
+0x02d8aed0,leaf_text_of_nonempty_second_string_or_first_at_0x30_02d8aed0,2026-12-24,independent AI review session,approved,"batch 37: byte-exact, edge cases pass, every mutant killed; re-checked at 80441483; C++ in game/leaf/list_searches_and_table_scans.cpp"

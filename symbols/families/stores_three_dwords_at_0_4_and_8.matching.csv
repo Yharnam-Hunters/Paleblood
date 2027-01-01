@@ -1,0 +1,4 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x01091ab0,leaf_stores_three_dwords_at_0_4_and_8_01091ab0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/stores_three_dwords_at_0_4_and_8.c,9039ee856ba74dbd,2026-12-24
+0x01abe050,leaf_stores_three_dwords_at_0_4_and_8_01abe050,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/stores_three_dwords_at_0_4_and_8.c,9039ee856ba74dbd,2026-12-24
+0x01abeb80,leaf_stores_three_dwords_at_0_4_and_8_01abeb80,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/stores_three_dwords_at_0_4_and_8.c,9039ee856ba74dbd,2026-12-24

@@ -1,0 +1,5 @@
+address,name,date,reviewer,verdict,notes
+0x028c7b20,leaf_second_qword_of_signed_indexed_pair_028c7b20,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x028cbbf0,leaf_second_qword_of_signed_indexed_pair_028cbbf0,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x028ccab0,leaf_second_qword_of_signed_indexed_pair_028ccab0,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x02a04070,leaf_second_qword_of_signed_indexed_pair_02a04070,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"

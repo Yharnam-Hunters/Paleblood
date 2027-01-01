@@ -1,0 +1,3 @@
+address,name,date,reviewer,verdict,notes
+0x01484fe0,leaf_stores_low_bit_in_bit_19_of_first_dword_01484fe0,2026-12-24,independent AI review session,approved,"batch 41: byte-exact; verify 0 failures, all mutants killed (source 697b16e13675187c); readable"
+0x01485170,leaf_stores_low_bit_in_bit_19_of_first_dword_01485170,2026-12-24,independent AI review session,approved,"batch 41: byte-exact; verify 0 failures, all mutants killed (source 697b16e13675187c); readable"

@@ -9,18 +9,19 @@
 // (even a null one). A pointer that no range holds gets the fallback allocator, asked for after the
 // lock is released. Ranges hold [begin, end), compared unsigned.
 //
-// The release is the read-write lock's own (0x0247f710) inlined: a lock that isn't created is
-// reported, and an invalid lock id returned by scePthreadRwlockUnlock is reported. Both reports
-// carry on, as the game's fatal error does.
+// The release is the read-write lock's own unlock (read_write_lock.h), inlined.
 #include <cstddef>
 #include <cstdint>
 
 #include "allocator.h"
 #include "engine.h"
+#include "read_write_lock.h"
 #include "temporary_heap.h"
 #include "runtime/original.h"
 
 namespace {
+
+using engine::read_write_lock::ReadWriteLock;
 
 // A registered heap: its allocator and the memory it owns.
 struct HeapRange {
@@ -36,21 +37,6 @@ struct HeapRangeList {
 };
 static_assert(offsetof(HeapRangeList, begin) == 0x8 && offsetof(HeapRangeList, end) == 0x10);
 
-// Dantelion2 DLReadWriteLock: a vtable whose slot +0x10 says the lock was created, then the
-// system read-write lock.
-struct ReadWriteLock;
-struct ReadWriteLockVtable {
-    void *unknown_slots[2];
-    bool (*created)(ReadWriteLock *);
-};
-static_assert(offsetof(ReadWriteLockVtable, created) == 0x10);
-struct ReadWriteLock {
-    const ReadWriteLockVtable *vtable;
-    void *system_lock;
-};
-static_assert(offsetof(ReadWriteLock, system_lock) == 0x8);
-constexpr int32_t wait_forever = -1;
-
 // The heap registry (the object 0x0247bbf0 returns): the heap ranges and their lock.
 struct HeapRegistry {
     uint8_t unknown_0x00[0x468];
@@ -60,25 +46,7 @@ struct HeapRegistry {
 static_assert(offsetof(HeapRegistry, ranges) == 0x468 && offsetof(HeapRegistry, lock) == 0x470);
 
 RT_ORIGINAL(0x0247bbf0, heap_registry, HeapRegistry *());
-RT_ORIGINAL(0x0247f640, read_write_lock_read, uint64_t(ReadWriteLock *, int32_t timeout));
-RT_ORIGINAL(0x02fc0ca8, sce_rwlock_unlock, int32_t(void **system_lock));   // scePthreadRwlockUnlock
 RT_ORIGINAL(0x0247fa50, fallback_allocator, engine::Allocator *());
-constexpr int32_t sce_error_invalid = static_cast<int32_t>(0x80020016);   // SCE_KERNEL_ERROR_EINVAL
-
-// The lock's reports: the lock's source file, and the line and message of each.
-RT_GLOBAL(0x04d3bd2b, lock_source_file, const char);
-RT_GLOBAL(0x04d3be94, message_not_created, const char);
-RT_GLOBAL(0x04d3be69, message_invalid_lock, const char);
-constexpr int32_t line_not_created = 0x130;
-constexpr int32_t line_invalid_lock = 0x13b;
-
-void read_write_lock_release(ReadWriteLock *lock)
-{
-    if (!lock->vtable->created(lock))
-        engine::fatal_error(lock_source_file.address(), line_not_created, message_not_created.address());
-    if (sce_rwlock_unlock(&lock->system_lock) == sce_error_invalid)
-        engine::fatal_error(lock_source_file.address(), line_invalid_lock, message_invalid_lock.address());
-}
 
 }  // namespace
 
@@ -92,16 +60,16 @@ extern "C" engine::Allocator *bb_engine_allocator_of_0247b720(const void *data)
     if (heap && heap->region.lowest <= address && address < heap->region.highest)
         return reinterpret_cast<engine::Allocator *>(&heap->vtable);
 
-    read_write_lock_read(&registry->lock, wait_forever);
+    engine::read_write_lock::read_lock(&registry->lock, engine::read_write_lock::wait_forever);
     HeapRange *first = registry->ranges->begin;
     for (HeapRange *range = registry->ranges->end; range != first;) {
         --range;
         if (range->begin <= address && address < range->end) {
             engine::Allocator *owner = range->allocator;
-            read_write_lock_release(&registry->lock);
+            engine::read_write_lock::unlock(&registry->lock);
             return owner;
         }
     }
-    read_write_lock_release(&registry->lock);
+    engine::read_write_lock::unlock(&registry->lock);
     return fallback_allocator();
 }
