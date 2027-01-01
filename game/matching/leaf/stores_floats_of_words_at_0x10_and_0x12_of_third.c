@@ -20,7 +20,7 @@ struct float_point {
 struct float_point *leaf_stores_floats_of_words_at_0x10_and_0x12_of_third(struct float_point *point, void *unused, const struct word_point *source)
 {
     /* Both words are read before either float is stored, as the original does (the point may
-       overlap the source). */
+       overlap the source); storing each straight from the source matches 58.8%. */
     float x = source->x, y = source->y;
     point->x = x;
     point->y = y;

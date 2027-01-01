@@ -571,7 +571,7 @@ extern "C" int32_t bb_leaf_value_at_8_as_int_by_kind_at_0x10(const TaggedValue *
 
 extern "C" uint64_t bb_leaf_space_below_end_at_8_after_cursor_at_0x10_aligned(const AlignedBuffer *buffer, uint64_t alignment)
 {
-    // Rounds the cursor up to the alignment, a power of two: `0 - alignment` keeps the bits above it.
+    // Rounds the cursor up to the alignment, a power of two: `0 - alignment` keeps its bit and those above.
     const uint64_t aligned = (buffer->cursor + alignment - 1) & (0 - alignment);
     return buffer->end - footer_size - aligned;
 }

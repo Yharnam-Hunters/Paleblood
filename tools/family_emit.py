@@ -6344,6 +6344,8 @@ struct value_view {
 ''',
     '''uint32_t {symbol}(const struct value_view *view)
 {
+    /* The original reads the index (movsxd) before it loads the table; reading view->index where
+       it is used matches 90.9%. */
     int32_t index = view->index;
     const struct value_table *table = *view->table;
     if (index < 0)
@@ -6408,7 +6410,7 @@ struct float_point {
     '''struct float_point *{symbol}(struct float_point *point, void *unused, const struct word_point *source)
 {
     /* Both words are read before either float is stored, as the original does (the point may
-       overlap the source). */
+       overlap the source); storing each straight from the source matches 58.8%. */
     float x = source->x, y = source->y;
     point->x = x;
     point->y = y;
