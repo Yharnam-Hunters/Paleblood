@@ -27,8 +27,8 @@ int32_t leaf_index_of_byte_from_start_in_text_at_8_or_minus_one(const struct cou
        after the one that matched (lea eax, [rcx+rdx-1]; sub eax, ecx). The replacement's
        plain index loop compiles to other bytes here (13.3% of the members). */
     const char *bytes = text->bytes;
-    const char *at = bytes + start;
-    const char *end = bytes + text->length;
+    const char *at = &bytes[start];
+    const char *end = &bytes[text->length];
     while (at != end)
         if (*at++ == wanted)
             return (int32_t)(at - 1 - bytes);

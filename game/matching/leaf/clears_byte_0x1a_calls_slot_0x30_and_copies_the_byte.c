@@ -25,7 +25,8 @@ static_assert(offsetof(struct resulting, result) == 0x1a, "resulting.result");
 uint64_t leaf_clears_byte_0x1a_calls_slot_0x30_and_copies_the_byte(struct resulting *object, uint64_t value, uint8_t *result)
 {
     object->result = 0;
-    uint64_t called = object->virtual_table[result_slot / sizeof(result_method)](object, value);
+    /* The call sets the byte, so its result is kept while the byte is copied out. */
+    uint64_t returned = object->virtual_table[result_slot / sizeof(result_method)](object, value);
     *result = object->result;
-    return called;
+    return returned;
 }

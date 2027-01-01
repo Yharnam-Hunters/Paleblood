@@ -6049,9 +6049,10 @@ enum { result_slot = 0x30 };
     '''uint64_t {symbol}(struct resulting *object, uint64_t value, uint8_t *result)
 {
     object->result = 0;
-    uint64_t called = object->virtual_table[result_slot / sizeof(result_method)](object, value);
+    /* The call sets the byte, so its result is kept while the byte is copied out. */
+    uint64_t returned = object->virtual_table[result_slot / sizeof(result_method)](object, value);
     *result = object->result;
-    return called;
+    return returned;
 }
 ''')
 
@@ -6123,7 +6124,9 @@ enum { size_slot = 0x48, header_size = 4, absent_size = 8 };
     if (!object)
         return absent_size;
     int32_t size = object->virtual_table[size_slot / sizeof(size_method)](object);
-    return size ? (int32_t)((uint32_t)size + header_size) : 0;   /* wraps in 32 bits, as the lea does */
+    /* Added as unsigned 32 bits: a size near the top wraps, as the original's lea does, where a
+       signed add would overflow, which C leaves undefined. */
+    return size ? (int32_t)((uint32_t)size + header_size) : 0;
 }
 ''')
 
@@ -6145,8 +6148,8 @@ enum { not_found = -1 };
        after the one that matched (lea eax, [rcx+rdx-1]; sub eax, ecx). The replacement's
        plain index loop compiles to other bytes here (13.3% of the members). */
     const char *bytes = text->bytes;
-    const char *at = bytes + start;
-    const char *end = bytes + text->length;
+    const char *at = &bytes[start];
+    const char *end = &bytes[text->length];
     while (at != end)
         if (*at++ == wanted)
             return (int32_t)(at - 1 - bytes);
