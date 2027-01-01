@@ -10,19 +10,17 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "obj_res_step.h"
 #include "runtime/original.h"
 
 namespace loading::obj_common_res {
 
-// A file resource, as far as these steps look at it: its state byte.
-struct FileResource {
-    uint8_t unknown_0x00[0x78];
-    uint8_t state;
-};
-static_assert(offsetof(FileResource, state) == 0x78);
-constexpr uint8_t resource_ready = 4;
+// The file resources these steps wait for are the ones ObjRes waits for (its state byte at +0x78;
+// loaded_or_missing in obj_res_step.h).
+using obj_res::FileResource;
 
 // The texture resources a set waits for: a count, then that many pointers (null ones are normal).
+// ObjRes's FileList has the same header, but its entries are pairs, not pointers.
 struct TextureList {
     uint32_t count;
     uint8_t unknown_0x04[0x4];

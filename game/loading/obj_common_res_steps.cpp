@@ -5,11 +5,11 @@
 // object goes back to STEP_NoData. STEP_Init, STEP_Model_Init and STEP_Finish are not here.
 #include "obj_common_res_step.h"
 
-#include "../ai/area_block_step.h"
-#include "../engine/engine.h"
+#include "../menu/title_menu_step.h"
 
 namespace obj_common_res = loading::obj_common_res;
 
+using loading::obj_res::loaded_or_missing;
 using obj_common_res::FileResource;
 using obj_common_res::ObjCommonRes;
 using obj_common_res::TextureList;
@@ -29,54 +29,38 @@ void advance(ObjCommonRes *object)
     object->vtable->mark_step_changed(object);
 }
 
-void go_to(ObjCommonRes *object, int32_t step)
+// Goes to a given step of the table. The vtable is read again for the mark, after the go to.
+void jump_to(ObjCommonRes *object, int32_t step)
 {
     object->vtable->go_to_step(object, step);
+    object->vtable->mark_step_changed(object);
 }
 
-// A missing resource has nothing to wait for. The state is read through volatile so that the
-// compiler keeps the read where the answer no longer depends on it.
-bool ready_or_missing(const FileResource *resource)
-{
-    if (resource == nullptr)
-        return true;
-    return *static_cast<const volatile uint8_t *>(&resource->state) == obj_common_res::resource_ready;
-}
-
-// Hands one of the object's resources back to SprjFile and clears it. A missing SprjFile is reported
-// by name; the singleton and the resource are then both read again, and used whatever they hold.
+// Hands one of the object's resources back to SprjFile and clears it. The slot is read again once
+// SprjFile is found, because the report of a missing SprjFile can change it; what it then holds is
+// released, null included.
 void release_resource(FileResource **slot)
 {
-    using namespace ai::area_block;
-    FileResource *resource = *slot;
-    if (resource == nullptr)
+    if (*slot == nullptr)
         return;
-    SprjFile *file = sprj_file_instance.get();
-    if (file == nullptr) {
-        engine::fatal_error(derived_singleton_check_file.address(), derived_singleton_check_line,
-                            engine::singleton_check_message.address(), sprj_file_name.address());
-        file = sprj_file_instance.get();
-        resource = *slot;
-    }
-    file->vtable->release_resource(file, resource);
+    ai::area_block::SprjFile *file = menu::title::require_sprj_file();
+    file->vtable->release_resource(file, *slot);
     *slot = nullptr;
 }
 
 // Marks the set as ready, then walks its list and takes the mark back at the first texture that is
-// not. The mark is read again after the walk, as the original does (an empty list skips that).
+// not loaded.
 bool textures_ready(TextureSet *set, const TextureList *list)
 {
     set->all_ready = 1;
     const uint32_t count = list->count;
-    if (count == 0)
-        return true;
     for (uint32_t i = 0; i < count; ++i) {
-        if (!ready_or_missing(list->entries()[i])) {
+        if (!loaded_or_missing(list->entries()[i])) {
             set->all_ready = 0;
             return false;
         }
     }
-    return *static_cast<const volatile uint8_t *>(&set->all_ready) != 0;
+    return true;
 }
 
 }  // namespace
@@ -88,14 +72,13 @@ extern "C" void bb_loading_obj_common_res_step_no_data_0199a780(ObjCommonRes *ob
         advance(object);
 }
 
-// STEP_Model_Wait: moves on once both resources are ready or missing, or at once when they are no
-// longer wanted. The second state is read even when the first resource is not ready.
+// STEP_Model_Wait: moves on once both resources are loaded or missing, or at once when they are no
+// longer wanted. (The original also reads the second state when the model is not loaded; the read
+// changes nothing.)
 extern "C" void bb_loading_obj_common_res_step_model_wait_0199ac20(ObjCommonRes *object)
 {
     if (wanted(object)) {
-        const bool model_ready = ready_or_missing(object->model);
-        const bool second_ready = ready_or_missing(object->unknown_0x118);
-        if (!model_ready || !second_ready)
+        if (!loaded_or_missing(object->model) || !loaded_or_missing(object->unknown_0x118))
             return;
     }
     advance(object);
@@ -106,10 +89,9 @@ extern "C" void bb_loading_obj_common_res_step_model_wait_0199ac20(ObjCommonRes 
 extern "C" void bb_loading_obj_common_res_step_model_finish_0199ac90(ObjCommonRes *object)
 {
     if (wanted(object))
-        go_to(object, obj_common_res::step_tex_init);
+        jump_to(object, obj_common_res::step_tex_init);
     else
-        obj_common_res::count_step(object);
-    object->vtable->mark_step_changed(object);
+        advance(object);
 }
 
 // STEP_Model_Release: releases the second resource and then the model, goes back to STEP_NoData and
@@ -118,8 +100,7 @@ extern "C" void bb_loading_obj_common_res_step_model_release_0199acd0(ObjCommonR
 {
     release_resource(&object->unknown_0x118);
     release_resource(&object->model);
-    go_to(object, obj_common_res::step_no_data);
-    object->vtable->mark_step_changed(object);
+    jump_to(object, obj_common_res::step_no_data);
     obj_common_res::remove_debug_menu_entry(object);
 }
 
@@ -130,8 +111,9 @@ extern "C" void bb_loading_obj_common_res_step_tex_init_0199adb0(ObjCommonRes *o
     advance(object);
 }
 
-// STEP_Tex_Wait: moves on once every texture is ready, or at once when the resources are no longer
-// wanted, the set has no model or it was already ready. A set with a model and no list stays here.
+// STEP_Tex_Wait: moves on once every texture is loaded or missing, or at once when the resources
+// are no longer wanted, the set has no model or it was already ready. A set with a model and no
+// list stays here.
 extern "C" void bb_loading_obj_common_res_step_tex_wait_0199adf0(ObjCommonRes *object)
 {
     TextureSet *set = &object->textures;
@@ -156,6 +138,5 @@ extern "C" void bb_loading_obj_common_res_step_tex_finish_0199ae80(ObjCommonRes 
 extern "C" void bb_loading_obj_common_res_step_tex_release_0199aeb0(ObjCommonRes *object)
 {
     obj_common_res::texture_set_release(&object->textures);
-    go_to(object, obj_common_res::step_model_finish);
-    object->vtable->mark_step_changed(object);
+    jump_to(object, obj_common_res::step_model_finish);
 }

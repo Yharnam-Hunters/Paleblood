@@ -8,7 +8,6 @@
 
 namespace obj_res = loading::obj_res;
 
-using obj_res::FileEntry;
 using obj_res::FileList;
 using obj_res::InstanceResources;
 using obj_res::ObjResStep;
@@ -28,11 +27,6 @@ void jump_to(ObjResStep *step, int32_t entry)
 {
     step->vtable->go_to(step, entry);
     step->vtable->run_again(step);
-}
-
-bool is_loaded(const FileEntry &entry)
-{
-    return entry.file == nullptr || entry.file->state == obj_res::file_loaded;
 }
 
 }  // namespace
@@ -104,7 +98,7 @@ extern "C" void bb_loading_obj_res_step_ins_wait_019aa770(ObjResStep *step)
         instance.all_loaded = 1;
         uint32_t count = files->count;
         for (uint32_t i = 0; i < count; ++i) {
-            if (!is_loaded(files->entries()[i])) {
+            if (!obj_res::loaded_or_missing(files->entries()[i].file)) {
                 instance.all_loaded = 0;
                 return;
             }
