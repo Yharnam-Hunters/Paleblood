@@ -1708,7 +1708,7 @@ menu_text_input_close,edge,,18,18,0,0,95e2e1a30c7ff8eb,2026-12-16
 menu_text_input_destroy,edge,,8,8,0,0,95e2e1a30c7ff8eb,2026-11-14
 menu_text_input_open,edge,,12,12,0,0,95e2e1a30c7ff8eb,2026-11-14
 menu_text_input_step_open_02034c70,edge,,20,20,0,0,4603bd1d0071e083,2026-12-04
-menu_text_input_step_reload_fonts_02034e00,recorded,,4,0,4,0,e3ae763430d02c9d,2026-12-31
+menu_text_input_step_reload_fonts_02034e00,recorded,,4,0,0,4,e3ae763430d02c9d,2026-12-31
 menu_text_input_step_reload_fonts_02034e00,edge,,12,12,0,0,e3ae763430d02c9d,2026-12-22
 menu_text_input_step_status_02034b50,edge,,37,37,0,0,4603bd1d0071e083,2026-12-04
 menu_text_input_step_take_text_02034990,edge,,10,10,0,0,4603bd1d0071e083,2026-12-04
