@@ -1349,6 +1349,21 @@ MATCHING_TEMPLATES['counts_list_nodes'] = {
 }
 
 
+def layout_pins(name: str, pins: list[tuple[str, str, int]]) -> str:
+    """Offset checks for a matching source's structs: PINS lists (struct, member, offset). They
+    compile to nothing, so the matched bytes stay the same."""
+    if matching_suffix(name) == '.cpp':
+        # The original compiler's sysroot has C headers only, and its static_assert needs a message.
+        lines = ['#include <stddef.h>   // offsetof, for the layout checks']
+        lines += [f'static_assert(offsetof({t}, {m}) == {o:#x}, "{t}.{m}");' for t, m, o in pins]
+    else:
+        lines = ['#include <stddef.h>   /* offsetof */',
+                 '/* C11\'s <assert.h> defines static_assert so; the original compiler\'s C headers predate it. */',
+                 '#define static_assert _Static_assert']
+        lines += [f'static_assert(offsetof(struct {t}, {m}) == {o:#x}, "{t}.{m}");' for t, m, o in pins]
+    return '\n'.join(lines)
+
+
 def render_matching(root: str, name: str) -> str:
     rows = [f for f in fam.families(root) if f['family'] == name]
     if not rows:
@@ -1362,6 +1377,8 @@ def render_matching(root: str, name: str) -> str:
              MATCHING_HEADER.rstrip('\n'), template['header'].rstrip('\n')]
     if template['shared']:
         parts += ['', template['shared'].rstrip('\n')]
+    if template.get('pins'):
+        parts += ['', layout_pins(name, template['pins'])]
     if 'single' in template:
         if values != ['']:
             raise SystemExit(f'family_emit: {name} has parameter values but one matching function')
@@ -5704,6 +5721,517 @@ MATCHING_TEMPLATES['block_at_slot_0x68_of_entry_in_object_at_8'] = _batch_32_tem
     'struct block_owner_holder {\n    uint8_t unknown_0x0[0x8];\n    const struct block_owner *owner;\n};\n',
     'struct block *{symbol}(const struct block_owner_holder *holder, int32_t index)\n{{\n'
     '    const struct block_owner *owner = holder->owner;\n    return owner->blocks + owner->entries[index].slot;\n}}\n')
+
+
+# Batch 47: calls through virtual tables (guarded, chained, with results stored or compared), readers that
+# advance a position, a bit-field pack, a bound member function, a byte search.
+
+
+def _plain_template(header, shared, single, booleans=False):
+    """A _batch_32_template whose function is written with plain braces; {symbol} names it."""
+    escaped = single.replace('{', '{{').replace('}', '}}').replace('{{symbol}}', '{symbol}')
+    return _batch_32_template(header, shared, escaped, booleans)
+
+
+MATCHING_TEMPLATES['calls_slot_0x10_then_slot_0x20_of_object_at_0x10_and_clears_0x20'] = _plain_template(
+    '// Notify the object, then release the held object if there is one, and forget the last value.',
+    '''
+struct held;
+typedef void (*held_method)(struct held *held);
+
+struct held {
+    const held_method *virtual_table;
+};
+
+struct holder;
+typedef void (*holder_method)(struct holder *object);
+
+struct holder {
+    const holder_method *virtual_table;
+    uint8_t unknown_0x8[0x8];
+    struct held *held;
+    uint8_t unknown_0x18[0x8];
+    void *last;
+};
+
+enum { notify_slot = 0x10, release_slot = 0x20 };
+''',
+    '''void {symbol}(struct holder *object)
+{
+    object->virtual_table[notify_slot / sizeof(holder_method)](object);
+    struct held *held = object->held;
+    if (held)
+        held->virtual_table[release_slot / sizeof(held_method)](held);
+    object->last = 0;
+}
+''')
+
+MATCHING_TEMPLATES['packs_four_3_bit_fields_into_low_12_bits_of_dword_at_0xc'] = _plain_template(
+    '// Store four 3-bit fields in the low 12 bits of the dword at 0xc, keeping its other bits.',
+    '''
+#define KEPT_BITS 0xfffff000u
+
+enum { field_mask = 7, second_shift = 3, third_shift = 6, fourth_shift = 9 };
+
+struct packed_fields {
+    uint8_t unknown_0x0[0xc];
+    uint32_t bits;
+};
+''',
+    '''void {symbol}(struct packed_fields *object, uint32_t first, uint32_t second, uint32_t third, uint32_t fourth)
+{
+    object->bits = (object->bits & KEPT_BITS) | (first & field_mask) | (second & field_mask) << second_shift
+                   | (third & field_mask) << third_shift | (fourth & field_mask) << fourth_shift;
+}
+''')
+
+MATCHING_TEMPLATES['calls_slot_0xa8_unless_byte_at_0x408_then_clears_it'] = _plain_template(
+    '// Unless the object is busy, call slot 0xa8 and mark it not busy.',
+    '''
+struct busy_object;
+typedef void (*busy_method)(struct busy_object *object);
+
+struct busy_object {
+    const busy_method *virtual_table;
+    uint8_t unknown_0x8[0x400];
+    uint8_t busy;   /* a byte flag: any nonzero value is busy */
+};
+
+enum { run_slot = 0xa8 };
+''',
+    '''void {symbol}(struct busy_object *object)
+{
+    if (object->busy != 0)
+        return;
+    object->virtual_table[run_slot / sizeof(busy_method)](object);
+    object->busy = 0;
+}
+''', booleans=True)
+
+MATCHING_TEMPLATES['calls_slot_0xa8_of_part_at_0x50_unless_byte_at_0x458_then_clears_it'] = _plain_template(
+    '// Unless the object is busy, call slot 0xa8 of its part at 0x50 and mark it not busy.',
+    '''
+struct part;
+typedef void (*part_method)(struct part *part);
+
+struct part {
+    const part_method *virtual_table;
+};
+
+struct busy_owner {
+    uint8_t unknown_0x0[0x50];
+    struct part part;
+    uint8_t unknown_0x58[0x400];
+    uint8_t busy;   /* a byte flag: any nonzero value is busy */
+};
+
+enum { run_slot = 0xa8 };
+''',
+    '''void {symbol}(struct busy_owner *object)
+{
+    if (object->busy != 0)
+        return;
+    object->part.virtual_table[run_slot / sizeof(part_method)](&object->part);
+    object->busy = 0;
+}
+''', booleans=True)
+
+MATCHING_TEMPLATES['float_of_word_at_0x118_of_object_at_8_of_slot_0x168_result_or_zero'] = _plain_template(
+    '// The signed word at 0x118 of the object held by what slot 0x168 gives, as a float; zero without one.',
+    '''
+struct measured {
+    uint8_t unknown_0x0[0x118];
+    int16_t value;
+};
+
+struct measured_holder {
+    uint8_t unknown_0x0[0x8];
+    const struct measured *object;
+};
+
+struct measure_source;
+typedef const struct measured_holder *(*holder_method)(struct measure_source *source);
+
+struct measure_source {
+    const holder_method *virtual_table;
+};
+
+enum { holder_slot = 0x168 };
+''',
+    '''float {symbol}(struct measure_source *source)
+{
+    const struct measured *object = source->virtual_table[holder_slot / sizeof(holder_method)](source)->object;
+    if (object)
+        return object->value;
+    return 0.0f;
+}
+''')
+
+
+def _reader_template(header, value_type, read_type, slot, value_size, body):
+    """A reader whose source (at 0x10) gives a value through SLOT; the position at 0x18 moves on by
+    VALUE_SIZE. BODY reads it into *value."""
+    return _plain_template(
+        header,
+        f'''
+struct value_source;
+typedef {read_type} (*read_method)(struct value_source *source);
+
+struct value_source {{
+    const read_method *virtual_table;
+}};
+
+struct value_reader {{
+    uint8_t unknown_0x0[0x10];
+    struct value_source *source;
+    uint32_t position;
+    uint8_t unknown_0x1c[0x3c];
+    bool failed;
+}};
+
+enum {{ read_slot = {slot:#x}, value_size = {value_size} }};
+''',
+        f'''bool {{symbol}}(struct value_reader *reader, {value_type} *value)
+{{
+{body}    reader->position += value_size;
+    return true;
+}}
+''', booleans=True)
+
+
+_READ_THROUGH_SOURCE = ('    /* Cleared before the read, as the original does (its byte store comes before the call), so a\n       read that sets it leaves it set. */\n    reader->failed = false;\n    struct value_source *source = reader->source;\n'
+                        '    *value = source->virtual_table[read_slot / sizeof(read_method)](source);\n')
+
+MATCHING_TEMPLATES['reads_float_through_slot_0x78_of_source_at_0x10_advancing_0x18_by_4'] = _reader_template(
+    '// Read a float from the source and move the position past it.', 'float', 'float', 0x78, 4, _READ_THROUGH_SOURCE)
+
+MATCHING_TEMPLATES['reads_double_through_slot_0x80_of_source_at_0x10_advancing_0x18_by_8'] = _reader_template(
+    '// Read a double from the source and move the position past it.', 'double', 'double', 0x80, 8, _READ_THROUGH_SOURCE)
+
+MATCHING_TEMPLATES['reads_bool_through_slot_0x58_of_source_at_0x10_advancing_0x18_by_1'] = _reader_template(
+    '// Read a byte from the source as a bool and move the position past it.', 'bool', 'uint8_t', 0x58, 1,
+    '    struct value_source *source = reader->source;\n'
+    '    *value = source->virtual_table[read_slot / sizeof(read_method)](source) != 0;\n')
+
+MATCHING_TEMPLATES['stores_slot_0x20_result_at_least_zero_at_0xa8_and_tests_third'] = _plain_template(
+    '// Store the count slot 0x20 gives (at least zero); whether it is the expected one.',
+    '''
+struct counting_object;
+typedef int32_t (*count_method)(struct counting_object *object);
+
+struct counting_object {
+    const count_method *virtual_table;
+    uint8_t unknown_0x8[0xa0];
+    int32_t count;
+};
+
+enum { count_slot = 0x20 };
+''',
+    '''/* The original's form: it takes three arguments, never reads the second (rsi), and compares the
+   count with the low 32 bits of the third (cmp ecx, r14d). So the third is 64 bits wide, as its
+   callers pass it, and the comparison narrows it. (An int32_t parameter gives other bytes in
+   94.4% of the members.) */
+bool {symbol}(struct counting_object *object, void *unused_second, int64_t expected)
+{
+    int32_t count = object->virtual_table[count_slot / sizeof(count_method)](object);
+    if (count < 0)
+        count = 0;
+    object->count = count;
+    return count == (int32_t)expected;
+}
+''', booleans=True)
+
+MATCHING_TEMPLATES['sets_byte_0xf0_then_calls_slot_0x28_with_42_and_slot_0x38'] = _plain_template(
+    '// Mark the object started, set it up with 42, then run it.',
+    '''
+struct started_object;
+
+struct started_table {
+    void *unknown_0x0[5];
+    void (*set_up)(struct started_object *object, int32_t value);
+    void *unknown_0x30;
+    void (*run)(struct started_object *object);
+};
+
+struct started_object {
+    const struct started_table *virtual_table;
+    uint8_t unknown_0x8[0xe8];
+    bool started;
+};
+
+enum { set_up_value = 42 };
+''',
+    '''void {symbol}(struct started_object *object)
+{
+    object->started = true;
+    object->virtual_table->set_up(object, set_up_value);
+    object->virtual_table->run(object);
+}
+''', booleans=True)
+
+
+def _switch_part_template(on):
+    """Call slot 8 of the part at 0xd30 of the object at 8 with ON while the object is active."""
+    state = 'true' if on else 'false'
+    return _plain_template(
+        f'// While the object is active, call slot 8 of its part at 0xd30 with {state}.',
+        '''
+struct switched_part;
+typedef void (*switch_method)(struct switched_part *part, bool on);
+
+struct switched_part {
+    const switch_method *virtual_table;
+};
+
+struct switched_object {
+    uint8_t unknown_0x0[0xd30];
+    struct switched_part part;
+    uint8_t unknown_0xd38[0x1e8];
+    uint8_t active;   /* a byte flag: any nonzero value is active */
+};
+
+struct switched_holder {
+    uint8_t unknown_0x0[0x8];
+    struct switched_object *object;
+};
+
+enum { switch_slot = 8 };
+''',
+        f'''void {{symbol}}(const struct switched_holder *holder)
+{{
+    struct switched_object *object = holder->object;
+    if (object->active != 0)
+        object->part.virtual_table[switch_slot / sizeof(switch_method)](&object->part, {state});
+}}
+''', booleans=True)
+
+
+MATCHING_TEMPLATES['calls_slot_8_of_part_at_0xd30_with_1_when_byte_0xf20_set'] = _switch_part_template(True)
+MATCHING_TEMPLATES['calls_slot_8_of_part_at_0xd30_with_0_when_byte_0xf20_set'] = _switch_part_template(False)
+
+MATCHING_TEMPLATES['calls_slots_0x20_and_0x18_of_object_at_8'] = _plain_template(
+    '// Call slot 0x20, then slot 0x18 of the held object (read again after the first call).',
+    '''
+struct stepped;
+typedef void (*step_method)(struct stepped *object);
+
+struct stepped {
+    const step_method *virtual_table;
+};
+
+struct stepped_holder {
+    uint8_t unknown_0x0[0x8];
+    struct stepped *object;
+};
+
+enum { prepare_slot = 0x20, finish_slot = 0x18 };
+''',
+    '''void {symbol}(const struct stepped_holder *holder)
+{
+    holder->object->virtual_table[prepare_slot / sizeof(step_method)](holder->object);
+    holder->object->virtual_table[finish_slot / sizeof(step_method)](holder->object);
+}
+''')
+
+MATCHING_TEMPLATES['clears_byte_0x1a_calls_slot_0x30_and_copies_the_byte'] = _plain_template(
+    '// Clear the result byte, call slot 0x30 with the value, copy the result byte out and give what the call gave.',
+    '''
+struct resulting;
+typedef uint64_t (*result_method)(struct resulting *object, uint64_t value);
+
+struct resulting {
+    const result_method *virtual_table;
+    uint8_t unknown_0x8[0x12];
+    uint8_t result;
+};
+
+enum { result_slot = 0x30 };
+''',
+    '''uint64_t {symbol}(struct resulting *object, uint64_t value, uint8_t *result)
+{
+    object->result = 0;
+    /* The call sets the byte, so its result is kept while the byte is copied out. */
+    uint64_t returned = object->virtual_table[result_slot / sizeof(result_method)](object, value);
+    *result = object->result;
+    return returned;
+}
+''')
+
+MATCHING_TEMPLATES['calls_method_at_0x18_on_object_at_0x10_with_bool'] = {
+    'header': '// Call the bound member function (pointer to member at 0x18) on the bound object (at 0x10) with a bool.\n',
+    'suffix': '.cpp',
+    'shared': (STDINT + '\nstruct Target;\ntypedef void (Target::*Method)(bool);\n\n'
+               'struct MethodBinding {\n    uint8_t unknown_0x0[0x10];\n    Target *target;\n    Method method;\n};\n'),
+    'single': ('extern "C" void {symbol}(const MethodBinding *binding, bool value)\n{{\n'
+               '    (binding->target->*binding->method)(value);\n}}\n'),
+}
+
+
+def _read_into_template(header, buffer_member, buffer_expression, size):
+    """Whether slot 0x18 of the stream reads SIZE bytes into the object's buffer."""
+    return _plain_template(
+        header,
+        f'''
+struct byte_stream;
+typedef int32_t (*read_method)(struct byte_stream *stream, void *buffer, uint64_t size);
+
+struct byte_stream {{
+    const read_method *virtual_table;
+}};
+
+struct read_target {{
+    uint8_t unknown_0x0[0x10];
+    {buffer_member};
+}};
+
+enum {{ read_slot = 0x18, read_size = {size:#x} }};
+''',
+        f'''bool {{symbol}}(struct read_target *target, struct byte_stream *stream)
+{{
+    /* The original's order: it gets the buffer's address from the target (at +0x10) before it
+       loads the method, so the buffer is named first. (Passing it inline gives other bytes in
+       91.7% of the members.) */
+    void *buffer = {buffer_expression};
+    return stream->virtual_table[read_slot / sizeof(read_method)](stream, buffer, read_size) == read_size;
+}}
+''', booleans=True)
+
+
+MATCHING_TEMPLATES['true_when_slot_0x18_of_second_reads_1_byte_into_0x10'] = _read_into_template(
+    '// Whether the stream reads the one byte at 0x10.', 'uint8_t value', '&target->value', 1)
+
+MATCHING_TEMPLATES['true_when_slot_0x18_of_second_reads_0x10_bytes_into_buffer_at_0x10'] = _read_into_template(
+    '// Whether the stream reads 0x10 bytes into the buffer at 0x10.', 'void *buffer', 'target->buffer', 0x10)
+
+MATCHING_TEMPLATES['slot_0x48_of_object_at_0x28_plus_4_unless_zero_or_8_without_object'] = _plain_template(
+    '// Eight without the object at 0x28; else its size from slot 0x48, plus a 4-byte header unless it is empty.',
+    '''
+struct sized;
+typedef int32_t (*size_method)(struct sized *object);
+
+struct sized {
+    const size_method *virtual_table;
+};
+
+struct sized_holder {
+    uint8_t unknown_0x0[0x28];
+    struct sized *object;
+};
+
+enum { size_slot = 0x48, header_size = 4, absent_size = 8 };
+''',
+    '''int32_t {symbol}(const struct sized_holder *holder)
+{
+    struct sized *object = holder->object;
+    if (!object)
+        return absent_size;
+    int32_t size = object->virtual_table[size_slot / sizeof(size_method)](object);
+    return size ? size + header_size : 0;
+}
+''')
+
+MATCHING_TEMPLATES['index_of_byte_from_start_in_text_at_8_or_minus_one'] = _plain_template(
+    '// The index of the first byte equal to the wanted one from the start to the length, or -1.',
+    '''
+struct counted_text {
+    uint8_t unknown_0x0[0x8];
+    const char *bytes;
+    uint32_t unknown_0x10;
+    int32_t length;
+};
+
+enum { not_found = -1 };
+''',
+    '''int32_t {symbol}(const struct counted_text *text, char wanted, int32_t start)
+{
+    /* The original's form: it walks a pointer to the end and compares pointers, then gets the
+       index back from the pointer past the match (lea eax, [rcx+rdx-1]; sub eax, ecx). (An
+       index loop gives other bytes in 13.3% of the members.) */
+    const char *bytes = text->bytes;
+    const char *at = &bytes[start];
+    const char *end = &bytes[text->length];
+    while (at != end)
+        if (*at++ == wanted)
+            return (int32_t)(at - 1 - bytes);
+    return not_found;
+}
+''')
+
+# Layout checks for batch 47's matching sources (struct, member, offset), from the structs' layouts.
+MATCHING_TEMPLATES['calls_slot_0x10_then_slot_0x20_of_object_at_0x10_and_clears_0x20']['pins'] = [
+    ('holder', 'held', 0x10),
+    ('holder', 'last', 0x20),
+]
+MATCHING_TEMPLATES['packs_four_3_bit_fields_into_low_12_bits_of_dword_at_0xc']['pins'] = [
+    ('packed_fields', 'bits', 0xc),
+]
+MATCHING_TEMPLATES['calls_slot_0xa8_unless_byte_at_0x408_then_clears_it']['pins'] = [
+    ('busy_object', 'busy', 0x408),
+]
+MATCHING_TEMPLATES['calls_slot_0xa8_of_part_at_0x50_unless_byte_at_0x458_then_clears_it']['pins'] = [
+    ('busy_owner', 'part', 0x50),
+    ('busy_owner', 'busy', 0x458),
+]
+MATCHING_TEMPLATES['float_of_word_at_0x118_of_object_at_8_of_slot_0x168_result_or_zero']['pins'] = [
+    ('measured', 'value', 0x118),
+    ('measured_holder', 'object', 0x8),
+]
+MATCHING_TEMPLATES['reads_float_through_slot_0x78_of_source_at_0x10_advancing_0x18_by_4']['pins'] = [
+    ('value_reader', 'source', 0x10),
+    ('value_reader', 'position', 0x18),
+    ('value_reader', 'failed', 0x58),
+]
+MATCHING_TEMPLATES['reads_double_through_slot_0x80_of_source_at_0x10_advancing_0x18_by_8']['pins'] = [
+    ('value_reader', 'source', 0x10),
+    ('value_reader', 'position', 0x18),
+    ('value_reader', 'failed', 0x58),
+]
+MATCHING_TEMPLATES['stores_slot_0x20_result_at_least_zero_at_0xa8_and_tests_third']['pins'] = [
+    ('counting_object', 'count', 0xa8),
+]
+MATCHING_TEMPLATES['sets_byte_0xf0_then_calls_slot_0x28_with_42_and_slot_0x38']['pins'] = [
+    ('started_table', 'set_up', 0x28),
+    ('started_table', 'run', 0x38),
+    ('started_object', 'started', 0xf0),
+]
+MATCHING_TEMPLATES['reads_bool_through_slot_0x58_of_source_at_0x10_advancing_0x18_by_1']['pins'] = [
+    ('value_reader', 'source', 0x10),
+    ('value_reader', 'position', 0x18),
+    ('value_reader', 'failed', 0x58),
+]
+MATCHING_TEMPLATES['calls_slot_8_of_part_at_0xd30_with_1_when_byte_0xf20_set']['pins'] = [
+    ('switched_object', 'part', 0xd30),
+    ('switched_object', 'active', 0xf20),
+    ('switched_holder', 'object', 0x8),
+]
+MATCHING_TEMPLATES['calls_slot_8_of_part_at_0xd30_with_0_when_byte_0xf20_set']['pins'] = [
+    ('switched_object', 'part', 0xd30),
+    ('switched_object', 'active', 0xf20),
+    ('switched_holder', 'object', 0x8),
+]
+MATCHING_TEMPLATES['calls_slots_0x20_and_0x18_of_object_at_8']['pins'] = [
+    ('stepped_holder', 'object', 0x8),
+]
+MATCHING_TEMPLATES['clears_byte_0x1a_calls_slot_0x30_and_copies_the_byte']['pins'] = [
+    ('resulting', 'result', 0x1a),
+]
+MATCHING_TEMPLATES['calls_method_at_0x18_on_object_at_0x10_with_bool']['pins'] = [
+    ('MethodBinding', 'target', 0x10),
+    ('MethodBinding', 'method', 0x18),
+]
+MATCHING_TEMPLATES['true_when_slot_0x18_of_second_reads_1_byte_into_0x10']['pins'] = [
+    ('read_target', 'value', 0x10),
+]
+MATCHING_TEMPLATES['true_when_slot_0x18_of_second_reads_0x10_bytes_into_buffer_at_0x10']['pins'] = [
+    ('read_target', 'buffer', 0x10),
+]
+MATCHING_TEMPLATES['slot_0x48_of_object_at_0x28_plus_4_unless_zero_or_8_without_object']['pins'] = [
+    ('sized_holder', 'object', 0x28),
+]
+MATCHING_TEMPLATES['index_of_byte_from_start_in_text_at_8_or_minus_one']['pins'] = [
+    ('counted_text', 'bytes', 0x8),
+    ('counted_text', 'length', 0x14),
+]
 
 
 def main() -> int:

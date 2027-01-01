@@ -725,18 +725,29 @@ def record_stub(table: int, slot: int) -> str:
     return f'0x{RECORD_STUB_BASE + RECORD_TABLE_STRIDE * table + 0x10 * slot:08x}'
 
 
+def stub_slots(case: dict, name: str, table: int, size: int, slots: range, stub_fields,
+               attach: str | None = None) -> None:
+    """Buffer NAME_table (SIZE bytes): a virtual table whose slots at the byte offsets SLOTS hold
+    stubs; the k-th stub gets stub_fields(k, offset) (argc, ret, writes). ATTACH ('buffer+0xN') is
+    where the table pointer goes; without it the table is only the buffer, for a callback to store."""
+    case['buffers'][f'{name}_table'] = {'size': size}
+    if attach:
+        case['memory'].append({'addr': f'buf:{attach}', 'pointer': f'{name}_table'})
+    for k, offset in enumerate(slots):
+        stub = record_stub(table, k)
+        case['memory'].append({'addr': f'buf:{name}_table+0x{offset:x}', 'guest': stub})
+        case['stubs'].append({'address': stub, **stub_fields(k, offset)})
+
+
 def stubbed_table(case: dict, name: str, table: int, seed: int, argc: dict[int, int],
                   returns: dict[int, int] | None = None, attach: bool = True) -> None:
     """Buffer NAME gets a table of stubs at +0: slot offset K's stub compares argc[K] arguments
     (1 for the rest) and returns returns[K] (else its own value). Unattached, the table is only
     buffer NAME_table, for a callback to store."""
-    case['buffers'][f'{name}_table'] = {'size': 8 * RECORD_TABLE_SLOTS}
-    if attach:
-        case['memory'].append({'addr': f'buf:{name}+0x0', 'pointer': f'{name}_table'})
-    for slot in range(RECORD_TABLE_SLOTS):
-        case['memory'].append({'addr': f'buf:{name}_table+0x{8 * slot:x}', 'guest': record_stub(table, slot)})
-        value = (returns or {}).get(8 * slot, seed << 32 | table << 8 | slot)
-        case['stubs'].append({'address': record_stub(table, slot), 'argc': argc.get(8 * slot, 1), 'ret': value})
+    def fields(k: int, offset: int) -> dict:
+        return {'argc': argc.get(offset, 1), 'ret': (returns or {}).get(offset, seed << 32 | table << 8 | k)}
+    stub_slots(case, name, table, 8 * RECORD_TABLE_SLOTS, range(0, 8 * RECORD_TABLE_SLOTS, 8), fields,
+               f'{name}+0x0' if attach else None)
 
 
 def wide_string_bytes(seed: int, capacity: int, size: int = 0x20) -> bytearray:
@@ -5251,4 +5262,409 @@ MUTANTS.update({
     'entry_with_dword_key_in_0x78_byte_array_or_null': ['bb_mutant_returns_zero'] + _keyed_array_mutants('0x78'),
     'block_at_slot_0x68_of_entry_in_object_at_8': ['bb_mutant_returns_zero', 'bb_mutant_block_at_unsigned_slot_0x68',
                                                    'bb_mutant_block_at_slot_0x6c', 'bb_mutant_block_of_0x40_bytes_at_slot_0x68'],
+})
+
+
+# Batch 47: calls through virtual tables (guarded, chained, with results stored or compared), readers that
+# advance a position, a bit-field pack, a bound member function, a byte search.
+
+def slot_window(case: dict, name: str, table: int, low: int, high: int, scripts: dict[int, dict] | None = None,
+                attach: str | None = None) -> None:
+    """Buffer NAME_table: a virtual table whose slots from LOW to HIGH (byte offsets) hold stubs (the
+    ones below are zero). SCRIPTS gives a slot's stub fields (argc, ret, writes); the others compare one
+    argument and return their own value. ATTACH ('buffer+0xN') is where the table pointer goes."""
+    def fields(k: int, offset: int) -> dict:
+        return {'argc': 1, 'ret': 0x7700_0000_0000 | table << 16 | offset, **(scripts or {}).get(offset, {})}
+    stub_slots(case, name, table, high, range(low, high, 8), fields, attach)
+
+
+def _object_buffer(case: dict, name: str, size: int, seed: int, fields: dict[int, bytes] | None = None) -> None:
+    data = bytearray.fromhex(object_bytes(seed, size))
+    for at, value in (fields or {}).items():
+        data[at:at + len(value)] = value
+    case['buffers'][name] = {'size': size, 'bytes': data.hex()}
+
+
+def _slot_case(address: str, case_id: str, returns: str, size: int, seed: int, fields: dict[int, bytes] | None = None) -> dict:
+    """An object (the first argument) of SIZE probe bytes with FIELDS; the other arguments are distinct."""
+    case = base_case(address, case_id, returns)
+    _object_buffer(case, 'object', size, seed, fields)
+    for i, reg in enumerate(ARGUMENT_REGISTERS[1:]):
+        case['args'][reg] = hex((seed * 0x9e3779b97f4a7c15 + 0x0123456789abcdef * (i + 1)) & WORD_MASK)
+    case['args'].update({'rdi': 'buf:object', 'rax': hex(RAX_SEED)})
+    return case
+
+
+def notified_holder_case(address: str, case_id: str, held: bool, notify_clears: bool, notify_sets_last: bool = False) -> dict:
+    """The object's slot 0x10 is called first (when NOTIFY_CLEARS it forgets the held object; when
+    NOTIFY_SETS_LAST it stores a last value), then slot 0x20 of the held object at 0x10 when there is
+    one; the qword at 0x20 ends cleared."""
+    case = _slot_case(address, case_id, 'void', 0x30, 141)
+    writes = [{'arg': 0, 'offset': 0x10, 'bytes': '00' * 8}] if notify_clears else []
+    writes += [{'arg': 0, 'offset': 0x20, 'bytes': '11' * 8}] if notify_sets_last else []
+    slot_window(case, 'object', 1, 0, 0x30, {0x10: {'writes': writes}}, attach='object+0x0')
+    if held:
+        _object_buffer(case, 'held', 0x10, 143)
+        case['memory'].append({'addr': 'buf:object+0x10', 'pointer': 'held'})
+        slot_window(case, 'held', 2, 0, 0x30, attach='held+0x0')
+    else:
+        case['memory'].append({'addr': 'buf:object+0x10', 'bytes': '00' * 8})
+    return case
+
+
+def notified_holder_cases(address: str, value: int | None) -> list[dict]:
+    return [notified_holder_case(address, 'held', True, False), notified_holder_case(address, 'none', False, False),
+            notified_holder_case(address, 'notify_forgets_held', True, True),
+            notified_holder_case(address, 'notify_sets_last', True, False, True)]
+
+
+PACKED_ARGUMENTS = ((0, 0, 0, 0), (7, 7, 7, 7), (0xfffffff9, 0x12345678, 0x80000006, 0xfffffffd), (1, 2, 3, 4),
+                    (0x10, 0x28, 0x1c0, 0xe00))
+
+
+def packed_fields_cases(address: str, value: int | None) -> list[dict]:
+    cases = []
+    for i, values in enumerate(PACKED_ARGUMENTS):
+        for bits in (0x12345678, 0xffffffff, 0):
+            case = _slot_case(address, f'fields_{i}_bits_{bits:x}', 'void', 0x18, 149 + i, {0xc: bits.to_bytes(4, 'little')})
+            for reg, field in zip(ARGUMENT_REGISTERS[1:], values):
+                case['args'][reg] = hex(0xabcd_0000_0000_0000 | field)
+            cases.append(case)
+    return cases
+
+
+def busy_case(address: str, case_id: str, part_at: int, busy_at: int, busy: int, sets_busy: bool) -> dict:
+    """The object (its part at PART_AT, 0 for the object itself) and its busy byte at BUSY_AT; slot
+    0xa8 of the part sets the busy byte again when SETS_BUSY."""
+    case = _slot_case(address, case_id, 'void', busy_at + 8, 151, {busy_at: bytes([busy])})
+    writes = [{'arg': 0, 'offset': busy_at - part_at, 'bytes': '01'}] if sets_busy else []
+    slot_window(case, 'object', 3, 0x90, 0xc0, {0xa8: {'writes': writes}}, attach=f'object+0x{part_at:x}')
+    if part_at:
+        slot_window(case, 'decoy', 4, 0x90, 0xc0, attach='object+0x0')
+    return case
+
+
+def busy_cases(part_at: int, busy_at: int):
+    def cases(address: str, value: int | None) -> list[dict]:
+        return [busy_case(address, f'busy_{busy}_{"sets" if sets else "keeps"}', part_at, busy_at, busy, sets)
+                for busy in (0, 1, 0x80) for sets in (False, True)]
+    return cases
+
+
+MEASURED_VALUES = (0x7fff, -1, -0x8000, 0, 0x1234)
+
+
+def measured_case(address: str, case_id: str, value: int | None) -> dict:
+    """Slot 0x168 of the source gives a holder whose object at 8 (VALUE at 0x118; None: no object); the
+    neighbouring slots give a holder without one."""
+    case = _slot_case(address, case_id, 'f32', 0x10, 157)
+    _object_buffer(case, 'holder', 0x10, 159, {8: bytes(8)})
+    _object_buffer(case, 'decoy_holder', 0x10, 163, {8: bytes(8)})   # what the neighbouring slots give: no object
+    slot_window(case, 'object', 5, 0x150, 0x180, {at: {'ret': 'buf:holder' if at == 0x168 else 'buf:decoy_holder'}
+                                                  for at in range(0x150, 0x180, 8)}, attach='object+0x0')
+    if value is not None:
+        _object_buffer(case, 'measured', 0x120, 161, {0x118: (value & 0xffff).to_bytes(2, 'little')})
+        case['memory'].append({'addr': 'buf:holder+0x8', 'pointer': 'measured'})
+    return case
+
+
+def measured_cases(address: str, value: int | None) -> list[dict]:
+    return [measured_case(address, f'value_{i}', v) for i, v in enumerate(MEASURED_VALUES)] + [measured_case(address, 'none', None)]
+
+
+READER_POSITIONS = (0, 0x10, 0xfffffffe)
+
+
+def reader_case(address: str, case_id: str, slot: int, ret: int, position: int, failed: int,
+                call_writes: list[dict] | None = None) -> dict:
+    """A reader whose source (at 0x10) gives RET through SLOT (and makes CALL_WRITES); the position at
+    0x18 and the failed byte at 0x58; the value goes to an 8-byte output (the second argument)."""
+    case = _slot_case(address, case_id, 'i8', 0x60, 163, {0x18: position.to_bytes(4, 'little'), 0x58: bytes([failed])})
+    _object_buffer(case, 'source', 0x10, 167)
+    _object_buffer(case, 'value', 8, 169)
+    case['memory'].append({'addr': 'buf:object+0x10', 'pointer': 'source'})
+    slot_window(case, 'source', 6, 0x40, 0x98, {slot: {'ret': hex(ret), 'writes': call_writes or []}}, attach='source+0x0')
+    case['args']['rsi'] = 'buf:value'
+    return case
+
+
+def reader_cases(slot: int, values: tuple[int, ...]):
+    def cases(address: str, value: int | None) -> list[dict]:
+        moves = [{'addr': 'buf:object+0x18', 'bytes': '40000000'}]
+        sets_failed = [{'addr': 'buf:object+0x58', 'bytes': '01'}]
+        return ([reader_case(address, f'value_{i}_at_{position:x}_failed_{failed}', slot, v, position, failed)
+                 for i, v in enumerate(values) for position in READER_POSITIONS for failed in (0, 1)]
+                + [reader_case(address, 'call_moves_position', slot, values[1], 0x10, 0, moves),
+                   reader_case(address, 'call_sets_failed', slot, values[1], 0x10, 0, sets_failed)])
+    return cases
+
+
+FLOAT_READS = (0x3fc00000, 0xbf800000, 0x7fc00001, 0x80000000)
+DOUBLE_READS = (0x400c000000000000, 0xbff0000000000000, 0x7ff8000000000001, 0x8000000000000000)
+BYTE_READS = (0, 1, 0x80, 0x100, 0xffff_ff00)   # only the low byte counts
+
+
+def counting_case(address: str, case_id: str, count: int, expected: int) -> dict:
+    case = _slot_case(address, case_id, 'i8', 0xb0, 171)
+    slot_window(case, 'object', 7, 0, 0x40, {0x20: {'ret': hex(count & WORD_MASK)}}, attach='object+0x0')
+    case['args']['rdx'] = hex(expected & WORD_MASK)
+    return case
+
+
+def counting_cases(address: str, value: int | None) -> list[dict]:
+    pairs = ((5, 5), (5, 6), (-3, 0), (-3, -3), (0, 0), (-0x80000000, 0), (0x7fffffff, 0x7fffffff),
+             (5, 0xdead_0000_0000_0005), (0x1_0000_0007, 7))
+    return [counting_case(address, f'count_{count & 0xffffffff:x}_expected_{expected & WORD_MASK:x}', count, expected)
+            for count, expected in pairs]
+
+
+def started_case(address: str, case_id: str, started: int, set_up_clears: bool = False) -> dict:
+    """The started byte at 0xf0; the set-up call (slot 0x28) clears it again when SET_UP_CLEARS."""
+    case = _slot_case(address, case_id, 'void', 0xf8, 173, {0xf0: bytes([started])})
+    writes = [{'arg': 0, 'offset': 0xf0, 'bytes': '00'}] if set_up_clears else []
+    slot_window(case, 'object', 8, 0x10, 0x50, {0x28: {'argc': 2, 'writes': writes}}, attach='object+0x0')
+    case['args']['rsi'] = hex(0xfeed_0000_0000_0000)
+    return case
+
+
+def started_cases(address: str, value: int | None) -> list[dict]:
+    return [started_case(address, f'started_{s}', s) for s in (0, 1, 0x80)] + [started_case(address, 'set_up_clears', 0, True)]
+
+
+def switched_case(address: str, case_id: str, active: int) -> dict:
+    """The object at 8 (active byte at 0xf20) with its part's table at 0xd30 and a decoy table at 0."""
+    case = _slot_case(address, case_id, 'void', 0x10, 179)
+    _object_buffer(case, 'switched', 0xf28, 181, {0xf20: bytes([active])})
+    case['memory'].append({'addr': 'buf:object+0x8', 'pointer': 'switched'})
+    slot_window(case, 'part', 9, 0, 0x20, {8: {'argc': 2}}, attach='switched+0xd30')
+    slot_window(case, 'decoy', 10, 0, 0x20, attach='switched+0x0')
+    case['args']['rsi'] = hex(0x1234_5678_9abc_def1)
+    return case
+
+
+def switched_cases(address: str, value: int | None) -> list[dict]:
+    return [switched_case(address, f'active_{a}', a) for a in (0, 1, 0x40)]
+
+
+def stepped_case(address: str, case_id: str, replaces: bool) -> dict:
+    """Slot 0x20 of the object at 8 is called first; when REPLACES it puts a second object in its place,
+    whose slot 0x18 must be the next call."""
+    case = _slot_case(address, case_id, 'void', 0x10, 191)
+    _object_buffer(case, 'first', 0x10, 193)
+    case['memory'].append({'addr': 'buf:object+0x8', 'pointer': 'first'})
+    writes = [{'addr': 'buf:object+0x8', 'pointer': 'second'}] if replaces else []
+    slot_window(case, 'first', 11, 0, 0x30, {0x20: {'writes': writes}}, attach='first+0x0')
+    _object_buffer(case, 'second', 0x10, 197)
+    slot_window(case, 'second', 12, 0, 0x30, attach='second+0x0')
+    return case
+
+
+def stepped_cases(address: str, value: int | None) -> list[dict]:
+    return [stepped_case(address, 'same_object', False), stepped_case(address, 'replaced_object', True)]
+
+
+def resulting_case(address: str, case_id: str, writes_result: bool, result: int) -> dict:
+    """Slot 0x30 (compared: object and value) stores RESULT in the byte at 0x1a when WRITES_RESULT."""
+    case = _slot_case(address, case_id, 'i64', 0x20, 199)
+    writes = [{'arg': 0, 'offset': 0x1a, 'bytes': f'{result:02x}'}] if writes_result else []
+    slot_window(case, 'object', 13, 0x10, 0x50, {0x30: {'argc': 2, 'ret': '0x1122334455667788', 'writes': writes}},
+                attach='object+0x0')
+    _object_buffer(case, 'result', 8, 201)
+    case['args']['rdx'] = 'buf:result'
+    return case
+
+
+def resulting_cases(address: str, value: int | None) -> list[dict]:
+    return [resulting_case(address, 'call_sets_result', True, 0x77), resulting_case(address, 'call_sets_zero', True, 0),
+            resulting_case(address, 'call_leaves_result', False, 0)]
+
+
+BOOL_BINDING_SIZE = 0x30
+BOOL_BINDING_FUNCTION_AT = 0x18     # the pointer to member: function, then this-adjustment
+BOOL_BINDING_ADJUSTMENT_AT = 0x20
+POINTER_SIZE = 8
+
+
+def bool_binding_case(address: str, case_id: str, seed: int, virtual: bool, adjustment: int, value: int) -> dict:
+    """A binding whose object is at 0x10 and pointer to member at 0x18 (adjustment at 0x20), naming slot
+    DELEGATE_SLOT of the target's table (VIRTUAL) or a plain function; called on the object plus
+    ADJUSTMENT with VALUE's low byte as a bool (compared: object and bool). Decoy tables sit where a
+    wrong adjustment would lead."""
+    case = base_case(address, case_id, 'void')
+    binding = bytearray.fromhex(probe_bytes(seed, BOOL_BINDING_SIZE))
+    function = 8 * DELEGATE_SLOT + 1 if virtual else 0
+    binding[BOOL_BINDING_FUNCTION_AT:BOOL_BINDING_ADJUSTMENT_AT] = function.to_bytes(POINTER_SIZE, 'little')
+    binding[BOOL_BINDING_ADJUSTMENT_AT:BOOL_BINDING_ADJUSTMENT_AT + POINTER_SIZE] = \
+        (adjustment & WORD_MASK).to_bytes(POINTER_SIZE, 'little')
+    case['buffers'] = {'binding': {'size': BOOL_BINDING_SIZE, 'bytes': binding.hex()},
+                       'object': {'size': DELEGATE_OBJECT_SIZE, 'bytes': probe_bytes(seed + 2, DELEGATE_OBJECT_SIZE)},
+                       'table': {'size': 8 * DELEGATE_SLOTS}, 'decoy': {'size': 8 * DELEGATE_SLOTS}}
+    base = 0x10   # the object pointer sits 0x10 into its buffer so negative adjustments stay inside it
+    case['memory'].append({'addr': 'buf:binding+0x10', 'pointer': f'object+0x{base:x}'})
+    for offset in (-8, 0, 8, 0x10):
+        case['memory'].append({'addr': f'buf:object+0x{base + offset:x}', 'pointer': 'table' if offset == adjustment else 'decoy'})
+    if not virtual:
+        case['memory'].append({'addr': 'buf:binding+0x18', 'guest': f'0x{DELEGATE_FUNCTION:08x}'})
+    stub = {'argc': 2}
+    for slot in range(DELEGATE_SLOTS):
+        case['memory'] += [{'addr': f'buf:table+0x{8 * slot:x}', 'guest': delegate_stub(slot)},
+                           {'addr': f'buf:decoy+0x{8 * slot:x}', 'guest': delegate_stub(DELEGATE_SLOTS + slot)}]
+        for at in (slot, DELEGATE_SLOTS + slot):
+            case['stubs'].append(dict(stub, address=delegate_stub(at), ret=seed << 32 | at))
+    case['stubs'].append(dict(stub, address=f'0x{DELEGATE_FUNCTION:08x}', ret=seed << 32 | 0xff))
+    case['args'].update({'rdi': 'buf:binding', 'rsi': hex(value), 'rax': hex(RAX_SEED)})
+    return case
+
+
+def bool_binding_cases(address: str, value: int | None) -> list[dict]:
+    return [bool_binding_case(address, f'{kind}_{adjustment & 0xff:x}_{flag & 0xff:x}', seed, kind == 'virtual', adjustment,
+                              0xabcd_ef12_3456_7800 | flag)
+            for kind, seed in (('virtual', 17), ('direct', 53)) for adjustment in (0, 8, -8) for flag in (0, 1)]
+
+
+STREAM_RESULTS = (0, 1, 0x10, 0x11, -1, 0x1_0000_0001, 0x1_0000_0010)
+
+
+def stream_case(address: str, case_id: str, pointer: bool, result: int) -> dict:
+    """Slot 0x18 of the stream (the second argument; compared: stream, buffer, size) gives RESULT.
+    POINTER: the buffer is the pointer at 0x10, else the target's own byte at 0x10."""
+    case = _slot_case(address, case_id, 'i8', 0x20, 211)
+    if pointer:
+        _object_buffer(case, 'buffer', 0x20, 213)
+        case['memory'].append({'addr': 'buf:object+0x10', 'pointer': 'buffer'})
+    _object_buffer(case, 'stream', 0x10, 217)
+    slot_window(case, 'stream', 14, 0, 0x40, {0x18: {'argc': 3, 'ret': hex(result & WORD_MASK)}}, attach='stream+0x0')
+    case['args']['rsi'] = 'buf:stream'
+    return case
+
+
+def stream_cases(pointer: bool):
+    def cases(address: str, value: int | None) -> list[dict]:
+        return [stream_case(address, f'result_{r & WORD_MASK:x}', pointer, r) for r in STREAM_RESULTS]
+    return cases
+
+
+SIZED_RESULTS = (0, 1, 5, -4, -1, 0x7ffffffc, 0x1_0000_0000, 0xffff_ffff_0000_0003)
+
+
+def sized_case(address: str, case_id: str, result: int | None) -> dict:
+    case = _slot_case(address, case_id, 'i32', 0x30, 223)
+    if result is None:
+        case['memory'].append({'addr': 'buf:object+0x28', 'bytes': '00' * 8})
+        return case
+    _object_buffer(case, 'sized', 0x10, 227)
+    case['memory'].append({'addr': 'buf:object+0x28', 'pointer': 'sized'})
+    slot_window(case, 'sized', 15, 0x30, 0x60, {0x48: {'ret': hex(result & WORD_MASK)}}, attach='sized+0x0')
+    return case
+
+
+def sized_cases(address: str, value: int | None) -> list[dict]:
+    return [sized_case(address, f'size_{r & WORD_MASK:x}', r) for r in SIZED_RESULTS] + [sized_case(address, 'none', None)]
+
+
+SEARCH_TEXT = b'abcabXc\x00ab\x80Zq'
+
+
+TEXT_AT = 8   # the text starts this far into its buffer, so a negative start stays inside it
+
+
+def text_case(address: str, case_id: str, length: int, start: int, wanted: int) -> dict:
+    """The text at 8 (SEARCH_TEXT in a probe buffer, LENGTH at 0x14) searched from START for WANTED's low byte."""
+    case = _slot_case(address, case_id, 'i32', 0x18, 229, {0x14: (length & 0xffffffff).to_bytes(4, 'little')})
+    data = bytearray.fromhex(probe_bytes(233, 0x28))
+    data[TEXT_AT:TEXT_AT + len(SEARCH_TEXT)] = SEARCH_TEXT
+    case['buffers']['text'] = {'size': 0x28, 'bytes': data.hex()}
+    case['memory'].append({'addr': 'buf:object+0x8', 'pointer': f'text+0x{TEXT_AT:x}'})
+    case['args'].update({'rsi': hex(0x7766_5544_3322_1100 | wanted), 'rdx': hex(0xfeed_0000_0000_0000 | (start & 0xffffffff))})
+    return case
+
+
+def text_cases(address: str, value: int | None) -> list[dict]:
+    n = len(SEARCH_TEXT)
+    searches = (('first', n, 0, ord('a')), ('later', n, 0, ord('X')), ('from_start', n, 1, ord('a')),
+                ('past_zero', n, 0, ord('Z')), ('high_byte', n, 0, 0x80), ('absent', n, 0, ord('y')),
+                ('beyond_length', 5, 0, ord('X')), ('at_length', n, n, ord('a')), ('zero_byte', n, 0, 0),
+                ('start_at_match', n, 6, ord('c')), ('negative_start', n, -3, 0xc9), ('negative_start_absent', n, -3, ord('y')))
+    return [text_case(address, case_id, length, start, wanted) for case_id, length, start, wanted in searches]
+
+
+CASES.update({
+    'calls_slot_0x10_then_slot_0x20_of_object_at_0x10_and_clears_0x20': notified_holder_cases,
+    'packs_four_3_bit_fields_into_low_12_bits_of_dword_at_0xc': packed_fields_cases,
+    'calls_slot_0xa8_unless_byte_at_0x408_then_clears_it': busy_cases(0, 0x408),
+    'calls_slot_0xa8_of_part_at_0x50_unless_byte_at_0x458_then_clears_it': busy_cases(0x50, 0x458),
+    'float_of_word_at_0x118_of_object_at_8_of_slot_0x168_result_or_zero': measured_cases,
+    'reads_float_through_slot_0x78_of_source_at_0x10_advancing_0x18_by_4': reader_cases(0x78, FLOAT_READS),
+    'reads_double_through_slot_0x80_of_source_at_0x10_advancing_0x18_by_8': reader_cases(0x80, DOUBLE_READS),
+    'stores_slot_0x20_result_at_least_zero_at_0xa8_and_tests_third': counting_cases,
+    'sets_byte_0xf0_then_calls_slot_0x28_with_42_and_slot_0x38': started_cases,
+    'reads_bool_through_slot_0x58_of_source_at_0x10_advancing_0x18_by_1': reader_cases(0x58, BYTE_READS),
+    'calls_slot_8_of_part_at_0xd30_with_1_when_byte_0xf20_set': switched_cases,
+    'calls_slot_8_of_part_at_0xd30_with_0_when_byte_0xf20_set': switched_cases,
+    'calls_slots_0x20_and_0x18_of_object_at_8': stepped_cases,
+    'clears_byte_0x1a_calls_slot_0x30_and_copies_the_byte': resulting_cases,
+    'calls_method_at_0x18_on_object_at_0x10_with_bool': bool_binding_cases,
+    'true_when_slot_0x18_of_second_reads_1_byte_into_0x10': stream_cases(False),
+    'true_when_slot_0x18_of_second_reads_0x10_bytes_into_buffer_at_0x10': stream_cases(True),
+    'slot_0x48_of_object_at_0x28_plus_4_unless_zero_or_8_without_object': sized_cases,
+    'index_of_byte_from_start_in_text_at_8_or_minus_one': text_cases,
+})
+
+MUTANTS.update({
+    'calls_slot_0x10_then_slot_0x20_of_object_at_0x10_and_clears_0x20': [
+        'bb_mutant_releases_held_read_before_notifying', 'bb_mutant_notifies_and_releases_keeping_last',
+        'bb_mutant_notifies_and_releases_through_slot_0x18', 'bb_mutant_clears_last_then_notifies_and_releases'],
+    'packs_four_3_bit_fields_into_low_12_bits_of_dword_at_0xc': [
+        'bb_mutant_packs_four_fields_clearing_other_bits', 'bb_mutant_packs_four_4_bit_fields',
+        'bb_mutant_packs_four_fields_second_and_third_swapped'],
+    'calls_slot_0xa8_unless_byte_at_0x408_then_clears_it': [
+        'bb_mutant_calls_slot_0xa8_whatever_byte_at_0x408', 'bb_mutant_calls_slot_0xa8_unless_busy_keeping_it',
+        'bb_mutant_clears_byte_at_0x408_then_calls_slot_0xa8', 'bb_mutant_calls_slot_0xa0_unless_byte_at_0x408'],
+    'calls_slot_0xa8_of_part_at_0x50_unless_byte_at_0x458_then_clears_it': [
+        'bb_mutant_calls_slot_0xa8_of_object_unless_byte_at_0x458', 'bb_mutant_calls_part_slot_0xa8_unless_busy_keeping_it',
+        'bb_mutant_calls_part_slot_0xa8_whatever_byte_at_0x458'],
+    'float_of_word_at_0x118_of_object_at_8_of_slot_0x168_result_or_zero': [
+        'bb_mutant_float_of_unsigned_word_at_0x118', 'bb_mutant_float_of_word_at_0x11a', 'bb_mutant_float_of_dword_at_0x118',
+        'bb_mutant_float_of_word_at_0x118_through_slot_0x160'],
+    'reads_float_through_slot_0x78_of_source_at_0x10_advancing_0x18_by_4': [
+        'bb_mutant_reads_float_keeping_failed', 'bb_mutant_reads_float_advancing_by_8', 'bb_mutant_reads_float_as_false',
+        'bb_mutant_reads_float_through_slot_0x80', 'bb_mutant_reads_float_with_position_read_first',
+        'bb_mutant_reads_float_clearing_failed_after'],
+    'reads_double_through_slot_0x80_of_source_at_0x10_advancing_0x18_by_8': [
+        'bb_mutant_reads_double_keeping_failed', 'bb_mutant_reads_double_advancing_by_4', 'bb_mutant_reads_double_as_float',
+        'bb_mutant_reads_double_with_position_read_first', 'bb_mutant_reads_double_clearing_failed_after'],
+    'stores_slot_0x20_result_at_least_zero_at_0xa8_and_tests_third': [
+        'bb_mutant_stores_count_testing_whole_third', 'bb_mutant_stores_count_unclamped',
+        'bb_mutant_stores_unclamped_count_testing_clamped'],
+    'sets_byte_0xf0_then_calls_slot_0x28_with_42_and_slot_0x38': [
+        'bb_mutant_runs_then_sets_up_with_42', 'bb_mutant_sets_up_with_41_and_runs', 'bb_mutant_sets_up_and_runs_unstarted',
+        'bb_mutant_sets_up_and_runs_then_marks_started'],
+    'reads_bool_through_slot_0x58_of_source_at_0x10_advancing_0x18_by_1': [
+        'bb_mutant_reads_bool_testing_whole_result', 'bb_mutant_reads_bool_clearing_failed', 'bb_mutant_reads_bool_advancing_by_4',
+        'bb_mutant_reads_bool_with_position_read_first'],
+    'calls_slot_8_of_part_at_0xd30_with_1_when_byte_0xf20_set': [
+        'bb_mutant_switches_part_at_0xd30_with_0', 'bb_mutant_switches_object_with_1',
+        'bb_mutant_switches_part_at_0xd30_with_1_whatever_active'],
+    'calls_slot_8_of_part_at_0xd30_with_0_when_byte_0xf20_set': [
+        'bb_mutant_switches_part_at_0xd30_with_1', 'bb_mutant_switches_object_with_0',
+        'bb_mutant_switches_part_at_0xd30_with_0_whatever_active'],
+    'calls_slots_0x20_and_0x18_of_object_at_8': [
+        'bb_mutant_calls_slots_of_object_read_once', 'bb_mutant_calls_slots_0x18_and_0x20', 'bb_mutant_calls_slot_0x20_twice'],
+    'clears_byte_0x1a_calls_slot_0x30_and_copies_the_byte': [
+        'bb_mutant_calls_slot_0x30_without_clearing', 'bb_mutant_copies_byte_0x1a_before_the_call',
+        'bb_mutant_calls_slot_0x30_giving_the_byte'],
+    'calls_method_at_0x18_on_object_at_0x10_with_bool': [
+        'bb_mutant_calls_bool_method_on_unadjusted_object', 'bb_mutant_calls_bool_method_with_whole_second',
+        'bb_mutant_calls_bool_method_with_negated_adjustment'],
+    'true_when_slot_0x18_of_second_reads_1_byte_into_0x10': [
+        'bb_mutant_reads_1_byte_comparing_whole_result', 'bb_mutant_reads_2_bytes_into_0x10', 'bb_mutant_reads_1_byte_into_0x18'],
+    'true_when_slot_0x18_of_second_reads_0x10_bytes_into_buffer_at_0x10': [
+        'bb_mutant_reads_0x10_bytes_comparing_whole_result', 'bb_mutant_reads_0x10_bytes_into_0x10_itself',
+        'bb_mutant_reads_0x10_bytes_true_when_any'],
+    'slot_0x48_of_object_at_0x28_plus_4_unless_zero_or_8_without_object': [
+        'bb_mutant_size_plus_4_even_when_zero', 'bb_mutant_size_plus_4_or_zero_without_object', 'bb_mutant_size_plus_8_unless_zero'],
+    'index_of_byte_from_start_in_text_at_8_or_minus_one': [
+        'bb_mutant_index_of_byte_stopping_at_zero', 'bb_mutant_index_of_byte_counted_from_start',
+        'bb_mutant_index_of_byte_from_zero', 'bb_mutant_index_of_byte_comparing_whole_second',
+        'bb_mutant_index_of_byte_from_negative_start_as_zero'],
 })
