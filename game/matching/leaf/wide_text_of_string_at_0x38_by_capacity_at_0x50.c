@@ -20,7 +20,9 @@ struct inline_string {
 
 uint16_t *leaf_wide_text_of_string_at_0x38_by_capacity_at_0x50(struct inline_string *string)
 {
-    if (inline_characters <= string->capacity)
+    /* The original tests for the pointer first (from INLINE characters of capacity on); testing
+       for the buffer first, or a ternary, matches 60.0%. */
+    if (string->capacity >= inline_characters)
         return string->text.pointer;
     return string->text.buffer;
 }

@@ -23,6 +23,8 @@ struct entry_16_holder {
 
 uint32_t *leaf_dword_0xc_of_16_byte_entry_at_0x30_of_object_at_8_or_zero(uint32_t *out, const struct entry_16_holder *holder, uint32_t index)
 {
+    /* The original stores zero first and overwrites it when there is a table; a ternary matches
+       60.0%. */
     *out = 0;
     if (holder->table)
         *out = holder->table->entries[index].value;

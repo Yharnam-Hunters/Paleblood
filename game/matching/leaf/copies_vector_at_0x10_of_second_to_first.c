@@ -8,6 +8,8 @@
 
 #define VECTOR4_BYTES 16
 #define FLOAT_ALIGNMENT 4
+/* The original copies with unaligned 16-byte moves (vmovups), so the vector type is only 4-aligned;
+   a struct of four floats matches 40.0%. */
 typedef float unaligned_vector4 __attribute__((vector_size(VECTOR4_BYTES), aligned(FLOAT_ALIGNMENT)));
 
 struct vector_source {

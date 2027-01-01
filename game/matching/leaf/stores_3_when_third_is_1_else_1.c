@@ -6,10 +6,10 @@
 
 #include <stdint.h>
 
-enum { special_mode = 1, special_step = 2, usual_value = 1 };
+enum { special_mode = 1, special_value = 3, usual_value = 1 };
 
 int32_t *leaf_stores_3_when_third_is_1_else_1(int32_t *out, void *unused, int32_t mode)
 {
-    *out = (mode == special_mode) * special_step + usual_value;
+    *out = mode == special_mode ? special_value : usual_value;
     return out;
 }

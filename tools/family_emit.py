@@ -6089,8 +6089,7 @@ enum {{ read_slot = 0x18, read_size = {size:#x} }};
         f'''bool {{symbol}}(struct read_target *target, struct byte_stream *stream)
 {{
     /* The original's order: it gets the buffer's address from the target (at +0x10) before it
-       loads the method, so the buffer is named first. (Passing it inline gives other bytes in
-       91.7% of the members.) */
+       loads the method, so the buffer is named first. Passing it inline matches 91.7%. */
     void *buffer = {buffer_expression};
     return stream->virtual_table[read_slot / sizeof(read_method)](stream, buffer, read_size) == read_size;
 }}
@@ -7076,10 +7075,10 @@ struct entry_40_array {
 
 MATCHING_TEMPLATES['stores_3_when_third_is_1_else_1'] = _plain_template(
     '// Store 3 for mode 1, else 1, and give where it was stored.',
-    '\nenum { special_mode = 1, special_step = 2, usual_value = 1 };\n',
+    '\nenum { special_mode = 1, special_value = 3, usual_value = 1 };\n',
     '''int32_t *{symbol}(int32_t *out, void *unused, int32_t mode)
 {
-    *out = (mode == special_mode) * special_step + usual_value;
+    *out = mode == special_mode ? special_value : usual_value;
     return out;
 }
 ''')
@@ -7146,6 +7145,8 @@ struct entry_16_holder {
 ''',
     '''uint32_t *{symbol}(uint32_t *out, const struct entry_16_holder *holder, uint32_t index)
 {
+    /* The original stores zero first and overwrites it when there is a table; a ternary matches
+       60.0%. */
     *out = 0;
     if (holder->table)
         *out = holder->table->entries[index].value;
@@ -7169,6 +7170,8 @@ struct idle_state {
 ''',
     '''bool {symbol}(const struct idle_state *state)
 {
+    /* The original tests each condition in turn and gives false at the first that fails; one &&
+       expression matches 72.7%. */
     if (state->pending > most_pending)
         return false;
     if (state->second)
@@ -7206,6 +7209,7 @@ struct located {
     struct located *object = *holder;
     if (!object->present)
         return 0;
+    /* The object stores the distance from its own start in bytes. */
     return (uint8_t *)object + object->offset;
 }
 ''')
@@ -7526,7 +7530,9 @@ struct inline_string {{
 ''',
         f'''{character} *{{symbol}}(struct inline_string *string)
 {{
-    if (inline_characters <= string->capacity)
+    /* The original tests for the pointer first (from INLINE characters of capacity on); testing
+       for the buffer first, or a ternary, matches 60.0%. */
+    if (string->capacity >= inline_characters)
         return string->text.pointer;
     return string->text.buffer;
 }}
@@ -7610,6 +7616,8 @@ MATCHING_TEMPLATES['copies_vector_at_0x10_of_second_to_first'] = _plain_template
     '''
 #define VECTOR4_BYTES 16
 #define FLOAT_ALIGNMENT 4
+/* The original copies with unaligned 16-byte moves (vmovups), so the vector type is only 4-aligned;
+   a struct of four floats matches 40.0%. */
 typedef float unaligned_vector4 __attribute__((vector_size(VECTOR4_BYTES), aligned(FLOAT_ALIGNMENT)));
 
 struct vector_source {

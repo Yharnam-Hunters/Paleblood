@@ -20,6 +20,8 @@ struct idle_state {
 
 bool leaf_true_when_dword_0x1c0_at_most_1_and_qwords_0x40_and_0x10_clear(const struct idle_state *state)
 {
+    /* The original tests each condition in turn and gives false at the first that fails; one &&
+       expression matches 72.7%. */
     if (state->pending > most_pending)
         return false;
     if (state->second)

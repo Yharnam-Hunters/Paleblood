@@ -18,5 +18,6 @@ uint8_t *leaf_address_at_offset_0x18_of_object_at_0_when_byte_7_set(struct locat
     struct located *object = *holder;
     if (!object->present)
         return 0;
+    /* The object stores the distance from its own start in bytes. */
     return (uint8_t *)object + object->offset;
 }

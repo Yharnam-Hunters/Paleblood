@@ -151,7 +151,8 @@ struct FlaggedEntries {
 };
 static_assert(offsetof(FlaggedEntries, entries) == 0x10);
 
-// A string that keeps up to INLINE characters in its own buffer and the rest behind a pointer.
+// A string whose characters sit in its own buffer while its capacity is below INLINE, and behind a
+// pointer from INLINE on.
 template <typename Character, std::size_t Inline>
 struct InlineString {
     union {
@@ -461,11 +462,13 @@ extern "C" bool bb_leaf_true_when_slot_0x18_of_second_reads_2_bytes_into_buffer_
 // Arrays and strings.
 extern "C" uint32_t bb_leaf_count_of_24_byte_entries_from_0x10_to_0x18(const EntryRange *range)
 {
+    // The count is kept as 32 bits, as the original's (it divides the byte distance in a 32-bit register).
     return static_cast<uint32_t>(range->end - range->begin);
 }
 
 extern "C" uint8_t *bb_leaf_pointer_at_40_byte_entry_of_array_at_8_plus_8(const Entry40Array *array, uint32_t index)
 {
+    // The pointer the entry holds, moved 8 bytes on.
     return array->entries[index].data + data_offset;
 }
 
@@ -473,6 +476,8 @@ extern "C" uint32_t *bb_leaf_dword_0xc_of_16_byte_entry_at_0x30_of_object_at_8_o
                                                                                      const Entry16Holder *holder,
                                                                                      uint32_t index)
 {
+    // Zero is stored before the table pointer is read, as the original does: when the output overlaps
+    // that pointer, the table is read after the zero is stored.
     *out = 0;
     if (holder->table)
         *out = holder->table->entries[index].value;
@@ -505,6 +510,7 @@ extern "C" WideText *bb_leaf_terminates_wide_text_at_8_at_count_below_capacity_a
     int32_t capacity = text->capacity;
     if (capacity > 0) {
         int32_t end = capacity - 1;
+        // Clamped from above only, as the original does: a negative count writes before the characters.
         if (end > count)
             end = count;
         text->characters[end] = 0;
@@ -536,11 +542,13 @@ extern "C" bool bb_leaf_bit_1_of_byte_8_unless_bit_0(const TwoFlags8 *object)
     return object->second;
 }
 
+// The first argument is the original's too, and it never reads it.
 extern "C" bool bb_leaf_true_without_second_or_without_bit_2_of_byte_0x18(void *, const Marked0x18 *object)
 {
     return !object || !object->marked;
 }
 
+// The first argument is the original's too, and it never reads it.
 extern "C" bool bb_leaf_bit_0_of_byte_0x18_of_second_or_false(void *, const Flag0x18 *object)
 {
     return object ? object->flag : false;
@@ -555,12 +563,15 @@ extern "C" bool bb_leaf_true_when_dword_0x1c0_at_most_1_and_qwords_0x40_and_0x10
     return state->first == nullptr;
 }
 
+// The first and second arguments are the original's too, and it never reads them.
 extern "C" int32_t bb_leaf_true_when_dword_0x50_of_object_at_8_of_third_not_positive(void *, void *,
                                                                                     const Counted0x50Holder *holder)
 {
+    // Gives the test as a whole 32-bit 0 or 1, as the original does (setle, then movzx eax).
     return holder->object->count <= 0;
 }
 
+// The second argument is the original's too, and it never reads it.
 extern "C" int32_t *bb_leaf_stores_3_when_third_is_1_else_1(int32_t *out, void *, int32_t mode)
 {
     *out = mode == special_mode ? special_value : usual_value;
@@ -586,10 +597,12 @@ extern "C" uint8_t *bb_leaf_address_at_offset_0x18_of_object_at_0_when_byte_7_se
 extern "C" void bb_leaf_points_at_offset_0x1e_of_third_from_second(PartView *view, uint8_t *base,
                                                                   const PartHeader *header)
 {
+    // The header holds a byte distance from the base.
     view->at = base + header->offset;
     view->header = header;
 }
 
+// The second argument is the original's too, and it never reads it.
 extern "C" bool bb_leaf_copies_qword_of_third_to_0x40_when_set(TakenValue *object, void *, const uint64_t *source)
 {
     if (!source)
@@ -598,6 +611,7 @@ extern "C" bool bb_leaf_copies_qword_of_third_to_0x40_when_set(TakenValue *objec
     return true;
 }
 
+// The first argument is the original's too, and it never reads it.
 extern "C" int32_t bb_leaf_clears_byte_0xa1c_of_object_at_8_of_second_and_gives_1(void *, const FarFlagHolder *holder)
 {
     holder->object->flag = 0;
