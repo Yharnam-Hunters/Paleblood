@@ -1,0 +1,4 @@
+address,name,date,reviewer,verdict,notes
+0x02c80920,leaf_copies_float_at_8_of_second_returning_first_02c80920,2026-12-24,independent AI review session,approved,"batch 39 re-check: byte-exact; verify 0 failures, all mutants killed (source c7c675711757b0d8); readable"
+0x02c890e0,leaf_copies_float_at_8_of_second_returning_first_02c890e0,2026-12-24,independent AI review session,approved,"batch 39 re-check: byte-exact; verify 0 failures, all mutants killed (source c7c675711757b0d8); readable"
+0x02c89100,leaf_copies_float_at_8_of_second_returning_first_02c89100,2026-12-24,independent AI review session,approved,"batch 39 re-check: byte-exact; verify 0 failures, all mutants killed (source c7c675711757b0d8); readable"

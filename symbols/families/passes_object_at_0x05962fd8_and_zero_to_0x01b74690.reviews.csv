@@ -1,0 +1,12 @@
+address,name,date,reviewer,verdict,notes
+0x019d3d10,engine_passes_object_at_0x05962fd8_and_zero_to_0x01b74690_019d3d10,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x019d70f0,engine_passes_object_at_0x05962fd8_and_zero_to_0x01b74690_019d70f0,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x01a89c40,engine_passes_object_at_0x05962fd8_and_zero_to_0x01b74690_01a89c40,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x01ac1cf0,engine_passes_object_at_0x05962fd8_and_zero_to_0x01b74690_01ac1cf0,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x01af01a0,engine_passes_object_at_0x05962fd8_and_zero_to_0x01b74690_01af01a0,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x01b1bcd0,engine_passes_object_at_0x05962fd8_and_zero_to_0x01b74690_01b1bcd0,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x01b23150,engine_passes_object_at_0x05962fd8_and_zero_to_0x01b74690_01b23150,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x01b2d7d0,engine_passes_object_at_0x05962fd8_and_zero_to_0x01b74690_01b2d7d0,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x01b39330,engine_passes_object_at_0x05962fd8_and_zero_to_0x01b74690_01b39330,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x01b3f880,engine_passes_object_at_0x05962fd8_and_zero_to_0x01b74690_01b3f880,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x01b44660,engine_passes_object_at_0x05962fd8_and_zero_to_0x01b74690_01b44660,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"

@@ -1,0 +1,7 @@
+address,name,date,reviewer,verdict,notes
+0x02eefd00,leaf_size_from_member_at_0x28_slot_0x48_02eefd00,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review fixes"
+0x02ef1070,leaf_size_from_member_at_0x28_slot_0x48_02ef1070,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review fixes"
+0x02ef4600,leaf_size_from_member_at_0x28_slot_0x48_02ef4600,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review fixes"
+0x02ef51b0,leaf_size_from_member_at_0x28_slot_0x48_02ef51b0,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review fixes"
+0x02ef6760,leaf_size_from_member_at_0x28_slot_0x48_02ef6760,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review fixes"
+0x02ef84b0,leaf_size_from_member_at_0x28_slot_0x48_02ef84b0,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review fixes"

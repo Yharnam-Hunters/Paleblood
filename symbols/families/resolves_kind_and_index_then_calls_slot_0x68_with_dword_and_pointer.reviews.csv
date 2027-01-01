@@ -1,0 +1,6 @@
+address,name,date,reviewer,verdict,notes
+0x02efd1f0,engine_resolves_kind_and_index_then_calls_slot_0x68_with_dword_and_pointer_02efd1f0,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02efdbb0,engine_resolves_kind_and_index_then_calls_slot_0x68_with_dword_and_pointer_02efdbb0,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02efe540,engine_resolves_kind_and_index_then_calls_slot_0x68_with_dword_and_pointer_02efe540,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02efee40,engine_resolves_kind_and_index_then_calls_slot_0x68_with_dword_and_pointer_02efee40,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"
+0x02eff6f0,engine_resolves_kind_and_index_then_calls_slot_0x68_with_dword_and_pointer_02eff6f0,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"

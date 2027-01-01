@@ -9,3 +9,4 @@ address,name,date,reviewer,verdict,notes
 0x02da7610,engine_copies_wide_string_at_0x28_on_thread_heap_02da7610,2026-12-22,independent AI review session,approved,"logic unchanged by the pool refactor (diffed); 150 cases pass, mutants killed"
 0x02da7790,engine_copies_wide_string_at_0x28_on_thread_heap_02da7790,2026-12-22,independent AI review session,approved,"logic unchanged by the pool refactor (diffed); 150 cases pass, mutants killed"
 0x02da7910,engine_copies_wide_string_at_0x28_on_thread_heap_02da7910,2026-12-22,independent AI review session,approved,"logic unchanged by the pool refactor (diffed); 150 cases pass, mutants killed"
+0x02da7a90,engine_copies_wide_string_at_0x28_on_thread_heap_02da7a90,2026-12-22,independent AI review session,approved,"padded copy (export counts a trailing nop); 11/11 byte-exact; 165/165 cases, 4 mutants killed"

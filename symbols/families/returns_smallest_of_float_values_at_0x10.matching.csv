@@ -1,0 +1,9 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x02e84990,engine_returns_smallest_of_float_values_at_0x10_02e84990,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/returns_smallest_of_float_values_at_0x10.c,76fbcce73c088a83,2026-12-22
+0x02eebca0,engine_returns_smallest_of_float_values_at_0x10_02eebca0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/returns_smallest_of_float_values_at_0x10.c,76fbcce73c088a83,2026-12-22
+0x02eec600,engine_returns_smallest_of_float_values_at_0x10_02eec600,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/returns_smallest_of_float_values_at_0x10.c,76fbcce73c088a83,2026-12-22
+0x02ef3fe0,engine_returns_smallest_of_float_values_at_0x10_02ef3fe0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/returns_smallest_of_float_values_at_0x10.c,76fbcce73c088a83,2026-12-22
+0x02f079b0,engine_returns_smallest_of_float_values_at_0x10_02f079b0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/returns_smallest_of_float_values_at_0x10.c,76fbcce73c088a83,2026-12-22
+0x02f083d0,engine_returns_smallest_of_float_values_at_0x10_02f083d0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/returns_smallest_of_float_values_at_0x10.c,76fbcce73c088a83,2026-12-22
+0x02f08bc0,engine_returns_smallest_of_float_values_at_0x10_02f08bc0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/returns_smallest_of_float_values_at_0x10.c,76fbcce73c088a83,2026-12-22
+0x02f09370,engine_returns_smallest_of_float_values_at_0x10_02f09370,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/returns_smallest_of_float_values_at_0x10.c,76fbcce73c088a83,2026-12-22

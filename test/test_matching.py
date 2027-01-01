@@ -118,6 +118,14 @@ class Comparison(unittest.TestCase):
         self.assertFalse(match.masked_equal(original, ours, {}))
         self.assertFalse(match.masked_equal(original, ours[:-1], {2: 4}))
 
+    def test_alignment_padding(self):
+        self.assertTrue(match.alignment_padding(bytes.fromhex('90'), 0x1000))
+        self.assertTrue(match.alignment_padding(bytes.fromhex('662e0f1f840000000000' '0f1f00'), 0x2e3fd40))
+        self.assertFalse(match.alignment_padding(bytes.fromhex('90'), 0x1001))   # not at a boundary
+        self.assertFalse(match.alignment_padding(bytes.fromhex('90c3'), 0x1000))  # code after the nop
+        self.assertFalse(match.alignment_padding(bytes.fromhex('cc'), 0x1000))
+        self.assertFalse(match.alignment_padding(b'', 0x1000))
+
     def test_got_load_relaxed_to_lea(self):
         original = bytes([0x48, match.LEA, 0x05]) + struct.pack('<i', 0x100) + bytes([0xc3])
         ours = bytes([0x48, match.MOV_LOAD, 0x05]) + bytes(4) + bytes([0xc3])

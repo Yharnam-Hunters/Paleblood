@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Sixteen families (fills_*_slot(s)_* in symbols/families.csv), each the copies of one function
+// Nineteen families (fills_*_slot(s)_* in symbols/families.csv), each the copies of one function
 // that fills a 15-entry table at its second argument: the first entries point at fixed bytes in
 // the image (the same for every copy of one family), the rest are null, the first argument goes
 // to +0x78, and the function returns 0. Which tables these are is not traced here.
@@ -33,6 +33,8 @@ RT_GLOBAL(0x05ac74a4, slot_bytes_05ac74a4, const uint8_t);
 RT_GLOBAL(0x05ac74a5, slot_bytes_05ac74a5, const uint8_t);
 RT_GLOBAL(0x05ac74a7, slot_bytes_05ac74a7, const uint8_t);
 RT_GLOBAL(0x05ac74a9, slot_bytes_05ac74a9, const uint8_t);
+RT_GLOBAL(0x05acd14c, slot_bytes_05acd14c, const uint8_t);
+RT_GLOBAL(0x05acd29b, slot_bytes_05acd29b, const uint8_t);
 RT_GLOBAL(0x05acee04, slot_bytes_05acee04, const uint8_t);
 
 uint64_t fill_slots(void *owner, SlotTable *table, std::initializer_list<const uint8_t *> pointers)
@@ -126,4 +128,19 @@ extern "C" uint64_t bb_engine_fills_2_slots_05ac74a4_05ac74a3(void *owner, void 
 extern "C" uint64_t bb_engine_fills_2_slots_05ac74a9_05ac5cac(void *owner, void *table)
 {
     return fill_slots(owner, static_cast<SlotTable *>(table), {&slot_bytes_05ac74a9.get(), &block_address_six.get()});
+}
+
+extern "C" uint64_t bb_engine_fills_2_slots_05acd45c_05ac5e6b(void *owner, void *table)
+{
+    return fill_slots(owner, static_cast<SlotTable *>(table), {&block_address_a.get(), &slot_bytes_05ac5e6b.get()});
+}
+
+extern "C" uint64_t bb_engine_fills_1_slot_with_05acd14c(void *owner, void *table)
+{
+    return fill_slots(owner, static_cast<SlotTable *>(table), {&slot_bytes_05acd14c.get()});
+}
+
+extern "C" uint64_t bb_engine_fills_2_slots_with_05acd29b(void *owner, void *table)
+{
+    return fill_slots(owner, static_cast<SlotTable *>(table), {&slot_bytes_05acd29b.get(), &slot_bytes_05acd29b.get()});
 }

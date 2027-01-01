@@ -1,0 +1,4 @@
+address,name,date,reviewer,verdict,notes
+0x0186b260,leaf_writes_dword_through_0x20_with_text_at_0x18_to_sink_0186b260,2026-12-24,independent AI review session,approved,"batch 45: byte-exact; verify 0 failures, all mutants killed (source edaa6b43ffb6d928); readable"
+0x01888ba0,leaf_writes_dword_through_0x20_with_text_at_0x18_to_sink_01888ba0,2026-12-24,independent AI review session,approved,"batch 45: byte-exact; verify 0 failures, all mutants killed (source edaa6b43ffb6d928); readable"
+0x02ddde60,leaf_writes_dword_through_0x20_with_text_at_0x18_to_sink_02ddde60,2026-12-24,independent AI review session,approved,"batch 45: byte-exact; verify 0 failures, all mutants killed (source edaa6b43ffb6d928); readable"

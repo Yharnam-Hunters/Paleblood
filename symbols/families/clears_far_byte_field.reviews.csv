@@ -1,0 +1,11 @@
+address,name,date,reviewer,verdict,notes
+0x019580d0,leaf_clears_far_byte_field_019580d0,2026-12-22,independent AI review session,approved,"byte-exact; far flag clear; 30/30, all mutants killed"
+0x01964710,leaf_clears_far_byte_field_01964710,2026-12-22,independent AI review session,approved,"byte-exact; far flag clear; 30/30, all mutants killed"
+0x01b8e1d0,leaf_clears_far_byte_field_01b8e1d0,2026-12-22,independent AI review session,approved,"byte-exact; far flag clear; 30/30, all mutants killed"
+0x01c78a70,leaf_clears_far_byte_field_01c78a70,2026-12-22,independent AI review session,approved,"byte-exact; far flag clear; 30/30, all mutants killed"
+0x01c78a80,leaf_clears_far_byte_field_01c78a80,2026-12-22,independent AI review session,approved,"byte-exact; far flag clear; 30/30, all mutants killed"
+0x01e6ce00,leaf_clears_far_byte_field_01e6ce00,2026-12-22,independent AI review session,approved,"byte-exact; far flag clear; 30/30, all mutants killed"
+0x021bb8f0,leaf_clears_far_byte_field_021bb8f0,2026-12-22,independent AI review session,approved,"byte-exact; far flag clear; 30/30, all mutants killed"
+0x022d0aa0,leaf_clears_far_byte_field_022d0aa0,2026-12-22,independent AI review session,approved,"byte-exact; far flag clear; 30/30, all mutants killed"
+0x022de9f0,leaf_clears_far_byte_field_022de9f0,2026-12-22,independent AI review session,approved,"byte-exact; far flag clear; 30/30, all mutants killed"
+0x02a3e230,leaf_clears_far_byte_field_02a3e230,2026-12-22,independent AI review session,approved,"byte-exact; far flag clear; 30/30, all mutants killed"

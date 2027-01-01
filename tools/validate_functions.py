@@ -275,6 +275,20 @@ def check_matching_source(root: str, family: dict) -> list[str]:
     return []
 
 
+# Functions start on 16-byte boundaries, so an exported size counts fewer than this many bytes of
+# the padding after the code (family_scan.py).
+FUNCTION_ALIGNMENT = 16
+
+
+def counts_padding(member: dict, exported: str) -> bool:
+    """Whether a member's exported size is its size plus fewer than 16 bytes of padding, inside its
+    extent. family_scan.py check reads the executable and checks that those bytes are no-ops."""
+    if not (member['size'].isdigit() and member['extent'].isdigit() and exported.isdigit()):
+        return False
+    size, extent, total = int(member['size']), int(member['extent']), int(exported)
+    return size < total < size + FUNCTION_ALIGNMENT and total <= extent
+
+
 def check_families(root: str, export: list[dict], named: set[str], hooked: set[str], systems: list[str]) -> list[str]:
     """symbols/families.csv and its member and verification tables (tools/families.py)."""
     errs: list[str] = []
@@ -382,7 +396,9 @@ def check_families(root: str, export: list[dict], named: set[str], hooked: set[s
                             f'hook); a member must not be')
             if export and a not in size_of:
                 errs.append(f'{mw}: {a} is not a function in the Ghidra export')
-            elif export and m['size'] != size_of[a]:
+            elif export and m['size'] != size_of[a] and not counts_padding(m, size_of[a]):
+                # the export's size may also count the first no-ops of the padding (family_scan.py
+                # code_size; family_scan.py check, which reads the executable, checks they are no-ops)
                 errs.append(f"{mw}: size {m['size']} differs from the export ({size_of[a]})")
             if not m['size'].isdigit() or int(m['size']) != shape.size:
                 errs.append(f"{mw}: size {m['size']} is not the shape's {shape.size} bytes")

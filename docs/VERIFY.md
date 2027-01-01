@@ -223,6 +223,16 @@ bytes (a struct with the same unset field) writes the fill too and passes; one t
 value there (a zero-extended kind, say) fails, and its struct is corrected to leave the bytes
 unset, as the original's does. Nothing is excluded from the comparison and no case changes.
 
+A replacement cannot always copy such bytes: C++ gives an object it never set no value, and the
+compiler drops the copy (or stores whatever a register held). For those originals a case lists
+the bytes in `unset_stack_copies`, `[{"addr": "buf:NAME+off", "size": N}]`, each inside a
+declared buffer. The check stays on the original: its run must write the stack fill to every
+listed byte, which shows they are copies of stack it never wrote (an original byte other than the
+fill, or one left unwritten, fails the case). Only then are those bytes left out of the
+comparison, so the replacement may write them or not. Every other byte is compared as usual, and
+the two runs must declare the same ranges. The buffers' own contents should differ from the fill,
+so a slot the original never copies into cannot pass by accident.
+
 ### The time-stamp counter
 
 Game code reads the processor's time-stamp counter (`rdtsc`, `rdtscp`): the frame profiler

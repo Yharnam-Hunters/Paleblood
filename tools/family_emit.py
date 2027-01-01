@@ -627,6 +627,8 @@ CONSTANT_FIELD_FAMILIES = {
     'clears_dword_field': ('dword', '0', 'mov dword [rdi+K], 0; ret', '0'),
     'stores_one_in_dword_field': ('dword', '1', 'mov dword [rdi+K], 1; ret', '1'),
     'stores_all_bits_in_dword_field': ('dword', 'UINT32_MAX', 'mov dword [rdi+K], -1; ret', 'all bits set (-1, often "none")'),
+    'stores_one_in_far_byte_field': ('byte', '1', 'mov byte [rdi+K], 1; ret', '1 (K: 0x80 or more)'),
+    'clears_far_byte_field': ('byte', '0', 'mov byte [rdi+K], 0; ret', '0 (K: 0x80 or more)'),
 }
 CONSTANT_FIRST_FAMILIES = {
     'clears_first_qword': ('qword', '0', 'mov qword [rdi], 0; ret'),
@@ -682,6 +684,389 @@ for far, (near, instruction, what) in FAR_FIELD_FAMILIES.items():
     MATCHING_TEMPLATES[far] = {**MATCHING_TEMPLATES[near], 'header': (
         f'// {what[0].upper()}{what[1:]}, far: `{instruction}` with a 32-bit displacement K.\n'
         '// One function per offset K.\n')}
+
+# Forwarding thunks through the member at +8 whose slot K is 0x80 bytes or more into the virtual
+# table (a 32-bit displacement). The bodies are the near family's; only the header differs.
+FAR_MEMBER_SLOT_FAMILIES = {
+    'tail_calls_far_slot_of_member_at_8': ('tail_calls_member_at_8', '48 8b 7f 08 48 8b 07 48 8b 80 {d32} ff e0'),
+    'tail_jumps_through_far_slot_of_member_at_8': ('tail_jumps_through_member_at_8', '48 8b 7f 08 48 8b 07 ff a0 {d32}'),
+}
+for far, (near, shape) in FAR_MEMBER_SLOT_FAMILIES.items():
+    TEMPLATES[far] = {**TEMPLATES[near], 'header': (
+        f'// Forwarding thunks: every member of the {far} family (symbols/families.csv) is\n'
+        f'// `{shape}`: it tail-calls slot K (0x80 bytes or more into the virtual table, a 32-bit\n'
+        '// displacement) of the object the pointer at +8 points at, with the other arguments it got.\n'
+        '// The body is the near family\'s; one replacement per value of K.\n')}
+    MATCHING_TEMPLATES[far] = {**MATCHING_TEMPLATES[near], 'header': (
+        MATCHING_TEMPLATES[near]['header'].replace(near, far, 1))}
+MATCHING_TEMPLATES['tail_calls_far_slot_of_member_at_8'] = {
+    'header': ('// Forwarding thunks: tail_calls_far_slot_of_member_at_8, `48 8b 7f 08 48 8b 07 48 8b 80 {d32} ff e0`:\n'
+               '// slot K (0x80 or more) of the virtual table of the object the pointer at +8 points at.\n'),
+    'shared': (STDINT + '\ntypedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\n'
+               'struct object_with_virtual_table {\n    const forwarded_function *virtual_table;\n};\n\n'
+               'struct owner {\n    uint8_t unknown_0x0[0x8];\n    struct object_with_virtual_table *member;\n};\n'),
+    'per_value': ('enum {{ slot_{name} = {value} }};\n'
+                  'uint64_t {symbol}(const struct owner *owner, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n'
+                  '{{\n    struct object_with_virtual_table *member = owner->member;\n'
+                  '    return member->virtual_table[slot_{name} / sizeof(forwarded_function)](member, second, third, fourth, fifth, sixth);\n}}\n'),
+}
+
+
+# Null-guarded forwarding thunks and the big-endian reads through the member at +8.
+TEMPLATES['null_checked_far_virtual_slot_call'] = {
+    'header': ('// Forwarding thunks: every member of the null_checked_far_virtual_slot_call family\n'
+               '// (symbols/families.csv) is `48 85 ff 74 0c 48 8b 07 48 8b 80 {d32} ff e0 c3`: when the object is\n'
+               '// not null it tail-calls slot K (a 32-bit offset) of its virtual table with the arguments it got;\n'
+               '// a null object returns at once (rax keeps the caller\'s). One replacement per value of K.\n'),
+    'shared': ('#include "virtual_call.h"\n\n'
+               'using ForwardedProcedure = void (*)(void *object, uint64_t second, uint64_t third, uint64_t fourth,\n'
+               '                                    uint64_t fifth, uint64_t sixth);\n'),
+    'per_value': ('constexpr std::size_t slot_{name} = {value};\n'
+                  'extern "C" void {symbol}(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n'
+                  '{{\n    if (object == nullptr)\n        return;\n'
+                  '    BB_TAIL_CALL return virtual_function<slot_{name}, ForwardedProcedure>(object)(object, second, third, fourth, fifth, sixth);\n}}\n'),
+}
+MATCHING_TEMPLATES['null_checked_far_virtual_slot_call'] = {
+    'header': '// Forwarding thunks: null_checked_far_virtual_slot_call, skipped for a null object.\n',
+    'shared': (STDINT + '\ntypedef void (*forwarded_procedure)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\n'
+               'struct object_with_virtual_table {\n    const forwarded_procedure *virtual_table;\n};\n'),
+    'per_value': ('enum {{ slot_{name} = {value} }};\n'
+                  'void {symbol}(struct object_with_virtual_table *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n'
+                  '{{\n    if (object)\n'
+                  '        object->virtual_table[slot_{name} / sizeof(forwarded_procedure)](object, second, third, fourth, fifth, sixth);\n}}\n'),
+}
+TEMPLATES['null_checked_jump_through_member_at_0x10'] = {
+    'header': ('// Forwarding thunks: every member of the null_checked_jump_through_member_at_0x10 family\n'
+               '// (symbols/families.csv) is `48 8b 7f 10 48 85 ff 74 06 48 8b 07 ff 60 {d8} 31 c0 c3`: when the\n'
+               '// pointer at +0x10 is set it tail-calls slot K of the object it points at (`jmp [rax+K]`), with the\n'
+               '// other arguments it got; otherwise it returns 0. One replacement per value of K.\n'),
+    'shared': '#include "virtual_call.h"\n\nconstexpr std::size_t member_offset = 0x10;\n',
+    'per_value': ('constexpr std::size_t slot_{name} = {value};\n'
+                  'extern "C" uint64_t {symbol}(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n'
+                  '{{\n    void *member = member_at<member_offset>(object);\n    if (member == nullptr)\n        return 0;\n'
+                  '    BB_TAIL_CALL return virtual_function<slot_{name}>(member)(member, second, third, fourth, fifth, sixth);\n}}\n'),
+}
+MATCHING_TEMPLATES['null_checked_jump_through_member_at_0x10'] = {
+    'header': ('// Forwarding thunks: null_checked_jump_through_member_at_0x10, 0 for a null member. The jump goes\n'
+               '// through the table entry itself, which this compiler only folds when the call passes nothing but\n'
+               '// the member, so the slot takes no other argument.\n'),
+    'shared': (STDINT + '\nstruct object;\ntypedef uint64_t (*method)(struct object *);\n\nstruct object {\n    const method *virtual_table;\n};\n\n'
+               'struct owner {\n    uint8_t unknown_0x0[0x10];\n    struct object *member;\n};\n'),
+    'per_value': ('enum {{ slot_{name} = {value} }};\nuint64_t {symbol}(const struct owner *owner)\n{{\n'
+                  '    struct object *member = owner->member;\n'
+                  '    return member ? member->virtual_table[slot_{name} / sizeof(method)](member) : 0;\n}}\n'),
+}
+TEMPLATES['reads_big_endian_dword_through_member_at_8'] = {
+    'header': ('// Big-endian reads: every member of the reads_big_endian_dword_through_member_at_8 family\n'
+               '// (symbols/families.csv) is `48 8b 47 08 48 85 c0 74 06 0f 38 f0 40 {d8} c3 31 c0 c3`: the 32-bit\n'
+               '// field K bytes into the record the pointer at +8 points at, stored big-endian and returned in host\n'
+               '// order (`movbe`), or 0 when the pointer is null. One replacement per offset K.\n'),
+    'shared': '#include "object_field.h"\n#include "virtual_call.h"\n\nconstexpr std::size_t record_offset = 8;\n',
+    'per_value': ('constexpr std::size_t offset_{name} = {value};\n'
+                  'using RecordWithFieldAt_{name} = ObjectWithFieldAt<offset_{name}, uint32_t>;\n'
+                  'static_assert(field_is_at_offset<offset_{name}, uint32_t>);\n'
+                  'extern "C" uint32_t {symbol}(const void *object)\n{{\n'
+                  '    const auto *record = static_cast<const RecordWithFieldAt_{name} *>(member_at<record_offset>(object));\n'
+                  '    return record == nullptr ? 0 : __builtin_bswap32(record->field);\n}}\n'),
+}
+MATCHING_TEMPLATES['reads_big_endian_dword_through_member_at_8'] = {
+    'header': '// Big-endian reads through the record at +8, 0 for a null record. One function per offset K.\n',
+    'shared': STDINT,
+    'per_value': ('enum {{ offset_{name} = {value} }};\n'
+                  'struct record_with_big_endian_dword_at_{name} {{\n    uint8_t unknown_before_field[offset_{name}];\n'
+                  '    uint32_t big_endian_value;\n}} __attribute__((packed));\n'
+                  'struct owner_of_record_{name} {{\n    uint8_t unknown_0x0[0x8];\n'
+                  '    const struct record_with_big_endian_dword_at_{name} *record;\n}};\n'
+                  'uint32_t {symbol}(const struct owner_of_record_{name} *owner)\n{{\n'
+                  '    return owner->record ? __builtin_bswap32(owner->record->big_endian_value) : 0;\n}}\n'),
+}
+
+
+# Batch 28: holder chains, small record initializers, array element addresses, counters, vector
+# copies and thunks that change one argument.
+TEMPLATES['null_checked_call_through_holder_at_0x40'] = {
+    'header': ('// Forwarding thunks: every member of the null_checked_call_through_holder_at_0x40 family\n'
+               '// (symbols/families.csv) reads the holder at +0x40 and the object it holds (its first field),\n'
+               '// returns 0 when either is null, and otherwise tail-calls slot K of that object\'s virtual table\n'
+               '// with the other arguments it got. One replacement per value of K.\n'),
+    'shared': ('#include "virtual_call.h"\n\nconstexpr std::size_t holder_offset = 0x40;\n'
+               'constexpr std::size_t held_object_offset = 0;\n'),
+    'per_value': ('constexpr std::size_t slot_{name} = {value};\n'
+                  'extern "C" uint64_t {symbol}(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n'
+                  '{{\n    void *holder = member_at<holder_offset>(object);\n    if (holder == nullptr)\n        return 0;\n'
+                  '    void *held = member_at<held_object_offset>(holder);\n    if (held == nullptr)\n        return 0;\n'
+                  '    BB_TAIL_CALL return virtual_function<slot_{name}>(held)(held, second, third, fourth, fifth, sixth);\n}}\n'),
+}
+MATCHING_TEMPLATES['null_checked_call_through_holder_at_0x40'] = {
+    'header': '// Forwarding thunks through the object held at +0x40, 0 when the holder or the object is null.\n',
+    'shared': (STDINT + '\ntypedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\n'
+               'struct object_with_virtual_table {\n    const forwarded_function *virtual_table;\n};\n\n'
+               'struct holder {\n    struct object_with_virtual_table *held;\n};\n\n'
+               'struct owner {\n    uint8_t unknown_0x0[0x40];\n    struct holder *holder;\n};\n'),
+    'per_value': ('enum {{ slot_{name} = {value} }};\n'
+                  'uint64_t {symbol}(const struct owner *owner, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n'
+                  '{{\n    struct holder *holder = owner->holder;\n    if (!holder)\n        return 0;\n'
+                  '    struct object_with_virtual_table *held = holder->held;\n    if (!held)\n        return 0;\n'
+                  '    return held->virtual_table[slot_{name} / sizeof(forwarded_function)](held, second, third, fourth, fifth, sixth);\n}}\n'),
+}
+
+MATCHING_TEMPLATES['resets_pointer_count_and_index'] = {
+    'header': '// Reset a record to a null pointer, a zero count and no index (all bits set).\n',
+    'shared': STDINT + '\nstruct pointer_count_index {\n    void *pointer;\n    uint32_t count;\n    uint32_t index;\n};\n',
+    'single': ('void {symbol}(struct pointer_count_index *record)\n{{\n'
+               '    record->pointer = 0;\n    record->count = 0;\n    record->index = UINT32_MAX;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['clears_three_qwords'] = {
+    'header': '// Clear the first three 64-bit fields, last first.\n',
+    'shared': STDINT + '\nstruct three_qwords {\n    uint64_t first;\n    uint64_t second;\n    uint64_t third;\n};\n',
+    'single': ('void {symbol}(struct three_qwords *object)\n{{\n'
+               '    object->third = 0;\n    object->second = 0;\n    object->first = 0;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['copies_two_vectors_from_pointer_at_0x10'] = {
+    'header': '// Copy the two vectors the pointer at +0x10 points at into the result, one vector at a time.\n',
+    'shared': (STDINT + '\n#define VECTOR4_BYTES 16\ntypedef float vector4 __attribute__((vector_size(VECTOR4_BYTES)));\n\n'
+               'struct vector_pair {\n    vector4 first;\n    vector4 second;\n};\n\n'
+               'struct owner_of_vector_pair {\n    uint8_t unknown_0x0[0x10];\n    const struct vector_pair *pair;\n};\n'),
+    'single': ('struct vector_pair *{symbol}(struct vector_pair *result, const struct owner_of_vector_pair *owner)\n{{\n'
+               '    const struct vector_pair *pair = owner->pair;\n    result->first = pair->first;\n'
+               '    result->second = pair->second;\n    return result;\n}}\n'),
+}
+
+TEMPLATES['element_address_in_array_at_first_field'] = {
+    'header': ('// Every member of element_address_in_array_at_first_field (symbols/families.csv) is\n'
+               '// `movsxd rax, esi; shl rax, K; add rax, [rdi]; ret`: the address of element `index` (signed\n'
+               '// 32-bit) of the array the first field points at, elements of 2^K bytes. One replacement per K.\n'),
+    'shared': '#include <cstddef>\n#include <cstdint>\n\nstruct ArrayAtFirstField {\n    uint8_t *elements;\n};\n',
+    'per_value': ('constexpr std::ptrdiff_t element_size_{name} = std::ptrdiff_t{{1}} << {value};\n'
+                  'extern "C" uint8_t *{symbol}(const ArrayAtFirstField *array, int32_t index)\n{{\n'
+                  '    return array->elements + index * element_size_{name};\n}}\n'),
+}
+MATCHING_TEMPLATES['element_address_in_array_at_first_field'] = {
+    'header': '// Address of a signed-indexed element of 2^K bytes in the array the first field points at.\n',
+    'shared': STDINT,
+    'per_value': ('enum {{ element_shift_{name} = {value} }};\n'
+                  'struct element_{name} {{\n    uint8_t bytes[1 << element_shift_{name}];\n}};\n'
+                  'struct array_of_element_{name} {{\n    struct element_{name} *elements;\n}};\n'
+                  'struct element_{name} *{symbol}(const struct array_of_element_{name} *array, int32_t index)\n{{\n'
+                  '    return &array->elements[index];\n}}\n'),
+}
+
+for family, width_word in (('counts_up_dword_field', 'an 8-bit'), ('counts_up_far_dword_field', 'a 32-bit')):
+    TEMPLATES[family] = {
+        'header': (f'// Counters: every member of the {family} family (symbols/families.csv) is\n'
+                   f'// `inc dword [rdi+K]; ret` with {width_word} displacement K: the 32-bit field K bytes\n'
+                   '// into the object counts up by one (wrapping). rax is left as it was. One replacement per K.\n'),
+        'shared': '#include "object_field.h"\n',
+        'per_value': ('constexpr std::size_t offset_{name} = {value};\n'
+                      'static_assert(field_is_at_offset<offset_{name}, uint32_t>);\n'
+                      'extern "C" void {symbol}(ObjectWithFieldAt<offset_{name}, uint32_t> *object)\n'
+                      '{{\n    object->field++;\n}}\n'),
+    }
+    MATCHING_TEMPLATES[family] = {
+        'header': f'// Counters: `inc dword [rdi+K]; ret` ({width_word[width_word.index(" ") + 1:]} K). One function per offset K.\n',
+        'shared': STDINT,
+        'per_value': (field_struct('dword')
+                      + 'void {symbol}(struct object_with_dword_at_{name} *object)\n{{\n    object->field++;\n}}\n'),
+    }
+
+TEMPLATES['copies_dword_field_into_result'] = {
+    'header': ('// Every member of copies_dword_field_into_result (symbols/families.csv) is\n'
+               '// `mov eax, [rsi+K]; mov [rdi], eax; mov rax, rdi; ret`: a 32-bit value returned through the\n'
+               '// result pointer (a class the ABI returns in memory), copied from the field K bytes into the\n'
+               '// second argument. One replacement per offset K.\n'),
+    'shared': '#include "object_field.h"\n',
+    'per_value': ('constexpr std::size_t offset_{name} = {value};\n'
+                  'static_assert(field_is_at_offset<offset_{name}, uint32_t>);\n'
+                  'extern "C" uint32_t *{symbol}(uint32_t *result, const ObjectWithFieldAt<offset_{name}, uint32_t> *object)\n'
+                  '{{\n    *result = object->field;\n    return result;\n}}\n'),
+}
+MATCHING_TEMPLATES['copies_dword_field_into_result'] = {
+    'header': '// Copy the 32-bit field at K of the second argument into the result and return the result.\n',
+    'shared': STDINT,
+    'per_value': (field_struct('dword')
+                  + 'uint32_t *{symbol}(uint32_t *result, const struct object_with_dword_at_{name} *object)\n'
+                    '{{\n    *result = object->field;\n    return result;\n}}\n'),
+}
+
+TEMPLATES['null_checked_dword_through_member_at_8'] = {
+    'header': ('// Every member of null_checked_dword_through_member_at_8 (symbols/families.csv) returns the\n'
+               '// 32-bit field K bytes into the record the pointer at +8 points at, or 0 when that pointer is\n'
+               '// null. One replacement per offset K.\n'),
+    'shared': '#include "object_field.h"\n#include "virtual_call.h"\n\nconstexpr std::size_t record_offset = 8;\n',
+    'per_value': ('constexpr std::size_t offset_{name} = {value};\n'
+                  'using RecordWithFieldAt_{name} = ObjectWithFieldAt<offset_{name}, uint32_t>;\n'
+                  'static_assert(field_is_at_offset<offset_{name}, uint32_t>);\n'
+                  'extern "C" uint32_t {symbol}(const void *object)\n{{\n'
+                  '    const auto *record = static_cast<const RecordWithFieldAt_{name} *>(member_at<record_offset>(object));\n'
+                  '    return record == nullptr ? 0 : record->field;\n}}\n'),
+}
+MATCHING_TEMPLATES['null_checked_dword_through_member_at_8'] = {
+    'header': '// The 32-bit field at K of the record at +8, 0 for a null record. One function per offset K.\n',
+    'shared': STDINT,
+    'per_value': ('enum {{ offset_{name} = {value} }};\n'
+                  'struct record_with_dword_at_{name} {{\n    uint8_t unknown_before_field[offset_{name}];\n'
+                  '    uint32_t value;\n}} __attribute__((packed));\n'
+                  'struct owner_of_record_{name} {{\n    uint8_t unknown_0x0[0x8];\n'
+                  '    const struct record_with_dword_at_{name} *record;\n}};\n'
+                  'uint32_t {symbol}(const struct owner_of_record_{name} *owner)\n{{\n'
+                  '    return owner->record ? owner->record->value : 0;\n}}\n'),
+}
+
+for family, width_word in (('writes_vector_field', 'an 8-bit'), ('writes_far_vector_field', 'a 32-bit')):
+    TEMPLATES[family] = {
+        'header': (f'// Vector setters: every member of the {family} family (symbols/families.csv) is\n'
+                   f'// `vmovaps xmm0, [rsi]; vmovaps [rdi+K], xmm0; ret` with {width_word} displacement K: the\n'
+                   '// 16-byte aligned vector K bytes into the object gets the one the second argument points at.\n'
+                   '// rax is left as it was. One replacement per offset K.\n'),
+        'shared': ('#include <cstddef>\n#include <cstdint>\n\nstruct alignas(16) Vector4 {\n    float lanes[4];\n};\n\n'
+                   'template <std::size_t Offset>\nstruct ObjectWithVectorAt {\n'
+                   '    static_assert(Offset % alignof(Vector4) == 0, "the vector field is 16-byte aligned");\n'
+                   '    uint8_t unknown_before_field[Offset];\n    Vector4 field;\n};\n'),
+        'per_value': ('constexpr std::size_t offset_{name} = {value};\n'
+                      'static_assert(offsetof(ObjectWithVectorAt<offset_{name}>, field) == offset_{name});\n'
+                      'extern "C" void {symbol}(ObjectWithVectorAt<offset_{name}> *object, const Vector4 *value)\n'
+                      '{{\n    object->field = *value;\n}}\n'),
+    }
+    MATCHING_TEMPLATES[family] = {
+        'header': f'// Vector setters: `vmovaps [rdi+K], xmm0` from [rsi] ({width_word[width_word.index(" ") + 1:]} K). One function per offset K.\n',
+        'shared': STDINT + '\n#define VECTOR4_BYTES 16\ntypedef float vector4 __attribute__((vector_size(VECTOR4_BYTES)));\n',
+        'per_value': ('enum {{ offset_{name} = {value} }};\n'
+                      'struct object_with_vector_at_{name} {{\n    uint8_t unknown_before_field[offset_{name}];\n'
+                      '    vector4 field;\n}};\n'
+                      'void {symbol}(struct object_with_vector_at_{name} *object, const vector4 *value)\n'
+                      '{{\n    object->field = *value;\n}}\n'),
+    }
+
+TEMPLATES['passes_zero_to_member_at_8_slot'] = {
+    'header': ('// Forwarding thunks: every member of the passes_zero_to_member_at_8_slot family\n'
+               '// (symbols/families.csv) is `48 8b 7f 08 48 8b 07 48 8b 40 {d8} 31 f6 ff e0`: it tail-calls slot\n'
+               '// K of the object the pointer at +8 points at with 0 as the second argument and the other\n'
+               '// arguments it got. One replacement per value of K.\n'),
+    'shared': '#include "virtual_call.h"\n\nconstexpr std::size_t member_offset = 8;\n',
+    'per_value': ('constexpr std::size_t slot_{name} = {value};\n'
+                  'extern "C" uint64_t {symbol}(void *object, uint64_t, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n'
+                  '{{\n    void *member = member_at<member_offset>(object);\n'
+                  '    BB_TAIL_CALL return virtual_function<slot_{name}>(member)(member, 0, third, fourth, fifth, sixth);\n}}\n'),
+}
+MATCHING_TEMPLATES['passes_zero_to_member_at_8_slot'] = {
+    'header': '// Forwarding thunks: slot K of the member at +8, its second argument 0.\n',
+    'shared': (STDINT + '\nstruct object;\ntypedef uint64_t (*method)(struct object *, uint64_t);\n\n'
+               'struct object {\n    const method *virtual_table;\n};\n\n'
+               'struct owner {\n    uint8_t unknown_0x0[0x8];\n    struct object *member;\n};\n'),
+    'per_value': ('enum {{ slot_{name} = {value} }};\nuint64_t {symbol}(const struct owner *owner)\n{{\n'
+                  '    return owner->member->virtual_table[slot_{name} / sizeof(method)](owner->member, 0);\n}}\n'),
+}
+
+TEMPLATES['passes_bool_to_virtual_slot'] = {
+    'header': ('// Forwarding thunks: every member of the passes_bool_to_virtual_slot family (symbols/families.csv)\n'
+               '// is `48 8b 07 48 8b 40 {d8} 0f b6 d2 ff e0`: it tail-calls slot K of its object\'s virtual table\n'
+               '// with the low byte of its third argument (a bool) zero-extended and the other arguments it got.\n'
+               '// One replacement per value of K.\n'),
+    'shared': '#include "virtual_call.h"\n',
+    'per_value': ('constexpr std::size_t slot_{name} = {value};\n'
+                  'extern "C" uint64_t {symbol}(void *object, uint64_t second, uint64_t third, uint64_t fourth, uint64_t fifth, uint64_t sixth)\n'
+                  '{{\n    const uint64_t flag = static_cast<uint8_t>(third);\n'
+                  '    BB_TAIL_CALL return virtual_function<slot_{name}>(object)(object, second, flag, fourth, fifth, sixth);\n}}\n'),
+}
+MATCHING_TEMPLATES['passes_bool_to_virtual_slot'] = {
+    'header': '// Forwarding thunks: slot K of the object\'s own table with a bool third argument.\n',
+    'shared': (STDINT + '\nstruct object;\ntypedef uint64_t (*method)(struct object *, uint64_t, _Bool);\n\n'
+               'struct object {\n    const method *virtual_table;\n};\n'),
+    'per_value': ('enum {{ slot_{name} = {value} }};\nuint64_t {symbol}(struct object *object, uint64_t second, _Bool flag)\n{{\n'
+                  '    return object->virtual_table[slot_{name} / sizeof(method)](object, second, flag);\n}}\n'),
+}
+
+
+# Batch 29: stream readers and the level request.
+
+MATCHING_TEMPLATES['reads_byte_from_stream_source'] = {
+    'header': '// Stream read of 1 byte(s): slot 0x58 of the source at +0x10 into the value, position +1.\n',
+    'shared': (STDINT + '\nstruct source;\ntypedef uint8_t (*read_method)(struct source *source);\n\n'
+               'struct source {\n    const read_method *virtual_table;\n};\n\n'
+               'struct stream_reader {\n    uint8_t unknown_0x0[0x10];\n    struct source *source;\n    uint32_t position;\n'
+               '    uint8_t unknown_0x1c[0x3c];\n    _Bool failed;\n};\n\nenum { read_slot = 0x58 };\n'),
+    'single': ('_Bool {symbol}(struct stream_reader *reader, uint8_t *value)\n{{\n'
+               '    reader->failed = 0;\n'
+               '    *value = reader->source->virtual_table[read_slot / sizeof(read_method)](reader->source);\n'
+               '    reader->position += sizeof *value;\n    return 1;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['reads_word_from_stream_source'] = {
+    'header': '// Stream read of 2 byte(s): slot 0x60 of the source at +0x10 into the value, position +2.\n',
+    'shared': (STDINT + '\nstruct source;\ntypedef uint16_t (*read_method)(struct source *source);\n\n'
+               'struct source {\n    const read_method *virtual_table;\n};\n\n'
+               'struct stream_reader {\n    uint8_t unknown_0x0[0x10];\n    struct source *source;\n    uint32_t position;\n'
+               '    uint8_t unknown_0x1c[0x3c];\n    _Bool failed;\n};\n\nenum { read_slot = 0x60 };\n'),
+    'single': ('_Bool {symbol}(struct stream_reader *reader, uint16_t *value)\n{{\n'
+               '    reader->failed = 0;\n'
+               '    *value = reader->source->virtual_table[read_slot / sizeof(read_method)](reader->source);\n'
+               '    reader->position += sizeof *value;\n    return 1;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['reads_dword_from_stream_source'] = {
+    'header': '// Stream read of 4 byte(s): slot 0x68 of the source at +0x10 into the value, position +4.\n',
+    'shared': (STDINT + '\nstruct source;\ntypedef uint32_t (*read_method)(struct source *source);\n\n'
+               'struct source {\n    const read_method *virtual_table;\n};\n\n'
+               'struct stream_reader {\n    uint8_t unknown_0x0[0x10];\n    struct source *source;\n    uint32_t position;\n'
+               '    uint8_t unknown_0x1c[0x3c];\n    _Bool failed;\n};\n\nenum { read_slot = 0x68 };\n'),
+    'single': ('_Bool {symbol}(struct stream_reader *reader, uint32_t *value)\n{{\n'
+               '    reader->failed = 0;\n'
+               '    *value = reader->source->virtual_table[read_slot / sizeof(read_method)](reader->source);\n'
+               '    reader->position += sizeof *value;\n    return 1;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['reads_qword_from_stream_source'] = {
+    'header': '// Stream read of 8 byte(s): slot 0x70 of the source at +0x10 into the value, position +8.\n',
+    'shared': (STDINT + '\nstruct source;\ntypedef uint64_t (*read_method)(struct source *source);\n\n'
+               'struct source {\n    const read_method *virtual_table;\n};\n\n'
+               'struct stream_reader {\n    uint8_t unknown_0x0[0x10];\n    struct source *source;\n    uint32_t position;\n'
+               '    uint8_t unknown_0x1c[0x3c];\n    _Bool failed;\n};\n\nenum { read_slot = 0x70 };\n'),
+    'single': ('_Bool {symbol}(struct stream_reader *reader, uint64_t *value)\n{{\n'
+               '    reader->failed = 0;\n'
+               '    *value = reader->source->virtual_table[read_slot / sizeof(read_method)](reader->source);\n'
+               '    reader->position += sizeof *value;\n    return 1;\n}}\n'),
+}
+
+TEMPLATES['requests_level_at_most_k_on_flagged_event'] = {
+    'header': ('// Level requests: every member of the requests_level_at_most_k_on_flagged_event family\n'
+               '// (symbols/families.csv) acts only when its owner is enabled (+0x68), the third argument is 0 and\n'
+               '// the event (second argument) has flag 0x10 at +0x3d: then a level at +0xc4 of at most K\n'
+               '// (unsigned) is requested, which sets the flag at +0xc0 and stores the level again (an inline\n'
+               '// setter; the original keeps the store). One replacement per K.\n'),
+    'shared': ('#include <cstddef>\n#include <cstdint>\n\nnamespace {\n\n'
+               'struct Event {\n    uint8_t unknown_0x0[0x3d];\n    uint8_t flags;\n};\n\n'
+               'constexpr uint8_t requesting_event = 0x10;\n\n'
+               'struct LevelOwner {\n    uint8_t unknown_0x0[0x68];\n    bool enabled;\n    uint8_t unknown_0x69[0x57];\n'
+               '    bool requested;\n    uint8_t unknown_0xc1[0x3];\n    uint32_t level;\n};\n'
+               'static_assert(offsetof(LevelOwner, requested) == 0xc0);\nstatic_assert(offsetof(LevelOwner, level) == 0xc4);\n\n'
+               'void request_level(LevelOwner *owner, uint32_t level)\n{\n'
+               '    owner->requested = true;\n    owner->level = level;\n}\n\n} // namespace\n'),
+    'per_value': ('constexpr uint32_t highest_level_{name} = {value};\n'
+                  'extern "C" void {symbol}(LevelOwner *owner, const Event *event, int32_t handled)\n{{\n'
+                  '    if (!owner->enabled || handled != 0 || (event->flags & requesting_event) == 0)\n        return;\n'
+                  '    const uint32_t level = owner->level;\n'
+                  '    if (level <= highest_level_{name})\n        request_level(owner, level);\n}}\n'),
+}
+MATCHING_TEMPLATES['requests_level_at_most_k_on_flagged_event'] = {
+    'header': ('// Level requests: when enabled, the third argument is 0 and the event has flag 0x10, a level of at most\n'
+               '// K is requested (the flag at +0xc0 set and the level stored again, as an inline setter does).\n'),
+    'shared': (STDINT + '\nstruct event {\n    uint8_t unknown_0x0[0x3d];\n    uint8_t flags;\n};\n\nenum { requesting_event = 0x10 };\n\n'
+               'struct level_owner {\n    uint8_t unknown_0x0[0x68];\n    _Bool enabled;\n    uint8_t unknown_0x69[0x57];\n'
+               '    _Bool requested;\n    uint8_t unknown_0xc1[0x3];\n    uint32_t level;\n};\n\n'
+               'static inline void request_level(struct level_owner *owner, uint32_t level)\n{\n'
+               '    owner->requested = 1;\n    owner->level = level;\n}\n'),
+    'per_value': ('enum {{ highest_level_{name} = {value} }};\n'
+                  'void {symbol}(struct level_owner *owner, const struct event *event, int32_t handled)\n{{\n'
+                  '    if (owner->enabled && !handled && (event->flags & requesting_event)) {{\n'
+                  '        uint32_t level = owner->level;\n'
+                  '        if (level <= highest_level_{name})\n            request_level(owner, level);\n    }}\n}}\n'),
+}
+
+
+
+
 
 def matching_suffix(family: str) -> str:
     """A matching source is C unless its template says 'suffix': '.cpp' (C++11, for a family whose
@@ -1189,6 +1574,12 @@ TYPED_FIELD_FAMILIES = {
     'reads_far_bool_field': ('bool', 'bool', 'reader', 'mov al, [rdi+K]; ret',
                              'Getters of a bool field 0x80 bytes or more into the object (a 32-bit displacement K;\n'
                              '// only al is written)'),
+    'reads_far_float_field': ('float', 'float', 'reader', 'vmovss xmm0, [rdi+K]; ret',
+                              'Getters of a float field 0x80 bytes or more into the object (a 32-bit displacement K;\n'
+                              '// the load clears the upper bits of xmm0)'),
+    'writes_far_float_field': ('float', 'float', 'writer', 'vmovss [rdi+K], xmm0; ret',
+                               'Setters of a float field from xmm0, 0x80 bytes or more into the object (a 32-bit\n'
+                               '// displacement K)'),
 }
 TYPED_BODIES = {
     'reader': ('{type}', 'const ', '', 'return object->field;'),
@@ -1364,7 +1755,9 @@ FILL_SLOTS_FAMILIES = (
         ('fills_5_slots_with_05ac5cac', 'block_address_six', 5),
         ('fills_1_slot_with_05acd45c', 'block_address_a', 1),
         ('fills_2_slots_with_05acd45c', 'block_address_a', 2),
-        ('fills_1_slot_with_05acd1bc', 'block_address_b', 1))
+        ('fills_1_slot_with_05acd1bc', 'block_address_b', 1),
+        ('fills_1_slot_with_05acd14c', 'slot_bytes_05acd14c', 1),
+        ('fills_2_slots_with_05acd29b', 'slot_bytes_05acd29b', 2))
 MATCHING_TEMPLATES.update((family, fill_slots_template(name, filled)) for family, name, filled in FILL_SLOTS_FAMILIES)
 
 
@@ -1392,7 +1785,8 @@ MATCHING_TEMPLATES.update((family, fill_distinct_slots_template(first, second)) 
     ('fills_2_slots_05ac74a9_05ac5cac', 'slot_bytes_05ac74a9', 'block_address_six'),
     ('fills_2_slots_05ac74a7_05ac5cac', 'slot_bytes_05ac74a7', 'block_address_six'),
     ('fills_2_slots_05ac74a5_05ac74a3', 'slot_bytes_05ac74a5', 'block_address_one'),
-    ('fills_2_slots_05ac74a4_05ac74a3', 'slot_bytes_05ac74a4', 'block_address_one')))
+    ('fills_2_slots_05ac74a4_05ac74a3', 'slot_bytes_05ac74a4', 'block_address_one'),
+    ('fills_2_slots_05acd45c_05ac5e6b', 'block_address_a', 'slot_bytes_05ac5e6b')))
 
 
 def release_member_template(offset: int) -> dict:
@@ -1414,6 +1808,12 @@ MATCHING_TEMPLATES['throws_vector_too_long'] = {
     'shared': ('__attribute__((noreturn)) void throw_length_error(const char *message);\n'
                'extern const char vector_too_long_message[];\n'),
     'single': 'void {symbol}(void)\n{{\n    throw_length_error(vector_too_long_message);\n}}\n',
+}
+MATCHING_TEMPLATES['throws_vector_too_long_with_message_0x04cd1125'] = {
+    'header': '// Vector length errors: the C++ library\'s length error 0x02fbf1b8 with the second copy of "vector<T> too long" (0x04cd1125).\n',
+    'shared': ('__attribute__((noreturn)) void throw_length_error(const char *message);\n'
+               'extern const char vector_too_long_message_copy[];\n'),
+    'single': 'void {symbol}(void)\n{{\n    throw_length_error(vector_too_long_message_copy);\n}}\n',
 }
 MATCHING_TEMPLATES['reports_fatal_error_line_0xad'] = {
     'header': '// The fatal error report 0x024b55b0 with no file, the line 0xad and the message 0x04b38390.\n',
@@ -1470,6 +1870,33 @@ def resolve_then_call_slot_template(slot: int) -> dict:
 
 MATCHING_TEMPLATES.update((f'resolves_kind_and_index_then_calls_slot_{hex(slot)}', resolve_then_call_slot_template(slot))
                           for slot in (0x38, 0x58, 0x60, 0x68))
+
+
+def resolve_then_pass_arguments_template(slot: int, parameters: str, arguments: str) -> dict:
+    """As resolve_then_call_slot_template, the slot also taking the caller's PARAMETERS (a C parameter
+    list) as ARGUMENTS."""
+    return {
+        'header': (f'// Resolve by kind and index (0x02c4f560), then the resolved object\'s slot +{hex(slot)} with the\n'
+                   '// context and the caller\'s arguments.\n'),
+        'shared': (STDINT + '\nstruct resolved;\n'
+                   f'typedef uint64_t (*resolved_slot)(struct resolved *resolved, void *context, {parameters});\n'
+                   'struct resolved {\n    const resolved_slot *virtual_table;\n};\n\n'
+                   'struct kind_and_index {\n    char unknown_0x0[8];\n    uint16_t kind;\n    int16_t index;\n};\n\n'
+                   'struct resolved *resolve(void *context, uint16_t kind, int16_t index);\n'
+                   f'\nenum {{ called_slot = {hex(slot)} }};\n'),
+        'single': ('uint64_t {symbol}(const struct kind_and_index *reference, void *context, ' + parameters + ')\n{{\n'
+                   '    struct resolved *resolved = resolve(context, reference->kind, reference->index);\n'
+                   '    return resolved->virtual_table[called_slot / sizeof(resolved_slot)](resolved, context, '
+                   + arguments + ');\n}}\n'),
+    }
+
+
+MATCHING_TEMPLATES['resolves_kind_and_index_then_calls_slot_0x60_with_pointer'] = resolve_then_pass_arguments_template(
+    0x60, 'void *argument', 'argument')
+MATCHING_TEMPLATES['resolves_kind_and_index_then_calls_slot_0x60_with_dword'] = resolve_then_pass_arguments_template(
+    0x60, 'uint32_t argument', 'argument')
+MATCHING_TEMPLATES['resolves_kind_and_index_then_calls_slot_0x68_with_dword_and_pointer'] = (
+    resolve_then_pass_arguments_template(0x68, 'uint32_t argument, void *pointer', 'argument, pointer'))
 
 # Objects freed to the heap that owns their block (heap_owning): the destructor slot, then the
 # heap's free slot +0x70 (game/engine/small_relative_families.cpp, release_and_free_thunks.cpp).
@@ -1997,6 +2424,99 @@ MATCHING_TEMPLATES['reallocates_array_of_24_byte_handle_records'] = {
     'single': 'void {symbol}(struct record_array *array, uint64_t capacity)\n{{\n    struct handle_record *buffer = array->allocator->vtable->allocate(array->allocator, capacity * sizeof(struct handle_record), element_alignment);\n    if (!buffer)\n        report_failed_allocation();\n    copy_records(array->begin, array->end, buffer);\n    uint64_t count = array->end - array->begin;\n    if (array->begin) {{\n        destroy_records(array->begin, array->end);\n        array->allocator->vtable->free(array->allocator, array->begin);\n    }}\n    array->capacity_end = buffer + capacity;\n    array->end = buffer + count;\n    array->begin = buffer;\n}}\n',
 }
 
+# Array reserve of counted references (game/engine/counted_reference_array_family.cpp): each reference is
+# copied with a reference taken; the old ones are dropped (the last deletes its object through the heap that
+# owns it) and cleared.
+MATCHING_TEMPLATES['reallocates_array_of_counted_references'] = {
+    'header': ('// Array reserve of counted references: copy each reference into the new block (each placement checks\n'
+               '// its address) taking a reference, drop and clear the old ones, free the old block and set begin,\n'
+               '// end and the capacity end.\n'),
+    'symbol_names': TRANSACTION_NAMES,
+    'shared': (STDINT + ARRAY_ALLOCATOR_SHARED + TRANSACTION_SHARED + '\n' + OWNING_HEAP_SHARED +
+               '\nstruct counted {\n    const object_slot *virtual_table;\n    int32_t references;\n};\n\n'
+               'struct reference {\n    struct counted *object;\n};\n\nenum { element_alignment = 8 };\n\n'
+               'struct reference_array {\n    uint64_t unknown_0x0;\n    struct reference *begin;\n    struct reference *end;\n'
+               '    struct reference *capacity_end;\n    struct allocator *allocator;\n};\n\n'
+               'static void copy_references(const struct reference *from, const struct reference *last, struct reference *to)\n{\n'
+               '    for (; from != last; ++to, ++from)\n        if (to) {\n            struct counted *object = from->object;\n'
+               '            to->object = object;\n            if (object)\n                ++object->references;\n        }\n}\n\n'
+               'static void drop_reference(struct reference *reference)\n{\n    struct counted *object = reference->object;\n'
+               '    if (!object)\n        return;\n    if (--object->references == 0) {\n'
+               '        struct heap *heap = heap_owning(object);\n        object->virtual_table[0]((struct object *)object);\n'
+               '        heap->virtual_table[free_slot / sizeof(heap_slot)](heap, object);\n    }\n    reference->object = 0;\n}\n\n'
+               'static void drop_references(struct reference *from, struct reference *last)\n{\n'
+               '    for (; from != last; ++from)\n        drop_reference(from);\n}\n\n'),
+    'single': ('void {symbol}(struct reference_array *array, uint64_t capacity)\n{{\n'
+               '    struct reference *buffer = array->allocator->vtable->allocate(array->allocator, capacity * sizeof(struct reference), element_alignment);\n'
+               '    if (!buffer)\n        report_failed_allocation();\n    copy_references(array->begin, array->end, buffer);\n'
+               '    uint64_t count = array->end - array->begin;\n    if (array->begin) {{\n'
+               '        drop_references(array->begin, array->end);\n        array->allocator->vtable->free(array->allocator, array->begin);\n    }}\n'
+               '    array->capacity_end = buffer + capacity;\n    array->end = buffer + count;\n    array->begin = buffer;\n}}\n'),
+}
+
+# The same reserve over references to DLReferenceCountObject objects (game/engine/ref_object.h): the count is
+# atomic and the last release destroys through the first slot; a count already at 0 or below is reported.
+MATCHING_TEMPLATES['reallocates_array_of_ref_object_references'] = {
+    'header': ('// Array reserve of reference-counted object references: copy each reference into the new block (each\n'
+               '// placement checks its address) taking a reference, release and clear the old ones, free the old\n'
+               '// block and set begin, end and the capacity end.\n'),
+    'symbol_names': TRANSACTION_NAMES,
+    'shared': (STDINT + ARRAY_ALLOCATOR_SHARED + TRANSACTION_SHARED +
+               '\nstruct ref_object;\ntypedef void (*destroy_method)(struct ref_object *object);\n\n'
+               'struct ref_object {\n    const destroy_method *virtual_table;\n    int32_t references;\n};\n\n'
+               'struct reference {\n    struct ref_object *object;\n};\n\n'
+               'extern const char message_invalid_unref[];\n\nenum { element_alignment = 8, line_invalid_unref = 0x3e };\n\n'
+               'struct reference_array {\n    uint64_t unknown_0x0;\n    struct reference *begin;\n    struct reference *end;\n'
+               '    struct reference *capacity_end;\n    struct allocator *allocator;\n};\n\n'
+               'static void copy_references(const struct reference *from, const struct reference *last, struct reference *to)\n{\n'
+               '    for (; from != last; ++to, ++from)\n        if (to) {\n            struct ref_object *object = from->object;\n'
+               '            to->object = object;\n            if (object)\n'
+               '                __atomic_fetch_add(&object->references, 1, __ATOMIC_SEQ_CST);\n        }\n}\n\n'
+               'static void release_reference(struct reference *reference)\n{\n    struct ref_object *object = reference->object;\n'
+               '    if (!object)\n        return;\n    int32_t before = __atomic_fetch_sub(&object->references, 1, __ATOMIC_SEQ_CST);\n'
+               '    if (before == 1)\n        object->virtual_table[0](object);\n    else if (before <= 0)\n'
+               '        fatal_error(0, line_invalid_unref, message_invalid_unref);\n    reference->object = 0;\n}\n\n'
+               'static void release_references(struct reference *from, struct reference *last)\n{\n'
+               '    for (; from != last; ++from)\n        release_reference(from);\n}\n\n'),
+    'single': ('void {symbol}(struct reference_array *array, uint64_t capacity)\n{{\n'
+               '    struct reference *buffer = array->allocator->vtable->allocate(array->allocator, capacity * sizeof(struct reference), element_alignment);\n'
+               '    if (!buffer)\n        report_failed_allocation();\n    copy_references(array->begin, array->end, buffer);\n'
+               '    uint64_t count = array->end - array->begin;\n    if (array->begin) {{\n'
+               '        release_references(array->begin, array->end);\n        array->allocator->vtable->free(array->allocator, array->begin);\n    }}\n'
+               '    array->capacity_end = buffer + capacity;\n    array->end = buffer + count;\n    array->begin = buffer;\n}}\n'),
+}
+
+# MSVC tree subtree copy (game/engine/tree_copy_family.cpp): each node bought from the tree's allocator with
+# its links placed from the head (each read again: a link store may alias it), the value copied, then the
+# parent and color set and both subtrees copied below it.
+MATCHING_TEMPLATES['copies_tree_nodes_with_8_byte_value_at_0x1c'] = {
+    'header': ('// Tree subtree copy: buy a node for every node of the subtree (links to the head, the value copied),\n'
+               '// hang it under its new parent with the old color, and copy both subtrees below it; returns the new\n'
+               '// root (the head for an empty subtree).\n'),
+    'symbol_names': TRANSACTION_NAMES,
+    'shared': (STDINT + ARRAY_ALLOCATOR_SHARED + TRANSACTION_SHARED +
+               '\nstruct pair_value {\n    uint32_t first;\n    uint32_t second;\n};\n\n'
+               'struct tree_node {\n    struct tree_node *left;\n    struct tree_node *parent;\n    struct tree_node *right;\n'
+               '    uint8_t color;\n    uint8_t is_nil;\n    uint8_t unknown_0x1a[2];\n    struct pair_value value;\n};\n\n'
+               'struct tree {\n    uint64_t unknown_0x0;\n    struct tree_node *head;\n    uint64_t size;\n'
+               '    struct allocator *allocator;\n};\n\nenum { node_alignment = 8 };\n\n'
+               '// Placement construction: a null place is skipped.\n'
+               'static void construct_link(struct tree_node **link, struct tree_node *const *value)\n{\n'
+               '    if (link)\n        *link = *value;\n}\n\n'
+               'static struct tree_node *buy_node(struct tree *tree, const struct pair_value *value)\n{\n'
+               '    struct tree_node *node = tree->allocator->vtable->allocate(tree->allocator, sizeof(struct tree_node), node_alignment);\n'
+               '    if (!node)\n        report_failed_allocation();\n'
+               '    construct_link(&node->left, &tree->head);\n    construct_link(&node->parent, &tree->head);\n'
+               '    construct_link(&node->right, &tree->head);\n    node->color = 0;\n    node->is_nil = 0;\n'
+               '    node->value = *value;\n    return node;\n}\n\n'),
+    'single': ('struct tree_node *{symbol}(struct tree *tree, struct tree_node *root, struct tree_node *where)\n{{\n'
+               '    struct tree_node *new_root = tree->head;\n    if (!root->is_nil) {{\n'
+               '        struct tree_node *node = buy_node(tree, &root->value);\n        node->parent = where;\n'
+               '        node->color = root->color;\n        if (new_root->is_nil)\n            new_root = node;\n'
+               '        node->left = {symbol}(tree, root->left, node);\n        node->right = {symbol}(tree, root->right, node);\n'
+               '    }}\n    return new_root;\n}}\n'),
+}
+
 # Interface query (symbols/families.csv; replacement in game/engine/keyed_store_and_layout_block.cpp, keys in
 # game/engine/interface_keys.h): hand the object out for the first interface key (0) or for the handed-out id
 # (no_interface all the same); any other key answers no_interface without a reference.
@@ -2086,6 +2606,23 @@ MATCHING_TEMPLATES['stores_entry_by_key_at_0x30'] = {
                '    found.node->data = data;\n    found.node->size = size;\n'
                '    if (compare_bytes(key, default_entry_key, key_size) == 0)\n        store->default_data = data;\n'
                '    return 0;\n}}\n'),
+}
+
+# The same keyed store into a tree at +0x28, without a default entry.
+MATCHING_TEMPLATES['stores_entry_by_key_at_0x28'] = {
+    'header': ('// Keyed store: find the key\'s node in the tree at +0x28, inserting an empty entry when it is\n'
+               '// absent, and store the data and its size there.\n'),
+    'flags': 'ps4-o2-sspall',
+    'shared': MATCHING_TEMPLATES['stores_entry_by_key_at_0x30']['shared'].replace(
+        'struct keyed_store {\n    uint8_t unknown_0x0[0x18];\n    const void *default_data;\n'
+        '    uint8_t unknown_0x20[0x10];\n    struct tree tree;\n};\n',
+        'struct keyed_store {\n    uint8_t unknown_0x0[0x28];\n    struct tree tree;\n};\n').replace(
+        'extern int compare_bytes(const void *left, const void *right, uint64_t count);\n'
+        'extern const uint8_t default_entry_key[];\n', ''),
+    'single': ('uint32_t {symbol}(struct keyed_store *store, const void *key, uint32_t size, const void *data)\n{{\n'
+               '    struct iterator found;\n    find_entry(&found, &store->tree, key);\n'
+               '    if (found.node == store->tree.end)\n        insert_empty_entry(&found, &store->tree, key);\n'
+               '    found.node->data = data;\n    found.node->size = size;\n    return 0;\n}}\n'),
 }
 
 MATCHING_TEMPLATES['calls_0x022dc040_then_sets_byte_0x60'] = {
@@ -2446,6 +2983,7 @@ def pair_owner_template(vtable: str, deletes: bool = False) -> dict:
 
 
 MATCHING_TEMPLATES['destroys_pair_owner_with_vtable_0x0570fb90'] = pair_owner_template('pair_owner_vtable')
+MATCHING_TEMPLATES['deletes_pair_owner_with_vtable_0x0570fb90'] = pair_owner_template('pair_owner_vtable', deletes=True)
 MATCHING_TEMPLATES['destroys_owner_of_two_objects'] = pair_owner_template('owner_of_two_vtable')
 MATCHING_TEMPLATES['deletes_owner_of_two_objects'] = pair_owner_template('owner_of_two_vtable', deletes=True)
 MATCHING_TEMPLATES['destroys_entry_storage_with_vtable_0x057045e0'] = {
@@ -2759,7 +3297,7 @@ def static_instance_getter_template(address: str) -> dict:
     }
 
 
-for static_instance in ('05ac5dfc', '05ac5e6d', '0594392b', '05ad30e4'):
+for static_instance in ('05ac5dfc', '05ac5e6d', '0594392b', '05ad30e4', '05acd1be'):
     MATCHING_TEMPLATES[f'returns_address_of_static_0x{static_instance}'] = static_instance_getter_template(static_instance)
 
 MATCHING_TEMPLATES['tail_calls_empty_function'] = {
@@ -2781,6 +3319,31 @@ MATCHING_TEMPLATES['dword_field_is_all_bits'] = {
               '// 0xffffffff. One function per offset K.\n',
     'shared': STDINT,
     'per_value': dword_field_test('UINT32_MAX'),
+}
+MATCHING_TEMPLATES['qword_field_is_set'] = {
+    'header': '// Nonzero tests: `cmp qword [rdi+K], 0; setne al; ret`, whether the 64-bit field at K is set\n'
+              '// (not zero, often a non-null pointer). One function per offset K.\n',
+    'shared': STDINT,
+    'per_value': (field_struct('qword')
+                  + '_Bool {symbol}(const struct object_with_qword_at_{name} *object)\n'
+                    '{{\n    return object->field != 0;\n}}\n'),
+}
+TEMPLATES['qword_field_is_set'] = {
+    'header': '''\
+// Nonzero tests: every member of the qword_field_is_set family (symbols/families.csv) is
+// `cmp qword [rdi+K], 0; setne al; ret`, whether the 64-bit field K bytes into the object is set
+// (not zero; often a pointer that is not null). The result is a bool in al; the family's cases
+// compare al alone. One replacement per offset K.
+''',
+    'shared': '#include "object_field.h"\n',
+    'per_value': '''\
+constexpr std::size_t offset_{name} = {value};
+static_assert(field_is_at_offset<offset_{name}, uint64_t>);
+extern "C" bool {symbol}(const ObjectWithFieldAt<offset_{name}, uint64_t> *object)
+{{
+    return object->field != 0;
+}}
+''',
 }
 MATCHING_TEMPLATES['dword_field_is_one'] = {
     'header': '// Equals-one tests: `cmp dword [rdi+K], 1; sete al; ret`. One function per offset K.\n',
@@ -3035,6 +3598,2112 @@ MATCHING_TEMPLATES['binds_resource_layout_to_stage'] = {
     'shared': (STDINT + '\nenum slot_group { first_group, second_group, third_group, slot_group_count };\nenum { slots_per_group = 64, last_group_slots = 58, last_group_indices = 59, stage_count = 6 };\nstruct resource_layout {\n    uint64_t slot_masks[slot_group_count];\n    uint8_t first_indices[slots_per_group];\n    uint8_t second_indices[slots_per_group];\n    uint8_t third_indices[last_group_indices];\n    uint8_t first_marked_slot;\n    uint8_t second_marked_slot;\n    uint8_t unknown_0xd5[3];\n    const uint64_t *resources;\n};\nstruct stage_bindings {\n    uint8_t unknown_0x00[0x18];\n    int64_t dirty_mask;\n    const struct resource_layout *layout;\n    uint8_t unknown_0x28[0x20];\n    uint64_t slot_masks[slot_group_count];\n    uint64_t first_resources[slots_per_group];\n    uint64_t second_resources[slots_per_group];\n    uint64_t third_resources[last_group_slots];\n    uint64_t first_marked_bit;\n    uint64_t second_marked_bit;\n};\nstruct resource_binder {\n    uint8_t unknown_0x00[0x18];\n    struct stage_bindings stages[stage_count];\n};\nstatic inline void copy_slots(uint64_t *out, uint64_t *mask_out, uint64_t mask, const uint8_t *indices, const uint64_t *resources)\n{\n    *mask_out = mask;\n    while (mask) {\n        const unsigned slot = __builtin_ctzll(mask);\n        out[slot] = resources[indices[slot]];\n        mask -= (uint64_t)1 << slot;\n    }\n}\n'),
     'single': '_Bool {symbol}(struct resource_binder *binder, uint32_t stage, const struct resource_layout *layout)\n{{\n    struct stage_bindings *bindings = &binder->stages[stage];\n    if (bindings->layout == layout)\n        return 0;\n    if (!layout) {{\n        for (int group = 0; group < slot_group_count; group++)\n            bindings->slot_masks[group] = 0;\n        bindings->dirty_mask = 0;\n    }} else {{\n        const uint64_t *resources = layout->resources;\n        copy_slots(bindings->first_resources, &bindings->slot_masks[first_group], layout->slot_masks[first_group], layout->first_indices, resources);\n        copy_slots(bindings->second_resources, &bindings->slot_masks[second_group], layout->slot_masks[second_group], layout->second_indices, resources);\n        copy_slots(bindings->third_resources, &bindings->slot_masks[third_group], layout->slot_masks[third_group], layout->third_indices, resources);\n        bindings->dirty_mask = -1;\n        if (layout->first_marked_slot & ~(slots_per_group - 1))\n            bindings->first_marked_bit = 0;\n        else\n            bindings->first_marked_bit = (uint64_t)1 << layout->first_marked_slot;\n        if (layout->second_marked_slot < slots_per_group)\n            bindings->second_marked_bit = (uint64_t)1 << layout->second_marked_slot;\n        else\n            bindings->second_marked_bit = 0;\n    }}\n    bindings->layout = layout;\n    return 1;\n}}\n',
 }
+
+MATCHING_TEMPLATES['copies_0x90_byte_record_at_0x38_under_lock_at_0x20'] = {
+    'header': ('// Record copy under a lock: call the object at +0x20 through slot 0x18 with -1, copy the 0x90-byte\n'
+               '// record the argument points at to +0x38, then tail call the same object\'s slot 0x28. The slots\n'
+               '// are named lock and unlock from this use only.\n'),
+    'shared': (STDINT + '\nstruct lock;\ntypedef void (*lock_function)(struct lock *lock, int32_t argument);\n'
+               'typedef void (*unlock_function)(struct lock *lock);\n\n'
+               'struct lock_vtable {\n    void *unknown_0x00[3];\n    lock_function lock;\n    void *unknown_0x20;\n'
+               '    unlock_function unlock;\n};\n\n'
+               'struct lock {\n    const struct lock_vtable *vtable;\n};\n\n'
+               '// The record is a 6x6 float table (fills_row_of_6x6_floats_at_0x38_under_lock_at_0x20 stores its\n'
+               '// rows). The copy moves it 16 bytes at a time, four reads before four writes, twice, then one:\n'
+               '// written here as two 64-byte blocks and a vector, a grouping of the copy, not of the table.\n'
+               '#define VECTOR4_BYTES 16\n#define FLOAT_ALIGNMENT 4\n'
+               'typedef float vector4 __attribute__((vector_size(VECTOR4_BYTES), aligned(FLOAT_ALIGNMENT)));\n\n'
+               'struct block64 {\n    vector4 part0;\n    vector4 part1;\n    vector4 part2;\n    vector4 part3;\n};\n\n'
+               'struct record_0x90 {\n    struct block64 first;\n    struct block64 second;\n    vector4 third;\n};\n\n'
+               '// The vectors of a block are all read before any is written.\n'
+               'static void copy_block(struct block64 *to, const struct block64 *from)\n{\n'
+               '    const vector4 part0 = from->part0;\n    const vector4 part1 = from->part1;\n'
+               '    const vector4 part2 = from->part2;\n    const vector4 part3 = from->part3;\n'
+               '    to->part0 = part0;\n    to->part1 = part1;\n    to->part2 = part2;\n    to->part3 = part3;\n}\n\n'
+               'struct locked_record {\n    uint8_t unknown_0x00[0x20];\n    struct lock lock;\n    uint8_t unknown_0x28[0x10];\n'
+               '    struct record_0x90 record;\n};\n\n'
+               'enum { lock_argument = -1 };\n'),
+    'single': ('void {symbol}(struct locked_record *object, const struct record_0x90 *source)\n{{\n'
+               '    object->lock.vtable->lock(&object->lock, lock_argument);\n    copy_block(&object->record.first, &source->first);\n'
+               '    copy_block(&object->record.second, &source->second);\n    object->record.third = source->third;\n'
+               '    object->lock.vtable->unlock(&object->lock);\n}}\n'),
+}
+
+MATCHING_TEMPLATES['fills_row_of_6x6_floats_at_0x38_under_lock_at_0x20'] = {
+    'header': ('// Row fill under a lock: call the object at +0x20 through slot 0x18 with -1, store the float\n'
+               '// argument in every column of one row of the 6x6 float table at +0x38, then tail call the same\n'
+               '// object\'s slot 0x28. The slots are named lock and unlock from this use only.\n'),
+    'shared': (STDINT + '\nstruct lock;\ntypedef void (*lock_function)(struct lock *lock, int32_t argument);\n'
+               'typedef void (*unlock_function)(struct lock *lock);\n\n'
+               'struct lock_vtable {\n    void *unknown_0x00[3];\n    lock_function lock;\n    void *unknown_0x20;\n'
+               '    unlock_function unlock;\n};\n\n'
+               'struct lock {\n    const struct lock_vtable *vtable;\n};\n\n'
+               'enum { table_rows = 6, table_columns = 6, lock_argument = -1 };\n\n'
+               'struct locked_table {\n    uint8_t unknown_0x00[0x20];\n    struct lock lock;\n    uint8_t unknown_0x28[0x10];\n'
+               '    float values[table_rows * table_columns];\n};\n'),
+    'single': ('void {symbol}(struct locked_table *object, uint32_t row, float value)\n{{\n'
+               '    object->lock.vtable->lock(&object->lock, lock_argument);\n'
+               '    const uint32_t first = row * table_columns;\n'
+               '    for (uint32_t column = 0; column < table_columns; column++)\n'
+               '        object->values[first + column] = value;\n'
+               '    object->lock.vtable->unlock(&object->lock);\n}}\n'),
+}
+
+MATCHING_TEMPLATES['copies_floats_into_row_of_6x6_at_0x38_under_lock_at_0x20'] = {
+    'header': ('// Row copy under a lock: call the object at +0x20 through slot 0x18 with -1, copy a count of\n'
+               '// floats from an array into the 6x6 float table at +0x38 from the start of one row on, then tail\n'
+               '// call the same object\'s slot 0x28. The slots are named lock and unlock from this use only.\n'),
+    'shared': MATCHING_TEMPLATES['fills_row_of_6x6_floats_at_0x38_under_lock_at_0x20']['shared'],
+    'single': ('void {symbol}(struct locked_table *object, uint32_t row, uint32_t count, const float *values)\n{{\n'
+               '    object->lock.vtable->lock(&object->lock, lock_argument);\n'
+               '    const uint32_t first = row * table_columns;\n'
+               '    for (uint32_t column = 0; column < count; column++)\n'
+               '        object->values[first + column] = values[column];\n'
+               '    object->lock.vtable->unlock(&object->lock);\n}}\n'),
+}
+
+MATCHING_TEMPLATES['steps_clamped_value_by_input_flags'] = {
+    'header': ('// Value stepper: from an input\'s flags (+0x3c), restore the value its pointer (+0x50) points at to\n'
+               '// the default, or step it up or down by the step (times 100 and 10 when the fast flags say so),\n'
+               '// clamping it to the range or, when wrapping is on and the flag allows it, wrapping from one end\n'
+               '// to the other. Then, when the index (+0x80) is in the range, store the indexed entry\'s label\n'
+               '// where the pointer at +0x70 points. Not byte-exact yet: the members multiply hundreds by the step\n'
+               '// first, this compiles to hundreds times tens first.\n'),
+    'shared': (STDINT + '\nenum { flag_bits = 12, word_bits = 32 };\n\nstruct input_flags {\n    uint8_t unknown_0x00[0x3c];\n    uint32_t unknown_bit_0 : 1;\n    uint32_t unknown_bit_1 : 1;\n'
+               '    uint32_t increase : 1;\n    uint32_t decrease : 1;\n    uint32_t unknown_bit_4 : 1;\n    uint32_t unknown_bit_5 : 1;\n'
+               '    uint32_t wrap_up : 1;\n    uint32_t wrap_down : 1;\n    uint32_t restore_default : 1;\n'
+               '    uint32_t tens : 1;\n    uint32_t hundreds : 1;\n    uint32_t fast : 1;\n'
+               '    uint32_t unknown_bits_12 : word_bits - flag_bits;\n};\n\n'
+               'struct label_entry {\n    uint64_t unknown_0x00;\n    int32_t label;\n    uint32_t unknown_0x0c;\n};\n\n'
+               'struct value_stepper {\n    uint8_t unknown_0x00[0x50];\n    int32_t *value;\n    int32_t minimum;\n'
+               '    int32_t maximum;\n    int32_t step;\n    int32_t default_value;\n    uint8_t wraps;\n'
+               '    uint8_t unknown_0x69[7];\n    int32_t *label;\n    const struct label_entry *entries;\n    int32_t index;\n};\n\n'
+               'enum { tens = 10, hundreds = 100 };\n'),
+    'single': ('void {symbol}(struct value_stepper *stepper, const struct input_flags *input)\n{{\n'
+               '    int32_t *value = stepper->value;\n'
+               '    if (input->restore_default) {{\n        *value = stepper->default_value;\n'
+               '    }} else if (input->increase != input->decrease) {{\n'
+               '        int32_t minimum = stepper->minimum;\n        int32_t maximum = stepper->maximum;\n'
+               '        int32_t step = stepper->step;\n        _Bool wraps = stepper->wraps;\n'
+               '        if (input->fast) {{\n            int32_t tens_factor = input->tens ? tens : 1;\n'
+               '            step = (input->hundreds ? hundreds : 1) * step;\n            step *= tens_factor;\n        }}\n'
+               '        if (input->increase) {{\n'
+               '            _Bool may_wrap = wraps ? input->wrap_up : 0;\n'
+               '            int32_t current = *value;\n            int32_t next = current + step;\n'
+               '            if (next > maximum || step < 0)\n'
+               '                next = ((current == maximum) & may_wrap) ? minimum : maximum;\n'
+               '            *value = next;\n'
+               '        }} else {{\n'
+               '            _Bool may_wrap = wraps ? input->wrap_down : 0;\n'
+               '            int32_t current = *value;\n            int32_t next = current - step;\n'
+               '            if (next < minimum || step < 0)\n'
+               '                next = ((current == minimum) & may_wrap) ? maximum : minimum;\n'
+               '            *value = next;\n'
+               '        }}\n    }}\n'
+               '    int64_t index = stepper->index;\n'
+               '    if (index >= 0 && index <= stepper->maximum)\n'
+               '        *stepper->label = stepper->entries[index].label;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['passes_0x100_and_0x108_to_slot_0x70_of_0x110_and_0x118'] = {
+    'header': '// Each value (+0x100, +0x108) to slot +0x70 of its target (+0x110, +0x118), the second as a tail call.\n',
+    'shared': (STDINT + '\nstruct target;\ntypedef uint64_t (*target_slot)(struct target *target, void *value);\n'
+               'struct target {\n    const target_slot *virtual_table;\n};\n\n'
+               'struct values_and_targets {\n    uint8_t unknown_0x000[0x100];\n    void *first_value;\n'
+               '    void *second_value;\n    struct target *first_target;\n    struct target *second_target;\n};\n\n'
+               'enum { take_slot = 0x70 };\n'),
+    'single': ('uint64_t {symbol}(struct values_and_targets *object)\n{{\n'
+               '    object->first_target->virtual_table[take_slot / sizeof(target_slot)](object->first_target, object->first_value);\n'
+               '    return object->second_target->virtual_table[take_slot / sizeof(target_slot)](object->second_target,\n'
+               '                                                                               object->second_value);\n}}\n'),
+}
+
+# The largest and smallest of an object's floats (game/engine/float_values_extremes_family.cpp).
+FLOAT_VALUES_SHARED = (STDINT + '\nstruct float_values;\nstruct float_values_vtable {\n    void *unknown_slots[17];\n'
+                       '    int32_t (*kind)(struct float_values *, int32_t);\n};\nstruct float_values {\n'
+                       '    const struct float_values_vtable *vtable;\n    void *unknown_0x08;\n    const float *values;\n'
+                       '    int32_t count;\n};\nenum { kind_argument = 0, kind_pair_mask = ~1, kind_with_stored_extremes = 6,\n'
+                       '       values_per_entry = 3, stored_minimum = 0, stored_maximum = 1 };\n')
+for family, which, comparison, what in (('returns_largest_of_float_values_at_0x10', 'stored_maximum', '>', 'largest'),
+                                        ('returns_smallest_of_float_values_at_0x10', 'stored_minimum', '<', 'smallest')):
+    MATCHING_TEMPLATES[family] = {
+        'header': (f'// The {what} of an object\'s floats: kinds 6 and 7 keep it after the values, any other kind scans\n'
+                   '// them (a tie or a NaN keeps the earlier value).\n'),
+        'shared': FLOAT_VALUES_SHARED,
+        'single': ('float {symbol}(struct float_values *object)\n{{\n'
+                   '    if ((object->vtable->kind(object, kind_argument) & kind_pair_mask) == kind_with_stored_extremes)\n'
+                   f'        return object->values[object->count * values_per_entry + {which}];\n'
+                   f'    float {what} = object->values[0];\n'
+                   '    for (int32_t i = 1; i < object->count; i++)\n'
+                   f'        {what} = object->values[i] {comparison} {what} ? object->values[i] : {what};\n'
+                   f'    return {what};\n}}}}\n'),
+    }
+
+
+# The deleting destructor beside destroys_entry_storage_with_vtable_0x057045e0
+# (game/engine/block_init_and_owned_release_families.cpp).
+MATCHING_TEMPLATES['deletes_entry_storage_owner_with_vtable_0x057045e0'] = {
+    'header': ('// Deleting destructor: the entry storage owner\'s destructor, then the owner handed back to the\n'
+               '// thread\'s allocator with its allocation size, or the class size when that says size_default.\n'),
+    'symbol_names': THREAD_ALLOCATOR_NAMES,
+    'shared': (THREAD_ALLOCATOR_SHARED + '\nstruct storage_allocator;\n'
+               'typedef void (*free_method)(struct storage_allocator *allocator, void *storage, uint64_t bytes);\n\n'
+               'struct storage_allocator_vtable {\n    uint8_t unknown_0x0[0x28];\n    free_method free;\n};\n\n'
+               'struct storage_allocator {\n    const struct storage_allocator_vtable *vtable;\n};\n\n'
+               'enum { size_default = 0xffff, half_bits = 16, vtable_header_entries = 2, entry_bytes_shift = 4,\n'
+               '       entry_storage_owner_size = 0x50 };\n'
+               '#define storage_released ((int32_t)0x80000000)\n\n'
+               'struct object_header {\n    uint32_t count : half_bits;\n    uint32_t allocation_size : half_bits;\n};\n\n'
+               'struct entry_storage_owner {\n    const void *const *vtable;\n    struct object_header header;\n'
+               '    uint8_t unknown_0xc[0xc];\n    void *storage;\n    uint32_t value_0x20;\n    int32_t count;\n};\n\n'
+               'extern const void *const entry_storage_owner_vtable[];\n'
+               'extern struct storage_allocator entry_storage_allocator;\n\n'
+               'static void free_storage(void *storage, uint64_t bytes)\n{\n'
+               '    entry_storage_allocator.vtable->free(&entry_storage_allocator, storage, bytes);\n}\n'),
+    'single': ('uint64_t {symbol}(struct entry_storage_owner *owner)\n{{\n'
+               '    owner->vtable = entry_storage_owner_vtable + vtable_header_entries;\n    owner->value_0x20 = 0;\n'
+               '    if (owner->count >= 0) {{\n        uint32_t bytes = (uint32_t)owner->count << entry_bytes_shift;\n'
+               '        free_storage(owner->storage, bytes);\n    }}\n'
+               '    owner->storage = 0;\n    owner->count = storage_released;\n'
+               '    struct thread_allocator *allocator = thread_allocator();\n'
+               '    free_sized_method free_owner = allocator->vtable->free_sized;\n'
+               '    uint32_t size = owner->header.allocation_size;\n'
+               '    return free_owner(allocator, owner, size != size_default ? size : entry_storage_owner_size);\n}}\n'),
+}
+
+# Clear a qword field, then tail-call a fixed function (game/engine/clear_then_tail_call_families.cpp).
+for family, offset, callee in (('clears_0x28_then_tail_calls_0x027520e0', 0x28, 'pass_0x18_to_0x027286b0'),
+                               ('clears_0x20_then_tail_calls_0x02757b10', 0x20, 'release_counted_0x18_0x02757b10'),
+                               ('clears_0x20_then_tail_calls_0x02757c60', 0x20, 'release_counted_0x18_0x02757c60')):
+    MATCHING_TEMPLATES[family] = {
+        'header': f'// Clear the qword at +{offset:#x}, then tail call {callee} with the object.\n',
+        'shared': (STDINT + f'\nstruct object {{\n    uint8_t unknown_0x00[{offset:#x}];\n    uint64_t field_{offset:#x};\n}};\n'
+                   f'extern void {callee}(struct object *object);\n'),
+        'single': (f'void {{symbol}}(struct object *object)\n{{{{\n    object->field_{offset:#x} = 0;\n'
+                   f'    {callee}(object);\n}}}}\n'),
+    }
+MATCHING_TEMPLATES['passes_object_at_0x05962fd8_and_zero_to_0x01b74690'] = {
+    'header': '// Tail call 0x01b74690 with the object the global 0x05962fd8 points at and 0.\n',
+    'shared': (STDINT + '\nstruct global_object;\n// The members read the global directly, not through the global offset table.\n'
+               'extern struct global_object *const global_object_0x05962fd8 __attribute__((visibility("hidden")));\n'
+               'extern uint64_t call_0x01b74690(struct global_object *object, int32_t argument);\n'
+               'enum { zero_argument = 0 };\n'),
+    'single': 'uint64_t {symbol}(void)\n{{\n    return call_0x01b74690(global_object_0x05962fd8, zero_argument);\n}}\n',
+}
+
+MATCHING_TEMPLATES['contains_key_in_list_at_0x30'] = {
+    'header': '// Key lookups: whether a node from +0x30 through each next pointer at +0x10 holds the key at +0x18.\n',
+    'shared': (STDINT + '\nstruct keyed_node {\n    void *unknown_0x00;\n    struct keyed_node *previous;\n'
+               '    struct keyed_node *next;\n    uint32_t key;\n};\n\n'
+               'struct keyed_list {\n    uint8_t unknown_0x00[0x30];\n    const struct keyed_node *head;\n};\n'),
+    'single': ('_Bool {symbol}(const struct keyed_list *list, uint32_t key)\n{{\n'
+               '    for (const struct keyed_node *node = list->head; node; node = node->next)\n'
+               '        if (node->key == key)\n            return 1;\n    return 0;\n}}\n'),
+}
+
+
+MATCHING_TEMPLATES['rekeys_entry_in_sorted_list_at_0x30'] = {
+    'header': ('// Re-key in the same lists: when the new key is absent and the old one present, unlink the\n'
+               '// first used node with the old key, clear its links, give it the new key and link it back in\n'
+               '// before the first used node with a greater key (after the last when there is none).\n'
+               '// Not byte-matched: the originals clear both links with one 16-byte store and test the node\n'
+               '// again after it; this compiler emits two stores and drops the test.\n'),
+    'shared': (STDINT + '\nstruct keyed_node {\n    void *unknown_0x00;\n    struct keyed_node *previous;\n'
+               '    struct keyed_node *next;\n    uint32_t key;\n};\n\n'
+               'struct keyed_list {\n    uint8_t unknown_0x00[0x30];\n    struct keyed_node *head;\n};\n\n'
+               '#define unused_key 0xffffffffu\n'),
+    'single': ('void {symbol}(struct keyed_list *list, uint32_t old_key, uint32_t new_key)\n{{\n'
+               '    struct keyed_node *head = list->head;\n'
+               '    _Bool has_old = 0, has_new = 0;\n'
+               '    for (struct keyed_node *node = head; node; node = node->next) {{\n'
+               '        if (node->key == old_key)\n            has_old = 1;\n'
+               '        if (node->key == new_key)\n            has_new = 1;\n    }}\n'
+               '    if (has_new || !has_old)\n        return;\n'
+               '    struct keyed_node *node = head;\n'
+               '    while (node && (node->key == unused_key || node->key != old_key))\n        node = node->next;\n'
+               '    if (!node)\n        return;\n'
+               '    if (node->previous)\n        node->previous->next = node->next;\n'
+               '    if (node->next)\n        node->next->previous = node->previous;\n'
+               '    node->next = 0;\n    node->previous = 0;\n'
+               '    node->key = new_key;\n'
+               '    struct keyed_node *previous = 0;\n'
+               '    for (struct keyed_node *at = head; at; previous = at, at = at->next) {{\n'
+               '        if (at->key != unused_key && at->key > new_key) {{\n'
+               '            if (previous)\n                previous->next = node;\n'
+               '            at->previous = node;\n            node->previous = previous;\n            node->next = at;\n'
+               '            return;\n        }}\n'
+               '        if (!at->next) {{\n            at->next = node;\n            node->previous = at;\n            return;\n        }}\n'
+               '    }}\n}}\n'),
+}
+
+
+# Batch 29: more delegate calls (game/leaf/delegate_calls.cpp).
+MATCHING_TEMPLATES['calls_delegate_with_qword_at_0x20'] = {
+    'header': '// Delegate calls: when the delegate at +8 is bound, call it with the qword at +0x20.\n',
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t context',
+                                   '    char unknown_0x0[0x8];\n    Delegate delegate;\n    uint64_t context;\n'),
+    'single': ('extern "C" void {symbol}(const Record *record)\n{{\n'
+               '    if (bound(record->delegate))\n'
+               '        (record->delegate.object->*record->delegate.handler)(record->context);\n}}\n'),
+}
+MATCHING_TEMPLATES['forwards_to_bound_delegate_at_8'] = {
+    'header': '// Delegate calls: when the delegate at +8 is bound, tail-call it with the other arguments.\n',
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t second, uint64_t third', '    char unknown_0x0[0x8];\n    Delegate delegate;\n'),
+    'single': ('extern "C" void {symbol}(const Record *record, uint64_t second, uint64_t third)\n{{\n'
+               '    if (bound(record->delegate))\n'
+               '        (record->delegate.object->*record->delegate.handler)(second, third);\n}}\n'),
+}
+MATCHING_TEMPLATES['forwards_to_flagged_delegate_at_0x10'] = {
+    'header': '// Delegate calls: when the flag 0x40 at +0xb is set, tail-call the delegate at +0x10 with the other arguments.\n',
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t second, uint64_t third',
+                                   '    char unknown_0x0[0xb];\n    uint8_t flags;\n    char unknown_0xc[0x4];\n    Delegate delegate;\n')
+              + '\nenum { record_call_flag = 0x40 };\n',
+    'single': ('extern "C" void {symbol}(const Record *record, uint64_t second, uint64_t third)\n{{\n'
+               '    if (record->flags & record_call_flag)\n'
+               '        (record->delegate.object->*record->delegate.handler)(second, third);\n}}\n'),
+}
+MATCHING_TEMPLATES['forwards_to_delegate_at_8'] = {
+    'header': ('// Delegate calls: tail-call the delegate at +8 with the other arguments. The target is held in rcx, so the\n'
+               '// handler takes at most two arguments besides its object.\n'),
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t second, uint64_t third', '    char unknown_0x0[0x8];\n    Delegate delegate;\n', returns='uint64_t'),
+    'single': ('extern "C" uint64_t {symbol}(const Record *record, uint64_t second, uint64_t third)\n{{\n'
+               '    return (record->delegate.object->*record->delegate.handler)(second, third);\n}}\n'),
+}
+MATCHING_TEMPLATES['returns_delegate_at_0x18_with_dword_at_0x40_or_zero'] = {
+    'header': ('// Delegate calls: when the delegate at +0x18 has a handler, return what it gives for the second argument and\n'
+               '// the dword at +0x40; 0 without a handler.\n'),
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t value, uint32_t context',
+                                   '    char unknown_0x0[0x18];\n    Delegate delegate;\n    char unknown_0x30[0x10];\n    uint32_t context;\n',
+                                   returns='uint64_t'),
+    'single': ('extern "C" uint64_t {symbol}(const Record *record, uint64_t value)\n{{\n'
+               '    if (!record->delegate.handler)\n        return 0;\n'
+               '    return (record->delegate.object->*record->delegate.handler)(value, record->context);\n}}\n'),
+}
+MATCHING_TEMPLATES['calls_delegate_at_0x18_with_qword_at_0x40'] = {
+    'header': '// Delegate calls: when the delegate at +0x18 has a handler, call it with the second argument and the qword at +0x40.\n',
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t value, uint64_t context',
+                                   '    char unknown_0x0[0x18];\n    Delegate delegate;\n    char unknown_0x30[0x10];\n    uint64_t context;\n'),
+    'single': ('extern "C" void {symbol}(const Record *record, uint64_t value)\n{{\n'
+               '    if (record->delegate.handler)\n'
+               '        (record->delegate.object->*record->delegate.handler)(value, record->context);\n}}\n'),
+}
+MATCHING_TEMPLATES['calls_delegate_at_0x18_with_dwords_at_0x40_and_0x44'] = {
+    'header': ('// Delegate calls: when the delegate at +0x18 has a handler, call it with the second argument and the dwords\n'
+               '// at +0x40 and +0x44.\n'),
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t value, uint32_t first, uint32_t second',
+                                   '    char unknown_0x0[0x18];\n    Delegate delegate;\n    char unknown_0x30[0x10];\n'
+                                   '    uint32_t first;\n    uint32_t second;\n'),
+    'single': ('extern "C" void {symbol}(const Record *record, uint64_t value)\n{{\n'
+               '    if (record->delegate.handler)\n'
+               '        (record->delegate.object->*record->delegate.handler)(value, record->first, record->second);\n}}\n'),
+}
+MATCHING_TEMPLATES['forwards_bool_fourth_to_delegate_at_0x10'] = {
+    'header': ('// Delegate calls: tail-call the delegate at +0x10 with the other arguments, the fourth a bool. The target is\n'
+               '// held in r8, so the handler takes three arguments besides its object.\n'),
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t second, uint64_t third, bool fourth', '    char unknown_0x0[0x10];\n    Delegate delegate;\n',
+                                   returns='uint64_t'),
+    'single': ('extern "C" uint64_t {symbol}(const Record *record, uint64_t second, uint64_t third, bool fourth)\n{{\n'
+               '    return (record->delegate.object->*record->delegate.handler)(second, third, fourth);\n}}\n'),
+}
+MATCHING_TEMPLATES['forwards_three_arguments_to_delegate_at_0x10'] = {
+    'header': ('// Delegate calls: tail-call the delegate at +0x10 with the other arguments. The target is held in r8, so the\n'
+               '// handler takes three arguments besides its object.\n'),
+    'suffix': '.cpp',
+    'shared': delegate_call_shared('uint64_t second, uint64_t third, uint64_t fourth', '    char unknown_0x0[0x10];\n    Delegate delegate;\n',
+                                   returns='uint64_t'),
+    'single': ('extern "C" uint64_t {symbol}(const Record *record, uint64_t second, uint64_t third, uint64_t fourth)\n{{\n'
+               '    return (record->delegate.object->*record->delegate.handler)(second, third, fourth);\n}}\n'),
+}
+
+# Batch 30: records, list sizes and guarded calls.
+
+MATCHING_TEMPLATES['stores_pointer_flagged_count_and_last_index'] = {
+    'header': '// Store a pointer, the third argument with bit 31 set and the fourth less one.\n',
+    'shared': (STDINT + '\n#define CAPACITY_FLAG 0x80000000u\n\nstruct pointer_flagged_count {\n    void *pointer;\n'
+               '    uint32_t flagged_capacity;\n    int32_t last_index;\n};\n'),
+    'single': ('void {symbol}(struct pointer_flagged_count *record, void *pointer, uint32_t capacity, int32_t count)\n{{\n'
+               '    record->pointer = pointer;\n    record->flagged_capacity = capacity | CAPACITY_FLAG;\n'
+               '    record->last_index = count - 1;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['forwards_to_member_at_0x20_or_returns_error'] = {
+    'header': '// Tail-call the first slot of the object at +0x20, or return 0x80000004 without one.\n',
+    'shared': (STDINT + '\n#define ERROR_NO_TARGET 0x80000004u\n\n'
+               'typedef uint64_t (*forwarded_function)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\n'
+               'struct forward_target {\n    const forwarded_function *virtual_table;\n};\n\n'
+               'struct owner_of_forward_target {\n    uint8_t unknown_0x0[0x20];\n    struct forward_target *target;\n};\n'),
+    'single': ('uint64_t {symbol}(struct owner_of_forward_target *owner, uint64_t second, uint64_t third, uint64_t fourth,\n'
+               '    uint64_t fifth, uint64_t sixth)\n{{\n    struct forward_target *target = owner->target;\n'
+               '    if (!target)\n        return ERROR_NO_TARGET;\n'
+               '    return target->virtual_table[0](target, second, third, fourth, fifth, sixth);\n}}\n'),
+}
+
+MATCHING_TEMPLATES['forwards_dword_to_second_argument_slot_0x48'] = {
+    'header': '// Tail-call slot 0x48 of the second argument with the 32-bit third, or return 0 without one.\n',
+    'shared': (STDINT + '\nenum { dword_method_slot = 0x48 };\n\nstruct target;\n'
+               'typedef uint64_t (*dword_method)(struct target *, uint32_t);\n\n'
+               'struct target {\n    const dword_method *virtual_table;\n};\n'),
+    'single': ('uint64_t {symbol}(void *self, struct target *target, uint32_t value)\n{{\n    (void)self;\n'
+               '    if (!target)\n        return 0;\n'
+               '    return target->virtual_table[dword_method_slot / sizeof(dword_method)](target, value);\n}}\n'),
+}
+
+MATCHING_TEMPLATES['resets_pending_state_unless_kept'] = {
+    'header': '// Clear the field at 0x1c; unless kept, raise the flag at 8 and clear the field at 0x20.\n',
+    'shared': ('#include <stdbool.h>\n' + STDINT + '\nstruct pending_state {\n    uint8_t unknown_0x0[0x8];\n'
+               '    bool pending;\n    uint8_t unknown_0x9[0x13];\n    uint32_t first_value;\n    uint32_t second_value;\n};\n'),
+    'single': ('void {symbol}(struct pending_state *state, bool keep)\n{{\n    state->first_value = 0;\n'
+               '    if (!keep) {{\n        state->pending = true;\n        state->second_value = 0;\n    }}\n}}\n'),
+}
+
+MATCHING_TEMPLATES['masked_dword_through_pointer_at_0x10_or_fallback'] = {
+    'header': '// The low 23 bits of the word the object at +0x10 points at, or the fallback at 0xc.\n',
+    'shared': (STDINT + '\n#define LOW_23_BITS 0x7fffff\n\nstruct masked_word_source {\n    uint8_t unknown_0x0[0x100];\n'
+               '    const uint32_t *word;\n};\n\nstruct masked_word_owner {\n    uint8_t unknown_0x0[0xc];\n'
+               '    uint32_t fallback;\n    const struct masked_word_source *source;\n};\n'),
+    'single': ('uint32_t {symbol}(const struct masked_word_owner *owner)\n{{\n    if (owner->source)\n'
+               '        return *owner->source->word & LOW_23_BITS;\n    return owner->fallback;\n}}\n'),
+}
+
+LIST_SIZE_SHARED = (STDINT + '\n#define LIST_HEADER_BYTES 4\n#define BYTES_PER_ENTRY 8\n\n'
+                    'struct {entry}_list {{\n    uint8_t unknown_0x0[0x10];\n    const {entry_type} *entries;\n    int32_t count;\n}};\n')
+for family, entry, entry_type, index_parameter, index in (
+        ('size_of_dword_list_at_0x10', 'dword', 'uint32_t', '', '0'),
+        ('size_of_float_list_at_0x10', 'float', 'float', '', '0'),
+        ('size_of_indexed_float_list_at_0x10', 'float', 'float', ', uint32_t index', 'index')):
+    MATCHING_TEMPLATES[family] = {
+        'header': '// 8 bytes per entry plus 4, or for one entry or none 0 when the tested entry is zero, else 4.\n',
+        'shared': LIST_SIZE_SHARED.format(entry=entry, entry_type=entry_type),
+        'single': (f'uint32_t {{symbol}}(const struct {entry}_list *list{index_parameter})\n{{{{\n'
+                   '    if (list->count <= 1) {{\n'
+                   f'        const {entry_type} *entries = list->entries;\n'
+                   f'        return entries[{index}] == 0 ? 0 : LIST_HEADER_BYTES;\n    }}}}\n'
+                   '    return list->count * BYTES_PER_ENTRY + LIST_HEADER_BYTES;\n}}\n'),
+    }
+
+MATCHING_TEMPLATES['size_from_member_at_0x28_slot_0x48'] = {
+    'header': '// 8 without the object at +0x28; else its slot 0x48 with 0, plus 4 unless that is 0.\n',
+    'shared': (STDINT + '\n#define SIZE_WITHOUT_OBJECT 8\n#define ANSWER_EXTRA_BYTES 4\nenum { size_slot = 0x48 };\n\n'
+               'struct sized;\ntypedef uint32_t (*size_method)(struct sized *, uint32_t);\n\n'
+               'struct sized {\n    const size_method *virtual_table;\n};\n\n'
+               'struct owner_of_sized {\n    uint8_t unknown_0x0[0x28];\n    struct sized *sized;\n};\n'),
+    'single': ('uint32_t {symbol}(const struct owner_of_sized *owner)\n{{\n    struct sized *sized = owner->sized;\n'
+               '    if (!sized)\n        return SIZE_WITHOUT_OBJECT;\n'
+               '    uint32_t size = sized->virtual_table[size_slot / sizeof(size_method)](sized, 0);\n'
+               '    return size ? size + ANSWER_EXTRA_BYTES : 0;\n}}\n'),
+}
+
+
+# Batch 31: armed pair, state advance, size report, versioned reads and chained virtual calls.
+
+MATCHING_TEMPLATES['marks_hit_when_armed_pair_matches'] = {
+    'header': '// When armed and both keys match, mark the hit and return true.\n',
+    'shared': ('#include <stdbool.h>\n' + STDINT + '\nstruct armed_pair {\n    uint8_t unknown_0x0[0x10];\n'
+               '    int32_t second_key;\n    int32_t first_key;\n    bool hit;\n    uint8_t armed;\n};\n'),
+    'single': ('bool {symbol}(struct armed_pair *pair, int32_t first_key, int32_t second_key)\n{{\n'
+               '    if (pair->armed != 0 && pair->first_key == first_key && pair->second_key == second_key) {{\n'
+               '        pair->hit = true;\n        return true;\n    }}\n    return false;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['advances_state_unless_blocked'] = {
+    'header': '// Blocked: the state becomes 8; else, with nothing pending at 0x28, the state counts up and is marked.\n',
+    'shared': ('#include <stdbool.h>\n' + STDINT + '\n#define BLOCKED_STATE 8\n\nstruct advancing_state {\n'
+               '    uint8_t unknown_0x0[0xc];\n    uint32_t state;\n    uint8_t unknown_0x10[0x8];\n    bool advanced;\n'
+               '    uint8_t unknown_0x19[0xf];\n    void *pending;\n    uint8_t unknown_0x30[0x10];\n    uint8_t blocked;\n};\n'),
+    'single': ('void {symbol}(struct advancing_state *state)\n{{\n    if (state->blocked != 0) {{\n'
+               '        state->state = BLOCKED_STATE;\n        return;\n    }}\n    if (!state->pending) {{\n'
+               '        state->state++;\n        state->advanced = true;\n    }}\n}}\n'),
+}
+
+MATCHING_TEMPLATES['reports_size_or_clears_dword_output'] = {
+    'header': '// No output: report its size (4) and return true. Kind 1 with room: clear the output dword. Else false.\n',
+    'shared': ('#include <stdbool.h>\n' + STDINT + '\n#define DWORD_OUTPUT_SIZE 4\nenum { dword_output_kind = 1 };\n'),
+    'single': ('bool {symbol}(void *self, const void *key, int32_t kind, uint32_t *output, uint64_t *size)\n{{\n'
+               '    (void)self;\n    (void)key;\n    if (output) {{\n        if (kind != dword_output_kind)\n            return false;\n'
+               '        if (*size < DWORD_OUTPUT_SIZE)\n            return false;\n        *output = 0;\n        return false;\n    }}\n'
+               '    *size = DWORD_OUTPUT_SIZE;\n    return true;\n}}\n'),
+}
+
+VERSIONED_SHARED = (STDINT + '\nenum { layout_version_3 = 3 };\n\nstruct layout_version {\n    uint32_t version;\n};\n\n'
+                    'struct versioned_context {\n    uint8_t unknown_0x0[0x88];\n    const struct layout_version *layout;\n};\n')
+
+MATCHING_TEMPLATES['versioned_qword_at_0x70_or_0xb8'] = {
+    'header': ('// The qword of the data at +0x10 in its version 3 layout (0xb8) or its earlier one (0x70).\n'
+               '// The owner holds the data pointer as either layout (a union): it is read in the layout of the\n'
+               '// version, after the version test.\n'),
+    'shared': (VERSIONED_SHARED + '\nstruct data_before_version_3 {\n    uint8_t unknown_0x0[0x70];\n    uint64_t value;\n};\n\n'
+               'struct data_from_version_3 {\n    uint8_t unknown_0x0[0xb8];\n    uint64_t value;\n};\n\n'
+               'struct versioned_data_owner {\n    uint8_t unknown_0x0[0x8];\n    const struct versioned_context *context;\n'
+               '    union {\n        const struct data_before_version_3 *data_before_version_3;\n'
+               '        const struct data_from_version_3 *data_from_version_3;\n    };\n};\n'),
+    'single': ('uint64_t {symbol}(const struct versioned_data_owner *owner)\n{{\n'
+               '    if (owner->context->layout->version >= layout_version_3)\n'
+               '        return owner->data_from_version_3->value;\n    return owner->data_before_version_3->value;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['versioned_qword_from_pair_at_0x10'] = {
+    'header': '// 0 without the pair at +0x10; else its second qword from version 3 on, its first before.\n',
+    'shared': (VERSIONED_SHARED + '\nstruct versioned_pair {\n    uint64_t before_version_3;\n    uint64_t from_version_3;\n};\n\n'
+               'struct versioned_pair_owner {\n    uint8_t unknown_0x0[0x8];\n    const struct versioned_context *context;\n'
+               '    const struct versioned_pair *pair;\n};\n'),
+    'single': ('uint64_t {symbol}(const struct versioned_pair_owner *owner)\n{{\n'
+               '    const struct versioned_pair *pair = owner->pair;\n    if (!pair)\n        return 0;\n'
+               '    if (owner->context->layout->version >= layout_version_3)\n        return pair->from_version_3;\n'
+               '    return pair->before_version_3;\n}}\n'),
+}
+
+CHAINED_SHARED = (STDINT + '\nstruct inner;\ntypedef uint64_t (*inner_method)(struct inner *inner, uint64_t argument);\n\n'
+                  'struct inner {\n    const inner_method *virtual_table;\n};\n\n'
+                  'struct outer;\ntypedef struct inner *(*outer_method)(struct outer *outer);\n\n'
+                  'struct outer {\n    const outer_method *virtual_table;\n};\n\nenum { inner_slot = 0x38 };\n')
+
+MATCHING_TEMPLATES['tail_calls_far_slot_of_what_0x38_returns'] = {
+    'header': '// Ask the object (slot 0x38) for an inner object, then tail-call the inner object\'s slot K with the argument.\n',
+    'shared': CHAINED_SHARED,
+    'per_value': ('enum {{ slot_{name} = {value} }};\nuint64_t {symbol}(struct outer *outer, uint64_t argument)\n{{\n'
+                  '    struct inner *inner = outer->virtual_table[inner_slot / sizeof(outer_method)](outer);\n'
+                  '    return inner->virtual_table[slot_{name} / sizeof(inner_method)](inner, argument);\n}}\n'),
+}
+TEMPLATES['tail_calls_far_slot_of_what_0x38_returns'] = {
+    'header': ('// Chained virtual calls: every member of the tail_calls_far_slot_of_what_0x38_returns family\n'
+               '// (symbols/families.csv) asks its object (slot 0x38, no other argument) for an inner object and\n'
+               '// tail-calls slot K (a 32-bit offset) of that object with its second argument. One replacement per K.\n'),
+    'shared': ('#include "virtual_call.h"\n\nnamespace {\nconstexpr std::size_t inner_slot = 0x38;\n'
+               'using InnerQuery = void *(*)(void *object);\nusing InnerMethod = uint64_t (*)(void *inner, uint64_t argument);\n}\n'),
+    'per_value': ('constexpr std::size_t slot_{name} = {value};\nextern "C" uint64_t {symbol}(void *object, uint64_t argument)\n{{\n'
+                  '    void *inner = virtual_function<inner_slot, InnerQuery>(object)(object);\n'
+                  '    return virtual_function<slot_{name}, InnerMethod>(inner)(inner, argument);\n}}\n'),
+}
+
+MATCHING_TEMPLATES['passes_zero_to_0x88_of_what_0x38_returns'] = {
+    'header': '// Ask the object (slot 0x38) for an inner object, then tail-call the inner object\'s slot 0x88 with 0.\n',
+    'shared': CHAINED_SHARED + '\nenum { call_slot = 0x88 };\n',
+    'single': ('uint64_t {symbol}(struct outer *outer)\n{{\n'
+               '    struct inner *inner = outer->virtual_table[inner_slot / sizeof(outer_method)](outer);\n'
+               '    return inner->virtual_table[call_slot / sizeof(inner_method)](inner, 0);\n}}\n'),
+}
+
+
+# Batch 32: small records, flags and indexed pairs.
+
+def _batch_32_template(header, shared, single, booleans=False):
+    return {'header': header + '\n', 'shared': ('#include <stdbool.h>\n' if booleans else '') + STDINT + shared,
+            'single': single}
+
+
+MATCHING_TEMPLATES['sizes_list_at_0x18_counting_calls'] = _batch_32_template(
+    '// Count the call, then give the list size: 8 bytes per entry plus 4.',
+    '\n#define LIST_HEADER_BYTES 4u\n#define BYTES_PER_ENTRY 8u\n\nstruct counted_list {\n    uint8_t unknown_0x0[0x18];\n'
+    '    int32_t count;\n};\n',
+    'uint32_t {symbol}(const struct counted_list *list, uint32_t *calls)\n{{\n    ++*calls;\n'
+    '    return list->count * BYTES_PER_ENTRY + LIST_HEADER_BYTES;\n}}\n')
+
+MATCHING_TEMPLATES['stores_two_words_and_dword_returning_true'] = _batch_32_template(
+    '// Store two 16-bit values and a 32-bit value, the 32-bit one first; report success.',
+    '\nstruct two_words_and_dword {\n    uint8_t unknown_0x0[0x8];\n    uint16_t first;\n    uint16_t second;\n'
+    '    uint32_t third;\n};\n',
+    'bool {symbol}(struct two_words_and_dword *record, uint16_t first, uint16_t second, uint32_t third)\n{{\n'
+    '    record->third = third;\n    record->first = first;\n    record->second = second;\n    return true;\n}}\n',
+    booleans=True)
+
+MATCHING_TEMPLATES['stores_minus_two_at_0x10_returning_zero'] = _batch_32_template(
+    '// Store -2 in the field at 0x10 and return 0.',
+    '\n#define STORED_VALUE (-2)\n\nstruct minus_two_record {\n    uint8_t unknown_0x0[0x10];\n    int32_t value;\n};\n',
+    'int32_t {symbol}(struct minus_two_record *record)\n{{\n    record->value = STORED_VALUE;\n    return 0;\n}}\n')
+
+MATCHING_TEMPLATES['next_31_bit_value_after_dword_at_0xc'] = _batch_32_template(
+    '// The field at 0xc plus one, kept to its low 31 bits.',
+    '\n#define LOW_31_BITS 0x7fffffffu\n\nstruct value_at_0xc {\n    uint8_t unknown_0x0[0xc];\n    uint32_t value;\n};\n',
+    'uint32_t {symbol}(const struct value_at_0xc *record)\n{{\n    return (record->value + 1) & LOW_31_BITS;\n}}\n')
+
+MATCHING_TEMPLATES['qword_at_0x98_above_one'] = _batch_32_template(
+    '// Whether the 64-bit field at 0x98 is above 1.',
+    '\nstruct qword_at_0x98 {\n    uint8_t unknown_0x0[0x98];\n    uint64_t value;\n};\n',
+    'bool {symbol}(const struct qword_at_0x98 *record)\n{{\n    return record->value > 1;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['low_31_bits_of_dword_at_8'] = _batch_32_template(
+    '// The field at 8 without its top bit.',
+    '\n#define LOW_31_BITS 0x7fffffffu\n\nstruct dword_at_8 {\n    uint8_t unknown_0x0[0x8];\n    uint32_t value;\n};\n',
+    'uint32_t {symbol}(const struct dword_at_8 *record)\n{{\n    return record->value & LOW_31_BITS;\n}}\n')
+
+MATCHING_TEMPLATES['qwords_at_0x18_and_0x30_differ'] = _batch_32_template(
+    '// Whether the 64-bit fields at 0x18 and 0x30 differ.',
+    '\nstruct two_qwords {\n    uint8_t unknown_0x0[0x18];\n    uint64_t first;\n    uint8_t unknown_0x20[0x10];\n'
+    '    uint64_t second;\n};\n',
+    'bool {symbol}(const struct two_qwords *record)\n{{\n    return record->first != record->second;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['is_zero_or_power_of_two'] = _batch_32_template(
+    '// 1 when the value has at most one bit set (clearing its lowest set bit leaves nothing).',
+    '\n',
+    'int {symbol}(uint32_t value)\n{{\n    return (value & (value - 1)) == 0;\n}}\n')
+
+MATCHING_TEMPLATES['stores_qwords_at_8_and_0x10_returning_true'] = _batch_32_template(
+    '// Store two 64-bit values at 8 and 0x10; report success.',
+    '\nstruct two_stored_qwords {\n    uint8_t unknown_0x0[0x8];\n    uint64_t first;\n    uint64_t second;\n};\n',
+    'bool {symbol}(struct two_stored_qwords *record, uint64_t first, uint64_t second)\n{{\n'
+    '    record->first = first;\n    record->second = second;\n    return true;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['clears_qword_and_dword_outputs'] = _batch_32_template(
+    '// Clear a 64-bit and a 32-bit output.',
+    '\n',
+    'void {symbol}(const void *self, uint64_t *first, uint32_t *second)\n{{\n    (void)self;\n'
+    '    *first = 0;\n    *second = 0;\n}}\n')
+
+MATCHING_TEMPLATES['stores_two_at_8_and_clears_first_returning_self'] = _batch_32_template(
+    '// Store 2 in the field at 8 and 0 in the first; return the record.',
+    '\n#define STORED_AT_8 2\n\nstruct two_and_zero {\n    uint32_t first;\n    uint8_t unknown_0x4[0x4];\n'
+    '    uint32_t at_8;\n};\n',
+    'struct two_and_zero *{symbol}(struct two_and_zero *record)\n{{\n    record->at_8 = STORED_AT_8;\n'
+    '    record->first = 0;\n    return record;\n}}\n')
+
+MATCHING_TEMPLATES['clears_dword_at_0x28_and_qword_at_0x30'] = _batch_32_template(
+    '// Clear the 32-bit field at 0x28 and the 64-bit field at 0x30.',
+    '\nstruct dword_and_qword {\n    uint8_t unknown_0x0[0x28];\n    uint32_t dword;\n    uint8_t unknown_0x2c[0x4];\n'
+    '    uint64_t qword;\n};\n',
+    'void {symbol}(struct dword_and_qword *record)\n{{\n    record->dword = 0;\n    record->qword = 0;\n}}\n')
+
+MATCHING_TEMPLATES['copies_qword_0x38_of_pointer_at_0x50_to_0xb8'] = _batch_32_template(
+    '// Copy the 64-bit field at 0x38 of the object at 0x50 into the field at 0xb8.',
+    '\nstruct copy_source {\n    uint8_t unknown_0x0[0x38];\n    uint64_t value;\n};\n\nstruct copy_owner {\n'
+    '    uint8_t unknown_0x0[0x50];\n    const struct copy_source *source;\n    uint8_t unknown_0x58[0x60];\n'
+    '    uint64_t value;\n};\n',
+    'void {symbol}(struct copy_owner *owner)\n{{\n    owner->value = owner->source->value;\n}}\n')
+
+INDEXED_PAIR_SHARED = ('\nstruct qword_pair {\n    uint64_t first;\n    uint64_t second;\n};\n\n'
+                       'struct array_of_pairs {\n    struct qword_pair *pairs;\n};\n')
+MATCHING_TEMPLATES['second_qword_of_signed_indexed_pair'] = _batch_32_template(
+    '// The second half of the pair at a signed index.',
+    INDEXED_PAIR_SHARED,
+    'uint64_t {symbol}(const struct array_of_pairs *array, int32_t index)\n{{\n    return array->pairs[index].second;\n}}\n')
+MATCHING_TEMPLATES['sets_second_qword_of_signed_indexed_pair'] = _batch_32_template(
+    '// Set the second half of the pair at a signed index.',
+    INDEXED_PAIR_SHARED,
+    'void {symbol}(struct array_of_pairs *array, int32_t index, uint64_t value)\n{{\n'
+    '    array->pairs[index].second = value;\n}}\n')
+
+MATCHING_TEMPLATES['advances_state_when_nothing_pending'] = _batch_32_template(
+    '// With nothing pending at 0x28, count the state up and mark it.',
+    '\nstruct pending_advance {\n    uint8_t unknown_0x0[0xc];\n    uint32_t state;\n    uint8_t unknown_0x10[0x8];\n'
+    '    bool advanced;\n    uint8_t unknown_0x19[0xf];\n    void *pending;\n};\n',
+    'void {symbol}(struct pending_advance *state)\n{{\n    if (!state->pending) {{\n        state->state++;\n'
+    '        state->advanced = true;\n    }}\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['copies_entry_in_dword_array_at_0x18'] = _batch_32_template(
+    '// With an array at 0x18, copy one 32-bit entry over another.',
+    '\nstruct owner_of_dword_array {\n    uint8_t unknown_0x0[0x18];\n    uint32_t *entries;\n};\n',
+    'void {symbol}(struct owner_of_dword_array *owner, uint32_t to, uint32_t from)\n{{\n'
+    '    uint32_t *entries = owner->entries;\n    if (entries)\n        entries[to] = entries[from];\n}}\n')
+
+MATCHING_TEMPLATES['dword_pairs_equal'] = _batch_32_template(
+    '// Whether two pairs of 32-bit values are equal.',
+    '\nstruct dword_pair {\n    int32_t first;\n    int32_t second;\n};\n',
+    'bool {symbol}(const struct dword_pair *left, const struct dword_pair *right)\n{{\n'
+    '    return left->first == right->first && left->second == right->second;\n}}\n', booleans=True)
+
+
+# Batch 33: guarded member calls, nullable reads, a range length and a kind test.
+
+MEMBER_OR_MINUS_ONE_SHARED = (STDINT + '\n#define NO_MEMBER 0xffffffffu\n\nstruct member;\n'
+                              'typedef uint32_t (*member_method)(struct member *member);\n\n'
+                              'struct member {{\n    const member_method *virtual_table;\n}};\n\n'
+                              'struct owner_of_member {{\n    uint8_t unknown_0x0[{offset}];\n    struct member *member;\n}};\n')
+MEMBER_OR_MINUS_ONE_BODY = ('    struct member *member = owner->member;\n    if (!member)\n        return NO_MEMBER;\n'
+                            '    return member->virtual_table[{slot} / sizeof(member_method)](member);\n}}\n')
+for family, offset in (('forwards_to_member_at_0x90_slot_0x18_or_minus_one', '0x90'),
+                       ('forwards_to_member_at_0x18_slot_0x18_or_minus_one', '0x18')):
+    MATCHING_TEMPLATES[family] = {
+        'header': f'// Tail-call slot 0x18 of the object at +{offset} with it alone, or return -1 without one.\n',
+        'shared': (MEMBER_OR_MINUS_ONE_SHARED.format(offset=offset).replace('{{', '{').replace('}}', '}')
+                   + '\nenum { member_slot = 0x18 };\n'),
+        'single': ('uint32_t {symbol}(const struct owner_of_member *owner)\n{{\n'
+                   + MEMBER_OR_MINUS_ONE_BODY.replace('{slot}', 'member_slot')),
+    }
+MATCHING_TEMPLATES['forwards_to_member_at_0x10_slot_or_minus_one'] = {
+    'header': '// Tail-call slot K of the object at +0x10 with it alone, or return -1 without one.\n',
+    'shared': MEMBER_OR_MINUS_ONE_SHARED.format(offset='0x10').replace('{{', '{').replace('}}', '}'),
+    'per_value': ('enum {{ slot_{name} = {value} }};\nuint32_t {symbol}(const struct owner_of_member *owner)\n{{\n'
+                  + MEMBER_OR_MINUS_ONE_BODY.replace('{slot}', 'slot_{name}')),
+}
+TEMPLATES['forwards_to_member_at_0x10_slot_or_minus_one'] = {
+    'header': ('// Guarded member calls: every member of the forwards_to_member_at_0x10_slot_or_minus_one family\n'
+               '// (symbols/families.csv) tail-calls slot K of the object at +0x10 with that object alone, and\n'
+               '// returns 0xffffffff (-1) when there is none. One replacement per K.\n'),
+    'shared': ('#include "virtual_call.h"\n\nnamespace {\nconstexpr uint32_t no_member = 0xffffffffu;\n'
+               'constexpr std::size_t member_offset = 0x10;\nusing MemberMethod = uint32_t (*)(void *member);\n}\n'),
+    'per_value': ('constexpr std::size_t slot_{name} = {value};\nextern "C" uint32_t {symbol}(const void *owner)\n{{\n'
+                  '    void *member = member_at<member_offset>(owner);\n    if (!member)\n        return no_member;\n'
+                  '    return virtual_function<slot_{name}, MemberMethod>(member)(member);\n}}\n'),
+}
+
+MATCHING_TEMPLATES['qword_through_pointer_at_0x18_of_nullable_object'] = {
+    'header': '// 0 without the object or its pointer at +0x18; else the qword that pointer points at.\n',
+    'shared': STDINT + '\nstruct qword_holder {\n    uint8_t unknown_0x0[0x18];\n    const uint64_t *value;\n};\n',
+    'single': ('uint64_t {symbol}(const struct qword_holder *holder)\n{{\n    if (!holder || !holder->value)\n'
+               '        return 0;\n    return *holder->value;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['signed_word_through_pointer_at_0x18_or_minus_one'] = {
+    'header': '// -1 without the object or its pointer at +0x18; else the signed 16-bit value at 8 of what it points at.\n',
+    'shared': (STDINT + '\nstruct signed_word_record {\n    uint8_t unknown_0x0[0x8];\n    int16_t value;\n};\n\n'
+               'struct signed_word_holder {\n    uint8_t unknown_0x0[0x18];\n    const struct signed_word_record *record;\n};\n'),
+    'single': ('int32_t {symbol}(const struct signed_word_holder *holder)\n{{\n    if (holder && holder->record)\n'
+               '        return holder->record->value;\n    return -1;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['range_length_at_0x10_with_low_bit_or_zero'] = {
+    'header': '// 0 for an empty range; else its length in bytes with bit 0 set.\n',
+    'shared': (STDINT + '\n#define LENGTH_MARK 1\n\nstruct byte_range {\n    uint8_t unknown_0x0[0x10];\n    const uint8_t *begin;\n'
+               '    const uint8_t *end;\n};\n'),
+    'single': ('uint64_t {symbol}(const struct byte_range *range)\n{{\n    if (range->begin == range->end)\n        return 0;\n'
+               '    return (uint64_t)(range->end - range->begin) | LENGTH_MARK;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['chained_qword_below_limit_at_0x58'] = {
+    'header': '// Whether the value three pointers away is below the limit at 0x58.\n',
+    'shared': ('#include <stdbool.h>\n' + STDINT + '\nstruct chain_end {\n    uint8_t unknown_0x0[0x18];\n    uint64_t value;\n};\n\n'
+               'struct chain_middle {\n    uint8_t unknown_0x0[0x10];\n    const struct chain_end *end;\n};\n\n'
+               'struct chain_start {\n    const struct chain_middle *middle;\n};\n\n'
+               'struct limited_chain {\n    uint8_t unknown_0x0[0x10];\n    const struct chain_start *start;\n'
+               '    uint8_t unknown_0x18[0x40];\n    uint64_t limit;\n};\n'),
+    'single': ('bool {symbol}(const struct limited_chain *chain)\n{{\n'
+               '    return chain->start->middle->end->value < chain->limit;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['kind_at_0x34_outside_0_2_4'] = {
+    'header': '// False for kinds 0, 2 and 4; true for every other kind.\n',
+    'shared': ('#include <stdbool.h>\n' + STDINT + '\n#define EXCLUDED_KINDS 0x15u /* kinds 0, 2 and 4 */\n'
+               '#define LAST_EXCLUDED_KIND 4u\n\nstruct kind_record {\n    uint8_t unknown_0x0[0x34];\n    uint32_t kind;\n};\n'),
+    'single': ('bool {symbol}(const struct kind_record *record)\n{{\n    uint32_t kind = record->kind;\n'
+               '    if (kind <= LAST_EXCLUDED_KIND && ((EXCLUDED_KINDS >> kind) & 1))\n        return false;\n    return true;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['forwards_to_member_at_8_slot_0x10_if_present'] = {
+    'header': '// Tail-call slot 0x10 of the object at +8 with the other arguments, if there is one.\n',
+    'shared': (STDINT + '\ntypedef void (*forwarded_method)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);\n\n'
+               'struct forward_member {\n    const forwarded_method *virtual_table;\n};\n\n'
+               'struct owner_of_forward_member {\n    uint8_t unknown_0x0[0x8];\n    struct forward_member *member;\n};\n\n'
+               'enum { forwarded_slot = 0x10 };\n'),
+    'single': ('void {symbol}(struct owner_of_forward_member *owner, uint64_t second, uint64_t third, uint64_t fourth,\n'
+               '    uint64_t fifth, uint64_t sixth)\n{{\n    struct forward_member *member = owner->member;\n    if (member)\n'
+               '        member->virtual_table[forwarded_slot / sizeof(forwarded_method)](member, second, third, fourth, fifth, sixth);\n}}\n'),
+}
+
+# Batch 34: field clears and stores, nullable reads, a bit test, a range count and guarded calls.
+
+MATCHING_TEMPLATES['clears_fields_at_0_8_0x10_and_0x18'] = {
+    'header': '// Clear the qwords at 0 and 0x10 and the dwords at 8 and 0x18.\n',
+    'shared': (STDINT + '\nstruct four_cleared_fields {\n    uint64_t first;\n    uint32_t second;\n    uint32_t unknown_0xc;\n'
+               '    uint64_t third;\n    uint32_t fourth;\n};\n'),
+    'single': ('void {symbol}(struct four_cleared_fields *fields)\n{{\n    fields->first = 0;\n    fields->second = 0;\n'
+               '    fields->third = 0;\n    fields->fourth = 0;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['forwards_part_at_8_to_slot_0x20_of_object_at_0x38_of_second'] = {
+    'header': '// Tail-call slot 0x20 of the second argument\'s object at +0x38 with that object and the part 8 bytes into the first.\n',
+    'shared': (STDINT + '\nstruct part_handler;\ntypedef uint64_t (*part_method)(struct part_handler *handler, void *part);\n\n'
+               'struct part_handler {\n    const part_method *virtual_table;\n};\n\n'
+               'struct handler_source {\n    uint8_t unknown_0x0[0x38];\n    struct part_handler *handler;\n};\n\n'
+               'struct part_owner {\n    uint8_t unknown_0x0[0x8];\n    uint64_t part; /* only its address is used */\n};\n\n'
+               'enum { part_slot = 0x20 };\n'),
+    'single': ('uint64_t {symbol}(struct part_owner *owner, const struct handler_source *source)\n{{\n'
+               '    void *part = &owner->part;\n    struct part_handler *handler = source->handler;\n'
+               '    return handler->virtual_table[part_slot / sizeof(part_method)](handler, part);\n}}\n'),
+}
+
+MATCHING_TEMPLATES['tests_bit_in_dword_array_at_0x58'] = {
+    'header': '// Bit INDEX of the bit array the pointer at 0x58 points at (32 bits a dword).\n',
+    'shared': ('#include <stdbool.h>\n' + STDINT + '\n#define BITS_PER_WORD 32u\n#define WORD_INDEX_SHIFT 5\n\n'
+               'struct bit_array_holder {\n    uint8_t unknown_0x0[0x58];\n    const uint32_t *words;\n};\n'),
+    'single': ('bool {symbol}(const struct bit_array_holder *holder, uint32_t index)\n{{\n'
+               '    return (holder->words[index >> WORD_INDEX_SHIFT] >> (index % BITS_PER_WORD)) & 1;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['difference_of_qwords_at_0xd0_and_0xc8_through_pointer_at_8'] = {
+    'header': '// The qword at 0xd0 minus the one at 0xc8 of what the pointer at 8 points at.\n',
+    'shared': (STDINT + '\nstruct qword_pair_record {\n    uint8_t unknown_0x0[0xc8];\n    uint64_t start;\n    uint64_t end;\n};\n\n'
+               'struct qword_pair_holder {\n    uint8_t unknown_0x0[0x8];\n    const struct qword_pair_record *record;\n};\n'),
+    'single': ('uint64_t {symbol}(const struct qword_pair_holder *holder)\n{{\n'
+               '    return holder->record->end - holder->record->start;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['dword_through_pointer_at_8_or_zero'] = {
+    'header': '// The dword the pointer at 8 points at, or 0 without one.\n',
+    'shared': STDINT + '\nstruct dword_pointer_holder {\n    uint8_t unknown_0x0[0x8];\n    const uint32_t *value;\n};\n',
+    'single': ('uint32_t {symbol}(const struct dword_pointer_holder *holder)\n{{\n    if (holder->value)\n'
+               '        return *holder->value;\n    return 0;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['missing_or_zero_dword_through_pointer_at_8'] = {
+    'header': '// True without a pointer at 8 or when the dword it points at is 0.\n',
+    'shared': ('#include <stdbool.h>\n' + STDINT
+               + '\nstruct dword_pointer_holder {\n    uint8_t unknown_0x0[0x8];\n    const uint32_t *value;\n};\n'),
+    'single': ('bool {symbol}(const struct dword_pointer_holder *holder)\n{{\n'
+               '    return !holder->value || *holder->value == 0;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['qword_at_8_or_0x10_nonzero'] = {
+    'header': '// Whether the qword at 8 or the one at 0x10 is not zero.\n',
+    'shared': ('#include <stdbool.h>\n' + STDINT
+               + '\nstruct two_qwords_at_8 {\n    uint8_t unknown_0x0[0x8];\n    uint64_t first;\n    uint64_t second;\n};\n'),
+    'single': ('bool {symbol}(const struct two_qwords_at_8 *pair)\n{{\n'
+               '    return pair->first != 0 || pair->second != 0;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['qword_count_of_range_at_0x10'] = {
+    'header': '// The number of qwords between the begin pointer at 0x10 and the end pointer at 0x18.\n',
+    'shared': (STDINT + '\nstruct qword_range {\n    uint8_t unknown_0x0[0x10];\n    const uint64_t *begin;\n'
+               '    const uint64_t *end;\n};\n'),
+    'single': ('uint64_t {symbol}(const struct qword_range *range)\n{{\n'
+               '    return (uint64_t)((const uint8_t *)range->end - (const uint8_t *)range->begin) / sizeof(uint64_t);\n}}\n'),
+}
+
+MATCHING_TEMPLATES['calls_own_slot_0xb0_returning_true'] = {
+    'header': '// Call slot 0xb0 of the object\'s own table with the object, then return true.\n',
+    'shared': ('#include <stdbool.h>\n' + STDINT + '\nstruct self_called;\ntypedef void (*self_method)(struct self_called *object);\n\n'
+               'struct self_called {\n    const self_method *virtual_table;\n};\n\nenum { called_slot = 0xb0 };\n'),
+    'single': ('bool {symbol}(struct self_called *object)\n{{\n'
+               '    object->virtual_table[called_slot / sizeof(self_method)](object);\n    return true;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['stores_two_qwords_at_0_and_8'] = {
+    'header': '// Store the second argument at 0 and the third at 8.\n',
+    'shared': STDINT + '\nstruct qword_pair {\n    uint64_t first;\n    uint64_t second;\n};\n',
+    'single': ('void {symbol}(struct qword_pair *pair, uint64_t first, uint64_t second)\n{{\n'
+               '    pair->first = first;\n    pair->second = second;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['qword_at_0x460_through_pointer_at_8'] = {
+    'header': '// The qword at 0x460 of what the pointer at 8 points at.\n',
+    'shared': (STDINT + '\nstruct far_qword_record {\n    uint8_t unknown_0x0[0x460];\n    uint64_t value;\n};\n\n'
+               'struct far_qword_holder {\n    uint8_t unknown_0x0[0x8];\n    const struct far_qword_record *record;\n};\n'),
+    'single': ('uint64_t {symbol}(const struct far_qword_holder *holder)\n{{\n    return holder->record->value;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['stores_qword_at_0_and_clears_qword_at_8'] = {
+    'header': '// Store the second argument at 0 and clear the qword at 8.\n',
+    'shared': STDINT + '\nstruct qword_pair {\n    uint64_t first;\n    uint64_t second;\n};\n',
+    'single': ('void {symbol}(struct qword_pair *pair, uint64_t first)\n{{\n'
+               '    pair->first = first;\n    pair->second = 0;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['clears_bytes_at_0_and_1_and_qword_at_8'] = {
+    'header': '// Clear the bytes at 0 and 1 and the qword at 8.\n',
+    'shared': (STDINT + '\nstruct two_bytes_and_qword {\n    uint8_t first;\n    uint8_t second;\n    uint8_t unknown_0x2[0x6];\n'
+               '    uint64_t value;\n};\n'),
+    'single': ('void {symbol}(struct two_bytes_and_qword *fields)\n{{\n    fields->first = 0;\n    fields->second = 0;\n'
+               '    fields->value = 0;\n}}\n'),
+}
+
+for family, bit in (('sets_bit_1_of_dword_from_flag', '1'), ('sets_bit_0_of_dword_from_flag', '0')):
+    MATCHING_TEMPLATES[family] = {
+        'header': f'// Set bit {bit} of the dword to the flag, keeping the other bits.\n',
+        'shared': ('#include <stdbool.h>\n' + STDINT + f'\n#define FLAG_BIT {bit}\n'),
+        'single': ('void {symbol}(uint32_t *bits, bool flag)\n{{\n'
+                   '    *bits = (*bits & ~(1u << FLAG_BIT)) | ((uint32_t)flag << FLAG_BIT);\n}}\n'),
+    }
+
+MATCHING_TEMPLATES['advances_qword_pointer_at_0x18_returning_self'] = {
+    'header': '// Move the pointer at 0x18 on by one qword and return the object.\n',
+    'shared': STDINT + '\nstruct qword_cursor {\n    uint8_t unknown_0x0[0x18];\n    uint64_t *position;\n};\n',
+    'single': ('struct qword_cursor *{symbol}(struct qword_cursor *cursor)\n{{\n    ++cursor->position;\n    return cursor;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['qword_through_pointer_at_8_or_zero'] = {
+    'header': '// The qword the pointer at 8 points at, or 0 without one.\n',
+    'shared': STDINT + '\nstruct qword_pointer_holder {\n    uint8_t unknown_0x0[0x8];\n    const uint64_t *value;\n};\n',
+    'single': ('uint64_t {symbol}(const struct qword_pointer_holder *holder)\n{{\n'
+               '    const uint64_t *value = holder->value;\n    return value ? *value : 0;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['copies_qword_through_pointer_at_0x18_of_second_to_0x10'] = {
+    'header': '// Store the qword the second argument\'s pointer at 0x18 points at, at 0x10; return the object.\n',
+    'shared': (STDINT + '\nstruct copied_qword_source {\n    uint8_t unknown_0x0[0x18];\n    const uint64_t *value;\n};\n\n'
+               'struct copied_qword_target {\n    uint8_t unknown_0x0[0x10];\n    uint64_t value;\n};\n'),
+    'single': ('struct copied_qword_target *{symbol}(struct copied_qword_target *target,\n'
+               '    const struct copied_qword_source *source)\n{{\n    target->value = *source->value;\n    return target;\n}}\n'),
+}
+
+MATCHING_TEMPLATES['calls_slot_0x48_of_object_at_0_if_present'] = {
+    'header': '// Tail-call slot 0x48 of the object the pointer at 0 points at with it alone, if there is one.\n',
+    'shared': (STDINT + '\nstruct held_object;\ntypedef void (*held_method)(struct held_object *object);\n\n'
+               'struct held_object {\n    const held_method *virtual_table;\n};\n\n'
+               'struct object_holder {\n    struct held_object *object;\n};\n\nenum { held_slot = 0x48 };\n'),
+    'single': ('void {symbol}(struct object_holder *holder)\n{{\n    if (holder->object)\n'
+               '        holder->object->virtual_table[held_slot / sizeof(held_method)](holder->object);\n}}\n'),
+}
+
+MATCHING_TEMPLATES['claims_empty_pointer_slot'] = {
+    'header': '// Store the pointer when the slot is empty and return true; else return false.\n',
+    'shared': '#include <stdbool.h>\n\nstruct pointer_slot {\n    void *pointer;\n};\n',
+    'single': ('bool {symbol}(struct pointer_slot *slot, void *pointer)\n{{\n    if (slot->pointer)\n        return false;\n'
+               '    slot->pointer = pointer;\n    return true;\n}}\n'),
+}
+
+# Batch 35: indexed and nullable reads, vector copies, field copies and stores, and small tests.
+
+MATCHING_TEMPLATES['first_qword_of_signed_indexed_pair'] = _batch_32_template(
+    '// The first half of the pair at a signed index.',
+    INDEXED_PAIR_SHARED,
+    'uint64_t {symbol}(const struct array_of_pairs *array, int32_t index)\n{{\n    return array->pairs[index].first;\n}}\n')
+
+VECTOR4_SHARED = '\n#define VECTOR4_BYTES 16\ntypedef float vector4 __attribute__((vector_size(VECTOR4_BYTES)));\n'
+
+MATCHING_TEMPLATES['returns_vector_at_0x10'] = _batch_32_template(
+    '// The vector at 0x10.',
+    VECTOR4_SHARED + '\nstruct vector_at_0x10 {\n    uint8_t unknown_0x0[0x10];\n    vector4 value;\n};\n',
+    'vector4 {symbol}(const struct vector_at_0x10 *object)\n{{\n    return object->value;\n}}\n')
+
+MATCHING_TEMPLATES['stores_vector_at_0x10_through_pointer_at_8'] = _batch_32_template(
+    '// Store the vector at 0x10 where the pointer at 8 points.',
+    VECTOR4_SHARED + '\nstruct vector_and_destination {\n    uint8_t unknown_0x0[0x8];\n    vector4 *destination;\n'
+    '    vector4 value;\n};\n',
+    'void {symbol}(const struct vector_and_destination *object)\n{{\n    vector4 *destination = object->destination;\n'
+    '    *destination = object->value;\n}}\n')
+
+MATCHING_TEMPLATES['copies_vector_returning_destination'] = _batch_32_template(
+    '// Copy the vector at the second argument to the first; return the first.',
+    VECTOR4_SHARED,
+    'vector4 *{symbol}(vector4 *destination, const vector4 *source)\n{{\n    *destination = *source;\n    return destination;\n}}\n')
+
+MATCHING_TEMPLATES['merges_bits_into_dword_at_8_under_mask'] = _batch_32_template(
+    '// Keep the bits of the dword at 8 under the mask and or the new bits in.',
+    '\n#define KEPT_BITS 0xfcfffc3fu\n\nstruct merged_bits {\n    uint8_t unknown_0x0[0x8];\n    uint32_t bits;\n};\n',
+    'void {symbol}(struct merged_bits *object, uint32_t bits)\n{{\n    object->bits = (object->bits & KEPT_BITS) | bits;\n}}\n')
+
+MATCHING_TEMPLATES['copies_qword_and_dword_to_8_and_0x10'] = _batch_32_template(
+    '// Copy a qword and the dword after it into the object at 8 and 0x10.',
+    '\nstruct qword_and_dword {\n    uint64_t qword;\n    uint32_t dword;\n};\n\n'
+    'struct copied_qword_and_dword {\n    uint8_t unknown_0x0[0x8];\n    uint64_t qword;\n    uint32_t dword;\n};\n',
+    'void {symbol}(struct copied_qword_and_dword *object, const struct qword_and_dword *source)\n{{\n'
+    '    object->dword = source->dword;\n    object->qword = source->qword;\n}}\n')
+
+KIND_AT_8_SHARED = ('\n#define NO_VALUE (-1)\n#define CHOSEN_KIND 2u\n\nstruct kind_at_8 {\n    uint8_t unknown_0x0[0x8];\n'
+                    '    uint32_t kind;\n};\n')
+MATCHING_TEMPLATES['second_argument_when_kind_at_8_is_two_or_minus_one'] = _batch_32_template(
+    '// The value when the kind at 8 is 2; else -1.',
+    KIND_AT_8_SHARED,
+    'int32_t {symbol}(const struct kind_at_8 *object, int32_t value)\n{{\n'
+    '    return object->kind == CHOSEN_KIND ? value : NO_VALUE;\n}}\n')
+MATCHING_TEMPLATES['second_argument_when_kind_at_8_below_two_or_minus_one'] = _batch_32_template(
+    '// The value when the kind at 8 is below 2; else -1.',
+    KIND_AT_8_SHARED,
+    'int32_t {symbol}(const struct kind_at_8 *object, int32_t value)\n{{\n'
+    '    return object->kind < CHOSEN_KIND ? value : NO_VALUE;\n}}\n')
+
+MATCHING_TEMPLATES['reads_qword_through_pointer_at_0x18'] = _batch_32_template(
+    '// The qword the pointer at 0x18 points at.',
+    '\nstruct qword_pointer_at_0x18 {\n    uint8_t unknown_0x0[0x18];\n    const uint64_t *value;\n};\n',
+    'uint64_t {symbol}(const struct qword_pointer_at_0x18 *object)\n{{\n    return *object->value;\n}}\n')
+
+MATCHING_TEMPLATES['count_at_0xc_times_16_plus_16'] = _batch_32_template(
+    '// 16 bytes per counted entry plus 16 (a guess: a header and its entries).',
+    '\n#define ENTRY_BYTES 16u\n#define HEADER_BYTES 16u\n\nstruct counted_entries {\n    uint8_t unknown_0x0[0xc];\n'
+    '    uint32_t count;\n};\n',
+    'uint32_t {symbol}(const struct counted_entries *object)\n{{\n    return object->count * ENTRY_BYTES + HEADER_BYTES;\n}}\n')
+
+MATCHING_TEMPLATES['float_at_signed_index_of_array_at_0x28'] = _batch_32_template(
+    '// The float at a signed index of the array the pointer at 0x28 points at.',
+    '\nstruct float_array_at_0x28 {\n    uint8_t unknown_0x0[0x28];\n    const float *values;\n};\n',
+    'float {symbol}(const struct float_array_at_0x28 *object, int32_t index)\n{{\n    return object->values[index];\n}}\n')
+
+MATCHING_TEMPLATES['stores_dword_from_third_argument_at_8'] = _batch_32_template(
+    '// Store the dword the third argument points at, at 8; the second argument is unused.',
+    '\nstruct dword_at_8 {\n    uint8_t unknown_0x0[0x8];\n    uint32_t value;\n};\n',
+    'void {symbol}(struct dword_at_8 *object, const void *unused, const uint32_t *value)\n{{\n'
+    '    (void)unused;\n    object->value = *value;\n}}\n')
+
+MATCHING_TEMPLATES['stores_word_at_0x10_through_pointer_at_8'] = _batch_32_template(
+    '// Store the 16-bit value at 0x10 where the pointer at 8 points.',
+    '\nstruct word_and_destination {\n    uint8_t unknown_0x0[0x8];\n    uint16_t *destination;\n    uint16_t value;\n};\n',
+    'void {symbol}(const struct word_and_destination *object)\n{{\n    *object->destination = object->value;\n}}\n')
+
+MATCHING_TEMPLATES['qwords_at_0x10_and_0x18_differ'] = _batch_32_template(
+    '// Whether the qwords at 0x10 and 0x18 differ.',
+    '\nstruct two_qwords_at_0x10 {\n    uint8_t unknown_0x0[0x10];\n    uint64_t first;\n    uint64_t second;\n};\n',
+    'bool {symbol}(const struct two_qwords_at_0x10 *object)\n{{\n    return object->first != object->second;\n}}\n',
+    booleans=True)
+
+MATCHING_TEMPLATES['tail_calls_function_at_8_with_second_and_third'] = _batch_32_template(
+    '// Tail-call the function held at 8 with the second and third arguments.',
+    '\ntypedef uint64_t (*held_function)(void *first, uint64_t second);\n\n'
+    'struct function_at_8 {\n    uint8_t unknown_0x0[0x8];\n    held_function function;\n};\n',
+    'uint64_t {symbol}(const struct function_at_8 *object, void *first, uint64_t second)\n{{\n'
+    '    return object->function(first, second);\n}}\n')
+
+MATCHING_TEMPLATES['copies_qword_at_0x18_of_second_to_0x10_returning_self'] = _batch_32_template(
+    '// Copy the second argument\'s qword at 0x18 to 0x10; return the object.',
+    '\nstruct qword_at_0x18 {\n    uint8_t unknown_0x0[0x18];\n    uint64_t value;\n};\n\n'
+    'struct qword_at_0x10 {\n    uint8_t unknown_0x0[0x10];\n    uint64_t value;\n};\n',
+    'struct qword_at_0x10 *{symbol}(struct qword_at_0x10 *object, const struct qword_at_0x18 *source)\n{{\n'
+    '    object->value = source->value;\n    return object;\n}}\n')
+
+MATCHING_TEMPLATES['packs_flag_and_high_nibble_into_dword'] = _batch_32_template(
+    '// Store the flag in bit 0 and the high value from bit 28 up.',
+    '\n#define HIGH_SHIFT 28\n',
+    'void {symbol}(uint32_t *packed, bool flag, uint32_t high)\n{{\n    *packed = flag | (high << HIGH_SHIFT);\n}}\n',
+    booleans=True)
+
+MATCHING_TEMPLATES['stores_minus_one_in_first_dword'] = _batch_32_template(
+    '// Store -1 in the dword at 0.',
+    '\n#define ALL_BITS (-1)\n',
+    'void {symbol}(int32_t *value)\n{{\n    *value = ALL_BITS;\n}}\n')
+
+MATCHING_TEMPLATES['dword_at_0x2c_of_nullable_object'] = _batch_32_template(
+    '// The dword at 0x2c, or 0 without an object.',
+    '\nstruct dword_at_0x2c {\n    uint8_t unknown_0x0[0x2c];\n    uint32_t value;\n};\n',
+    'uint32_t {symbol}(const struct dword_at_0x2c *object)\n{{\n    return object ? object->value : 0;\n}}\n')
+
+# Batch 36: small stores and clears, comparisons, a small-buffer string and guarded calls.
+
+MATCHING_TEMPLATES['qword_count_of_range_at_0x18'] = _batch_32_template(
+    '// The number of qwords between the begin pointer at 0x18 and the end pointer at 0x20.',
+    '\nstruct qword_range_at_0x18 {\n    uint8_t unknown_0x0[0x18];\n    const uint64_t *begin;\n    const uint64_t *end;\n};\n',
+    'uint64_t {symbol}(const struct qword_range_at_0x18 *range)\n{{\n'
+    '    return (uint64_t)((const uint8_t *)range->end - (const uint8_t *)range->begin) / sizeof(uint64_t);\n}}\n')
+
+MATCHING_TEMPLATES['qword_at_0_nonzero'] = _batch_32_template(
+    '// Whether the pointer at 0 is set.',
+    '\nstruct pointer_at_0 {\n    const void *pointer;\n};\n',
+    'bool {symbol}(const struct pointer_at_0 *object)\n{{\n    return object->pointer != 0;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['clears_qword_at_0_and_dword_at_8'] = _batch_32_template(
+    '// Clear the qword at 0 and the dword at 8.',
+    '\nstruct qword_and_dword {\n    uint64_t qword;\n    uint32_t dword;\n};\n',
+    'void {symbol}(struct qword_and_dword *object)\n{{\n    object->qword = 0;\n    object->dword = 0;\n}}\n')
+
+MATCHING_TEMPLATES['clears_qwords_at_8_and_0_returning_self'] = _batch_32_template(
+    '// Clear the qwords at 8 and 0; return the object.',
+    '\nstruct qword_pair {\n    uint64_t first;\n    uint64_t second;\n};\n',
+    'struct qword_pair *{symbol}(struct qword_pair *pair)\n{{\n    pair->second = 0;\n    pair->first = 0;\n    return pair;\n}}\n')
+
+for family, bit in (('sets_bit_27_of_dword_from_flag', '27'), ('sets_bit_29_of_dword_from_flag', '29')):
+    MATCHING_TEMPLATES[family] = {
+        'header': f'// Set bit {bit} of the dword to the flag, keeping the other bits.\n',
+        'shared': ('#include <stdbool.h>\n' + STDINT + f'\n#define FLAG_BIT {bit}\n'),
+        'single': ('void {symbol}(uint32_t *bits, bool flag)\n{{\n'
+                   '    *bits = (*bits & ~(1u << FLAG_BIT)) | ((uint32_t)flag << FLAG_BIT);\n}}\n'),
+    }
+
+MATCHING_TEMPLATES['text_at_0x18_inline_below_capacity_8'] = _batch_32_template(
+    '// The text of a small-buffer string at 0x18: kept inline below a capacity of 8, else on the heap.',
+    '\n#define INLINE_CAPACITY 8u\n\nstruct small_buffer_text {\n    uint8_t unknown_0x0[0x18];\n'
+    '    union {\n        uint16_t text[INLINE_CAPACITY];\n        uint16_t *heap;\n    } storage;\n    uint64_t size;\n'
+    '    uint64_t capacity;\n};\n',
+    'const uint16_t *{symbol}(const struct small_buffer_text *string)\n{{\n'
+    '    return string->capacity >= INLINE_CAPACITY ? string->storage.heap : string->storage.text;\n}}\n')
+
+MATCHING_TEMPLATES['copies_dword_at_0x80_to_second'] = _batch_32_template(
+    '// Store the dword at 0x80 where the second argument points.',
+    '\nstruct dword_at_0x80 {\n    uint8_t unknown_0x0[0x80];\n    uint32_t value;\n};\n',
+    'void {symbol}(const struct dword_at_0x80 *object, uint32_t *out)\n{{\n    *out = object->value;\n}}\n')
+
+MATCHING_TEMPLATES['calls_own_slot_8_if_present'] = _batch_32_template(
+    '// Tail-call slot 8 of the object\'s own table with it alone, if there is an object.',
+    '\nstruct own_slot_object;\ntypedef void (*own_slot_method)(struct own_slot_object *object);\n\n'
+    'struct own_slot_object {\n    const own_slot_method *virtual_table;\n};\n\nenum { called_slot = 0x8 };\n',
+    'void {symbol}(struct own_slot_object *object)\n{{\n    if (object)\n'
+    '        object->virtual_table[called_slot / sizeof(own_slot_method)](object);\n}}\n')
+
+MATCHING_TEMPLATES['stores_qword_and_dword_at_0_and_8'] = _batch_32_template(
+    '// Store a qword at 0 and a dword at 8.',
+    '\nstruct qword_and_dword {\n    uint64_t qword;\n    uint32_t dword;\n};\n',
+    'void {symbol}(struct qword_and_dword *object, uint64_t qword, uint32_t dword)\n{{\n'
+    '    object->qword = qword;\n    object->dword = dword;\n}}\n')
+
+MATCHING_TEMPLATES['stores_byte_at_signed_index_of_array_at_0x10'] = _batch_32_template(
+    '// Store a byte at a signed index of the byte array the pointer at 0x10 points at.',
+    '\nstruct byte_array_at_0x10 {\n    uint8_t unknown_0x0[0x10];\n    uint8_t *bytes;\n};\n',
+    'void {symbol}(struct byte_array_at_0x10 *object, int32_t index, uint8_t value)\n{{\n'
+    '    object->bytes[index] = value;\n}}\n')
+
+MATCHING_TEMPLATES['counts_up_dword_at_0xc_and_sets_byte_at_0x18'] = _batch_32_template(
+    '// Count the dword at 0xc up and mark the byte at 0x18.',
+    '\nstruct counted_and_marked {\n    uint8_t unknown_0x0[0xc];\n    uint32_t count;\n    uint8_t unknown_0x10[0x8];\n'
+    '    uint8_t marked;\n};\n',
+    'void {symbol}(struct counted_and_marked *object)\n{{\n    object->count++;\n    object->marked = 1;\n}}\n')
+
+MATCHING_TEMPLATES['signed_dword_below_other'] = _batch_32_template(
+    '// Whether the first signed dword is below the second.',
+    '',
+    'bool {symbol}(const int32_t *first, const int32_t *second)\n{{\n    return *first < *second;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['stores_two_dwords_at_0_and_4'] = _batch_32_template(
+    '// Store two dwords at 0 and 4.',
+    '\nstruct dword_pair {\n    uint32_t first;\n    uint32_t second;\n};\n',
+    'void {symbol}(struct dword_pair *pair, uint32_t first, uint32_t second)\n{{\n'
+    '    pair->first = first;\n    pair->second = second;\n}}\n')
+
+MATCHING_TEMPLATES['low_bit_of_dword_at_0x100_of_second'] = _batch_32_template(
+    '// Bit 0 of the dword at 0x100 of the second argument; the first is unused.',
+    '\n#define LOW_BIT 1u\n\nstruct dword_at_0x100 {\n    uint8_t unknown_0x0[0x100];\n    uint32_t bits;\n};\n',
+    'uint32_t {symbol}(const void *unused, const struct dword_at_0x100 *object)\n{{\n'
+    '    (void)unused;\n    return object->bits & LOW_BIT;\n}}\n')
+
+MATCHING_TEMPLATES['dword_at_4_below_other_unsigned'] = _batch_32_template(
+    '// Whether the dword at 4 of the first is below that of the second (unsigned).',
+    '\nstruct dword_at_4 {\n    uint32_t unknown_0x0;\n    uint32_t value;\n};\n',
+    'bool {symbol}(const struct dword_at_4 *first, const struct dword_at_4 *second)\n{{\n'
+    '    return first->value < second->value;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['stores_byte_at_0x10_through_pointer_at_8'] = _batch_32_template(
+    '// Store the byte at 0x10 where the pointer at 8 points.',
+    '\nstruct byte_and_destination {\n    uint8_t unknown_0x0[0x8];\n    uint8_t *destination;\n    uint8_t value;\n};\n',
+    'void {symbol}(const struct byte_and_destination *object)\n{{\n    *object->destination = object->value;\n}}\n')
+
+MATCHING_TEMPLATES['clears_qword_at_third_returning_zero'] = _batch_32_template(
+    '// Clear the qword the third argument points at and return 0; the first two are unused.',
+    '',
+    'uint32_t {symbol}(const void *first, const void *second, uint64_t *out)\n{{\n'
+    '    (void)first;\n    (void)second;\n    *out = 0;\n    return 0;\n}}\n')
+
+MATCHING_TEMPLATES['copies_dword_through_third_to_0x10_of_second'] = _batch_32_template(
+    '// Store the dword the third argument\'s pointer at 0x18 points at, at 0x10 of the second.',
+    '\nstruct dword_pointer_at_0x18 {\n    uint8_t unknown_0x0[0x18];\n    const uint32_t *value;\n};\n\n'
+    'struct dword_at_0x10 {\n    uint8_t unknown_0x0[0x10];\n    uint32_t value;\n};\n',
+    'void {symbol}(const void *unused, struct dword_at_0x10 *object, const struct dword_pointer_at_0x18 *source)\n{{\n'
+    '    (void)unused;\n    object->value = *source->value;\n}}\n')
+
+MATCHING_TEMPLATES['qwords_at_0_equal'] = _batch_32_template(
+    '// Whether the two qwords are equal.',
+    '',
+    'bool {symbol}(const uint64_t *first, const uint64_t *second)\n{{\n    return *first == *second;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['address_of_word_at_signed_index'] = _batch_32_template(
+    '// The address of the 16-bit entry at a signed index of the array the pointer at 0 points at.',
+    '\nstruct word_array {\n    uint16_t *words;\n};\n',
+    'uint16_t *{symbol}(const struct word_array *array, int32_t index)\n{{\n    return &array->words[index];\n}}\n')
+
+MATCHING_TEMPLATES['clears_byte_at_0x7c_returning_true'] = _batch_32_template(
+    '// Clear the byte at 0x7c and return true.',
+    '\nstruct byte_at_0x7c {\n    uint8_t unknown_0x0[0x7c];\n    uint8_t flag;\n};\n',
+    'bool {symbol}(struct byte_at_0x7c *object)\n{{\n    object->flag = 0;\n    return true;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['passes_zero_to_slot_8_of_object_at_0x100_of_pointer_at_8'] = _batch_32_template(
+    '// Tail-call slot 8 of the object kept at 0x100 of the record the pointer at 8 points at, with 0.',
+    '\nstruct embedded_object;\ntypedef void (*embedded_method)(struct embedded_object *object, uint32_t value);\n\n'
+    'struct embedded_object {\n    const embedded_method *virtual_table;\n};\n\n'
+    'struct record_with_object {\n    uint8_t unknown_0x0[0x100];\n    struct embedded_object object;\n};\n\n'
+    'struct owner_of_record {\n    uint8_t unknown_0x0[0x8];\n    struct record_with_object *record;\n};\n\n'
+    'enum { embedded_slot = 0x8 };\n',
+    'void {symbol}(struct owner_of_record *owner)\n{{\n    struct embedded_object *object = &owner->record->object;\n'
+    '    object->virtual_table[embedded_slot / sizeof(embedded_method)](object, 0);\n}}\n')
+
+
+# Batch 37: list searches, table scans, small-buffer strings, swaps, rectangle sizes and own-table calls.
+
+MATCHING_TEMPLATES['swaps_qword_and_two_dwords'] = _batch_32_template(
+    '// Swap two records of a qword and two dwords, field by field.',
+    '\nstruct qword_and_two_dwords {\n    uint64_t qword;\n    uint32_t first;\n    uint32_t second;\n};\n',
+    'void {symbol}(struct qword_and_two_dwords *a, struct qword_and_two_dwords *b)\n{{\n'
+    '    uint64_t qword = a->qword;\n    uint32_t first = a->first, second = a->second;\n'
+    '    a->qword = b->qword;\n    a->first = b->first;\n    a->second = b->second;\n'
+    '    b->qword = qword;\n    b->first = first;\n    b->second = second;\n}}\n')
+
+SMALL_BUFFER_STRING = ('\n#define INLINE_CAPACITY 8u\n\nstruct small_buffer_string {\n'
+                       '    union {\n        uint16_t text[INLINE_CAPACITY];\n        uint16_t *heap;\n    } storage;\n'
+                       '    uint64_t size;\n    uint64_t capacity;\n};\n\n'
+                       'static inline const uint16_t *string_text(const struct small_buffer_string *string)\n{\n'
+                       '    return string->capacity >= INLINE_CAPACITY ? string->storage.heap : string->storage.text;\n}\n')
+
+MATCHING_TEMPLATES['text_of_nonempty_second_string_or_first_at_0x30'] = _batch_32_template(
+    '// The text of the second string of the record at 0x30 if it is not empty, else that of the first.',
+    SMALL_BUFFER_STRING + '\nstruct two_strings {\n    uint8_t unknown_0x0[0x8];\n    struct small_buffer_string first;\n'
+    '    uint8_t unknown_0x28[0x18];\n    struct small_buffer_string second;\n};\n\n'
+    'struct holder_of_strings {\n    uint8_t unknown_0x0[0x30];\n    const struct two_strings *strings;\n};\n',
+    'const uint16_t *{symbol}(const struct holder_of_strings *holder)\n{{\n'
+    '    const struct two_strings *strings = holder->strings;\n'
+    '    if (strings->second.size == 0)\n        return string_text(&strings->first);\n'
+    '    return string_text(&strings->second);\n}}\n')
+
+def _keyed_list_template(kind, value_type, shared, value_field):
+    return _batch_32_template(
+        f'// Find the node whose key is KEY in the list at 0x30 and copy its {kind} out.',
+        shared + f'\nstruct keyed_{kind}_node {{\n    uint8_t unknown_0x0[0x10];\n    const struct keyed_{kind}_node *next;\n'
+        f'    uint32_t key;\n{value_field}}};\n\n'
+        f'struct keyed_{kind}_list {{\n    uint8_t unknown_0x0[0x30];\n    const struct keyed_{kind}_node *first;\n}};\n',
+        f'bool {{symbol}}(const struct keyed_{kind}_list *list, uint32_t key, {value_type} *out)\n{{{{\n'
+        f'    const struct keyed_{kind}_node *node = list->first;\n    if (!node)\n        return false;\n'
+        '    do {{\n        if (node->key == key) {{\n            *out = node->value;\n            return true;\n        }}\n'
+        '        node = node->next;\n    }} while (node);\n    return false;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['finds_vector_by_key_in_list_at_0x30'] = _keyed_list_template(
+    'vector', 'vector4', VECTOR4_SHARED, '    uint32_t unknown_0x1c;\n    vector4 value;\n')
+MATCHING_TEMPLATES['finds_dword_by_key_in_list_at_0x30'] = _keyed_list_template('dword', 'uint32_t', '', '    uint32_t value;\n')
+MATCHING_TEMPLATES['finds_byte_by_key_in_list_at_0x30'] = _keyed_list_template('byte', 'uint8_t', '', '    uint8_t value;\n')
+
+MATCHING_TEMPLATES['takes_flag_at_0x58_refreshing_dword_and_float_on_change'] = _batch_32_template(
+    '// Take a new flag; when it changes, keep the current float as the previous one and re-read the source dword.',
+    '\nstruct flagged_dword {\n    uint8_t unknown_0x0[0x28];\n    const uint32_t *source;\n    uint8_t unknown_0x30[0x14];\n'
+    '    uint32_t value;\n    float current;\n    float previous;\n    uint8_t unknown_0x50[0x8];\n    bool flag;\n};\n',
+    'void {symbol}(struct flagged_dword *object, bool flag)\n{{\n    if (object->flag != flag) {{\n        object->flag = flag;\n'
+    '        object->previous = object->current;\n        object->value = *object->source;\n    }}\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['takes_flag_at_0x4c_refreshing_byte_and_float_on_change'] = _batch_32_template(
+    '// Take a new flag; when it changes, keep the current float as the previous one and re-read the source byte.',
+    '\nstruct flagged_byte {\n    uint8_t unknown_0x0[0x28];\n    const uint8_t *source;\n    uint8_t unknown_0x30[0xb];\n'
+    '    uint8_t value;\n    float current;\n    float previous;\n    uint8_t unknown_0x44[0x8];\n    bool flag;\n};\n',
+    'void {symbol}(struct flagged_byte *object, bool flag)\n{{\n    if (object->flag != flag) {{\n        object->flag = flag;\n'
+    '        object->previous = object->current;\n        object->value = *object->source;\n    }}\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['rect_size_through_pointer_at_0x10_when_flag_0x40_set'] = _batch_32_template(
+    '// The size of the rectangle of the record at 0x10 when it has the flag, else zero.',
+    '\n#define HAS_RECTANGLE 0x40u\n\nstruct rectangle_record {\n    uint8_t unknown_0x0[0xb];\n    uint8_t flags;\n'
+    '    uint8_t unknown_0xc[0x34];\n    int32_t left;\n    int32_t top;\n    int32_t right;\n    int32_t bottom;\n};\n\n'
+    'struct rectangle_holder {\n    uint8_t unknown_0x0[0x10];\n    const struct rectangle_record *record;\n};\n\n'
+    'struct size {\n    int32_t width;\n    int32_t height;\n};\n',
+    'struct size {symbol}(const struct rectangle_holder *holder)\n{{\n    const struct rectangle_record *record = holder->record;\n'
+    '    int32_t width = 0, height = 0;\n    if (record->flags & HAS_RECTANGLE) {{\n'
+    '        width = record->right - record->left;\n        height = record->bottom - record->top;\n    }}\n'
+    '    struct size size = {{ width, height }};\n    return size;\n}}\n')
+
+MATCHING_TEMPLATES['size_of_word_rect_at_0x28'] = _batch_32_template(
+    '// The size of a rectangle of 16-bit edges, each difference kept to 16 bits.',
+    '\nstruct word_rectangle {\n    uint8_t unknown_0x0[0x28];\n    int16_t left;\n    int16_t top;\n    int16_t right;\n'
+    '    int16_t bottom;\n};\n\nstruct size {\n    int32_t width;\n    int32_t height;\n};\n',
+    'struct size {symbol}(const struct word_rectangle *rectangle)\n{{\n'
+    '    struct size size = {{ (int16_t)(rectangle->right - rectangle->left), (int16_t)(rectangle->bottom - rectangle->top) }};\n'
+    '    return size;\n}}\n')
+
+MATCHING_TEMPLATES['calls_slot_8_of_object_at_0x80_and_stores_it'] = _batch_32_template(
+    '// Call slot 8 of the object at 0x80, then store the pointer to it where the second argument points.',
+    '\nstruct held_object;\ntypedef void (*held_method)(struct held_object *object);\n\n'
+    'struct held_object {\n    const held_method *virtual_table;\n};\n\n'
+    'struct holder_at_0x80 {\n    uint8_t unknown_0x0[0x80];\n    struct held_object *held;\n};\n\nenum { called_slot = 0x8 };\n',
+    'void {symbol}(struct holder_at_0x80 *holder, struct held_object **out)\n{{\n'
+    '    holder->held->virtual_table[called_slot / sizeof(held_method)](holder->held);\n    *out = holder->held;\n}}\n')
+
+MATCHING_TEMPLATES['calls_own_slot_0x28_with_7_then_slot_0x38'] = _batch_32_template(
+    '// Call slot 0x28 of the object\'s own table with 7, then slot 0x38 with the object alone.',
+    '\n#define PASSED_VALUE 7u\n\nstruct self_called;\ntypedef void (*valued_method)(struct self_called *object, uint32_t value);\n'
+    'typedef void (*plain_method)(struct self_called *object);\n\n'
+    'struct self_called {\n    const void *const *virtual_table;\n};\n\nenum { valued_slot = 0x28, plain_slot = 0x38 };\n',
+    'void {symbol}(struct self_called *object)\n{{\n'
+    '    ((valued_method)object->virtual_table[valued_slot / sizeof(void *)])(object, PASSED_VALUE);\n'
+    '    ((plain_method)object->virtual_table[plain_slot / sizeof(void *)])(object);\n}}\n')
+
+KEYED_TABLE = ('\n#define EMPTY_KEY ((void *)-1)\n\nstruct keyed_table {\n    struct table_entry *entries;\n    uint32_t flags;\n'
+               '    int32_t last;\n};\n')
+
+MATCHING_TEMPLATES['clears_keys_of_table_keeping_bit_31_of_flags'] = _batch_32_template(
+    '// Mark every entry of the table empty and clear its flags but bit 31.',
+    '\n#define KEPT_FLAGS 0x80000000u\n\nstruct table_entry {\n    void *key;\n    void *value;\n};\n' + KEYED_TABLE +
+    '\n/* A key is written through a plain pointer to it. */\nstatic inline void mark_empty(void **key)\n{\n    *key = EMPTY_KEY;\n}\n',
+    'void {symbol}(struct keyed_table *table)\n{{\n    int32_t last = table->last;\n    for (int32_t i = 0; i <= last; i++)\n'
+    '        mark_empty(&table->entries[i].key);\n    table->flags &= KEPT_FLAGS;\n}}\n')
+
+def _first_used_template(entry_fields):
+    return _batch_32_template(
+        '// The index of the first entry whose key is not empty, or one past the last index.',
+        f'\nstruct table_entry {{\n    void *key;\n{entry_fields}}};\n' + KEYED_TABLE,
+        'int64_t {symbol}(const struct keyed_table *table)\n{{\n    int64_t index = 0;\n    for (;;) {{\n'
+        '        if ((int32_t)index > table->last)\n            return index;\n'
+        '        const struct table_entry *entries = table->entries;\n        int64_t current = index++;\n'
+        '        if (entries[current].key != EMPTY_KEY)\n            return current;\n    }}\n}}\n')
+
+MATCHING_TEMPLATES['first_used_slot_of_table_of_0x18_byte_entries'] = _first_used_template('    uint64_t first;\n    uint64_t second;\n')
+MATCHING_TEMPLATES['first_used_slot_of_table_of_0x10_byte_entries'] = _first_used_template('    uint64_t value;\n')
+
+# Batch 38: one-instruction stores, copies and reads, small tests, an atomic exchange and argument passthroughs.
+
+MATCHING_TEMPLATES['stores_two_dwords_at_8_and_0xc'] = _batch_32_template(
+    '// Store two dwords at 8 and 0xc.',
+    '\nstruct dword_pair_at_8 {\n    uint8_t unknown_0x0[0x8];\n    uint32_t first;\n    uint32_t second;\n};\n',
+    'void {symbol}(struct dword_pair_at_8 *object, uint32_t first, uint32_t second)\n{{\n'
+    '    object->first = first;\n    object->second = second;\n}}\n')
+
+MATCHING_TEMPLATES['copies_vector_from_second_to_first'] = _batch_32_template(
+    '// Copy the vector the second argument points at to the first.',
+    VECTOR4_SHARED,
+    'void {symbol}(vector4 *destination, const vector4 *source)\n{{\n    *destination = *source;\n}}\n')
+
+MATCHING_TEMPLATES['stores_three_dwords_at_0_4_and_8'] = _batch_32_template(
+    '// Store three dwords at 0, 4 and 8.',
+    '\nstruct three_dwords {\n    uint32_t first;\n    uint32_t second;\n    uint32_t third;\n};\n',
+    'void {symbol}(struct three_dwords *object, uint32_t first, uint32_t second, uint32_t third)\n{{\n'
+    '    object->first = first;\n    object->second = second;\n    object->third = third;\n}}\n')
+
+MATCHING_TEMPLATES['second_argument_nonzero_as_dword'] = _batch_32_template(
+    '// 1 when the second argument is not zero, else 0; the first is unused.',
+    '',
+    'uint32_t {symbol}(const void *unused, uint32_t value)\n{{\n    (void)unused;\n    return value != 0;\n}}\n')
+
+MATCHING_TEMPLATES['kind_below_two_or_zero'] = _batch_32_template(
+    '// The kind when it is below 2, else 0.',
+    '\n#define KIND_LIMIT 2u\n',
+    'uint32_t {symbol}(uint32_t kind)\n{{\n    return kind < KIND_LIMIT ? kind : 0;\n}}\n')
+
+MATCHING_TEMPLATES['dwords_at_0_differ'] = _batch_32_template(
+    '// Whether the two dwords differ.',
+    '',
+    'bool {symbol}(const uint32_t *first, const uint32_t *second)\n{{\n    return *first != *second;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['stores_minus_one_qword'] = _batch_32_template(
+    '// Store all bits set in the qword.',
+    '',
+    'void {symbol}(int64_t *value)\n{{\n    *value = -1;\n}}\n')
+
+MATCHING_TEMPLATES['second_argument_as_dword'] = _batch_32_template(
+    '// The second argument; the first is unused.',
+    '',
+    'uint32_t {symbol}(uint32_t unused, uint32_t value)\n{{\n    (void)unused;\n    return value;\n}}\n')
+
+MATCHING_TEMPLATES['stores_two_in_first_dword'] = _batch_32_template(
+    '// Store 2 in the dword.',
+    '\n#define STORED_VALUE 2u\n',
+    'void {symbol}(uint32_t *value)\n{{\n    *value = STORED_VALUE;\n}}\n')
+
+MATCHING_TEMPLATES['dword_at_0x20_times_4'] = _batch_32_template(
+    '// Four bytes per counted entry: the count at 0x20 times 4.',
+    '\n#define ENTRY_BYTES 4u\n\nstruct count_at_0x20 {\n    uint8_t unknown_0x0[0x20];\n    uint32_t count;\n};\n',
+    'uint32_t {symbol}(const struct count_at_0x20 *object)\n{{\n    return object->count * ENTRY_BYTES;\n}}\n')
+
+MATCHING_TEMPLATES['compare_exchanges_dword_returning_old'] = _batch_32_template(
+    '// Replace the dword by the new value when it holds the expected one; give the old dword.',
+    '',
+    'uint32_t {symbol}(uint32_t *value, uint32_t replacement, uint32_t expected)\n{{\n'
+    '    return __sync_val_compare_and_swap(value, expected, replacement);\n}}\n')
+
+MATCHING_TEMPLATES['dword_through_pointer_at_8_of_second'] = _batch_32_template(
+    '// The dword the pointer at 8 of the second argument points at; the first is unused.',
+    '\nstruct dword_pointer_at_8 {\n    uint8_t unknown_0x0[0x8];\n    const uint32_t *value;\n};\n',
+    'uint32_t {symbol}(const void *unused, const struct dword_pointer_at_8 *object)\n{{\n    (void)unused;\n'
+    '    return *object->value;\n}}\n')
+
+MATCHING_TEMPLATES['address_of_byte_at_signed_index'] = _batch_32_template(
+    '// The address of the byte at a signed index of the array the pointer at 0 points at.',
+    '\nstruct byte_array {\n    uint8_t *bytes;\n};\n',
+    'uint8_t *{symbol}(const struct byte_array *array, int32_t index)\n{{\n    return &array->bytes[index];\n}}\n')
+
+MATCHING_TEMPLATES['stores_flag_in_first_byte'] = _batch_32_template(
+    '// Store the flag in the byte.',
+    '',
+    'void {symbol}(bool *flag, bool value)\n{{\n    *flag = value;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['copies_dword_from_second_to_first'] = _batch_32_template(
+    '// Copy the dword the second argument points at to the first.',
+    '',
+    'void {symbol}(uint32_t *destination, const uint32_t *source)\n{{\n    *destination = *source;\n}}\n')
+
+MATCHING_TEMPLATES['returns_vector_at_0x20'] = _batch_32_template(
+    '// The vector at 0x20.',
+    VECTOR4_SHARED + '\nstruct vector_at_0x20 {\n    uint8_t unknown_0x0[0x20];\n    vector4 value;\n};\n',
+    'vector4 {symbol}(const struct vector_at_0x20 *object)\n{{\n    return object->value;\n}}\n')
+
+MATCHING_TEMPLATES['low_bit_of_byte_at_0x28'] = _batch_32_template(
+    '// Bit 0 of the byte at 0x28.',
+    '\n#define LOW_BIT 1u\n\nstruct byte_at_0x28 {\n    uint8_t unknown_0x0[0x28];\n    uint8_t bits;\n};\n',
+    'bool {symbol}(const struct byte_at_0x28 *object)\n{{\n    return object->bits & LOW_BIT;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['zero_sixteen_byte_result'] = _batch_32_template(
+    '// A 16-byte zero, given back in two registers.',
+    '\nstruct qword_pair {\n    uint64_t first;\n    uint64_t second;\n};\n',
+    'struct qword_pair {symbol}(void)\n{{\n    struct qword_pair zero = {{ 0, 0 }};\n    return zero;\n}}\n')
+
+MATCHING_TEMPLATES['first_argument_as_dword'] = _batch_32_template(
+    '// The first argument.',
+    '',
+    'uint32_t {symbol}(uint32_t value)\n{{\n    return value;\n}}\n')
+
+MATCHING_TEMPLATES['third_argument_as_dword'] = _batch_32_template(
+    '// The third argument; the first two are unused.',
+    '',
+    'uint32_t {symbol}(uint32_t first, uint32_t second, uint32_t value)\n{{\n    (void)first;\n    (void)second;\n'
+    '    return value;\n}}\n')
+
+# Batch 39: guarded flag calls, list searches, cached-value refreshes, record copies and clears, a three-key match.
+
+FLAG_OBJECT = ('\nstruct flag_object;\ntypedef bool (*flag_method)(struct flag_object *object);\n\n'
+               'struct flag_object {\n    const flag_method *virtual_table;\n};\n')
+
+
+def _flag_call_template(holder_at, slot):
+    return _batch_32_template(
+        f'// The flag slot 0x{slot:x} of the object at 0x{holder_at:x} gives, or false when there is none.',
+        FLAG_OBJECT + f'\nstruct flag_holder {{\n    uint8_t unknown_0x0[0x{holder_at:x}];\n    struct flag_object *object;\n}};\n\n'
+        f'enum {{ flag_slot = 0x{slot:x} }};\n',
+        'bool {symbol}(const struct flag_holder *holder)\n{{\n    struct flag_object *object = holder->object;\n'
+        '    if (!object)\n        return false;\n    return object->virtual_table[flag_slot / sizeof(flag_method)](object);\n}}\n',
+        booleans=True)
+
+
+for _holder_at, _slot in ((0x10, 0x48), (0x10, 0x70), (0x68, 0xf0), (0x18, 0x48), (0x18, 0x40), (0x10, 0x88), (0x30, 0x30)):
+    MATCHING_TEMPLATES[f'flag_from_slot_0x{_slot:x}_of_object_at_0x{_holder_at:x}_or_false'] = _flag_call_template(_holder_at, _slot)
+
+
+def _busy_or_flag_template(object_at, busy_at):
+    return _batch_32_template(
+        f'// True while the pointer at 0x{busy_at:x} is set; else the flag slot 0x28 of the object at 0x{object_at:x} gives.',
+        FLAG_OBJECT + f'\nstruct busy_or_flagged {{\n    uint8_t unknown_0x0[0x{object_at:x}];\n    struct flag_object *object;\n'
+        f'    uint8_t unknown_0x{object_at + 8:x}[0x{busy_at - object_at - 8:x}];\n    const void *busy;\n}};\n\n'
+        'enum { flag_slot = 0x28 };\n',
+        'bool {symbol}(const struct busy_or_flagged *owner)\n{{\n    if (owner->busy)\n        return true;\n'
+        '    struct flag_object *object = owner->object;\n    if (!object)\n        return false;\n'
+        '    return object->virtual_table[flag_slot / sizeof(flag_method)](object);\n}}\n', booleans=True)
+
+
+MATCHING_TEMPLATES['true_when_pointer_at_0xa8_set_else_flag_from_slot_0x28_at_0x90'] = _busy_or_flag_template(0x90, 0xa8)
+MATCHING_TEMPLATES['true_when_pointer_at_0xa0_set_else_flag_from_slot_0x28_at_0x88'] = _busy_or_flag_template(0x88, 0xa0)
+
+MATCHING_TEMPLATES['nonzero_result_of_own_slot_0x38_when_pointer_at_0x40_set'] = _batch_32_template(
+    '// Whether slot 0x38 of the object\'s own table gives a nonzero result, when the pointer at 0x40 is set.',
+    '\nstruct self_tested;\ntypedef int32_t (*tested_method)(struct self_tested *object);\n\n'
+    'struct self_tested {\n    const tested_method *virtual_table;\n    uint8_t unknown_0x8[0x38];\n    const void *enabled;\n};\n\n'
+    'enum { tested_slot = 0x38 };\n',
+    'bool {symbol}(struct self_tested *object)\n{{\n    if (object->enabled)\n'
+    '        return object->virtual_table[tested_slot / sizeof(tested_method)](object) != 0;\n    return false;\n}}\n',
+    booleans=True)
+
+MATCHING_TEMPLATES['flag_from_slot_0x68_of_object_at_8_when_float_at_0x10_is_zero'] = _batch_32_template(
+    '// The flag slot 0x68 of the object at 8 gives while the float at 0x10 is zero, else false.',
+    FLAG_OBJECT + '\nstruct weighted_holder {\n    uint8_t unknown_0x0[0x8];\n    struct flag_object *object;\n    float weight;\n};\n\n'
+    'enum { flag_slot = 0x68 };\n',
+    'bool {symbol}(const struct weighted_holder *holder)\n{{\n    if (holder->weight == 0.0f)\n'
+    '        return holder->object->virtual_table[flag_slot / sizeof(flag_method)](holder->object);\n    return false;\n}}\n',
+    booleans=True)
+
+MATCHING_TEMPLATES['finds_word_by_key_in_list_at_0x30'] = _keyed_list_template('word', 'uint16_t', '', '    uint16_t value;\n')
+MATCHING_TEMPLATES['finds_qword_by_key_in_list_at_0x30'] = _keyed_list_template(
+    'qword', 'uint64_t', '', '    uint32_t unknown_0x1c;\n    uint64_t value;\n')
+
+
+def _flag_refresh_template(kind, value_type, layout):
+    return _batch_32_template(
+        f'// Take a new flag; when it changes, keep the current float as the previous one and re-read the source {kind}.',
+        f'\nstruct flagged_{kind} {{\n    uint8_t unknown_0x0[0x28];\n    const {value_type} *source;\n{layout}}};\n',
+        f'void {{symbol}}(struct flagged_{kind} *object, bool flag)\n{{{{\n    if (object->flag != flag) {{{{\n'
+        '        object->flag = flag;\n        object->previous = object->current;\n        object->value = *object->source;\n'
+        '    }}\n}}\n', booleans=True)
+
+
+MATCHING_TEMPLATES['takes_flag_at_0x68_refreshing_qword_and_float_on_change'] = _flag_refresh_template(
+    'qword', 'uint64_t', '    uint8_t unknown_0x30[0x20];\n    uint64_t value;\n    float current;\n    float previous;\n'
+    '    uint8_t unknown_0x60[0x8];\n    bool flag;\n')
+MATCHING_TEMPLATES['takes_flag_at_0x50_refreshing_word_and_float_on_change'] = _flag_refresh_template(
+    'word', 'uint16_t', '    uint8_t unknown_0x30[0xe];\n    uint16_t value;\n    float current;\n    float previous;\n'
+    '    uint8_t unknown_0x48[0x8];\n    bool flag;\n')
+
+MATCHING_TEMPLATES['copies_four_vectors_from_second_to_first'] = _batch_32_template(
+    '// Copy a matrix of four vectors, row by row.',
+    VECTOR4_SHARED + '\nstruct matrix4 {\n    vector4 x;\n    vector4 y;\n    vector4 z;\n    vector4 w;\n};\n',
+    'void {symbol}(struct matrix4 *destination, const struct matrix4 *source)\n{{\n'
+    '    destination->x = source->x;\n    destination->y = source->y;\n    destination->z = source->z;\n'
+    '    destination->w = source->w;\n}}\n')
+
+MATCHING_TEMPLATES['clears_first_five_qwords'] = _batch_32_template(
+    '// Clear five qwords, the last first.',
+    '\nstruct five_qwords {\n    uint64_t first;\n    uint64_t second;\n    uint64_t third;\n    uint64_t fourth;\n'
+    '    uint64_t fifth;\n};\n',
+    'void {symbol}(struct five_qwords *object)\n{{\n    object->fifth = 0;\n    object->fourth = 0;\n    object->third = 0;\n'
+    '    object->second = 0;\n    object->first = 0;\n}}\n')
+
+
+def _three_key_match_template(third_at):
+    return _batch_32_template(
+        '// When armed and the three keys match, mark the match and report it.',
+        f'\nstruct armed_match {{\n    uint8_t unknown_0x0[0x10];\n    uint32_t second;\n    uint32_t first;\n    bool matched;\n'
+        f'    uint8_t armed;\n    uint8_t unknown_0x1a[0x{third_at - 0x1a:x}];\n    uint32_t third;\n}};\n',
+        'bool {symbol}(struct armed_match *match, uint32_t first, uint32_t second, uint32_t third)\n{{\n'
+        '    if (match->armed == 0 || match->first != first || match->second != second || match->third != third)\n'
+        '        return false;\n    match->matched = true;\n    return true;\n}}\n', booleans=True)
+
+
+MATCHING_TEMPLATES['claims_match_of_dwords_at_0x14_0x10_and_0x24_when_armed'] = _three_key_match_template(0x24)
+MATCHING_TEMPLATES['claims_match_of_dwords_at_0x14_0x10_and_0x20_when_armed'] = _three_key_match_template(0x20)
+
+MATCHING_TEMPLATES['clears_keys_of_table_of_0x18_byte_entries_and_flags'] = _batch_32_template(
+    '// Mark every entry of the table empty (a key of all bits set) and clear its flags.',
+    '\n#define EMPTY_KEY_BYTE 0xff\n\nstruct keyed_triple {\n    int64_t key;\n    uint64_t first;\n    uint64_t second;\n};\n\n'
+    'struct triple_table {\n    struct keyed_triple *entries;\n    uint32_t flags;\n    int32_t last;\n};\n',
+    'void {symbol}(struct triple_table *table)\n{{\n    for (int32_t i = 0; i <= table->last; i++)\n'
+    '        __builtin_memset(&table->entries[i].key, EMPTY_KEY_BYTE, sizeof(table->entries[i].key));\n'
+    '    table->flags = 0;\n}}\n')
+
+MATCHING_TEMPLATES['copies_float_at_8_of_second_returning_first'] = _batch_32_template(
+    '// Store the float at 8 of the source where the first argument points; return the first.',
+    '\nstruct float_at_8 {\n    uint8_t unknown_0x0[0x8];\n    float value;\n};\n',
+    'float *{symbol}(float *out, const struct float_at_8 *source)\n{{\n    *out = source->value;\n    return out;\n}}\n')
+
+MATCHING_TEMPLATES['copies_dword_at_0x340_of_pointer_at_8_of_second_returning_first'] = _batch_32_template(
+    '// Store the dword at 0x340 of the record the source holds at 8 where the first argument points; return the first.',
+    '\nstruct dword_at_0x340 {\n    uint8_t unknown_0x0[0x340];\n    uint32_t value;\n};\n\n'
+    'struct record_holder {\n    uint8_t unknown_0x0[0x8];\n    const struct dword_at_0x340 *record;\n};\n',
+    'uint32_t *{symbol}(uint32_t *out, const struct record_holder *source)\n{{\n    *out = source->record->value;\n'
+    '    return out;\n}}\n')
+
+# Batch 40: guarded slot calls, clears and stores of small records, guarded reads, a pending byte, a small-buffer text.
+
+for _holder_at in (0x90, 0x88):
+    MATCHING_TEMPLATES[f'flag_from_slot_0x48_of_object_at_0x{_holder_at:x}_or_false'] = _flag_call_template(_holder_at, 0x48)
+
+MATCHING_TEMPLATES['calls_slot_0x78_of_object_at_0x10_of_third_when_both_set'] = _batch_32_template(
+    '// When the third argument holds an object at 0x10, call its slot 0x78.',
+    '\nstruct notified;\ntypedef void (*notify_method)(struct notified *object);\n\n'
+    'struct notified {\n    const notify_method *virtual_table;\n};\n\n'
+    'struct notified_holder {\n    uint8_t unknown_0x0[0x10];\n    struct notified *object;\n};\n\n'
+    'enum { notify_slot = 0x78 };\n',
+    'void {symbol}(void *first, void *second, const struct notified_holder *holder)\n{{\n'
+    '    if (holder && holder->object)\n'
+    '        holder->object->virtual_table[notify_slot / sizeof(notify_method)](holder->object);\n}}\n')
+
+
+def _held_result_template(holder_at, slot, result_type, missing):
+    return _batch_32_template(
+        f'// What slot 0x{slot:x} of the object at 0x{holder_at:x} gives, or {missing} when there is none.',
+        f'\nstruct result_object;\ntypedef {result_type} (*result_method)(struct result_object *object);\n\n'
+        'struct result_object {\n    const result_method *virtual_table;\n};\n\n'
+        f'struct result_holder {{\n    uint8_t unknown_0x0[0x{holder_at:x}];\n    struct result_object *object;\n}};\n\n'
+        f'enum {{ result_slot = 0x{slot:x} }};\n',
+        f'{result_type} {{symbol}}(const struct result_holder *holder)\n{{{{\n    struct result_object *object = holder->object;\n'
+        '    if (object)\n        return object->virtual_table[result_slot / sizeof(result_method)](object);\n'
+        f'    return {missing};\n}}}}\n')
+
+
+MATCHING_TEMPLATES['result_of_slot_0x28_of_object_at_0x90_or_zero'] = _held_result_template(0x90, 0x28, 'uint64_t', '0')
+MATCHING_TEMPLATES['result_of_slot_0x18_of_object_at_0x88_or_minus_one'] = _held_result_template(0x88, 0x18, 'int32_t', '-1')
+
+MATCHING_TEMPLATES['clears_qword_at_0_dword_at_8_and_qword_at_0x10'] = _batch_32_template(
+    '// Clear a qword, a dword and a qword, in order.',
+    '\nstruct qword_dword_qword {\n    uint64_t first;\n    uint32_t second;\n    uint32_t unknown_0xc;\n    uint64_t third;\n};\n',
+    'void {symbol}(struct qword_dword_qword *object)\n{{\n    object->first = 0;\n    object->second = 0;\n'
+    '    object->third = 0;\n}}\n')
+
+MATCHING_TEMPLATES['clears_byte_at_0x18_then_qwords_at_0x10_8_and_0'] = _batch_32_template(
+    '// Clear the byte after three qwords, then the qwords from the last.',
+    '\nstruct three_qwords_and_byte {\n    uint64_t first;\n    uint64_t second;\n    uint64_t third;\n    uint8_t fourth;\n};\n',
+    'void {symbol}(struct three_qwords_and_byte *object)\n{{\n    object->fourth = 0;\n    object->third = 0;\n'
+    '    object->second = 0;\n    object->first = 0;\n}}\n')
+
+MATCHING_TEMPLATES['stores_qword_then_clears_dword_at_0x18_and_qwords_at_0x10_8'] = _batch_32_template(
+    '// Store the first qword, then clear the dword after three qwords and the two qwords before it.',
+    '\nstruct three_qwords_and_dword {\n    uint64_t first;\n    uint64_t second;\n    uint64_t third;\n    uint32_t fourth;\n};\n',
+    'void {symbol}(struct three_qwords_and_dword *object, uint64_t first)\n{{\n    object->first = first;\n'
+    '    object->fourth = 0;\n    object->third = 0;\n    object->second = 0;\n}}\n')
+
+MATCHING_TEMPLATES['clears_dwords_at_0_0x10_stores_qword_at_0x18_clears_qword_at_8'] = _batch_32_template(
+    '// Clear two dwords, store the last qword, then clear the qword between.',
+    '\nstruct dword_qword_dword_qword {\n    uint32_t first;\n    uint32_t unknown_0x4;\n    uint64_t second;\n'
+    '    uint32_t third;\n    uint32_t unknown_0x14;\n    uint64_t fourth;\n};\n',
+    'void {symbol}(struct dword_qword_dword_qword *object, uint64_t fourth)\n{{\n    object->first = 0;\n'
+    '    object->third = 0;\n    object->fourth = fourth;\n    object->second = 0;\n}}\n')
+
+MATCHING_TEMPLATES['stores_qword_and_dword_then_clears_dwords_at_0xc_0x10'] = _batch_32_template(
+    '// Store a qword and a dword, then clear the two dwords after them.',
+    '\nstruct qword_and_three_dwords {\n    uint64_t first;\n    uint32_t second;\n    uint32_t third;\n    uint32_t fourth;\n};\n',
+    'void {symbol}(struct qword_and_three_dwords *object, uint64_t first, uint32_t second)\n{{\n'
+    '    object->first = first;\n    object->second = second;\n    object->third = 0;\n    object->fourth = 0;\n}}\n')
+
+MATCHING_TEMPLATES['copies_vectors_at_0x10_0x20_of_second_returning_first'] = _batch_32_template(
+    '// Copy the two vectors after the first 16 bytes of the source; return the destination.',
+    VECTOR4_SHARED + '\nstruct vector_pair {\n    vector4 first;\n    vector4 second;\n};\n\n'
+    'struct vector_pair_source {\n    uint8_t unknown_0x0[0x10];\n    struct vector_pair pair;\n};\n',
+    'struct vector_pair *{symbol}(struct vector_pair *destination, const struct vector_pair_source *source)\n{{\n'
+    '    destination->first = source->pair.first;\n    destination->second = source->pair.second;\n'
+    '    return destination;\n}}\n')
+
+MATCHING_TEMPLATES['true_when_pointers_at_0x40_and_0x10_of_object_at_8_are_null'] = _batch_32_template(
+    '// True when the object at 8 holds neither pointer.',
+    '\nstruct two_links {\n    uint8_t unknown_0x0[0x10];\n    const void *first;\n    uint8_t unknown_0x18[0x28];\n'
+    '    const void *second;\n};\n\nstruct two_links_holder {\n    uint8_t unknown_0x0[0x8];\n    const struct two_links *links;\n};\n',
+    'bool {symbol}(const struct two_links_holder *holder)\n{{\n'
+    '    return holder->links->second == 0 && holder->links->first == 0;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['true_when_object_at_0x20_has_pointer_at_0x10'] = _batch_32_template(
+    '// True when the object at 0x20 exists and holds a pointer at 0x10.',
+    '\nstruct linked {\n    uint8_t unknown_0x0[0x10];\n    const void *link;\n};\n\n'
+    'struct linked_holder {\n    uint8_t unknown_0x0[0x20];\n    const struct linked *object;\n};\n',
+    'bool {symbol}(const struct linked_holder *holder)\n{{\n    const struct linked *object = holder->object;\n'
+    '    return object && object->link;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['qword_at_8_of_object_at_0x10_or_zero'] = _batch_32_template(
+    '// The qword at 8 of the object at 0x10, or zero when the holder or the object is missing.',
+    '\nstruct qword_record {\n    uint8_t unknown_0x0[0x8];\n    uint64_t value;\n};\n\n'
+    'struct qword_record_holder {\n    uint8_t unknown_0x0[0x10];\n    const struct qword_record *record;\n};\n',
+    'uint64_t {symbol}(const struct qword_record_holder *holder)\n{{\n    if (holder) {{\n'
+    '        const struct qword_record *record = holder->record;\n        if (record)\n            return record->value;\n'
+    '    }}\n    return 0;\n}}\n')
+
+MATCHING_TEMPLATES['dword_of_pointer_at_0x10_or_minus_one'] = _batch_32_template(
+    '// The dword the pointer at 0x10 points at, or -1 when the holder or the pointer is missing.',
+    '\nstruct dword_pointer_holder {\n    uint8_t unknown_0x0[0x10];\n    const uint32_t *value;\n};\n',
+    'uint32_t {symbol}(const struct dword_pointer_holder *holder)\n{{\n    if (holder && holder->value)\n'
+    '        return *holder->value;\n    return -1;\n}}\n')
+
+
+def _record_at_0x88_template(kind, result_type, layout, field, missing):
+    return _batch_32_template(
+        f'// The {kind} of the record at 0x88 of the object at 8, or {missing} without a record.',
+        f'\nstruct record_0x88 {{\n{layout}}};\n\nstruct record_0x88_owner {{\n    uint8_t unknown_0x0[0x88];\n'
+        '    const struct record_0x88 *record;\n};\n\n'
+        'struct record_0x88_holder {\n    uint8_t unknown_0x0[0x8];\n    const struct record_0x88_owner *owner;\n};\n',
+        f'{result_type} {{symbol}}(const struct record_0x88_holder *holder)\n{{{{\n'
+        '    const struct record_0x88 *record = holder->owner->record;\n'
+        f'    return record ? record->{field} : {missing};\n}}}}\n', booleans=result_type == 'uint8_t')
+
+
+MATCHING_TEMPLATES['dword_of_record_at_0x88_of_object_at_8_or_minus_one'] = _record_at_0x88_template(
+    'first dword', 'uint32_t', '    uint32_t first;\n', 'first', '(uint32_t)-1')
+MATCHING_TEMPLATES['byte_at_0x1a_of_record_at_0x88_of_object_at_8_or_zero'] = _record_at_0x88_template(
+    'byte at 0x1a', 'uint8_t', '    uint8_t unknown_0x0[0x1a];\n    uint8_t value;\n', 'value', '0')
+
+MATCHING_TEMPLATES['takes_pending_byte_at_0x10d'] = _batch_32_template(
+    '// Take the pending byte at 0x10d: clear it and report whether it was set.',
+    '\nstruct pending_holder {\n    uint8_t unknown_0x0[0x10d];\n    bool pending;\n};\n',
+    'bool {symbol}(struct pending_holder *holder)\n{{\n    if (!holder->pending)\n        return false;\n'
+    '    holder->pending = false;\n    return true;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['negated_flag_from_own_slot_0x80_as_dword'] = _batch_32_template(
+    '// One when the flag slot 0x80 of the object\'s own table gives is false, as a dword.',
+    FLAG_OBJECT + '\nenum { flag_slot = 0x80 };\n',
+    'uint32_t {symbol}(struct flag_object *object)\n{{\n'
+    '    return !object->virtual_table[flag_slot / sizeof(flag_method)](object);\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['wide_text_of_small_buffer_at_0x928'] = _batch_32_template(
+    '// The text of the 16-bit string at 0x928: inline while its capacity is under eight, else on the heap.',
+    '\nenum { inline_capacity = 8 };\n\nstruct wide_string {\n    union {\n        uint16_t text[inline_capacity];\n'
+    '        uint16_t *heap;\n    } buffer;\n    uint64_t size;\n    uint64_t capacity;\n};\n\n'
+    'struct wide_string_holder {\n    uint8_t unknown_0x0[0x928];\n    struct wide_string name;\n};\n',
+    'const uint16_t *{symbol}(const struct wide_string_holder *holder)\n{{\n'
+    '    return holder->name.capacity >= inline_capacity ? holder->name.buffer.heap : holder->name.buffer.text;\n}}\n')
+
+# Batch 41: flags and small fields stored in a dword's bits, notifications of a held object, a small-buffer text, record copies.
+
+
+def _flag_bit_template(bit, inverted=False):
+    flip = ' ^ (1u << flag_bit)' if inverted else ''
+    return _batch_32_template(
+        f'// Store the flag in bit {bit} of the dword, keeping the other bits' + (', then invert that bit.' if inverted else '.'),
+        f'\nenum {{ flag_bit = {bit} }};\n',
+        'void {symbol}(uint32_t *bits, bool flag)\n{{\n'
+        f'    *bits = ((*bits & ~(1u << flag_bit)) | ((uint32_t)flag << flag_bit)){flip};\n' '}}\n',
+        booleans=True)
+
+
+for _bit in (24, 28, 30, 16, 17, 20, 7, 3, 4):
+    MATCHING_TEMPLATES[f'stores_flag_in_bit_{_bit}_of_first_dword'] = _flag_bit_template(_bit)
+MATCHING_TEMPLATES['stores_inverted_flag_in_bit_20_of_first_dword'] = _flag_bit_template(20, inverted=True)
+
+
+def _field_bits_template(shift, width):
+    return _batch_32_template(
+        f'// Store the low {width} bit(s) of the value at bit {shift} of the dword, keeping the other bits.',
+        f'\nenum {{ field_shift = {shift}, field_mask = 0x{(1 << width) - 1:x} }};\n',
+        'void {symbol}(uint32_t *bits, uint32_t value)\n{{\n'
+        '    *bits = (*bits & ~((uint32_t)field_mask << field_shift)) | ((value & field_mask) << field_shift);\n}}\n')
+
+
+MATCHING_TEMPLATES['stores_low_bit_in_bit_19_of_first_dword'] = _field_bits_template(19, 1)
+MATCHING_TEMPLATES['stores_low_three_bits_at_bit_8_of_first_dword'] = _field_bits_template(8, 3)
+MATCHING_TEMPLATES['stores_low_three_bits_at_bit_12_of_first_dword'] = _field_bits_template(12, 3)
+
+
+def _notify_third_template(slot):
+    return _batch_32_template(
+        f'// When the third argument holds an object at 0x10, call its slot 0x{slot:x}.',
+        '\nstruct notified;\ntypedef void (*notify_method)(struct notified *object);\n\n'
+        'struct notified {\n    const notify_method *virtual_table;\n};\n\n'
+        'struct notified_holder {\n    uint8_t unknown_0x0[0x10];\n    struct notified *object;\n};\n\n'
+        f'enum {{ notify_slot = 0x{slot:x} }};\n',
+        'void {symbol}(void *first, void *second, const struct notified_holder *holder)\n{{\n'
+        '    if (holder && holder->object)\n'
+        '        holder->object->virtual_table[notify_slot / sizeof(notify_method)](holder->object);\n}}\n')
+
+
+MATCHING_TEMPLATES['calls_slot_0x70_of_object_at_0x10_of_third_when_both_set'] = _notify_third_template(0x70)
+MATCHING_TEMPLATES['calls_slot_0x68_of_object_at_0x10_of_third_when_both_set'] = _notify_third_template(0x68)
+
+MATCHING_TEMPLATES['wide_text_of_small_buffer_at_0x508'] = _batch_32_template(
+    '// The text of the 16-bit string at 0x508: inline while its capacity is under eight, else on the heap.',
+    '\nenum { inline_capacity = 8 };\n\nstruct wide_string {\n    union {\n        uint16_t text[inline_capacity];\n'
+    '        uint16_t *heap;\n    } buffer;\n    uint64_t size;\n    uint64_t capacity;\n};\n\n'
+    'struct wide_string_holder {\n    uint8_t unknown_0x0[0x508];\n    struct wide_string name;\n};\n',
+    'const uint16_t *{symbol}(const struct wide_string_holder *holder)\n{{\n'
+    '    return holder->name.capacity >= inline_capacity ? holder->name.buffer.heap : holder->name.buffer.text;\n}}\n')
+
+
+def _qword_dword_copy_template(at):
+    packed = ' __attribute__((packed))' if at % 8 else ''
+    return _batch_32_template(
+        f'// Copy a qword and the dword after it into the record at 0x{at:x} (the dword first).',
+        '\nstruct qword_and_dword {\n    uint64_t qword;\n    uint32_t dword;\n};\n\n'
+        f'struct copied_at_0x{at:x} {{\n    uint8_t unknown_0x0[0x{at:x}];\n    uint64_t qword;\n    uint32_t dword;\n}}{packed};\n',
+        f'void {{symbol}}(struct copied_at_0x{at:x} *destination, const struct qword_and_dword *source)\n{{{{\n'
+        '    destination->dword = source->dword;\n    destination->qword = source->qword;\n}}\n')
+
+
+for _at in (0x108, 0x114, 0xfc):
+    MATCHING_TEMPLATES[f'copies_qword_and_dword_of_second_to_0x{_at:x}'] = _qword_dword_copy_template(_at)
+
+# Batch 42: reads, stores and addresses of entries of arrays held at fixed offsets, a two-dword copy.
+
+
+def _array_holder(array_at, element):
+    padding = f'    uint8_t unknown_0x0[0x{array_at:x}];\n' if array_at else ''
+    return f'\nstruct array_holder {{\n{padding}    {element} *entries;\n}};\n'
+
+
+def _entry_struct(layout):
+    return f'\nstruct entry {{\n{layout}}};\n'
+
+
+QWORD_ENTRY_0x18 = '    uint64_t first;\n    uint64_t second;\n    uint64_t third;\n'
+DWORD_ENTRY_0x18 = '    uint64_t first;\n    uint64_t second;\n    uint32_t third;\n    uint32_t fourth;\n'
+
+
+def _entry_read_template(array_at, layout, field, result_type, index_type='int32_t'):
+    return _batch_32_template(
+        f'// The {field} field of entry INDEX of the array at 0x{array_at:x}.',
+        _entry_struct(layout) + _array_holder(array_at, 'struct entry'),
+        f'{result_type} {{symbol}}(const struct array_holder *holder, {index_type} index)\n{{{{\n'
+        f'    return holder->entries[index].{field};\n}}}}\n')
+
+
+def _entry_store_template(array_at, layout, field, value_type):
+    return _batch_32_template(
+        f'// Store the value as the {field} field of entry INDEX of the array at 0x{array_at:x}.',
+        _entry_struct(layout) + _array_holder(array_at, 'struct entry'),
+        f'void {{symbol}}(struct array_holder *holder, int32_t index, {value_type} value)\n{{{{\n'
+        f'    holder->entries[index].{field} = value;\n}}}}\n')
+
+
+def _entry_address_template(array_at, entry_bytes, index_type='int32_t'):
+    return _batch_32_template(
+        f'// The address of entry INDEX of the array of 0x{entry_bytes:x}-byte entries at 0x{array_at:x}.',
+        f'\nstruct entry {{\n    uint8_t unknown_0x0[0x{entry_bytes:x}];\n}};\n' + _array_holder(array_at, 'struct entry'),
+        f'struct entry *{{symbol}}(const struct array_holder *holder, {index_type} index)\n{{{{\n'
+        '    return &holder->entries[index];\n}}\n')
+
+
+def _element_template(array_at, element, index_type):
+    return _batch_32_template(
+        f'// Element INDEX of the array at 0x{array_at:x}.',
+        _array_holder(array_at, element),
+        f'{element} {{symbol}}(const struct array_holder *holder, {index_type} index)\n{{{{\n'
+        '    return holder->entries[index];\n}}\n')
+
+
+def _element_store_template(array_at, element):
+    return _batch_32_template(
+        f'// Store the value as element INDEX of the array at 0x{array_at:x}.',
+        _array_holder(array_at, element),
+        f'void {{symbol}}(struct array_holder *holder, int32_t index, {element} value)\n{{{{\n'
+        '    holder->entries[index] = value;\n}}\n')
+
+
+MATCHING_TEMPLATES.update({
+    'qword_at_0x10_of_entry_at_signed_index_in_0x18_byte_array_at_0': _entry_read_template(0, QWORD_ENTRY_0x18, 'third', 'uint64_t'),
+    'qword_at_8_of_entry_at_signed_index_in_0x18_byte_array_at_0': _entry_read_template(0, QWORD_ENTRY_0x18, 'second', 'uint64_t'),
+    'stores_qword_at_0x10_of_entry_at_signed_index_in_0x18_byte_array_at_0': _entry_store_template(0, QWORD_ENTRY_0x18, 'third', 'uint64_t'),
+    'dword_at_0x10_of_entry_at_signed_index_in_0x18_byte_array_at_0': _entry_read_template(0, DWORD_ENTRY_0x18, 'third', 'uint32_t'),
+    'stores_dword_at_0x10_of_entry_at_signed_index_in_0x18_byte_array_at_0': _entry_store_template(0, DWORD_ENTRY_0x18, 'third', 'uint32_t'),
+    'qword_at_8_of_entry_at_signed_index_in_0x18_byte_array_at_0x10': _entry_read_template(0x10, QWORD_ENTRY_0x18, 'second', 'uint64_t'),
+    'qword_at_0_of_entry_at_signed_index_in_0x18_byte_array_at_0x10': _entry_read_template(0x10, QWORD_ENTRY_0x18, 'first', 'uint64_t'),
+    'address_of_entry_at_signed_index_in_0x30_byte_array_at_0': _entry_address_template(0, 0x30),
+    'address_of_entry_at_signed_index_in_0x18_byte_array_at_0': _entry_address_template(0, 0x18),
+    'address_of_entry_at_signed_index_in_0x28_byte_array_at_8': _entry_address_template(0x8, 0x28),
+    'stores_word_at_signed_index_in_array_at_0x10': _element_store_template(0x10, 'uint16_t'),
+    'stores_dword_at_signed_index_in_array_at_0x10': _element_store_template(0x10, 'uint32_t'),
+    'qword_at_signed_index_in_array_at_0x20': _element_template(0x20, 'uint64_t', 'int32_t'),
+    'qword_at_signed_index_in_array_at_0x18': _element_template(0x18, 'uint64_t', 'int32_t'),
+    'qword_at_unsigned_index_in_array_at_0x40': _element_template(0x40, 'uint64_t', 'uint32_t'),
+    'qword_at_unsigned_index_in_array_at_0x18': _element_template(0x18, 'uint64_t', 'uint32_t'),
+    'qword_at_unsigned_index_in_array_at_0x10': _element_template(0x10, 'uint64_t', 'uint32_t'),
+    'address_of_entry_at_unsigned_index_in_0x10_byte_array_at_8': _entry_address_template(0x8, 0x10, 'uint32_t'),
+})
+
+MATCHING_TEMPLATES['copies_two_dwords_from_second_to_first'] = _batch_32_template(
+    '// Copy two dwords, one at a time.',
+    '\nstruct two_dwords {\n    uint32_t first;\n    uint32_t second;\n};\n',
+    'void {symbol}(struct two_dwords *destination, const struct two_dwords *source)\n{{\n'
+    '    destination->first = source->first;\n    destination->second = source->second;\n}}\n')
+
+# Batch 43: record copies, low-bit fields, compares and tests of fields, guarded reads through a held pointer.
+
+for _at in (0x14, 0x20, 0x40):
+    MATCHING_TEMPLATES[f'copies_qword_and_dword_of_second_to_0x{_at:x}'] = _qword_dword_copy_template(_at)
+
+MATCHING_TEMPLATES['stores_low_two_bits_at_bit_0_of_first_dword'] = _field_bits_template(0, 2)
+MATCHING_TEMPLATES['stores_low_three_bits_at_bit_0_of_first_dword'] = _field_bits_template(0, 3)
+
+MATCHING_TEMPLATES['stores_upper_half_mask_qword'] = _batch_32_template(
+    '// Store the mask of the upper 32 bits of a qword.',
+    '\n#define UPPER_HALF_MASK 0xffffffff00000000ull\n',
+    'void {symbol}(uint64_t *mask)\n{{\n    *mask = UPPER_HALF_MASK;\n}}\n')
+
+MATCHING_TEMPLATES['dword_at_0x98_below_dword_at_0x88'] = _batch_32_template(
+    '// Whether the count at 0x98 is still below the limit at 0x88.',
+    '\nstruct counted {\n    uint8_t unknown_0x0[0x88];\n    uint32_t limit;\n    uint8_t unknown_0x8c[0xc];\n    uint32_t count;\n};\n',
+    'bool {symbol}(const struct counted *object)\n{{\n    return object->count < object->limit;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['dword_at_0x124_is_one'] = _batch_32_template(
+    '// Whether the dword at 0x124 is one.',
+    '\nstruct state_at_0x124 {\n    uint8_t unknown_0x0[0x124];\n    int32_t state;\n};\n',
+    'bool {symbol}(const struct state_at_0x124 *object)\n{{\n    return object->state == 1;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['pointer_at_0x18_set_as_dword'] = _batch_32_template(
+    '// One when the pointer at 0x18 is set, as a dword.',
+    '\nstruct link_at_0x18 {\n    uint8_t unknown_0x0[0x18];\n    const void *link;\n};\n',
+    'uint32_t {symbol}(const struct link_at_0x18 *object)\n{{\n    return object->link != 0;\n}}\n')
+
+MATCHING_TEMPLATES['sets_byte_at_0xc_returning_whether_it_was_set'] = _batch_32_template(
+    '// Set the byte at 0xc once: true when it was already set.',
+    '\nstruct once {\n    uint8_t unknown_0x0[0xc];\n    bool done;\n};\n',
+    'bool {symbol}(struct once *object)\n{{\n    if (object->done)\n        return true;\n    object->done = true;\n'
+    '    return false;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['signed_dword_at_0x24_when_byte_at_0x20_set_else_zero'] = _batch_32_template(
+    '// The dword at 0x24, sign-extended, while the byte at 0x20 is set; else zero.',
+    '\nstruct optional_dword {\n    uint8_t unknown_0x0[0x20];\n    bool present;\n    uint8_t unknown_0x21[0x3];\n    int32_t value;\n};\n',
+    'int64_t {symbol}(const struct optional_dword *object)\n{{\n    return object->present ? object->value : 0;\n}}\n',
+    booleans=True)
+
+MATCHING_TEMPLATES['qword_at_0x60_when_pointer_at_0x40_set_else_zero'] = _batch_32_template(
+    '// The qword at 0x60 while the pointer at 0x40 is set; else zero.',
+    '\nstruct optional_qword {\n    uint8_t unknown_0x0[0x40];\n    const void *present;\n    uint8_t unknown_0x48[0x18];\n'
+    '    uint64_t value;\n};\n',
+    'uint64_t {symbol}(const struct optional_qword *object)\n{{\n    return object->present ? object->value : 0;\n}}\n')
+
+
+def _guarded_field_template(holder_at, field_at, field_type, missing):
+    padding = f'    uint8_t unknown_0x0[0x{holder_at:x}];\n' if holder_at else ''
+    field_padding = f'    uint8_t unknown_0x0[0x{field_at:x}];\n' if field_at else ''
+    return _batch_32_template(
+        f'// The {field_type} at 0x{field_at:x} of the object at 0x{holder_at:x}, or {missing} without one.',
+        f'\nstruct guarded_target {{\n{field_padding}    {field_type} value;\n}};\n\n'
+        f'struct guarded_holder {{\n{padding}    const struct guarded_target *target;\n}};\n',
+        f'{field_type} {{symbol}}(const struct guarded_holder *holder)\n{{{{\n'
+        f'    return holder->target ? holder->target->value : {missing};\n}}}}\n')
+
+
+MATCHING_TEMPLATES['dword_at_0x28_of_object_at_0x28_or_zero'] = _guarded_field_template(0x28, 0x28, 'uint32_t', '0')
+MATCHING_TEMPLATES['qword_at_8_of_object_at_0x70_or_zero'] = _guarded_field_template(0x70, 0x8, 'uint64_t', '0')
+MATCHING_TEMPLATES['qword_at_8_of_object_at_8_or_zero'] = _guarded_field_template(0x8, 0x8, 'uint64_t', '0')
+MATCHING_TEMPLATES['dword_at_0xc_of_object_at_0_or_minus_one'] = _guarded_field_template(0, 0xc, 'int32_t', '-1')
+MATCHING_TEMPLATES['dword_at_8_of_object_at_0_or_minus_one'] = _guarded_field_template(0, 0x8, 'int32_t', '-1')
+
+# Batch 44: held-object calls, a counter with a reset, guarded tests and reads, record clears, vectors, a float compare.
+
+MATCHING_TEMPLATES['calls_slot_0x160_of_object_at_8_when_set'] = _batch_32_template(
+    '// Call slot 0x160 of the object at 8 when there is one.',
+    '\nstruct notified;\ntypedef void (*notify_method)(struct notified *object);\n\n'
+    'struct notified {\n    const notify_method *virtual_table;\n};\n\n'
+    'struct notified_holder {\n    uint8_t unknown_0x0[0x8];\n    struct notified *object;\n};\n\n'
+    'enum { notify_slot = 0x160 };\n',
+    'void {symbol}(const struct notified_holder *holder)\n{{\n    struct notified *object = holder->object;\n'
+    '    if (object)\n        object->virtual_table[notify_slot / sizeof(notify_method)](object);\n}}\n')
+
+MATCHING_TEMPLATES['result_of_slot_0x28_of_object_at_0x18_or_zero'] = _held_result_template(0x18, 0x28, 'uint64_t', '0')
+
+MATCHING_TEMPLATES['counts_dword_at_0xc_or_resets_it_to_8'] = _batch_32_template(
+    '// Reset the count to eight while the reset byte is set; else count up and mark it counted.',
+    '\nenum { reset_count = 8 };\n\nstruct counter {\n    uint8_t unknown_0x0[0xc];\n    int32_t count;\n'
+    '    uint8_t unknown_0x10[0x8];\n    bool counted;\n    uint8_t unknown_0x19[0x27];\n    bool reset;\n};\n',
+    'void {symbol}(struct counter *object)\n{{\n    if (object->reset) {{\n        object->count = reset_count;\n'
+    '        return;\n    }}\n    object->count++;\n    object->counted = true;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['true_when_object_at_0x28_has_byte_at_0x20_set'] = _batch_32_template(
+    '// True when the object at 0x28 exists and its byte at 0x20 is set.',
+    '\nstruct flagged {\n    uint8_t unknown_0x0[0x20];\n    uint8_t flag;\n};\n\n'
+    'struct flagged_holder {\n    uint8_t unknown_0x0[0x28];\n    const struct flagged *object;\n};\n',
+    'bool {symbol}(const struct flagged_holder *holder)\n{{\n    return holder->object && holder->object->flag;\n}}\n',
+    booleans=True)
+
+MATCHING_TEMPLATES['true_when_pointer_at_0_set_and_word_at_0xc_nonzero'] = _batch_32_template(
+    '// True when the pointer at 0 is set and the count at 0xc is nonzero.',
+    '\nstruct counted_buffer {\n    const void *data;\n    uint32_t unknown_0x8;\n    uint16_t count;\n};\n',
+    'bool {symbol}(const struct counted_buffer *buffer)\n{{\n    return buffer->data && buffer->count;\n}}\n',
+    booleans=True)
+
+MATCHING_TEMPLATES['address_at_dword_offset_0xc_of_object_at_0x10_or_null'] = _batch_32_template(
+    '// The object at 0x10 plus the byte offset it stores at 0xc, or null without an object.',
+    '\nstruct offset_block {\n    uint8_t unknown_0x0[0xc];\n    uint32_t offset;\n};\n\n'
+    'struct offset_block_holder {\n    uint8_t unknown_0x0[0x10];\n    const struct offset_block *block;\n};\n',
+    'const uint8_t *{symbol}(const struct offset_block_holder *holder)\n{{\n    const struct offset_block *block = holder->block;\n'
+    '    return block ? (const uint8_t *)block + block->offset : 0;\n}}\n')
+
+MATCHING_TEMPLATES['dword_at_0x1c_of_object_at_8_or_minus_one'] = _guarded_field_template(0x8, 0x1c, 'int32_t', '-1')
+MATCHING_TEMPLATES['dword_at_4_of_object_at_8_or_minus_one'] = _guarded_field_template(0x8, 0x4, 'int32_t', '-1')
+
+MATCHING_TEMPLATES['clears_qwords_at_0x10_and_8_returning_true'] = _batch_32_template(
+    '// Clear the qwords at 0x10 and 8; report success.',
+    '\nstruct three_qwords {\n    uint64_t first;\n    uint64_t second;\n    uint64_t third;\n};\n',
+    'bool {symbol}(struct three_qwords *object)\n{{\n    object->third = 0;\n    object->second = 0;\n    return true;\n}}\n',
+    booleans=True)
+
+MATCHING_TEMPLATES['clears_qword_at_0_dword_at_8_and_byte_at_0xc'] = _batch_32_template(
+    '// Clear a qword, a dword and a byte, in order.',
+    '\nstruct qword_dword_byte {\n    uint64_t first;\n    uint32_t second;\n    uint8_t third;\n};\n',
+    'void {symbol}(struct qword_dword_byte *object)\n{{\n    object->first = 0;\n    object->second = 0;\n'
+    '    object->third = 0;\n}}\n')
+
+MATCHING_TEMPLATES['stores_qword_then_clears_qwords_at_0x10_and_8'] = _batch_32_template(
+    '// Store the first qword, then clear the third and the second.',
+    '\nstruct three_qwords {\n    uint64_t first;\n    uint64_t second;\n    uint64_t third;\n};\n',
+    'void {symbol}(struct three_qwords *object, uint64_t first)\n{{\n    object->first = first;\n    object->third = 0;\n'
+    '    object->second = 0;\n}}\n')
+
+MATCHING_TEMPLATES['copies_two_vectors_of_second_to_0x10_and_0x20'] = _batch_32_template(
+    '// Copy a pair of vectors into the record at 0x10 (both read before either is stored).',
+    VECTOR4_SHARED + '\nstruct vector_pair {\n    vector4 first;\n    vector4 second;\n};\n\n'
+    'struct vector_pair_record {\n    uint8_t unknown_0x0[0x10];\n    struct vector_pair pair;\n};\n',
+    'void {symbol}(struct vector_pair_record *record, const struct vector_pair *source)\n{{\n'
+    '    vector4 first = source->first;\n    vector4 second = source->second;\n    record->pair.second = second;\n'
+    '    record->pair.first = first;\n}}\n')
+
+MATCHING_TEMPLATES['vector_of_floats_at_0x14_0x18_and_0x1c'] = _batch_32_template(
+    '// The three floats at 0x14 as a vector, w zero.',
+    VECTOR4_SHARED + '\nstruct three_floats {\n    uint8_t unknown_0x0[0x14];\n    float x;\n    float y;\n    float z;\n};\n',
+    'vector4 {symbol}(const struct three_floats *object)\n{{\n    return (vector4){{object->x, object->y, object->z, 0}};\n}}\n')
+
+MATCHING_TEMPLATES['result_of_own_slot_0x58_above_two'] = _batch_32_template(
+    '// Whether slot 0x58 of the object\'s own table gives more than two.',
+    '\nstruct counted_object;\ntypedef int32_t (*count_method)(struct counted_object *object);\n\n'
+    'struct counted_object {\n    const count_method *virtual_table;\n};\n\nenum { count_slot = 0x58, count_limit = 2 };\n',
+    'bool {symbol}(struct counted_object *object)\n{{\n'
+    '    return object->virtual_table[count_slot / sizeof(count_method)](object) > count_limit;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['floats_at_8_and_0xc_equal_as_dword'] = _batch_32_template(
+    '// One when the floats at 8 and 0xc compare equal, as a dword.',
+    '\nstruct float_pair {\n    uint8_t unknown_0x0[0x8];\n    float first;\n    float second;\n};\n',
+    'uint32_t {symbol}(const struct float_pair *pair)\n{{\n    return pair->first == pair->second;\n}}\n')
+
+# Batch 45: values written to a text sink, a release through the owner, a read chosen by a version, a list search,
+# flags of a float or a count, a call through a pointer to member function.
+
+def _sink_value_template(header, record_fields, value_type, text_expression, argument_expression, wide):
+    """A text-sink write (TEXT_SINK): load the sink's write slot first, then the text and the value
+    the record points at, and pass both to the variadic write."""
+    shared = (WIDE_STRING_READER if wide else STDINT) + TEXT_SINK + (
+        '\nstruct record {\n' + record_fields + f'    const {value_type} *value;\n}};\n')
+    text = ('    const uint16_t *text = wide_string_text(&record->string);\n' if wide
+            else '    const uint16_t *text = record->text;\n')
+    return {'header': header + '\n', 'shared': shared,
+            'single': ('uint64_t {symbol}(const struct record *record, struct sink *sink)\n{{\n'
+                       '    write_method write = sink->virtual_table[write_slot / sizeof(write_method)];\n'
+                       + text + f'    return write(sink, text, {argument_expression});\n}}}}\n')}
+
+
+_NARROW_SINK_FIELDS = '    uint8_t unknown_0x0[0x18];\n    const uint16_t *text;\n'
+_WIDE_SINK_FIELDS = '    uint8_t unknown_0x0[0x20];\n    struct wide_string string;\n    uint8_t unknown_0x40[0x10];\n'
+
+MATCHING_TEMPLATES['writes_dword_through_0x20_with_text_at_0x18_to_sink'] = _sink_value_template(
+    '// Write the text at 0x18 and the dword at 0x20 points at to the sink (its slot 0x90).',
+    _NARROW_SINK_FIELDS, 'int32_t', 'record->text', '*record->value', False)
+MATCHING_TEMPLATES['writes_qword_through_0x50_with_wide_string_at_0x20_to_sink'] = _sink_value_template(
+    '// Write the wide string at 0x20 and the qword at 0x50 points at to the sink (its slot 0x90).',
+    _WIDE_SINK_FIELDS, 'uint64_t', '', '*record->value', True)
+MATCHING_TEMPLATES['writes_dword_through_0x50_with_wide_string_at_0x20_to_sink'] = _sink_value_template(
+    '// Write the wide string at 0x20 and the dword at 0x50 points at to the sink (its slot 0x90).',
+    _WIDE_SINK_FIELDS, 'int32_t', '', '*record->value', True)
+MATCHING_TEMPLATES['writes_byte_through_0x50_with_wide_string_at_0x20_to_sink'] = _sink_value_template(
+    '// Write the wide string at 0x20 and the byte at 0x50 points at to the sink (its slot 0x90).',
+    _WIDE_SINK_FIELDS, 'uint8_t', '', '*record->value', True)
+
+MATCHING_TEMPLATES['releases_item_at_0x10_through_slot_0x70_of_owner_at_8'] = _batch_32_template(
+    '// With both an owner and an item, give the item back to the owner (its slot 0x70) and forget it.',
+    '\nstruct owner;\ntypedef void (*release_method)(struct owner *owner, void *item);\n\n'
+    'struct owner {\n    const release_method *virtual_table;\n};\n\n'
+    'struct owned_item {\n    uint8_t unknown_0x0[0x8];\n    struct owner *owner;\n    void *item;\n};\n\n'
+    'enum { release_slot = 0x70 };\n',
+    'void {symbol}(struct owned_item *held)\n{{\n    struct owner *owner = held->owner;\n'
+    '    if (owner && held->item) {{\n'
+    '        owner->virtual_table[release_slot / sizeof(release_method)](owner, held->item);\n'
+    '        held->item = 0;\n    }}\n}}\n')
+
+MATCHING_TEMPLATES['dword_of_record_chosen_by_version_or_zero'] = _batch_32_template(
+    '// From version 3 on the value is in the current record (its dword at 0xc); before, in the old one (at 0x28).',
+    '\nenum { current_records_version = 3 };\n\n'
+    'struct current_record {\n    uint8_t unknown_0x0[0xc];\n    int32_t value;\n};\n\n'
+    'struct old_record {\n    uint8_t unknown_0x0[0x28];\n    int32_t value;\n};\n\n'
+    'struct versioned_object {\n    uint8_t unknown_0x0[0x70];\n    const struct old_record *old_record;\n'
+    '    uint8_t unknown_0x78[0x40];\n    const struct current_record *current_record;\n};\n\n'
+    'struct version_context {\n    uint8_t unknown_0x0[0x88];\n    const uint32_t *version;\n};\n\n'
+    'struct versioned_holder {\n    uint8_t unknown_0x0[0x8];\n    const struct version_context *context;\n'
+    '    const struct versioned_object *object;\n};\n',
+    'int32_t {symbol}(const struct versioned_holder *holder)\n{{\n'
+    '    const struct versioned_object *object = holder->object;\n    if (!object)\n        return 0;\n'
+    '    if (*holder->context->version >= current_records_version)\n        return object->current_record->value;\n'
+    '    return object->old_record->value;\n}}\n')
+
+MATCHING_TEMPLATES['true_when_list_at_0x10_holds_dword_pair'] = _batch_32_template(
+    '// Walk the circular list from its head; true when an entry points at the pair (first, second).',
+    '\nstruct dword_pair {\n    int32_t first;\n    int32_t second;\n};\n\n'
+    'struct pair_node {\n    struct pair_node *next;\n    struct pair_node *previous;\n    const struct dword_pair *pair;\n};\n\n'
+    'struct pair_list_holder {\n    uint8_t unknown_0x0[0x10];\n    struct pair_node *head;\n};\n',
+    'bool {symbol}(const struct pair_list_holder *holder, int32_t first, int32_t second)\n{{\n'
+    '    struct pair_node *head = holder->head;\n'
+    '    for (struct pair_node *node = head->next; node != head; node = node->next)\n'
+    '        if (node->pair->first == first && node->pair->second == second)\n            return true;\n'
+    '    return false;\n}}\n', booleans=True)
+
+
+def _float_flags_template(set_bits, indexed):
+    """Flags of a value set: above one entry, the count shifted left by four with SET_BITS set; else
+    4 when its float (at the index, or the first) is nonzero or NaN, else 0."""
+    parameters = ', uint32_t index' if indexed else ''
+    element = 'floats[index]' if indexed else 'floats[0]'
+    return _batch_32_template(
+        f'// Above one entry: the count with flags {set_bits}; else whether the float is nonzero.',
+        f'\nenum {{ count_shift = 4, many_values = 2, many_flags = {set_bits}, nonzero_flag = 4 }};\n\n'
+        'struct float_values {\n    uint8_t unknown_0x0[0x10];\n    const float *floats;\n    int32_t count;\n};\n',
+        'uint32_t {symbol}(const struct float_values *values' + parameters + ')\n{{\n'
+        '    if (values->count < many_values) {{\n        const float *floats = values->floats;\n'
+        f'        return {element} == 0.0f ? 0 : nonzero_flag;\n    }}}}\n'
+        '    return (values->count << count_shift) | many_flags;\n}}\n')
+
+
+MATCHING_TEMPLATES['flags_of_indexed_float_at_0x10_or_count_at_0x18_with_0xc'] = _float_flags_template('0xc', True)
+MATCHING_TEMPLATES['flags_of_indexed_float_at_0x10_or_count_at_0x18_with_4'] = _float_flags_template('0x4', True)
+MATCHING_TEMPLATES['flags_of_first_float_at_0x10_or_count_at_0x18_with_0xc'] = _float_flags_template('0xc', False)
+MATCHING_TEMPLATES['flags_of_first_float_at_0x10_or_count_at_0x18_with_4'] = _float_flags_template('0x4', False)
+
+MATCHING_TEMPLATES['calls_method_at_8_on_object_at_0x20'] = {
+    'header': '// Call the bound member function (pointer to member at 8) on the bound object (at 0x20).\n',
+    'suffix': '.cpp',
+    'shared': (STDINT + '\nstruct Target;\ntypedef void (Target::*Method)();\n\n'
+               'struct MethodBinding {\n    uint64_t unknown_0x0;\n    Method method;\n    uint64_t unknown_0x18;\n'
+               '    Target *target;\n};\n'),
+    'single': ('extern "C" void {symbol}(const MethodBinding *binding)\n{{\n'
+               '    (binding->target->*binding->method)();\n}}\n'),
+}
+
+# Batch 46: a compare, record fills, guarded reads through held objects, entries of arrays by index or key,
+# a fill loop, float flags.
+
+MATCHING_TEMPLATES['low_dword_of_second_at_most_dword_at_0xc'] = _batch_32_template(
+    '// Whether the value (its low 32 bits, signed) is at most the limit at 0xc.',
+    '\nstruct signed_limit {\n    uint8_t unknown_0x0[0xc];\n    int32_t limit;\n};\n',
+    'bool {symbol}(const struct signed_limit *object, int64_t value)\n{{\n    return (int32_t)value <= object->limit;\n}}\n',
+    booleans=True)
+
+MATCHING_TEMPLATES['clears_record_with_minimums_at_0xc_and_0x18'] = _batch_32_template(
+    '// Clear the record, its two lowest-so-far values set to the smallest int32 and int64.',
+    '\n#define SMALLEST_INT32 (-0x7fffffff - 1)\n#define SMALLEST_INT64 (-0x7fffffffffffffffLL - 1)\n\n'
+    'struct minimum_record {\n    uint64_t first;\n    uint32_t second;\n    int32_t lowest;\n    uint64_t third;\n'
+    '    int64_t lowest_wide;\n};\n',
+    'void {symbol}(struct minimum_record *record)\n{{\n    record->first = 0;\n    record->second = 0;\n'
+    '    record->lowest = SMALLEST_INT32;\n    record->third = 0;\n    record->lowest_wide = SMALLEST_INT64;\n}}\n')
+
+MATCHING_TEMPLATES['clears_four_qwords_then_stores_second_twice_and_third'] = _batch_32_template(
+    '// Clear the four qwords, then store the value in the second and third and the count in the fourth.',
+    '\nstruct four_qwords {\n    uint64_t first;\n    uint64_t second;\n    uint64_t third;\n    union {\n'
+    '        uint64_t whole;\n        uint32_t count;\n    } fourth;\n};\n',
+    'void {symbol}(struct four_qwords *record, uint64_t value, uint32_t count)\n{{\n    record->fourth.whole = 0;\n'
+    '    record->third = 0;\n    record->second = 0;\n    record->first = 0;\n    record->third = value;\n'
+    '    record->second = value;\n    record->fourth.count = count;\n}}\n')
+
+MATCHING_TEMPLATES['stores_float_at_0x14_and_source_float_at_0x20_resetting_unless_positive'] = _batch_32_template(
+    '// Store the value and the source\'s amount; an amount that is not positive also resets the start and the amount.',
+    '\nstruct float_source {\n    uint8_t unknown_0x0[0x8];\n    float amount;\n};\n\n'
+    'struct float_target {\n    uint8_t unknown_0x0[0x10];\n    float start;\n    float value;\n    uint8_t unknown_0x18[0x8];\n'
+    '    float amount;\n};\n',
+    'void {symbol}(struct float_target *target, float value, const struct float_source *source)\n{{\n'
+    '    target->value = value;\n    float amount = source->amount;\n    target->amount = amount;\n'
+    '    if (amount <= 0.0f) {{\n        target->start = value;\n        target->amount = 0;\n    }}\n}}\n')
+
+MATCHING_TEMPLATES['qword_at_0x130_of_object_at_8_else_0x108_of_object_at_0x10'] = _batch_32_template(
+    '// The first object\'s value when there is one, else the second\'s, else zero.',
+    '\nstruct first_source {\n    uint8_t unknown_0x0[0x130];\n    uint64_t value;\n};\n\n'
+    'struct second_source {\n    uint8_t unknown_0x0[0x108];\n    uint64_t value;\n};\n\n'
+    'struct two_sources {\n    uint8_t unknown_0x0[0x8];\n    const struct first_source *first;\n'
+    '    const struct second_source *second;\n};\n',
+    'uint64_t {symbol}(const struct two_sources *sources)\n{{\n    if (sources->first)\n        return sources->first->value;\n'
+    '    if (sources->second)\n        return sources->second->value;\n    return 0;\n}}\n')
+
+MATCHING_TEMPLATES['stores_byte_0x13e_and_tests_of_byte_0x13d_and_bit_9_of_word_0x158'] = _batch_32_template(
+    '// Copy the kind, whether the mode is two, and flag bit 9.',
+    '\nenum { wanted_mode = 2, flag_bit = 9 };\n\n'
+    'struct mode_source {\n    uint8_t unknown_0x0[0x13d];\n    uint8_t mode;\n    uint8_t kind;\n'
+    '    uint8_t unknown_0x13f[0x19];\n    uint16_t flags;\n};\n\n'
+    'struct mode_summary {\n    uint32_t kind;\n    bool mode_two;\n    uint8_t flag;\n};\n',
+    'void {symbol}(struct mode_summary *summary, const struct mode_source *source)\n{{\n    summary->kind = source->kind;\n'
+    '    summary->mode_two = source->mode == wanted_mode;\n    summary->flag = (source->flags >> flag_bit) & 1;\n}}\n',
+    booleans=True)
+
+MATCHING_TEMPLATES['qword_at_0xc8_of_entry_in_0xd8_byte_array_at_0x28_or_zero'] = _batch_32_template(
+    '// The value of entry INDEX when the index is in range, else zero.',
+    '\nstruct valued_entry {\n    uint8_t unknown_0x0[0xc8];\n    uint64_t value;\n    uint8_t unknown_0xd0[0x8];\n};\n\n'
+    'struct valued_entries {\n    uint8_t unknown_0x0[0x20];\n    int32_t count;\n    uint32_t unknown_0x24;\n'
+    '    const struct valued_entry *entries;\n};\n',
+    'uint64_t {symbol}(const struct valued_entries *array, int32_t index)\n{{\n    if (index < 0)\n        return 0;\n'
+    '    if (index >= array->count)\n        return 0;\n    return array->entries[index].value;\n}}\n')
+
+MATCHING_TEMPLATES['address_of_entry_in_0x140_byte_array_at_0x90_or_null'] = _batch_32_template(
+    '// Entry INDEX when the index is in range, else null.',
+    '\nstruct large_entry {\n    uint8_t unknown_0x0[0x140];\n};\n\n'
+    'struct large_entries {\n    uint8_t unknown_0x0[0x90];\n    struct large_entry *entries;\n    int32_t count;\n};\n',
+    'struct large_entry *{symbol}(struct large_entries *array, int32_t index)\n{{\n    if (index < 0)\n        return 0;\n'
+    '    if (index >= array->count)\n        return 0;\n    return &array->entries[index];\n}}\n')
+
+MATCHING_TEMPLATES['fills_12_byte_entries_with_minus_one_and_two_zeros'] = _batch_32_template(
+    '// Reset COUNT entries: no identifier, nothing in either field.',
+    '\nenum { no_identifier = -1 };\n\nstruct identified_entry {\n    int32_t identifier;\n    int32_t first;\n'
+    '    int32_t second;\n};\n',
+    'void {symbol}(void *unused, struct identified_entry *entries, uint32_t count)\n{{\n'
+    '    for (uint32_t index = 0; index < count; ++index) {{\n        entries[index].identifier = no_identifier;\n'
+    '        entries[index].first = 0;\n        entries[index].second = 0;\n    }}\n}}\n')
+
+MATCHING_TEMPLATES['flags_of_floats_at_8_and_0xc_or_0xc_when_unequal'] = _batch_32_template(
+    '// Unequal values: both flags; equal ones: the nonzero flag when they are not zero.',
+    '\nenum { unequal_flags = 0xc, nonzero_shift = 2 };\n\nstruct float_pair {\n    uint8_t unknown_0x0[0x8];\n'
+    '    float first;\n    float second;\n};\n',
+    'uint32_t {symbol}(const struct float_pair *pair)\n{{\n    if (pair->first == pair->second)\n'
+    '        return (pair->first != 0.0f) << nonzero_shift;\n    return unequal_flags;\n}}\n')
+
+MATCHING_TEMPLATES['count_at_0xa8_positive_clearing_first_and_giving_count'] = _batch_32_template(
+    '// With a positive count: clear the first output (it may be the object), give the count, succeed.',
+    '\nstruct counted_object {\n    uint8_t unknown_0x0[0xa8];\n    int32_t count;\n};\n',
+    'bool {symbol}(const struct counted_object *object, void *first, int64_t *count)\n{{\n    if (object->count <= 0)\n'
+    '        return false;\n    __builtin_memset(first, 0, sizeof(uint64_t));\n    if (count)\n        *count = object->count;\n'
+    '    return true;\n}}\n', booleans=True)
+
+MATCHING_TEMPLATES['entry_with_dword_key_in_0x18_byte_entries_at_0x38_or_null'] = _batch_32_template(
+    '// The first entry with the key, or null.',
+    '\nstruct keyed_entry {\n    int32_t key;\n    uint8_t unknown_0x4[0x14];\n};\n\n'
+    'struct keyed_entries {\n    uint8_t unknown_0x0[0x38];\n    struct keyed_entry *begin;\n    struct keyed_entry *end;\n};\n',
+    'struct keyed_entry *{symbol}(struct keyed_entries *entries, int32_t key)\n{{\n    struct keyed_entry *entry = entries->begin;\n'
+    '    while (entry != entries->end)\n        if ((entry++)->key == key)\n            return entry - 1;\n    return 0;\n}}\n')
+
+MATCHING_TEMPLATES['entry_with_qword_at_8_matching_in_pointers_at_0x18_or_null'] = _batch_32_template(
+    '// The first entry whose key matches, or null.',
+    '\nstruct keyed_object {\n    uint64_t unknown_0x0;\n    uint64_t key;\n};\n\n'
+    'struct keyed_objects {\n    uint8_t unknown_0x0[0x18];\n    struct keyed_object **begin;\n    struct keyed_object **end;\n};\n',
+    'struct keyed_object *{symbol}(struct keyed_objects *objects, uint64_t key)\n{{\n'
+    '    struct keyed_object **entry = objects->begin;\n    for (;;) {{\n        if (entry == objects->end)\n            return 0;\n'
+    '        struct keyed_object *object = *entry++;\n        if (object->key == key)\n            return object;\n    }}\n}}\n')
+
+
+def _keyed_array_template(entry_size):
+    """The first of COUNT entries (32-bit index) of ENTRY_SIZE bytes whose first dword is the key."""
+    padding = f'    uint8_t unknown_0x4[0x{entry_size - 4:x}];\n'
+    return _batch_32_template(
+        '// The first of the entries with the key, or null.',
+        '\nstruct keyed_record {\n    int32_t key;\n' + padding + '};\n',
+        'struct keyed_record *{symbol}(void *unused, struct keyed_record *records, uint64_t count, int32_t key)\n{{\n'
+        '    for (uint32_t index = 0; index < count;) {{\n        struct keyed_record *record = &records[index];\n'
+        '        ++index;\n        if (record->key == key)\n            return record;\n    }}\n    return 0;\n}}\n')
+
+
+MATCHING_TEMPLATES['entry_with_dword_key_in_8_byte_array_or_null'] = _keyed_array_template(0x8)
+MATCHING_TEMPLATES['entry_with_dword_key_in_0x18_byte_array_or_null'] = _keyed_array_template(0x18)
+MATCHING_TEMPLATES['entry_with_dword_key_in_0x78_byte_array_or_null'] = _keyed_array_template(0x78)
+
+MATCHING_TEMPLATES['block_at_slot_0x68_of_entry_in_object_at_8'] = _batch_32_template(
+    '// The block an entry\'s slot names.',
+    '\nstruct block {\n    uint8_t unknown_0x0[0x80];\n};\n\n'
+    'struct slotted_entry {\n    uint8_t unknown_0x0[0x68];\n    int32_t slot;\n    uint8_t unknown_0x6c[0x24];\n};\n\n'
+    'struct block_owner {\n    uint8_t unknown_0x0[0x20];\n    const struct slotted_entry *entries;\n'
+    '    uint8_t unknown_0x28[0xb8];\n    struct block *blocks;\n};\n\n'
+    'struct block_owner_holder {\n    uint8_t unknown_0x0[0x8];\n    const struct block_owner *owner;\n};\n',
+    'struct block *{symbol}(const struct block_owner_holder *holder, int32_t index)\n{{\n'
+    '    const struct block_owner *owner = holder->owner;\n    return owner->blocks + owner->entries[index].slot;\n}}\n')
 
 
 def main() -> int:

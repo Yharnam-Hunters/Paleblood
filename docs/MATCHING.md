@@ -224,7 +224,10 @@ tools/match.py family reads_qword_field --record       # or: tools/match.py fami
   leaves relocations in the compiled function: each is resolved for the member's own address
   exactly as for a named function ("Where the references go" above), so the matching source names
   its callees as the family's replacement declares them (`RT_ORIGINAL`), and a call to the wrong
-  place is not byte-exact. A byte-exact row has `targets_checked=yes`.
+  place is not byte-exact. A byte-exact row has `targets_checked=yes`. A member whose size (from Ghidra) also
+  counts some of the no-operation padding the assembler put after it is compared without that
+  padding: from our function's end to the member's extent (a 16-byte boundary) there may be only
+  no-operation encodings.
 - **The record** is `symbols/families/<family>.matching.csv`: one row per member, with
   `symbols/matching.csv`'s columns (`name` is the member's name, `objdiff_percent` empty, and
   `source_sha256` the source's hash bound to the member's value, so a row also goes stale when
