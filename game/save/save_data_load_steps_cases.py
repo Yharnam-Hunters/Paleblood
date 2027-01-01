@@ -41,7 +41,7 @@ ALLOCATE = '0x00500100'   # invented slot target
 STEP_SIZE = 0x60
 STORAGE_AT = 0x28
 LOAD_SIZE, LOAD_STATE, LOAD_LEVEL = 0x1760, 0x1554, 0x1751
-OPTION_SLOT = 10
+LAST_CHARACTER_SLOT, OPTION_SLOT = 9, 10   # the slots as save_data_load_step.h names them
 LOAD_OPTION, FINISH, LOAD_SAVE = 6, 8, 3
 
 
@@ -187,7 +187,7 @@ def load_case(cid, value, idle=True, started=True, manager_writes=None, start_wr
     c['stubs'].append({'address': LOADS_IDLE, 'argc': 0, 'ret': 1 if idle else 0})
     if not idle:
         c['stubs'].append(go_to(LOAD_OPTION))
-    elif value > 9:
+    elif value > LAST_CHARACTER_SLOT:
         c['stubs'].append(go_to(FINISH))
     else:
         c['stubs'] += [manager(writes=manager_writes),
@@ -199,17 +199,17 @@ def load_case(cid, value, idle=True, started=True, manager_writes=None, start_wr
 
 def load_cases():
     return [load_case('loads_busy', 0, idle=False),
-            load_case('loads_busy_slot_10', 10, idle=False),
+            load_case('loads_busy_slot_10', OPTION_SLOT, idle=False),
             load_case('slot_0', 0),
-            load_case('slot_9', 9),
-            load_case('slot_10', 10),
+            load_case('slot_9', LAST_CHARACTER_SLOT),
+            load_case('slot_10', OPTION_SLOT),
             load_case('slot_minus_1', -1),
             load_case('slot_min', -0x80000000),
             load_case('slot_max', 0x7fffffff),
             load_case('slot_3_not_started', 3, started=False),
-            load_case('slot_9_not_started', 9, started=False),
+            load_case('slot_9_not_started', LAST_CHARACTER_SLOT, started=False),
             # The getter moves the slot: the load starts with the slot read after it.
-            load_case('manager_moves_slot', 4, manager_writes=[slot(10)]),
+            load_case('manager_moves_slot', 4, manager_writes=[slot(OPTION_SLOT)]),
             load_case('start_moves_slot', 5, start_writes=[slot(1)])]
 
 
@@ -219,12 +219,13 @@ def next_case(cid, value):
     c = base('next_slot', cid)
     managers(c)
     c['memory'].append(slot(value))
-    c['stubs'].append(next_call() if value + 1 > 9 else go_to(LOAD_SAVE))
+    c['stubs'].append(next_call() if value + 1 > LAST_CHARACTER_SLOT else go_to(LOAD_SAVE))
     return spares(c)
 
 
 def next_cases():
-    return [next_case(f'slot_{v}'.replace('-', 'minus_'), v) for v in (0, 8, 9, 10, -1, -2, 0x7ffffffe)]
+    return [next_case(f'slot_{v}'.replace('-', 'minus_'), v)
+            for v in (0, LAST_CHARACTER_SLOT - 1, LAST_CHARACTER_SLOT, OPTION_SLOT, -1, -2, 0x7ffffffe)]
 
 
 # ---- load_options --------------------------------------------------------------------------------
