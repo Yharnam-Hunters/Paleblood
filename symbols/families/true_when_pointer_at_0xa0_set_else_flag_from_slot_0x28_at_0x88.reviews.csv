@@ -1,0 +1,3 @@
+address,name,date,reviewer,verdict,notes
+0x02467110,leaf_true_when_pointer_at_0xa0_set_else_flag_from_slot_0x28_at_0x88_02467110,2026-12-24,independent AI review session,approved,"batch 39 re-check: byte-exact; verify 0 failures, all mutants killed (source c7c675711757b0d8); readable"
+0x02a26710,leaf_true_when_pointer_at_0xa0_set_else_flag_from_slot_0x28_at_0x88_02a26710,2026-12-24,independent AI review session,approved,"batch 39 re-check: byte-exact; verify 0 failures, all mutants killed (source c7c675711757b0d8); readable"
