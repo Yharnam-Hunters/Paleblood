@@ -1,0 +1,3 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x02e7d1f0,leaf_calls_slot_8_of_object_at_0_when_set_02e7d1f0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/calls_slot_8_of_object_at_0_when_set.c,db162c63cb369f37,2027-01-01
+0x02e7d200,leaf_calls_slot_8_of_object_at_0_when_set_02e7d200,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/calls_slot_8_of_object_at_0_when_set.c,db162c63cb369f37,2027-01-01

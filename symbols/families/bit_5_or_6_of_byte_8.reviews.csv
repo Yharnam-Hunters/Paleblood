@@ -1,0 +1,3 @@
+address,name,date,reviewer,verdict,notes
+0x0138c9d0,leaf_bit_5_or_6_of_byte_8_0138c9d0,2027-01-01,independent AI review session,approved,"family review: template, C++, cases, mutants and verify evidence checked"
+0x02431050,leaf_bit_5_or_6_of_byte_8_02431050,2027-01-01,independent AI review session,approved,"family review: template, C++, cases, mutants and verify evidence checked"
