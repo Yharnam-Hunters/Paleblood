@@ -1122,6 +1122,9 @@ address,size,name,system,status,notes
 0x02565130,30,render_present_record_bit_width,render,verified,Return the bit width of the OR of three 32-bit inputs. All-zero input returns zero; the presentation fallback passes one as the third input.
 0x02565f90,872,render_initialize_swap_chain_resource,render,edge-verified,"Validate resource parameters; choose independent allocator and owner defaults; prepare resource storage and publish its wrapper. Allocation failure clears the output and releases prepared storage."
 0x02568530,191,render_finish_present_context,render,verified,Run the presentation context's finishing calls in order with a zeroed snapshot.
+0x02568ff0,97,engine_gx_mark_bound_objects_02568ff0,engine,verified,GX command context: marks a run of bound objects pending in the mask at +0xcf8 (flag bit 18)
+0x025692e0,143,engine_gx_set_slot_range_025692e0,engine,verified,GX command context: sets a run of slots in the 128-bit mask at +0x1968
+0x02569370,97,engine_gx_mark_bound_objects_02569370,engine,verified,GX command context: marks a run of bound objects pending in the mask at +0x1978 (flag bit 20)
 0x0256e1d0,6281,render_build_present_source_record,render,edge-verified,"Build a mode-specific presentation record; preserving partial output; unsigned division and packed auxiliary requirements. Constructor selectors are 32-bit values even in stack slots."
 0x025710a0,301,render_record_normalize_mode2,render,verified,"Normalize mode-2 input; preserve ordered 36-byte copy; supplied parameter bypass and helper error/status ordering."
 0x025711d0,361,render_record_normalize_mode3,render,verified,Normalize mode 3 input through an ordered 48-byte copy; cache mapping across conditional parameter helpers and preserve statuses and padding.
