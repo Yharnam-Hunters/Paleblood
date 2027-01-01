@@ -26,6 +26,12 @@ struct holder {
 
 enum { notify_slot = 0x10, release_slot = 0x20 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct holder, held) == 0x10, "holder.held");
+static_assert(offsetof(struct holder, last) == 0x20, "holder.last");
+
 void leaf_calls_slot_0x10_then_slot_0x20_of_object_at_0x10_and_clears_0x20(struct holder *object)
 {
     object->virtual_table[notify_slot / sizeof(holder_method)](object);

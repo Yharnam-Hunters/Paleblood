@@ -1349,6 +1349,21 @@ MATCHING_TEMPLATES['counts_list_nodes'] = {
 }
 
 
+def layout_pins(name: str, pins: list[tuple[str, str, int]]) -> str:
+    """Offset checks for a matching source's structs: PINS lists (struct, member, offset). They
+    compile to nothing, so the matched bytes stay the same."""
+    if matching_suffix(name) == '.cpp':
+        # The original compiler's sysroot has C headers only, and its static_assert needs a message.
+        lines = ['#include <stddef.h>   // offsetof, for the layout checks']
+        lines += [f'static_assert(offsetof({t}, {m}) == {o:#x}, "{t}.{m}");' for t, m, o in pins]
+    else:
+        lines = ['#include <stddef.h>   /* offsetof */',
+                 '/* C11\'s <assert.h> defines static_assert so; the original compiler\'s C headers predate it. */',
+                 '#define static_assert _Static_assert']
+        lines += [f'static_assert(offsetof(struct {t}, {m}) == {o:#x}, "{t}.{m}");' for t, m, o in pins]
+    return '\n'.join(lines)
+
+
 def render_matching(root: str, name: str) -> str:
     rows = [f for f in fam.families(root) if f['family'] == name]
     if not rows:
@@ -1362,6 +1377,8 @@ def render_matching(root: str, name: str) -> str:
              MATCHING_HEADER.rstrip('\n'), template['header'].rstrip('\n')]
     if template['shared']:
         parts += ['', template['shared'].rstrip('\n')]
+    if template.get('pins'):
+        parts += ['', layout_pins(name, template['pins'])]
     if 'single' in template:
         if values != ['']:
             raise SystemExit(f'family_emit: {name} has parameter values but one matching function')
@@ -5777,17 +5794,17 @@ typedef void (*busy_method)(struct busy_object *object);
 struct busy_object {
     const busy_method *virtual_table;
     uint8_t unknown_0x8[0x400];
-    bool busy;
+    uint8_t busy;   /* a byte flag: any nonzero value is busy */
 };
 
 enum { run_slot = 0xa8 };
 ''',
     '''void {symbol}(struct busy_object *object)
 {
-    if (object->busy)
+    if (object->busy != 0)
         return;
     object->virtual_table[run_slot / sizeof(busy_method)](object);
-    object->busy = false;
+    object->busy = 0;
 }
 ''', booleans=True)
 
@@ -5805,17 +5822,17 @@ struct busy_owner {
     uint8_t unknown_0x0[0x50];
     struct part part;
     uint8_t unknown_0x58[0x400];
-    bool busy;
+    uint8_t busy;   /* a byte flag: any nonzero value is busy */
 };
 
 enum { run_slot = 0xa8 };
 ''',
     '''void {symbol}(struct busy_owner *object)
 {
-    if (object->busy)
+    if (object->busy != 0)
         return;
     object->part.virtual_table[run_slot / sizeof(part_method)](&object->part);
-    object->busy = false;
+    object->busy = 0;
 }
 ''', booleans=True)
 
@@ -5882,7 +5899,7 @@ enum {{ read_slot = {slot:#x}, value_size = {value_size} }};
 ''', booleans=True)
 
 
-_READ_THROUGH_SOURCE = ('    reader->failed = false;\n    struct value_source *source = reader->source;\n'
+_READ_THROUGH_SOURCE = ('    /* Cleared before the read, as the original does (its byte store comes before the call), so a\n       read that sets it leaves it set. */\n    reader->failed = false;\n    struct value_source *source = reader->source;\n'
                         '    *value = source->virtual_table[read_slot / sizeof(read_method)](source);\n')
 
 MATCHING_TEMPLATES['reads_float_through_slot_0x78_of_source_at_0x10_advancing_0x18_by_4'] = _reader_template(
@@ -5910,7 +5927,11 @@ struct counting_object {
 
 enum { count_slot = 0x20 };
 ''',
-    '''bool {symbol}(struct counting_object *object, void *unused, int64_t expected)
+    '''/* The original's form: it takes three arguments, never reads the second (rsi), and compares the
+   count with the low 32 bits of the third (cmp ecx, r14d). So the third is 64 bits wide, as its
+   callers pass it, and the comparison narrows it. (An int32_t parameter gives other bytes in
+   94.4% of the members.) */
+bool {symbol}(struct counting_object *object, void *unused_second, int64_t expected)
 {
     int32_t count = object->virtual_table[count_slot / sizeof(count_method)](object);
     if (count < 0)
@@ -5966,7 +5987,7 @@ struct switched_object {
     uint8_t unknown_0x0[0xd30];
     struct switched_part part;
     uint8_t unknown_0xd38[0x1e8];
-    bool active;
+    uint8_t active;   /* a byte flag: any nonzero value is active */
 };
 
 struct switched_holder {
@@ -5979,7 +6000,7 @@ enum { switch_slot = 8 };
         f'''void {{symbol}}(const struct switched_holder *holder)
 {{
     struct switched_object *object = holder->object;
-    if (object->active)
+    if (object->active != 0)
         object->part.virtual_table[switch_slot / sizeof(switch_method)](&object->part, {state});
 }}
 ''', booleans=True)
@@ -6029,9 +6050,10 @@ enum { result_slot = 0x30 };
     '''uint64_t {symbol}(struct resulting *object, uint64_t value, uint8_t *result)
 {
     object->result = 0;
-    uint64_t called = object->virtual_table[result_slot / sizeof(result_method)](object, value);
+    /* The call sets the byte, so its result is kept while the byte is copied out. */
+    uint64_t returned = object->virtual_table[result_slot / sizeof(result_method)](object, value);
     *result = object->result;
-    return called;
+    return returned;
 }
 ''')
 
@@ -6066,6 +6088,9 @@ enum {{ read_slot = 0x18, read_size = {size:#x} }};
 ''',
         f'''bool {{symbol}}(struct read_target *target, struct byte_stream *stream)
 {{
+    /* The original's order: it gets the buffer's address from the target (at +0x10) before it
+       loads the method, so the buffer is named first. (Passing it inline gives other bytes in
+       91.7% of the members.) */
     void *buffer = {buffer_expression};
     return stream->virtual_table[read_slot / sizeof(read_method)](stream, buffer, read_size) == read_size;
 }}
@@ -6114,18 +6139,99 @@ struct counted_text {
     uint32_t unknown_0x10;
     int32_t length;
 };
+
+enum { not_found = -1 };
 ''',
     '''int32_t {symbol}(const struct counted_text *text, char wanted, int32_t start)
 {
+    /* The original's form: it walks a pointer to the end and compares pointers, then gets the
+       index back from the pointer past the match (lea eax, [rcx+rdx-1]; sub eax, ecx). (An
+       index loop gives other bytes in 13.3% of the members.) */
     const char *bytes = text->bytes;
-    const char *at = bytes + start;
-    const char *end = bytes + text->length;
+    const char *at = &bytes[start];
+    const char *end = &bytes[text->length];
     while (at != end)
         if (*at++ == wanted)
             return (int32_t)(at - 1 - bytes);
-    return -1;
+    return not_found;
 }
 ''')
+
+# Layout checks for batch 47's matching sources (struct, member, offset), from the structs' layouts.
+MATCHING_TEMPLATES['calls_slot_0x10_then_slot_0x20_of_object_at_0x10_and_clears_0x20']['pins'] = [
+    ('holder', 'held', 0x10),
+    ('holder', 'last', 0x20),
+]
+MATCHING_TEMPLATES['packs_four_3_bit_fields_into_low_12_bits_of_dword_at_0xc']['pins'] = [
+    ('packed_fields', 'bits', 0xc),
+]
+MATCHING_TEMPLATES['calls_slot_0xa8_unless_byte_at_0x408_then_clears_it']['pins'] = [
+    ('busy_object', 'busy', 0x408),
+]
+MATCHING_TEMPLATES['calls_slot_0xa8_of_part_at_0x50_unless_byte_at_0x458_then_clears_it']['pins'] = [
+    ('busy_owner', 'part', 0x50),
+    ('busy_owner', 'busy', 0x458),
+]
+MATCHING_TEMPLATES['float_of_word_at_0x118_of_object_at_8_of_slot_0x168_result_or_zero']['pins'] = [
+    ('measured', 'value', 0x118),
+    ('measured_holder', 'object', 0x8),
+]
+MATCHING_TEMPLATES['reads_float_through_slot_0x78_of_source_at_0x10_advancing_0x18_by_4']['pins'] = [
+    ('value_reader', 'source', 0x10),
+    ('value_reader', 'position', 0x18),
+    ('value_reader', 'failed', 0x58),
+]
+MATCHING_TEMPLATES['reads_double_through_slot_0x80_of_source_at_0x10_advancing_0x18_by_8']['pins'] = [
+    ('value_reader', 'source', 0x10),
+    ('value_reader', 'position', 0x18),
+    ('value_reader', 'failed', 0x58),
+]
+MATCHING_TEMPLATES['stores_slot_0x20_result_at_least_zero_at_0xa8_and_tests_third']['pins'] = [
+    ('counting_object', 'count', 0xa8),
+]
+MATCHING_TEMPLATES['sets_byte_0xf0_then_calls_slot_0x28_with_42_and_slot_0x38']['pins'] = [
+    ('started_table', 'set_up', 0x28),
+    ('started_table', 'run', 0x38),
+    ('started_object', 'started', 0xf0),
+]
+MATCHING_TEMPLATES['reads_bool_through_slot_0x58_of_source_at_0x10_advancing_0x18_by_1']['pins'] = [
+    ('value_reader', 'source', 0x10),
+    ('value_reader', 'position', 0x18),
+    ('value_reader', 'failed', 0x58),
+]
+MATCHING_TEMPLATES['calls_slot_8_of_part_at_0xd30_with_1_when_byte_0xf20_set']['pins'] = [
+    ('switched_object', 'part', 0xd30),
+    ('switched_object', 'active', 0xf20),
+    ('switched_holder', 'object', 0x8),
+]
+MATCHING_TEMPLATES['calls_slot_8_of_part_at_0xd30_with_0_when_byte_0xf20_set']['pins'] = [
+    ('switched_object', 'part', 0xd30),
+    ('switched_object', 'active', 0xf20),
+    ('switched_holder', 'object', 0x8),
+]
+MATCHING_TEMPLATES['calls_slots_0x20_and_0x18_of_object_at_8']['pins'] = [
+    ('stepped_holder', 'object', 0x8),
+]
+MATCHING_TEMPLATES['clears_byte_0x1a_calls_slot_0x30_and_copies_the_byte']['pins'] = [
+    ('resulting', 'result', 0x1a),
+]
+MATCHING_TEMPLATES['calls_method_at_0x18_on_object_at_0x10_with_bool']['pins'] = [
+    ('MethodBinding', 'target', 0x10),
+    ('MethodBinding', 'method', 0x18),
+]
+MATCHING_TEMPLATES['true_when_slot_0x18_of_second_reads_1_byte_into_0x10']['pins'] = [
+    ('read_target', 'value', 0x10),
+]
+MATCHING_TEMPLATES['true_when_slot_0x18_of_second_reads_0x10_bytes_into_buffer_at_0x10']['pins'] = [
+    ('read_target', 'buffer', 0x10),
+]
+MATCHING_TEMPLATES['slot_0x48_of_object_at_0x28_plus_4_unless_zero_or_8_without_object']['pins'] = [
+    ('sized_holder', 'object', 0x28),
+]
+MATCHING_TEMPLATES['index_of_byte_from_start_in_text_at_8_or_minus_one']['pins'] = [
+    ('counted_text', 'bytes', 0x8),
+    ('counted_text', 'length', 0x14),
+]
 
 
 # Batch 48: reads through chains of held records, small counters and cursors, guarded slot calls (some forwarding
@@ -6182,6 +6288,8 @@ MATCHING_TEMPLATES['dword_indexed_from_0x24_of_record_at_0x28_of_0x3b0'] = _plai
     _OWNER_0X3B0,
     '''uint32_t {symbol}(const struct records_owner *owner, uint32_t index)
 {
+    /* The original loads the record before it widens the index (mov ecx, esi follows both loads);
+       the chained spelling matches 20.0%. */
     const struct indexed_record *record = owner->records->indexed;
     return record->values[index];
 }
@@ -6236,7 +6344,9 @@ struct value_view {
 ''',
     '''uint32_t {symbol}(const struct value_view *view)
 {
-    int64_t index = view->index;
+    /* The original reads the index (movsxd) before it loads the table; reading view->index where
+       it is used matches 90.9%. */
+    int32_t index = view->index;
     const struct value_table *table = *view->table;
     if (index < 0)
         return table->fallback;
@@ -6299,6 +6409,8 @@ struct float_point {
 ''',
     '''struct float_point *{symbol}(struct float_point *point, void *unused, const struct word_point *source)
 {
+    /* Both words are read before either float is stored, as the original does (the point may
+       overlap the source); storing each straight from the source matches 58.8%. */
     float x = source->x, y = source->y;
     point->x = x;
     point->y = y;
@@ -6316,11 +6428,9 @@ def _power_of_two_template(start, doubled, scale):
         f'\nenum {{ smallest_size = {start}, size_scale = {scale:#x} }};\n',
         f'''int32_t {{symbol}}(int32_t value)
 {{
-    int32_t size, next = smallest_size;
-    do {{
-        size = next;
-        next = size + size;
-    }} while (size < {wanted});
+    int32_t size = smallest_size;
+    while (size < {wanted})
+        size += size;
     return size * size_scale;
 }}
 ''')
@@ -6438,7 +6548,7 @@ struct aligned_buffer {
 ''',
     '''uint64_t {symbol}(const struct aligned_buffer *buffer, uint64_t alignment)
 {
-    uint64_t aligned = (buffer->cursor + alignment - 1) & -alignment;
+    uint64_t aligned = (buffer->cursor + alignment - 1) & ~(alignment - 1);
     return buffer->end - footer_size - aligned;
 }
 ''')
@@ -6502,6 +6612,7 @@ enum { no_entry = -1 };
 {
     if (index == no_entry)
         return 0;
+    /* The record stores the entries' distance from the base in bytes. */
     struct twenty_byte_entry *entries = (struct twenty_byte_entry *)(table->base + record->offset);
     return &entries[index];
 }
@@ -6519,9 +6630,7 @@ struct float_at_8 {
 ''',
     '''int32_t {symbol}(const struct float_at_8 *object)
 {
-    if (object->value == 0.0f)
-        return 0;
-    return nonzero_flag;
+    return object->value == 0.0f ? 0 : nonzero_flag;
 }
 ''')
 
@@ -6606,6 +6715,8 @@ struct moded {
 ''',
     '''void {symbol}(struct moded *object)
 {
+    /* The original tests the range as one unsigned compare of the mode less 1 against 2 (dec, cmp,
+       ja); the two-sided test matches 46.2%. */
     if (object->mode - first_mode <= last_mode - first_mode) {
         object->first_flag = 1;
         object->second_flag = 1;
@@ -6626,7 +6737,7 @@ struct referenced {
 ''',
     '''void {symbol}(void *unused, struct referenced *object)
 {
-    if (object->references-- <= 1)
+    if (--object->references <= 0)
         object->virtual_table[0](object);
 }
 ''')
@@ -6762,6 +6873,8 @@ MATCHING_TEMPLATES['stores_vector_in_entry_of_16_byte_array_at_8'] = _plain_temp
     _VECTOR_ARRAY,
     '''void {symbol}(struct vector_array *array, void *unused, int32_t index, const vector4 *value)
 {
+    /* The original forms the entry's address (it widens the index before loading the array) and then
+       copies the vector; the direct store matches 50.0%. */
     vector4 *entry = &array->vectors[index];
     *entry = *value;
 }
@@ -6789,7 +6902,8 @@ struct stated_payload {
 ''',
     '''uint64_t *{symbol}(struct stated_payload *object)
 {
-    return (object->state & ~(uint32_t)state_detail_bit) == ready_state ? &object->payload : 0;
+    uint32_t state = object->state;
+    return state == ready_state || state == (ready_state | state_detail_bit) ? &object->payload : 0;
 }
 ''')
 
@@ -6822,6 +6936,8 @@ enum {{ visit_slot = {slot:#x} }};
 ''',
         f'''void {{symbol}}(struct visited *visited, const struct visitor *visitor)
 {{
+    /* The original reads the value at 8 (or takes its address) before it loads the target at
+       0x38; passing it straight in the call matches 33.3%. */
     void *value = {'&visited->value' if by_address else 'visited->value'};
     struct visit_target *target = visitor->target;
     target->virtual_table[visit_slot / sizeof(visit_method)](target, value);
@@ -6852,6 +6968,8 @@ struct large_entries_holder {
 ''',
     '''struct large_entry *{symbol}(const struct large_entries_holder *holder, int32_t index)
 {
+    /* The original scales the index first and adds the entries pointer last (add rax, [rcx+0x20]);
+       &holder->object->entries[index] matches 83.3%. */
     const struct large_entries *object = holder->object;
     return object->entries + index;
 }

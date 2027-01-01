@@ -15,6 +15,11 @@ struct packed_fields {
     uint32_t bits;
 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct packed_fields, bits) == 0xc, "packed_fields.bits");
+
 void leaf_packs_four_3_bit_fields_into_low_12_bits_of_dword_at_0xc(struct packed_fields *object, uint32_t first, uint32_t second, uint32_t third, uint32_t fourth)
 {
     object->bits = (object->bits & KEPT_BITS) | (first & field_mask) | (second & field_mask) << second_shift

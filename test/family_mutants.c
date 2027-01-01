@@ -5751,7 +5751,7 @@ static int32_t bb_mutant_sized(const uint8_t *holder, int32_t absent, int32_t he
     if (!object)
         return absent;
     int32_t size = ((size_method)bb_mutant_table_slot(object, 0x48))(object);
-    return size || always ? size + header : 0;
+    return size || always ? (int32_t)((uint32_t)size + (uint32_t)header) : 0;
 }
 
 int32_t bb_mutant_size_plus_4_even_when_zero(const uint8_t *holder)

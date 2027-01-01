@@ -27,6 +27,8 @@ enum { visit_slot = 0x40 };
 
 void leaf_calls_slot_0x40_of_object_at_0x38_of_second_with_address_of_8(struct visited *visited, const struct visitor *visitor)
 {
+    /* The original reads the value at 8 (or takes its address) before it loads the target at
+       0x38; passing it straight in the call matches 33.3%. */
     void *value = &visited->value;
     struct visit_target *target = visitor->target;
     target->virtual_table[visit_slot / sizeof(visit_method)](target, value);

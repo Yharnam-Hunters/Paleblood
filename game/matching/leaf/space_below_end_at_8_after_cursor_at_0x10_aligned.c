@@ -16,6 +16,6 @@ struct aligned_buffer {
 
 uint64_t leaf_space_below_end_at_8_after_cursor_at_0x10_aligned(const struct aligned_buffer *buffer, uint64_t alignment)
 {
-    uint64_t aligned = (buffer->cursor + alignment - 1) & -alignment;
+    uint64_t aligned = (buffer->cursor + alignment - 1) & ~(alignment - 1);
     return buffer->end - footer_size - aligned;
 }

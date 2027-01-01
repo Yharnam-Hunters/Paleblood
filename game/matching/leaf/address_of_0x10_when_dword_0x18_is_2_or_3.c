@@ -16,5 +16,6 @@ struct stated_payload {
 
 uint64_t *leaf_address_of_0x10_when_dword_0x18_is_2_or_3(struct stated_payload *object)
 {
-    return (object->state & ~(uint32_t)state_detail_bit) == ready_state ? &object->payload : 0;
+    uint32_t state = object->state;
+    return state == ready_state || state == (ready_state | state_detail_bit) ? &object->payload : 0;
 }

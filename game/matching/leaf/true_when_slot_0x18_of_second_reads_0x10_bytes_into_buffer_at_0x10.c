@@ -21,8 +21,16 @@ struct read_target {
 
 enum { read_slot = 0x18, read_size = 0x10 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct read_target, buffer) == 0x10, "read_target.buffer");
+
 bool leaf_true_when_slot_0x18_of_second_reads_0x10_bytes_into_buffer_at_0x10(struct read_target *target, struct byte_stream *stream)
 {
+    /* The original's order: it gets the buffer's address from the target (at +0x10) before it
+       loads the method, so the buffer is named first. (Passing it inline gives other bytes in
+       91.7% of the members.) */
     void *buffer = target->buffer;
     return stream->virtual_table[read_slot / sizeof(read_method)](stream, buffer, read_size) == read_size;
 }

@@ -18,6 +18,8 @@ struct moded {
 
 void leaf_sets_bytes_0xff_and_0x100_for_mode_1_to_3_at_0xd0(struct moded *object)
 {
+    /* The original tests the range as one unsigned compare of the mode less 1 against 2 (dec, cmp,
+       ja); the two-sided test matches 46.2%. */
     if (object->mode - first_mode <= last_mode - first_mode) {
         object->first_flag = 1;
         object->second_flag = 1;

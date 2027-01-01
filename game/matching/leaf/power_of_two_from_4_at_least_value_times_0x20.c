@@ -10,10 +10,8 @@ enum { smallest_size = 4, size_scale = 0x20 };
 
 int32_t leaf_power_of_two_from_4_at_least_value_times_0x20(int32_t value)
 {
-    int32_t size, next = smallest_size;
-    do {
-        size = next;
-        next = size + size;
-    } while (size < value);
+    int32_t size = smallest_size;
+    while (size < value)
+        size += size;
     return size * size_scale;
 }

@@ -25,6 +25,7 @@ struct twenty_byte_entry *leaf_address_of_20_byte_entry_from_base_plus_offset_0x
 {
     if (index == no_entry)
         return 0;
+    /* The record stores the entries' distance from the base in bytes. */
     struct twenty_byte_entry *entries = (struct twenty_byte_entry *)(table->base + record->offset);
     return &entries[index];
 }

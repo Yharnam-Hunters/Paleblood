@@ -15,6 +15,10 @@ struct MethodBinding {
     Method method;
 };
 
+#include <stddef.h>   // offsetof, for the layout checks
+static_assert(offsetof(MethodBinding, target) == 0x10, "MethodBinding.target");
+static_assert(offsetof(MethodBinding, method) == 0x18, "MethodBinding.method");
+
 extern "C" void leaf_calls_method_at_0x18_on_object_at_0x10_with_bool(const MethodBinding *binding, bool value)
 {
     (binding->target->*binding->method)(value);

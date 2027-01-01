@@ -16,6 +16,8 @@ struct vector_array {
 
 void leaf_stores_vector_in_entry_of_16_byte_array_at_8(struct vector_array *array, void *unused, int32_t index, const vector4 *value)
 {
+    /* The original forms the entry's address (it widens the index before loading the array) and then
+       copies the vector; the direct store matches 50.0%. */
     vector4 *entry = &array->vectors[index];
     *entry = *value;
 }
