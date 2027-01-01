@@ -1,3 +1,3 @@
 address,name,date,reviewer,verdict,notes
-0x01102400,leaf_reads_word_at_cursor_below_end_at_0x10_or_zero_01102400,2026-12-31,independent AI review session,approved,"family review: template, C++, cases, mutants and verify evidence checked"
-0x01103770,leaf_reads_word_at_cursor_below_end_at_0x10_or_zero_01103770,2026-12-31,independent AI review session,approved,"family review: template, C++, cases, mutants and verify evidence checked"
+0x01102400,leaf_reads_word_at_cursor_below_end_at_0x10_or_zero_01102400,2027-01-01,independent AI review session,approved,"family review: template, C++, cases, mutants and verify evidence checked"
+0x01103770,leaf_reads_word_at_cursor_below_end_at_0x10_or_zero_01103770,2027-01-01,independent AI review session,approved,"family review: template, C++, cases, mutants and verify evidence checked"
