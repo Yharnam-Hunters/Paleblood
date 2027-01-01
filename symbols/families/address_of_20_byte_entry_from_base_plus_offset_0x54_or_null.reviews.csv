@@ -1,3 +1,3 @@
 address,name,date,reviewer,verdict,notes
-0x013778a0,leaf_address_of_20_byte_entry_from_base_plus_offset_0x54_or_null_013778a0,2026-12-24,independent AI review session,approved,"family review: template, C++, cases, mutants and verify evidence checked"
-0x013778c0,leaf_address_of_20_byte_entry_from_base_plus_offset_0x54_or_null_013778c0,2026-12-24,independent AI review session,approved,"family review: template, C++, cases, mutants and verify evidence checked"
+0x013778a0,leaf_address_of_20_byte_entry_from_base_plus_offset_0x54_or_null_013778a0,2026-12-31,independent AI review session,approved,"family review: template, C++, cases, mutants and verify evidence checked"
+0x013778c0,leaf_address_of_20_byte_entry_from_base_plus_offset_0x54_or_null_013778c0,2026-12-31,independent AI review session,approved,"family review: template, C++, cases, mutants and verify evidence checked"
