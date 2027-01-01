@@ -1,0 +1,13 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x0264c350,engine_clears_0x20_then_tail_calls_0x02757c60_0264c350,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_0x20_then_tail_calls_0x02757c60.c,cc357099d5bb63a0,2026-12-22
+0x02d0a5d0,engine_clears_0x20_then_tail_calls_0x02757c60_02d0a5d0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_0x20_then_tail_calls_0x02757c60.c,cc357099d5bb63a0,2026-12-22
+0x02d0b2a0,engine_clears_0x20_then_tail_calls_0x02757c60_02d0b2a0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_0x20_then_tail_calls_0x02757c60.c,cc357099d5bb63a0,2026-12-22
+0x02d0bc10,engine_clears_0x20_then_tail_calls_0x02757c60_02d0bc10,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_0x20_then_tail_calls_0x02757c60.c,cc357099d5bb63a0,2026-12-22
+0x02d0ca20,engine_clears_0x20_then_tail_calls_0x02757c60_02d0ca20,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_0x20_then_tail_calls_0x02757c60.c,cc357099d5bb63a0,2026-12-22
+0x02d0cce0,engine_clears_0x20_then_tail_calls_0x02757c60_02d0cce0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_0x20_then_tail_calls_0x02757c60.c,cc357099d5bb63a0,2026-12-22
+0x02d0dac0,engine_clears_0x20_then_tail_calls_0x02757c60_02d0dac0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_0x20_then_tail_calls_0x02757c60.c,cc357099d5bb63a0,2026-12-22
+0x02d0f320,engine_clears_0x20_then_tail_calls_0x02757c60_02d0f320,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_0x20_then_tail_calls_0x02757c60.c,cc357099d5bb63a0,2026-12-22
+0x02d10ef0,engine_clears_0x20_then_tail_calls_0x02757c60_02d10ef0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_0x20_then_tail_calls_0x02757c60.c,cc357099d5bb63a0,2026-12-22
+0x02d12b30,engine_clears_0x20_then_tail_calls_0x02757c60_02d12b30,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_0x20_then_tail_calls_0x02757c60.c,cc357099d5bb63a0,2026-12-22
+0x02d14720,engine_clears_0x20_then_tail_calls_0x02757c60_02d14720,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_0x20_then_tail_calls_0x02757c60.c,cc357099d5bb63a0,2026-12-22
+0x02d3a930,engine_clears_0x20_then_tail_calls_0x02757c60_02d3a930,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/clears_0x20_then_tail_calls_0x02757c60.c,cc357099d5bb63a0,2026-12-22

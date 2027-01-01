@@ -1,0 +1,7 @@
+address,name,date,reviewer,verdict,notes
+0x02ef0410,engine_resets_attachment_and_allocates_kind_sized_dword_storage_02ef0410,2026-12-22,independent AI review session,approved,edge cases and mutants checked on every member; no matching template
+0x02ef1740,engine_resets_attachment_and_allocates_kind_sized_dword_storage_02ef1740,2026-12-22,independent AI review session,approved,edge cases and mutants checked on every member; no matching template
+0x02ef4bc0,engine_resets_attachment_and_allocates_kind_sized_dword_storage_02ef4bc0,2026-12-22,independent AI review session,approved,edge cases and mutants checked on every member; no matching template
+0x02ef5740,engine_resets_attachment_and_allocates_kind_sized_dword_storage_02ef5740,2026-12-22,independent AI review session,approved,edge cases and mutants checked on every member; no matching template
+0x02ef75f0,engine_resets_attachment_and_allocates_kind_sized_dword_storage_02ef75f0,2026-12-22,independent AI review session,approved,edge cases and mutants checked on every member; no matching template
+0x02ef9300,engine_resets_attachment_and_allocates_kind_sized_dword_storage_02ef9300,2026-12-22,independent AI review session,approved,edge cases and mutants checked on every member; no matching template

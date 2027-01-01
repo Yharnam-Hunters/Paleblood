@@ -6,8 +6,8 @@
 // engine_debug_print_list_024dfb30 (0x024dfb30) the same with a va_list. Both serialize printing
 // behind one print lock, an engine mutex (vtable 0x057b3c20: lock with a timeout at slot 3, unlock
 // at slot 5) with an "enabled" byte, created on first use in static storage:
-// - First a light mutex beside it is constructed once (a C++ static guard, then its own
-//   "constructed" byte); nothing here uses it afterwards.
+// - First the engine's singleton mutex (singleton_mutex.h) is constructed if it isn't yet;
+//   nothing here uses it afterwards.
 // - Then, while the lock's instance pointer is still empty, a second static guard is taken and at
 //   once released (its object has no initializer), and the lock is built in its storage: the mutex
 //   constructor, the print lock's vtable, the mutex's initialize, the byte at +0x47 cleared and
@@ -18,18 +18,12 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "pthread_mutex.h"
 #include "runtime/original.h"
+#include "singleton_mutex.h"
 #include "static_guard.h"
 
 namespace {
-
-// The light mutex constructed beside the print lock: a vtable, the system mutex and a "created" flag.
-struct LightMutex {
-    const void *vtable;
-    uint64_t handle;
-    bool created;
-};
-static_assert(offsetof(LightMutex, created) == 0x10);
 
 struct PrintLock;
 
@@ -50,68 +44,40 @@ struct PrintLock {
     const PrintLockVtable *vtable;
     uint64_t handle;
     bool created;
-    uint8_t unread[print_lock_fields_offset - sizeof(LightMutex::created) - offsetof(LightMutex, created)];
+    uint8_t unread[print_lock_fields_offset - offsetof(engine::pthread_mutex::Mutex, initialized) - sizeof(bool)];
     uint8_t cleared_at_creation;  // +0x47: cleared when the lock is built; the print never reads it
     uint8_t enabled;              // +0x48: any nonzero value prints
 };
+static_assert(offsetof(PrintLock, created) + sizeof(PrintLock::created) == 0x11);
 static_assert(offsetof(PrintLock, cleared_at_creation) == print_lock_fields_offset);
 static_assert(offsetof(PrintLock, enabled) == 0x48);
 
 constexpr int32_t wait_forever = -1;
 
 using engine::StaticGuard;
-using engine::static_guard_acquire;
+using engine::static_guard_first_time;
 using engine::static_guard_release;
 
 RT_ORIGINAL(0x02fc08a8, c_vprintf, int32_t(const char *, va_list));
-RT_ORIGINAL(0x0247ee80, light_mutex_is_created, bool(LightMutex *));
-RT_ORIGINAL(0x02483fe0, system_mutex_create, int32_t(uint64_t *handle));
 RT_ORIGINAL(0x02a3a840, mutex_construct, void(PrintLock *));
 RT_ORIGINAL(0x02a3a920, mutex_initialize, int32_t(PrintLock *));
 
 RT_GLOBAL(0x05aa5488, print_lock_instance, PrintLock *);
 RT_GLOBAL(0x05aa5490, print_lock_storage, PrintLock);
 RT_GLOBAL(0x05aa54e8, print_lock_guard, StaticGuard);
-RT_GLOBAL(0x05aa5720, light_mutex_storage, LightMutex);
-RT_GLOBAL(0x05aa573f, light_mutex_constructed, bool);
-RT_GLOBAL(0x05aa5740, light_mutex_guard, StaticGuard);
-RT_GLOBAL(0x056b6230, light_mutex_vtable, const void *);
 RT_GLOBAL(0x057b3c20, print_lock_vtable, const PrintLockVtable);
-
-// The first time through, takes the guard (the caller runs the initializer, then releases it).
-bool guard_first_time(StaticGuard *guard)
-{
-    return *reinterpret_cast<const uint8_t *>(guard) == 0 && static_guard_acquire(guard) != 0;
-}
-
-void construct_light_mutex_once()
-{
-    StaticGuard *guard = light_mutex_guard.address();
-    if (guard_first_time(guard)) {
-        light_mutex_constructed.get() = false;
-        static_guard_release(guard);
-    }
-    if (light_mutex_constructed.get())
-        return;
-    LightMutex *mutex = light_mutex_storage.address();
-    mutex->created = false;
-    mutex->vtable = light_mutex_vtable.address();
-    if (!light_mutex_is_created(mutex) && system_mutex_create(&mutex->handle) == 0)
-        mutex->created = true;
-    light_mutex_constructed.get() = true;
-}
 
 PrintLock *print_lock()
 {
     PrintLock *lock = print_lock_instance.get();
     if (lock != nullptr)
         return lock;
-    construct_light_mutex_once();
+    engine::singleton_mutex::instance();
     lock = print_lock_instance.get();
     if (lock != nullptr)
         return lock;
     StaticGuard *guard = print_lock_guard.address();
-    if (guard_first_time(guard))
+    if (static_guard_first_time(guard))
         static_guard_release(guard);
     lock = print_lock_storage.address();
     mutex_construct(lock);

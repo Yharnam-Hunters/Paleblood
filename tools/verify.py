@@ -81,6 +81,29 @@ def byte_map(writes: list[dict]) -> dict[tuple[str, int], int]:
     return m
 
 
+def drop_unset_stack_copies(orig: dict, repl: dict, mo: dict, mr: dict) -> list[str]:
+    """Leave out of the comparison the bytes a case declares as copies of stack bytes the original
+    never wrote (docs/VERIFY.md, "Stack bytes the code never wrote"), once the original's run shows
+    they are: every such byte must be written with the stack fill. The replacement's bytes there
+    are not compared (it may write them or not)."""
+    declared = orig.get('unset_stack_copies', [])
+    if declared != repl.get('unset_stack_copies', []):
+        return ['unset stack copies: the two runs declare different ranges']
+    diffs = []
+    for entry in declared:
+        base, start = split_addr(entry['addr'])
+        fill = int(entry['fill'], 16)
+        keys = [(base, start + i) for i in range(entry['size'])]
+        wrong = next((k for k in keys if mo.get(k) != fill), None)
+        if wrong is not None:
+            found = f'{mo[wrong]:02x}' if wrong in mo else 'unwritten'
+            diffs.append(f'unset stack copy {wrong[0]}+0x{wrong[1]:x}: original {found}, not the stack fill {fill:02x}')
+        for k in keys:
+            mo.pop(k, None)
+            mr.pop(k, None)
+    return diffs
+
+
 def compare_case(orig: dict, repl: dict) -> list[str]:
     diffs: list[str] = []
     for side, d in (('original', orig), ('replacement', repl)):
@@ -126,6 +149,7 @@ def compare_case(orig: dict, repl: dict) -> list[str]:
         if a != b:
             diffs.append(f'registers.{reg}: original {a} replacement {b}')
     mo, mr = byte_map(orig.get('writes', [])), byte_map(repl.get('writes', []))
+    diffs += drop_unset_stack_copies(orig, repl, mo, mr)
     bad = sorted(a for a in set(mo) | set(mr) if mo.get(a) != mr.get(a))
     for a in bad[:MAX_REPORTED]:
         o = f'{mo[a]:02x}' if a in mo else 'unwritten'

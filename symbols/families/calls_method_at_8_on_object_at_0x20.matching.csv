@@ -1,0 +1,4 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x018bdf70,leaf_calls_method_at_8_on_object_at_0x20_018bdf70,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/calls_method_at_8_on_object_at_0x20.cpp,f53b9f381e84890f,2026-12-24
+0x02262be0,leaf_calls_method_at_8_on_object_at_0x20_02262be0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/calls_method_at_8_on_object_at_0x20.cpp,f53b9f381e84890f,2026-12-24
+0x022a7cd0,leaf_calls_method_at_8_on_object_at_0x20_022a7cd0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/calls_method_at_8_on_object_at_0x20.cpp,f53b9f381e84890f,2026-12-24

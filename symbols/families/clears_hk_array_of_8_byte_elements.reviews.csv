@@ -1,2 +1,2 @@
 address,name,date,reviewer,verdict,notes
-0x02201d00,engine_clears_hk_array_of_8_byte_elements_02201d00,2026-12-22,independent AI review session,approved,"middleware members removed (#1576): re-record of every remaining member passes, replacement compiles to identical instructions, mutants killed; scanner excludes proprietary ranges"
+0x02201d00,engine_clears_hk_array_of_8_byte_elements_02201d00,2026-12-22,independent AI review session,approved,"byte-exact match, recorded and edge cases and mutants checked"

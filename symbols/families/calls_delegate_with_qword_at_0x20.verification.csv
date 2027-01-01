@@ -1,0 +1,10 @@
+function,cases,option,total,passed,failed,quarantined,source,date
+leaf_calls_delegate_with_qword_at_0x20_01699330,edge,,5,5,0,0,9e6fd778b315aca5,2026-12-22
+leaf_calls_delegate_with_qword_at_0x20_016edf70,edge,,5,5,0,0,9e6fd778b315aca5,2026-12-22
+leaf_calls_delegate_with_qword_at_0x20_01904700,edge,,5,5,0,0,9e6fd778b315aca5,2026-12-22
+leaf_calls_delegate_with_qword_at_0x20_01904750,edge,,5,5,0,0,9e6fd778b315aca5,2026-12-22
+leaf_calls_delegate_with_qword_at_0x20_01984e80,edge,,5,5,0,0,9e6fd778b315aca5,2026-12-22
+leaf_calls_delegate_with_qword_at_0x20_01c3be10,edge,,5,5,0,0,9e6fd778b315aca5,2026-12-22
+leaf_calls_delegate_with_qword_at_0x20_01e1ca10,edge,,5,5,0,0,9e6fd778b315aca5,2026-12-22
+leaf_calls_delegate_with_qword_at_0x20_02d8f290,edge,,5,5,0,0,9e6fd778b315aca5,2026-12-22
+leaf_calls_delegate_with_qword_at_0x20_02de3bb0,edge,,5,5,0,0,9e6fd778b315aca5,2026-12-22

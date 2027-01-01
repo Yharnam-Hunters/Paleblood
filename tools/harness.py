@@ -516,6 +516,22 @@ class Run:
         direction = 'write' if write else 'read'
         raise BadInput(f'scripted {direction} 0x{address:x}+0x{size:x} is outside declared readable/writable regions')
 
+    def unset_stack_copies(self) -> list[dict]:
+        """The case's `unset_stack_copies` (docs/VERIFY.md, "Stack bytes the code never wrote"):
+        buffer ranges the original fills with copies of stack bytes it never wrote. Each must lie in
+        a declared buffer; the result carries the fill so verify.py can check the original's bytes."""
+        out = []
+        for entry in self.case.get('unset_stack_copies', []):
+            addr, size = entry.get('addr', ''), entry.get('size')
+            if not isinstance(addr, str) or not addr.startswith('buf:') or not isinstance(size, int) or size <= 0:
+                raise BadInput(f'unset_stack_copies: {entry!r} is not {{"addr": "buf:NAME+off", "size": N}}')
+            name, _, off = addr[len('buf:'):].partition('+')
+            offset = int(off, 16) if off else 0
+            if name not in self.buffers or offset < 0 or offset + size > self.buffers[name][1]:
+                raise BadInput(f'unset_stack_copies: {addr}+0x{size:x} is outside the declared buffers')
+            out.append({'addr': f'buf:{name}+0x{offset:x}', 'size': size, 'fill': f'{STACK_FILL:02x}'})
+        return out
+
     def describe(self, v: int) -> str:
         top = self.block[19]
         if top and top - STACK_WINDOW <= v <= top:
@@ -762,6 +778,9 @@ class Run:
                 writes.append({'addr': self.describe(start + i), 'bytes': new[i:j].hex()})
                 i = j
         out['writes'] = writes
+        unset = self.unset_stack_copies()
+        if unset:
+            out['unset_stack_copies'] = unset
         out['access_trace'] = self.access_trace
         out['access_trace_scope'] = "harness-mediated scripted accesses; guest instructions are not instrumented"
         out['redzone_writes'] = redzone_writes

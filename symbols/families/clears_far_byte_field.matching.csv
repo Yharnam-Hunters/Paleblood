@@ -1,0 +1,11 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x019580d0,leaf_clears_far_byte_field_019580d0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_far_byte_field.c,40d876b9144001ac,2026-12-22
+0x01964710,leaf_clears_far_byte_field_01964710,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_far_byte_field.c,157821e2e0fb49e1,2026-12-22
+0x01b8e1d0,leaf_clears_far_byte_field_01b8e1d0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_far_byte_field.c,20caecb550e89071,2026-12-22
+0x01c78a70,leaf_clears_far_byte_field_01c78a70,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_far_byte_field.c,c260c32038e3f816,2026-12-22
+0x01c78a80,leaf_clears_far_byte_field_01c78a80,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_far_byte_field.c,d31f241ebf611a64,2026-12-22
+0x01e6ce00,leaf_clears_far_byte_field_01e6ce00,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_far_byte_field.c,48786211170457f7,2026-12-22
+0x021bb8f0,leaf_clears_far_byte_field_021bb8f0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_far_byte_field.c,a1997fe8a2d68c76,2026-12-22
+0x022d0aa0,leaf_clears_far_byte_field_022d0aa0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_far_byte_field.c,571198e1b433c13d,2026-12-22
+0x022de9f0,leaf_clears_far_byte_field_022de9f0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_far_byte_field.c,f17557afcac95442,2026-12-22
+0x02a3e230,leaf_clears_far_byte_field_02a3e230,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/clears_far_byte_field.c,bb0253c189b852d1,2026-12-22

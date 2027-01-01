@@ -1,0 +1,7 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x02eee240,engine_deletes_pair_owner_with_vtable_0x0570fb90_02eee240,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/deletes_pair_owner_with_vtable_0x0570fb90.c,530368fca08c03a3,2026-12-22
+0x02eee370,engine_deletes_pair_owner_with_vtable_0x0570fb90_02eee370,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/deletes_pair_owner_with_vtable_0x0570fb90.c,530368fca08c03a3,2026-12-22
+0x02eee4a0,engine_deletes_pair_owner_with_vtable_0x0570fb90_02eee4a0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/deletes_pair_owner_with_vtable_0x0570fb90.c,530368fca08c03a3,2026-12-22
+0x02eee5d0,engine_deletes_pair_owner_with_vtable_0x0570fb90_02eee5d0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/deletes_pair_owner_with_vtable_0x0570fb90.c,530368fca08c03a3,2026-12-22
+0x02eee700,engine_deletes_pair_owner_with_vtable_0x0570fb90_02eee700,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/deletes_pair_owner_with_vtable_0x0570fb90.c,530368fca08c03a3,2026-12-22
+0x02eee830,engine_deletes_pair_owner_with_vtable_0x0570fb90_02eee830,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/engine/deletes_pair_owner_with_vtable_0x0570fb90.c,530368fca08c03a3,2026-12-22

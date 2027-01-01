@@ -380,6 +380,32 @@ def normalize(insns: list[tuple[int, bytes, str]], start: int, fields: set[int])
     return out
 
 
+# The x86-64 no-operation encodings an assembler pads a function to its alignment with (one to
+# eleven bytes: 0x90, 66 90, 0f 1f /0 with each addressing form, and up to two more 66 prefixes and a
+# cs prefix before the longest).
+NOP_ENCODINGS = sorted((bytes.fromhex(h) for h in (
+    '90', '6690', '0f1f00', '0f1f4000', '0f1f440000', '660f1f440000', '0f1f8000000000',
+    '0f1f840000000000', '660f1f840000000000', '662e0f1f840000000000', '66662e0f1f840000000000')),
+    key=len, reverse=True)
+FUNCTION_ALIGNMENT = 16
+
+
+def alignment_padding(code: bytes, end: int) -> bool:
+    """Whether CODE is nothing but no-operation instructions and ends at END, a function
+    alignment boundary: the padding the assembler put after a function (up to the next function,
+    the member's extent), part of which a size from Ghidra (symbols/ghidra_functions.csv) may
+    count as the function's."""
+    if not code or end % FUNCTION_ALIGNMENT:
+        return False
+    at = 0
+    while at < len(code):
+        nop = next((n for n in NOP_ENCODINGS if code.startswith(n, at)), None)
+        if nop is None:
+            return False
+        at += len(nop)
+    return True
+
+
 def masked_equal(original: bytes, ours: bytes, relocs: dict[int, int]) -> bool:
     """Byte-exact apart from relocation fields (and the mov -> lea relaxation of a GOT load)."""
     if len(original) != len(ours):
@@ -1045,7 +1071,12 @@ def match_family(root: str, name: str, elf: str, compiler: str = DEFAULT_COMPILE
             ours, relocs = compiled[symbol]
             address, size = int(m['address'], 16), int(m['size'])
             original = original_bytes(elf, address, size)
-            exact = masked_equal(original, ours, relocs) and shape.matches(original, address)
+            shape_matches = shape.matches(original, address)
+            extent = int(m.get('extent') or size)
+            if len(ours) < size <= extent and alignment_padding(
+                    original_bytes(elf, address + len(ours), extent - len(ours)), address + extent):
+                original = original[:len(ours)]  # the member's size counts part of its alignment padding
+            exact = masked_equal(original, ours, relocs) and shape_matches
             references, problems = 0, []
             if exact and relocs:
                 if objfile is None:

@@ -1,0 +1,9 @@
+address,name,date,reviewer,verdict,notes
+0x02f00360,leaf_copies_two_vectors_from_pointer_at_0x10_02f00360,2026-12-22,independent AI review session,approved,"byte-exact; overlap case checks the store order; 32/32, all killed"
+0x02f00380,leaf_copies_two_vectors_from_pointer_at_0x10_02f00380,2026-12-22,independent AI review session,approved,"byte-exact; overlap case checks the store order; 32/32, all killed"
+0x02f00e10,leaf_copies_two_vectors_from_pointer_at_0x10_02f00e10,2026-12-22,independent AI review session,approved,"byte-exact; overlap case checks the store order; 32/32, all killed"
+0x02f00e30,leaf_copies_two_vectors_from_pointer_at_0x10_02f00e30,2026-12-22,independent AI review session,approved,"byte-exact; overlap case checks the store order; 32/32, all killed"
+0x02f014b0,leaf_copies_two_vectors_from_pointer_at_0x10_02f014b0,2026-12-22,independent AI review session,approved,"byte-exact; overlap case checks the store order; 32/32, all killed"
+0x02f014d0,leaf_copies_two_vectors_from_pointer_at_0x10_02f014d0,2026-12-22,independent AI review session,approved,"byte-exact; overlap case checks the store order; 32/32, all killed"
+0x02f01ad0,leaf_copies_two_vectors_from_pointer_at_0x10_02f01ad0,2026-12-22,independent AI review session,approved,"byte-exact; overlap case checks the store order; 32/32, all killed"
+0x02f01af0,leaf_copies_two_vectors_from_pointer_at_0x10_02f01af0,2026-12-22,independent AI review session,approved,"byte-exact; overlap case checks the store order; 32/32, all killed"

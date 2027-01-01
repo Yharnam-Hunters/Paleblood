@@ -1,0 +1,6 @@
+function,cases,option,total,passed,failed,quarantined,source,date
+leaf_returns_delegate_at_0x18_with_dword_at_0x40_or_zero_01c2aa60,edge,,4,4,0,0,9e6fd778b315aca5,2026-12-22
+leaf_returns_delegate_at_0x18_with_dword_at_0x40_or_zero_02306d00,edge,,4,4,0,0,9e6fd778b315aca5,2026-12-22
+leaf_returns_delegate_at_0x18_with_dword_at_0x40_or_zero_02d9e100,edge,,4,4,0,0,9e6fd778b315aca5,2026-12-22
+leaf_returns_delegate_at_0x18_with_dword_at_0x40_or_zero_02ddb550,edge,,4,4,0,0,9e6fd778b315aca5,2026-12-22
+leaf_returns_delegate_at_0x18_with_dword_at_0x40_or_zero_02de3c10,edge,,4,4,0,0,9e6fd778b315aca5,2026-12-22

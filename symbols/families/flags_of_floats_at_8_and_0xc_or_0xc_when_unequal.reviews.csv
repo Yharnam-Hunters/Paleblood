@@ -1,0 +1,3 @@
+address,name,date,reviewer,verdict,notes
+0x02c80750,leaf_flags_of_floats_at_8_and_0xc_or_0xc_when_unequal_02c80750,2026-12-24,independent AI review session,approved,"batch 46: byte-exact; verify 0 failures, all mutants killed (source db33632a848d3546); readable"
+0x02c80be0,leaf_flags_of_floats_at_8_and_0xc_or_0xc_when_unequal_02c80be0,2026-12-24,independent AI review session,approved,"batch 46: byte-exact; verify 0 failures, all mutants killed (source db33632a848d3546); readable"

@@ -1,0 +1,5 @@
+address,name,date,reviewer,verdict,notes
+0x02156a20,engine_reallocates_array_of_ref_object_references_02156a20,2026-12-22,independent AI review session,approved,"re-check: allocate moving begin/end cases added; 9 mutants killed, 80/80"
+0x02272210,engine_reallocates_array_of_ref_object_references_02272210,2026-12-22,independent AI review session,approved,"re-check: allocate moving begin/end cases added; 9 mutants killed, 80/80"
+0x02276f50,engine_reallocates_array_of_ref_object_references_02276f50,2026-12-22,independent AI review session,approved,"re-check: allocate moving begin/end cases added; 9 mutants killed, 80/80"
+0x022772b0,engine_reallocates_array_of_ref_object_references_022772b0,2026-12-22,independent AI review session,approved,"re-check: allocate moving begin/end cases added; 9 mutants killed, 80/80"

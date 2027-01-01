@@ -1,0 +1,6 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x01c2aa60,leaf_returns_delegate_at_0x18_with_dword_at_0x40_or_zero_01c2aa60,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/returns_delegate_at_0x18_with_dword_at_0x40_or_zero.cpp,8f3b6f153cbd3f10,2026-12-22
+0x02306d00,leaf_returns_delegate_at_0x18_with_dword_at_0x40_or_zero_02306d00,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/returns_delegate_at_0x18_with_dword_at_0x40_or_zero.cpp,8f3b6f153cbd3f10,2026-12-22
+0x02d9e100,leaf_returns_delegate_at_0x18_with_dword_at_0x40_or_zero_02d9e100,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/returns_delegate_at_0x18_with_dword_at_0x40_or_zero.cpp,8f3b6f153cbd3f10,2026-12-22
+0x02ddb550,leaf_returns_delegate_at_0x18_with_dword_at_0x40_or_zero_02ddb550,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/returns_delegate_at_0x18_with_dword_at_0x40_or_zero.cpp,8f3b6f153cbd3f10,2026-12-22
+0x02de3c10,leaf_returns_delegate_at_0x18_with_dword_at_0x40_or_zero_02de3c10,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/returns_delegate_at_0x18_with_dword_at_0x40_or_zero.cpp,8f3b6f153cbd3f10,2026-12-22
