@@ -95,6 +95,12 @@ push cancels the previous `combined` run, and draft PRs are checked when marked 
 report from changed files, not a manually applied label. Include sources, confirmed behavior,
 unresolved questions, tests, and the clean-room basis in that report.
 
+[CodeRabbit](https://www.coderabbit.ai) also comments on pull requests (settings in
+`.coderabbit.yaml`). It is advisory only: it never approves, it is not a required check, and it
+does not count as the independent review a function needs before it is marked `verified`.
+Answer or resolve its comments as you would a human reviewer's; mention `@coderabbitai` in a
+comment to ask it something.
+
 After the PR merges, a maintainer runs `tools/boot.py` locally and posts the result on the PR.
 This boot check is not required from an outside contributor and does not require sharing game
 files or captures.

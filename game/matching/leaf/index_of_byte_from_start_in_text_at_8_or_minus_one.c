@@ -13,13 +13,24 @@ struct counted_text {
     int32_t length;
 };
 
+enum { not_found = -1 };
+
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct counted_text, bytes) == 0x8, "counted_text.bytes");
+static_assert(offsetof(struct counted_text, length) == 0x14, "counted_text.length");
+
 int32_t leaf_index_of_byte_from_start_in_text_at_8_or_minus_one(const struct counted_text *text, char wanted, int32_t start)
 {
+    /* The original's form: it walks a pointer to the end and compares pointers, then gets the
+       index back from the pointer past the match (lea eax, [rcx+rdx-1]; sub eax, ecx). (An
+       index loop gives other bytes in 13.3% of the members.) */
     const char *bytes = text->bytes;
-    const char *at = bytes + start;
-    const char *end = bytes + text->length;
+    const char *at = &bytes[start];
+    const char *end = &bytes[text->length];
     while (at != end)
         if (*at++ == wanted)
             return (int32_t)(at - 1 - bytes);
-    return -1;
+    return not_found;
 }

@@ -1,3 +1,3 @@
 address,name,date,reviewer,verdict,notes
-0x01ef7380,leaf_calls_slot_8_of_part_at_0xd30_with_0_when_byte_0xf20_set_01ef7380,2026-12-24,independent AI review session,approved,"batch 47: byte-exact; verify 0 failures, all mutants killed (source cb34e226de621fe7); readable"
-0x01fc5f10,leaf_calls_slot_8_of_part_at_0xd30_with_0_when_byte_0xf20_set_01fc5f10,2026-12-24,independent AI review session,approved,"batch 47: byte-exact; verify 0 failures, all mutants killed (source cb34e226de621fe7); readable"
+0x01ef7380,leaf_calls_slot_8_of_part_at_0xd30_with_0_when_byte_0xf20_set_01ef7380,2026-12-31,independent AI review session,approved,"family review: template, C++, cases, mutants and verify evidence checked"
+0x01fc5f10,leaf_calls_slot_8_of_part_at_0xd30_with_0_when_byte_0xf20_set_01fc5f10,2026-12-31,independent AI review session,approved,"family review: template, C++, cases, mutants and verify evidence checked"

@@ -25,6 +25,12 @@ struct measure_source {
 
 enum { holder_slot = 0x168 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct measured, value) == 0x118, "measured.value");
+static_assert(offsetof(struct measured_holder, object) == 0x8, "measured_holder.object");
+
 float leaf_float_of_word_at_0x118_of_object_at_8_of_slot_0x168_result_or_zero(struct measure_source *source)
 {
     const struct measured *object = source->virtual_table[holder_slot / sizeof(holder_method)](source)->object;

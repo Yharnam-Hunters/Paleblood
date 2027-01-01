@@ -725,18 +725,29 @@ def record_stub(table: int, slot: int) -> str:
     return f'0x{RECORD_STUB_BASE + RECORD_TABLE_STRIDE * table + 0x10 * slot:08x}'
 
 
+def stub_slots(case: dict, name: str, table: int, size: int, slots: range, stub_fields,
+               attach: str | None = None) -> None:
+    """Buffer NAME_table (SIZE bytes): a virtual table whose slots at the byte offsets SLOTS hold
+    stubs; the k-th stub gets stub_fields(k, offset) (argc, ret, writes). ATTACH ('buffer+0xN') is
+    where the table pointer goes; without it the table is only the buffer, for a callback to store."""
+    case['buffers'][f'{name}_table'] = {'size': size}
+    if attach:
+        case['memory'].append({'addr': f'buf:{attach}', 'pointer': f'{name}_table'})
+    for k, offset in enumerate(slots):
+        stub = record_stub(table, k)
+        case['memory'].append({'addr': f'buf:{name}_table+0x{offset:x}', 'guest': stub})
+        case['stubs'].append({'address': stub, **stub_fields(k, offset)})
+
+
 def stubbed_table(case: dict, name: str, table: int, seed: int, argc: dict[int, int],
                   returns: dict[int, int] | None = None, attach: bool = True) -> None:
     """Buffer NAME gets a table of stubs at +0: slot offset K's stub compares argc[K] arguments
     (1 for the rest) and returns returns[K] (else its own value). Unattached, the table is only
     buffer NAME_table, for a callback to store."""
-    case['buffers'][f'{name}_table'] = {'size': 8 * RECORD_TABLE_SLOTS}
-    if attach:
-        case['memory'].append({'addr': f'buf:{name}+0x0', 'pointer': f'{name}_table'})
-    for slot in range(RECORD_TABLE_SLOTS):
-        case['memory'].append({'addr': f'buf:{name}_table+0x{8 * slot:x}', 'guest': record_stub(table, slot)})
-        value = (returns or {}).get(8 * slot, seed << 32 | table << 8 | slot)
-        case['stubs'].append({'address': record_stub(table, slot), 'argc': argc.get(8 * slot, 1), 'ret': value})
+    def fields(k: int, offset: int) -> dict:
+        return {'argc': argc.get(offset, 1), 'ret': (returns or {}).get(offset, seed << 32 | table << 8 | k)}
+    stub_slots(case, name, table, 8 * RECORD_TABLE_SLOTS, range(0, 8 * RECORD_TABLE_SLOTS, 8), fields,
+               f'{name}+0x0' if attach else None)
 
 
 def wide_string_bytes(seed: int, capacity: int, size: int = 0x20) -> bytearray:
@@ -5257,29 +5268,18 @@ MUTANTS.update({
 # Batch 47: calls through virtual tables (guarded, chained, with results stored or compared), readers that
 # advance a position, a bit-field pack, a bound member function, a byte search.
 
-def _probe_object(size: int, seed: int) -> bytearray:
-    """SIZE bytes of the distinct-byte probe pattern, repeated past 251 bytes."""
-    return bytearray.fromhex((probe_bytes(seed, 251) * (size // 251 + 1))[:2 * size])
-
-
 def slot_window(case: dict, name: str, table: int, low: int, high: int, scripts: dict[int, dict] | None = None,
                 attach: str | None = None) -> None:
     """Buffer NAME_table: a virtual table whose slots from LOW to HIGH (byte offsets) hold stubs (the
     ones below are zero). SCRIPTS gives a slot's stub fields (argc, ret, writes); the others compare one
     argument and return their own value. ATTACH ('buffer+0xN') is where the table pointer goes."""
-    case['buffers'][f'{name}_table'] = {'size': high}
-    if attach:
-        case['memory'].append({'addr': f'buf:{attach}', 'pointer': f'{name}_table'})
-    for k, slot in enumerate(range(low, high, 8)):
-        stub = record_stub(table, k)
-        case['memory'].append({'addr': f'buf:{name}_table+0x{slot:x}', 'guest': stub})
-        script = {'argc': 1, 'ret': 0x7700_0000_0000 | table << 16 | slot}
-        script.update((scripts or {}).get(slot, {}))
-        case['stubs'].append(dict(script, address=stub))
+    def fields(k: int, offset: int) -> dict:
+        return {'argc': 1, 'ret': 0x7700_0000_0000 | table << 16 | offset, **(scripts or {}).get(offset, {})}
+    stub_slots(case, name, table, high, range(low, high, 8), fields, attach)
 
 
 def _object_buffer(case: dict, name: str, size: int, seed: int, fields: dict[int, bytes] | None = None) -> None:
-    data = _probe_object(size, seed)
+    data = bytearray.fromhex(object_bytes(seed, size))
     for at, value in (fields or {}).items():
         data[at:at + len(value)] = value
     case['buffers'][name] = {'size': size, 'bytes': data.hex()}
@@ -5290,7 +5290,7 @@ def _slot_case(address: str, case_id: str, returns: str, size: int, seed: int, f
     case = base_case(address, case_id, returns)
     _object_buffer(case, 'object', size, seed, fields)
     for i, reg in enumerate(ARGUMENT_REGISTERS[1:]):
-        case['args'][reg] = hex((seed * 0x9e3779b97f4a7c15 + 0x0123456789abcdef * (i + 1)) & (2**64 - 1))
+        case['args'][reg] = hex((seed * 0x9e3779b97f4a7c15 + 0x0123456789abcdef * (i + 1)) & WORD_MASK)
     case['args'].update({'rdi': 'buf:object', 'rax': hex(RAX_SEED)})
     return case
 
@@ -5406,15 +5406,15 @@ BYTE_READS = (0, 1, 0x80, 0x100, 0xffff_ff00)   # only the low byte counts
 
 def counting_case(address: str, case_id: str, count: int, expected: int) -> dict:
     case = _slot_case(address, case_id, 'i8', 0xb0, 171)
-    slot_window(case, 'object', 7, 0, 0x40, {0x20: {'ret': hex(count & (2**64 - 1))}}, attach='object+0x0')
-    case['args']['rdx'] = hex(expected & (2**64 - 1))
+    slot_window(case, 'object', 7, 0, 0x40, {0x20: {'ret': hex(count & WORD_MASK)}}, attach='object+0x0')
+    case['args']['rdx'] = hex(expected & WORD_MASK)
     return case
 
 
 def counting_cases(address: str, value: int | None) -> list[dict]:
     pairs = ((5, 5), (5, 6), (-3, 0), (-3, -3), (0, 0), (-0x80000000, 0), (0x7fffffff, 0x7fffffff),
              (5, 0xdead_0000_0000_0005), (0x1_0000_0007, 7))
-    return [counting_case(address, f'count_{count & 0xffffffff:x}_expected_{expected & (2**64 - 1):x}', count, expected)
+    return [counting_case(address, f'count_{count & 0xffffffff:x}_expected_{expected & WORD_MASK:x}', count, expected)
             for count, expected in pairs]
 
 
@@ -5480,6 +5480,9 @@ def resulting_cases(address: str, value: int | None) -> list[dict]:
 
 
 BOOL_BINDING_SIZE = 0x30
+BOOL_BINDING_FUNCTION_AT = 0x18     # the pointer to member: function, then this-adjustment
+BOOL_BINDING_ADJUSTMENT_AT = 0x20
+POINTER_SIZE = 8
 
 
 def bool_binding_case(address: str, case_id: str, seed: int, virtual: bool, adjustment: int, value: int) -> dict:
@@ -5490,7 +5493,9 @@ def bool_binding_case(address: str, case_id: str, seed: int, virtual: bool, adju
     case = base_case(address, case_id, 'void')
     binding = bytearray.fromhex(probe_bytes(seed, BOOL_BINDING_SIZE))
     function = 8 * DELEGATE_SLOT + 1 if virtual else 0
-    binding[0x18:0x28] = function.to_bytes(8, 'little') + (adjustment & (2**64 - 1)).to_bytes(8, 'little')
+    binding[BOOL_BINDING_FUNCTION_AT:BOOL_BINDING_ADJUSTMENT_AT] = function.to_bytes(POINTER_SIZE, 'little')
+    binding[BOOL_BINDING_ADJUSTMENT_AT:BOOL_BINDING_ADJUSTMENT_AT + POINTER_SIZE] = \
+        (adjustment & WORD_MASK).to_bytes(POINTER_SIZE, 'little')
     case['buffers'] = {'binding': {'size': BOOL_BINDING_SIZE, 'bytes': binding.hex()},
                        'object': {'size': DELEGATE_OBJECT_SIZE, 'bytes': probe_bytes(seed + 2, DELEGATE_OBJECT_SIZE)},
                        'table': {'size': 8 * DELEGATE_SLOTS}, 'decoy': {'size': 8 * DELEGATE_SLOTS}}
@@ -5528,14 +5533,14 @@ def stream_case(address: str, case_id: str, pointer: bool, result: int) -> dict:
         _object_buffer(case, 'buffer', 0x20, 213)
         case['memory'].append({'addr': 'buf:object+0x10', 'pointer': 'buffer'})
     _object_buffer(case, 'stream', 0x10, 217)
-    slot_window(case, 'stream', 14, 0, 0x40, {0x18: {'argc': 3, 'ret': hex(result & (2**64 - 1))}}, attach='stream+0x0')
+    slot_window(case, 'stream', 14, 0, 0x40, {0x18: {'argc': 3, 'ret': hex(result & WORD_MASK)}}, attach='stream+0x0')
     case['args']['rsi'] = 'buf:stream'
     return case
 
 
 def stream_cases(pointer: bool):
     def cases(address: str, value: int | None) -> list[dict]:
-        return [stream_case(address, f'result_{r & (2**64 - 1):x}', pointer, r) for r in STREAM_RESULTS]
+        return [stream_case(address, f'result_{r & WORD_MASK:x}', pointer, r) for r in STREAM_RESULTS]
     return cases
 
 
@@ -5549,12 +5554,12 @@ def sized_case(address: str, case_id: str, result: int | None) -> dict:
         return case
     _object_buffer(case, 'sized', 0x10, 227)
     case['memory'].append({'addr': 'buf:object+0x28', 'pointer': 'sized'})
-    slot_window(case, 'sized', 15, 0x30, 0x60, {0x48: {'ret': hex(result & (2**64 - 1))}}, attach='sized+0x0')
+    slot_window(case, 'sized', 15, 0x30, 0x60, {0x48: {'ret': hex(result & WORD_MASK)}}, attach='sized+0x0')
     return case
 
 
 def sized_cases(address: str, value: int | None) -> list[dict]:
-    return [sized_case(address, f'size_{r & (2**64 - 1):x}', r) for r in SIZED_RESULTS] + [sized_case(address, 'none', None)]
+    return [sized_case(address, f'size_{r & WORD_MASK:x}', r) for r in SIZED_RESULTS] + [sized_case(address, 'none', None)]
 
 
 SEARCH_TEXT = b'abcabXc\x00ab\x80Zq'
