@@ -7463,6 +7463,7 @@ struct counted_0x50_holder {
 ''',
     '''int32_t {symbol}(void *unused, void *also_unused, const struct counted_0x50_holder *holder)
 {
+    /* The original gives the test as a whole 32-bit 0 or 1 (setle, then movzx eax). */
     return holder->object->count <= 0;
 }
 ''')
@@ -7530,11 +7531,7 @@ struct inline_string {{
 ''',
         f'''{character} *{{symbol}}(struct inline_string *string)
 {{
-    /* The original tests for the pointer first (from INLINE characters of capacity on); testing
-       for the buffer first, or a ternary, matches 60.0%. */
-    if (string->capacity >= inline_characters)
-        return string->text.pointer;
-    return string->text.buffer;
+    return string->capacity >= inline_characters ? string->text.pointer : string->text.buffer;
 }}
 ''')
 

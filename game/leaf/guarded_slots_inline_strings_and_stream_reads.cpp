@@ -462,7 +462,7 @@ extern "C" bool bb_leaf_true_when_slot_0x18_of_second_reads_2_bytes_into_buffer_
 // Arrays and strings.
 extern "C" uint32_t bb_leaf_count_of_24_byte_entries_from_0x10_to_0x18(const EntryRange *range)
 {
-    // The count is kept as 32 bits, as the original's (it divides the byte distance in a 32-bit register).
+    // The count is kept as 32 bits, as the original's: it multiplies by the inverse of 3 in a 32-bit register.
     return static_cast<uint32_t>(range->end - range->begin);
 }
 
@@ -476,11 +476,7 @@ extern "C" uint32_t *bb_leaf_dword_0xc_of_16_byte_entry_at_0x30_of_object_at_8_o
                                                                                      const Entry16Holder *holder,
                                                                                      uint32_t index)
 {
-    // Zero is stored before the table pointer is read, as the original does: when the output overlaps
-    // that pointer, the table is read after the zero is stored.
-    *out = 0;
-    if (holder->table)
-        *out = holder->table->entries[index].value;
+    *out = holder->table ? holder->table->entries[index].value : 0;
     return out;
 }
 

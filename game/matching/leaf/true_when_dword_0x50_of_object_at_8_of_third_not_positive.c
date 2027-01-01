@@ -18,5 +18,6 @@ struct counted_0x50_holder {
 
 int32_t leaf_true_when_dword_0x50_of_object_at_8_of_third_not_positive(void *unused, void *also_unused, const struct counted_0x50_holder *holder)
 {
+    /* The original gives the test as a whole 32-bit 0 or 1 (setle, then movzx eax). */
     return holder->object->count <= 0;
 }
