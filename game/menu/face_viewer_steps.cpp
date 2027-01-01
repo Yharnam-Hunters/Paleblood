@@ -42,6 +42,8 @@ PartModel *create_model(const FaceViewerStep *step, Models *content)
     auto *model = static_cast<PartModel *>(heap->allocate(sizeof(PartModel), alignof(PartModel)));
     if (!model)
         return nullptr;
+    // A copy: the constructor can write through this argument, and the game's own settings must stay
+    // as they are for the next model.
     const ModelSettings settings = face_viewer::default_model_settings.get();
     face_viewer::model_construct(model, &settings, content, step->debug_menu, face_viewer::model_name.address());
     model->vtable = face_viewer::part_model_vtable.address();
@@ -73,6 +75,7 @@ void build_part(FaceViewerStep *step, size_t source, size_t part)
         if (AnimationFile *animation_file = file->content->animation)
             step->animations[source][part] = create_animation(step, content, animation_file);
     }
+    // Read again, as in the original: building the animation can change the slot.
     const PartModel *model = step->models[source][part];
     if (!model)
         return;
