@@ -24,6 +24,12 @@ struct FileResource {
 static_assert(offsetof(FileResource, state) == 0x78);
 constexpr uint8_t file_loaded = 4;
 
+// A file the steps wait for is done once it is loaded; a missing (null) one has nothing to wait for.
+inline bool loaded_or_missing(const FileResource *file)
+{
+    return file == nullptr || file->state == file_loaded;
+}
+
 // The files of the object's own resources: a count, then that many entries right after this header.
 struct FileEntry {
     FileResource *file;  // may be null

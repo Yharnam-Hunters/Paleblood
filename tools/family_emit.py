@@ -6321,8 +6321,7 @@ struct counted_holder {
     const struct counted_byte *object = holder->object;
     if (!object)
         return 1;
-    uint32_t count = object->count;
-    return count > 1 ? count : 1;
+    return object->count > 1 ? object->count : 1;
 }
 ''')
 
@@ -6453,9 +6452,7 @@ struct tick_counter {
 ''',
     '''void {symbol}(struct tick_counter *counter)
 {
-    int32_t ticks = counter->ticks;
-    counter->ticks = ticks + 1;
-    if (ticks < last_tick)
+    if (counter->ticks++ < last_tick)
         return;
     counter->ticks = 0;
     counter->total++;
@@ -6565,8 +6562,7 @@ struct ring_offsets {
 {
     if (!data)
         return;
-    uint32_t offset = ring->offset;
-    ring->offset = (offset + size > ring->limit ? 0 : offset) + size;
+    ring->offset = (ring->offset + size > ring->limit ? 0 : ring->offset) + size;
 }
 ''')
 
@@ -6693,9 +6689,8 @@ enum { release_slot = 0x20 };
 ''',
     '''void {symbol}(struct counted_owner *owner)
 {
-    struct counted_part *part = &owner->part;
-    if (--part->references == 0)
-        part->virtual_table[release_slot / sizeof(release_method)](part);
+    if (--owner->part.references == 0)
+        owner->part.virtual_table[release_slot / sizeof(release_method)](&owner->part);
 }
 ''')
 
@@ -6889,9 +6884,9 @@ MATCHING_TEMPLATES['vector_of_entry_in_16_byte_array_at_8'] = _plain_template(
 ''')
 
 MATCHING_TEMPLATES['address_of_0x10_when_dword_0x18_is_2_or_3'] = _plain_template(
-    '// The payload at 0x10 in states 2 and 3 (bit 0 ignored), else null.',
+    '// The payload at 0x10 in states 2 and 3, else null.',
     '''
-enum { ready_state = 2, state_detail_bit = 1 };
+enum { ready_state = 2, ready_with_detail_state = 3 };
 
 struct stated_payload {
     uint8_t unknown_0x0[0x10];
@@ -6901,8 +6896,7 @@ struct stated_payload {
 ''',
     '''uint64_t *{symbol}(struct stated_payload *object)
 {
-    uint32_t state = object->state;
-    return state == ready_state || state == (ready_state | state_detail_bit) ? &object->payload : 0;
+    return object->state == ready_state || object->state == ready_with_detail_state ? &object->payload : 0;
 }
 ''')
 

@@ -23,7 +23,6 @@ enum { release_slot = 0x20 };
 
 void leaf_releases_part_at_8_through_slot_0x20_when_count_at_0x10_ends(struct counted_owner *owner)
 {
-    struct counted_part *part = &owner->part;
-    if (--part->references == 0)
-        part->virtual_table[release_slot / sizeof(release_method)](part);
+    if (--owner->part.references == 0)
+        owner->part.virtual_table[release_slot / sizeof(release_method)](&owner->part);
 }
