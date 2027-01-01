@@ -109,7 +109,8 @@ void build_device()
     if (device_state.get() == device_destroyed)
         device_state.get() = 0;
     // The storage is the original's function-local static with an empty constructor: the
-    // original still takes and releases its guard, which is game memory other code reads.
+    // original still takes and releases its guard, so the replacement does too and the game's
+    // memory ends up as the original leaves it.
     StaticGuard *guard = device_storage_guard.address();
     if (static_guard_first_time(guard))
         static_guard_release(guard);
