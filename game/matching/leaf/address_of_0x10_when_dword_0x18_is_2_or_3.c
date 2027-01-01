@@ -16,7 +16,5 @@ struct stated_payload {
 
 uint64_t *leaf_address_of_0x10_when_dword_0x18_is_2_or_3(struct stated_payload *object)
 {
-    /* Read once: the state is compared twice. */
-    uint32_t state = object->state;
-    return state == ready_state || state == ready_with_detail_state ? &object->payload : 0;
+    return object->state == ready_state || object->state == ready_with_detail_state ? &object->payload : 0;
 }
