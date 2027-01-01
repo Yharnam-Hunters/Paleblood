@@ -879,5 +879,20 @@ class CaseHelpers(unittest.TestCase):
                 seen[name] = node.lineno
 
 
+    def test_every_family_generates_its_cases(self):
+        # A case helper that fails when it runs (a name that no longer exists, values of the wrong
+        # type) only shows when verify.py runs that family; generate every family's cases here.
+        families_by_system = {}
+        for family in fam.families(ROOT):
+            families_by_system.setdefault(family['system'], []).append(family['family'])
+        for system, names in families_by_system.items():
+            generator = fam.case_module(ROOT, system)
+            for name in names:
+                for member in fam.members(ROOT, name):
+                    value = int(member['value'], 16) if member['value'] else None
+                    with self.subTest(family=name, member=member['address']):
+                        self.assertTrue(generator.cases(name, member['address'], value))
+
+
 if __name__ == '__main__':
     unittest.main()
