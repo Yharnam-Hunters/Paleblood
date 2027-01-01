@@ -6288,6 +6288,8 @@ MATCHING_TEMPLATES['dword_indexed_from_0x24_of_record_at_0x28_of_0x3b0'] = _plai
     _OWNER_0X3B0,
     '''uint32_t {symbol}(const struct records_owner *owner, uint32_t index)
 {
+    /* The original loads the record before it widens the index (mov ecx, esi follows both loads);
+       the chained spelling matches 20.0%. */
     const struct indexed_record *record = owner->records->indexed;
     return record->values[index];
 }
@@ -6342,7 +6344,7 @@ struct value_view {
 ''',
     '''uint32_t {symbol}(const struct value_view *view)
 {
-    int64_t index = view->index;
+    int32_t index = view->index;
     const struct value_table *table = *view->table;
     if (index < 0)
         return table->fallback;
@@ -6405,6 +6407,8 @@ struct float_point {
 ''',
     '''struct float_point *{symbol}(struct float_point *point, void *unused, const struct word_point *source)
 {
+    /* Both words are read before either float is stored, as the original does (the point may
+       overlap the source). */
     float x = source->x, y = source->y;
     point->x = x;
     point->y = y;
@@ -6422,11 +6426,9 @@ def _power_of_two_template(start, doubled, scale):
         f'\nenum {{ smallest_size = {start}, size_scale = {scale:#x} }};\n',
         f'''int32_t {{symbol}}(int32_t value)
 {{
-    int32_t size, next = smallest_size;
-    do {{
-        size = next;
-        next = size + size;
-    }} while (size < {wanted});
+    int32_t size = smallest_size;
+    while (size < {wanted})
+        size += size;
     return size * size_scale;
 }}
 ''')
@@ -6544,7 +6546,7 @@ struct aligned_buffer {
 ''',
     '''uint64_t {symbol}(const struct aligned_buffer *buffer, uint64_t alignment)
 {
-    uint64_t aligned = (buffer->cursor + alignment - 1) & -alignment;
+    uint64_t aligned = (buffer->cursor + alignment - 1) & ~(alignment - 1);
     return buffer->end - footer_size - aligned;
 }
 ''')
@@ -6608,6 +6610,7 @@ enum { no_entry = -1 };
 {
     if (index == no_entry)
         return 0;
+    /* The record stores the entries' distance from the base in bytes. */
     struct twenty_byte_entry *entries = (struct twenty_byte_entry *)(table->base + record->offset);
     return &entries[index];
 }
@@ -6625,9 +6628,7 @@ struct float_at_8 {
 ''',
     '''int32_t {symbol}(const struct float_at_8 *object)
 {
-    if (object->value == 0.0f)
-        return 0;
-    return nonzero_flag;
+    return object->value == 0.0f ? 0 : nonzero_flag;
 }
 ''')
 
@@ -6712,6 +6713,8 @@ struct moded {
 ''',
     '''void {symbol}(struct moded *object)
 {
+    /* The original tests the range as one unsigned compare of the mode less 1 against 2 (dec, cmp,
+       ja); the two-sided test matches 46.2%. */
     if (object->mode - first_mode <= last_mode - first_mode) {
         object->first_flag = 1;
         object->second_flag = 1;
@@ -6732,7 +6735,7 @@ struct referenced {
 ''',
     '''void {symbol}(void *unused, struct referenced *object)
 {
-    if (object->references-- <= 1)
+    if (--object->references <= 0)
         object->virtual_table[0](object);
 }
 ''')
@@ -6868,6 +6871,8 @@ MATCHING_TEMPLATES['stores_vector_in_entry_of_16_byte_array_at_8'] = _plain_temp
     _VECTOR_ARRAY,
     '''void {symbol}(struct vector_array *array, void *unused, int32_t index, const vector4 *value)
 {
+    /* The original forms the entry's address (it widens the index before loading the array) and then
+       copies the vector; the direct store matches 50.0%. */
     vector4 *entry = &array->vectors[index];
     *entry = *value;
 }
@@ -6895,7 +6900,8 @@ struct stated_payload {
 ''',
     '''uint64_t *{symbol}(struct stated_payload *object)
 {
-    return (object->state & ~(uint32_t)state_detail_bit) == ready_state ? &object->payload : 0;
+    uint32_t state = object->state;
+    return state == ready_state || state == (ready_state | state_detail_bit) ? &object->payload : 0;
 }
 ''')
 
@@ -6928,6 +6934,8 @@ enum {{ visit_slot = {slot:#x} }};
 ''',
         f'''void {{symbol}}(struct visited *visited, const struct visitor *visitor)
 {{
+    /* The original reads the value at 8 (or takes its address) before it loads the target at
+       0x38; passing it straight in the call matches 33.3%. */
     void *value = {'&visited->value' if by_address else 'visited->value'};
     struct visit_target *target = visitor->target;
     target->virtual_table[visit_slot / sizeof(visit_method)](target, value);
@@ -6958,6 +6966,8 @@ struct large_entries_holder {
 ''',
     '''struct large_entry *{symbol}(const struct large_entries_holder *holder, int32_t index)
 {
+    /* The original scales the index first and adds the entries pointer last (add rax, [rcx+0x20]);
+       &holder->object->entries[index] matches 83.3%. */
     const struct large_entries *object = holder->object;
     return object->entries + index;
 }

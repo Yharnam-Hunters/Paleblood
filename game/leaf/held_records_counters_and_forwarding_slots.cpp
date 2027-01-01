@@ -501,7 +501,8 @@ extern "C" uint32_t bb_leaf_reads_word_at_cursor_below_end_at_0x10_or_zero(WordC
     return 0;
 }
 
-// Both words are read before either float is stored (the point may overlap the source).
+// Both words are read before either float is stored (the point may overlap the source). The
+// second argument is the original's too, and it never reads it.
 extern "C" FloatPoint *bb_leaf_stores_floats_of_words_at_0x10_and_0x12_of_third(FloatPoint *point, void *,
                                                                                 const WordPoint *source)
 {
@@ -570,6 +571,7 @@ extern "C" int32_t bb_leaf_value_at_8_as_int_by_kind_at_0x10(const TaggedValue *
 
 extern "C" uint64_t bb_leaf_space_below_end_at_8_after_cursor_at_0x10_aligned(const AlignedBuffer *buffer, uint64_t alignment)
 {
+    // Rounds the cursor up to the alignment, a power of two: `0 - alignment` keeps the bits above it.
     const uint64_t aligned = (buffer->cursor + alignment - 1) & (0 - alignment);
     return buffer->end - footer_size - aligned;
 }
@@ -580,6 +582,7 @@ extern "C" void bb_leaf_advances_dword_0xc_by_size_restarting_past_limit_at_8(Ri
     if (!data)
         return;
     const uint32_t offset = ring->offset;
+    // The sum is 32 bits, as the original's, so an offset near the top wraps before it meets the limit.
     ring->offset = (offset + size > ring->limit ? 0 : offset) + size;
 }
 
@@ -626,13 +629,14 @@ extern "C" void bb_leaf_releases_part_at_8_through_slot_0x20_when_count_at_0x10_
 
 extern "C" void bb_leaf_sets_bytes_0xff_and_0x100_for_mode_1_to_3_at_0xd0(Moded *object)
 {
-    if (object->mode - first_mode > last_mode - first_mode)
+    if (object->mode < first_mode || object->mode > last_mode)
         return;
     object->first_flag = 1;
     object->second_flag = 1;
 }
 
-// The count drops even when it was already zero or negative, and then releases too.
+// The count drops even when it was already zero or negative, and then releases too. The first
+// argument is the original's too, and it never reads it.
 extern "C" void bb_leaf_releases_second_through_slot_0_when_count_at_8_ends(void *, Referenced *object)
 {
     const int32_t references = object->references;
@@ -658,7 +662,7 @@ extern "C" int32_t bb_leaf_byte_0x1a_of_object_at_0x88_of_object_at_8_or_zero(co
 extern "C" int32_t bb_leaf_dword_0_plus_bits_at_4_in_bytes(const BitExtent *extent)
 {
     // Both adds wrap at 32 bits as the original's do, where signed adds would overflow, which C++
-    // leaves undefined; the division stays signed, so a negative bit count rounds toward zero.
+    // leaves undefined; the division by 8 stays signed, so it truncates toward zero (-9 bits give 0 bytes).
     const int32_t rounded = static_cast<int32_t>(static_cast<uint32_t>(extent->bits) + (bits_per_byte - 1));
     return static_cast<int32_t>(static_cast<uint32_t>(extent->bytes) + static_cast<uint32_t>(rounded / bits_per_byte));
 }
@@ -696,18 +700,21 @@ extern "C" uint64_t bb_leaf_forwards_to_slot_0x48_of_object_at_0x10_or_zero(void
                                                                                         fifth, sixth);
 }
 
+// The first argument is the original's too, and it never reads it.
 extern "C" void bb_leaf_stores_byte_0xb0_of_second_unless_byte_0xc5_set(void *, Lockable *object, uint8_t value)
 {
     if (object && !object->locked)
         object->value = value;
 }
 
+// The second argument is the original's too, and it never reads it.
 extern "C" void bb_leaf_stores_vector_in_entry_of_16_byte_array_at_8(VectorArray *array, void *, int32_t index,
                                                                     const Vec4 *value)
 {
     array->vectors[index] = *value;
 }
 
+// The second argument is the original's too, and it never reads it.
 extern "C" Vec4 bb_leaf_vector_of_entry_in_16_byte_array_at_8(const VectorArray *array, void *, int32_t index)
 {
     return array->vectors[index];
@@ -715,7 +722,8 @@ extern "C" Vec4 bb_leaf_vector_of_entry_in_16_byte_array_at_8(const VectorArray 
 
 extern "C" uint64_t *bb_leaf_address_of_0x10_when_dword_0x18_is_2_or_3(StatedPayload *object)
 {
-    return (object->state & ~state_detail_bit) == ready_state ? &object->payload : nullptr;
+    const uint32_t state = object->state;
+    return state == ready_state || state == (ready_state | state_detail_bit) ? &object->payload : nullptr;
 }
 
 extern "C" void bb_leaf_calls_slot_0x40_of_object_at_0x38_of_second_with_address_of_8(VisitedValue *visited, const Visitor *visitor)

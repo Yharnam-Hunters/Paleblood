@@ -15,7 +15,5 @@ struct float_at_8 {
 
 int32_t leaf_four_when_float_at_8_nonzero_or_nan(const struct float_at_8 *object)
 {
-    if (object->value == 0.0f)
-        return 0;
-    return nonzero_flag;
+    return object->value == 0.0f ? 0 : nonzero_flag;
 }

@@ -22,6 +22,8 @@ struct large_entries_holder {
 
 struct large_entry *leaf_address_of_0x90_byte_entry_at_0x20_of_object_at_8(const struct large_entries_holder *holder, int32_t index)
 {
+    /* The original scales the index first and adds the entries pointer last (add rax, [rcx+0x20]);
+       &holder->object->entries[index] matches 83.3%. */
     const struct large_entries *object = holder->object;
     return object->entries + index;
 }

@@ -20,7 +20,7 @@ struct value_view {
 
 uint32_t leaf_dword_indexed_from_0x60_or_dword_0x48_of_record_by_signed_index_at_8(const struct value_view *view)
 {
-    int64_t index = view->index;
+    int32_t index = view->index;
     const struct value_table *table = *view->table;
     if (index < 0)
         return table->fallback;

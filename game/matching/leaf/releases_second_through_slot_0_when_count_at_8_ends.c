@@ -16,6 +16,6 @@ struct referenced {
 
 void leaf_releases_second_through_slot_0_when_count_at_8_ends(void *unused, struct referenced *object)
 {
-    if (object->references-- <= 1)
+    if (--object->references <= 0)
         object->virtual_table[0](object);
 }

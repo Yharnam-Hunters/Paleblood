@@ -41,6 +41,8 @@ struct records_owner {
 
 uint32_t leaf_dword_indexed_from_0x24_of_record_at_0x28_of_0x3b0(const struct records_owner *owner, uint32_t index)
 {
+    /* The original loads the record before it widens the index (mov ecx, esi follows both loads);
+       the chained spelling matches 20.0%. */
     const struct indexed_record *record = owner->records->indexed;
     return record->values[index];
 }
