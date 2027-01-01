@@ -13,11 +13,16 @@ struct located {
     uint32_t offset;
 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct located, present) == 0x7, "located.present");
+static_assert(offsetof(struct located, offset) == 0x18, "located.offset");
+
 uint8_t *leaf_address_at_offset_0x18_of_object_at_0_when_byte_7_set(struct located *const *holder)
 {
-    struct located *object = *holder;
-    if (!object->present)
+    if (!(*holder)->present)
         return 0;
     /* The object stores the distance from its own start in bytes. */
-    return (uint8_t *)object + object->offset;
+    return (uint8_t *)*holder + (*holder)->offset;
 }

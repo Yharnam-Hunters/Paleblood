@@ -18,6 +18,12 @@ struct flagged_entries {
     const struct flagged_entry *entries;
 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct flagged_entry, flag) == 0x10, "flagged_entry.flag");
+static_assert(offsetof(struct flagged_entries, entries) == 0x10, "flagged_entries.entries");
+
 bool leaf_bool_at_0x10_of_24_byte_entry_at_0x10_by_signed_index(const struct flagged_entries *object, int32_t index)
 {
     return object->entries[index].flag;

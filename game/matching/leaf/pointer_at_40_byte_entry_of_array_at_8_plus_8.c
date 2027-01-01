@@ -18,6 +18,11 @@ struct entry_40_array {
     const struct entry_40 *entries;
 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct entry_40_array, entries) == 0x8, "entry_40_array.entries");
+
 uint8_t *leaf_pointer_at_40_byte_entry_of_array_at_8_plus_8(const struct entry_40_array *array, uint32_t index)
 {
     return array->entries[index].data + DATA_OFFSET;

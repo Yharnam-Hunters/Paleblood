@@ -21,6 +21,11 @@ struct forwarding_holder {
 
 enum { forwarded_slot = 0x28 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct forwarding_holder, object) == 0x8, "forwarding_holder.object");
+
 void leaf_forwards_to_slot_0x28_of_object_at_8_when_set(const struct forwarding_holder *holder, uint64_t second, uint64_t third, uint64_t fourth,
              uint64_t fifth, uint64_t sixth)
 {

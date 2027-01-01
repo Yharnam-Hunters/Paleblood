@@ -12,6 +12,11 @@ struct taken_value {
     uint64_t value;
 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct taken_value, value) == 0x40, "taken_value.value");
+
 bool leaf_copies_qword_of_third_to_0x40_when_set(struct taken_value *object, void *unused, const uint64_t *source)
 {
     if (!source)

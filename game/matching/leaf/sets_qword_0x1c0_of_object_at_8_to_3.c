@@ -19,6 +19,13 @@ struct state_holder {
 
 enum { new_state = 3 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct state_record, state) == 0x1c0, "state_record.state");
+static_assert(offsetof(struct state_holder, record) == 0x8, "state_holder.record");
+static_assert(offsetof(struct state_holder, state) == 0x10, "state_holder.state");
+
 void leaf_sets_qword_0x1c0_of_object_at_8_to_3(const struct state_holder *holder)
 {
     holder->record->state = new_state;

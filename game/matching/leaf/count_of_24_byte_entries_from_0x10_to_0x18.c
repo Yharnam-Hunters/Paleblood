@@ -16,6 +16,12 @@ struct entry_range {
     const struct entry_24 *end;
 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct entry_range, begin) == 0x10, "entry_range.begin");
+static_assert(offsetof(struct entry_range, end) == 0x18, "entry_range.end");
+
 uint32_t leaf_count_of_24_byte_entries_from_0x10_to_0x18(const struct entry_range *range)
 {
     return range->end - range->begin;

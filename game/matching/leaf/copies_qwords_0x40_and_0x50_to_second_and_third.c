@@ -13,6 +13,12 @@ struct value_pair {
     uint64_t second;
 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct value_pair, first) == 0x40, "value_pair.first");
+static_assert(offsetof(struct value_pair, second) == 0x50, "value_pair.second");
+
 void leaf_copies_qwords_0x40_and_0x50_to_second_and_third(const struct value_pair *object, uint64_t *first, uint64_t *second)
 {
     *first = object->first;

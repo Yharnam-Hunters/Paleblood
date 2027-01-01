@@ -20,6 +20,11 @@ struct notified_holder {
 
 enum { notify_slot = 0x40 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct notified_holder, object) == 0x58, "notified_holder.object");
+
 void leaf_calls_slot_0x40_of_object_at_0x58_when_set(const struct notified_holder *holder)
 {
     struct notified *object = holder->object;

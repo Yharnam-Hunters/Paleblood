@@ -7114,9 +7114,8 @@ struct wide_text {
 ''',
     '''struct wide_text *{symbol}(struct wide_text *text, int32_t count)
 {
-    int32_t capacity = text->capacity;
-    if (capacity > 0) {
-        int32_t end = capacity - 1;
+    if (text->capacity > 0) {
+        int32_t end = text->capacity - 1;
         if (end > count)
             end = count;
         text->characters[end] = 0;
@@ -7206,11 +7205,10 @@ struct located {
 ''',
     '''uint8_t *{symbol}(struct located *const *holder)
 {
-    struct located *object = *holder;
-    if (!object->present)
+    if (!(*holder)->present)
         return 0;
     /* The object stores the distance from its own start in bytes. */
-    return (uint8_t *)object + object->offset;
+    return (uint8_t *)*holder + (*holder)->offset;
 }
 ''')
 
@@ -7628,6 +7626,122 @@ struct vector_source {
     return out;
 }
 ''')
+
+# Layout checks for batch 49's matching sources (struct, member, offset), from the structs' layouts.
+MATCHING_TEMPLATES['forwards_to_slot_0x28_of_object_at_8_when_set']['pins'] = [
+    ('forwarding_holder', 'object', 0x8),
+]
+MATCHING_TEMPLATES['forwards_to_slot_0x18_of_object_at_8_when_set']['pins'] = [
+    ('forwarding_holder', 'object', 0x8),
+]
+MATCHING_TEMPLATES['count_of_24_byte_entries_from_0x10_to_0x18']['pins'] = [
+    ('entry_range', 'begin', 0x10),
+    ('entry_range', 'end', 0x18),
+]
+MATCHING_TEMPLATES['pointer_at_40_byte_entry_of_array_at_8_plus_8']['pins'] = [
+    ('entry_40_array', 'entries', 0x8),
+]
+MATCHING_TEMPLATES['terminates_wide_text_at_8_at_count_below_capacity_at_0x10']['pins'] = [
+    ('wide_text', 'characters', 0x8),
+    ('wide_text', 'capacity', 0x10),
+]
+MATCHING_TEMPLATES['dword_0xc_of_16_byte_entry_at_0x30_of_object_at_8_or_zero']['pins'] = [
+    ('entry_16', 'value', 0xc),
+    ('entry_16_table', 'entries', 0x30),
+    ('entry_16_holder', 'table', 0x8),
+]
+MATCHING_TEMPLATES['true_when_dword_0x1c0_at_most_1_and_qwords_0x40_and_0x10_clear']['pins'] = [
+    ('idle_state', 'first', 0x10),
+    ('idle_state', 'second', 0x40),
+    ('idle_state', 'pending', 0x1c0),
+]
+MATCHING_TEMPLATES['true_when_slot_0x18_of_second_reads_8_bytes_into_buffer_at_0x10']['pins'] = [
+    ('read_target', 'buffer', 0x10),
+]
+MATCHING_TEMPLATES['true_when_slot_0x18_of_second_reads_4_bytes_into_buffer_at_0x10']['pins'] = [
+    ('read_target', 'buffer', 0x10),
+]
+MATCHING_TEMPLATES['true_when_slot_0x18_of_second_reads_3_bytes_into_buffer_at_0x10']['pins'] = [
+    ('read_target', 'buffer', 0x10),
+]
+MATCHING_TEMPLATES['true_when_slot_0x18_of_second_reads_2_bytes_into_buffer_at_0x10']['pins'] = [
+    ('read_target', 'buffer', 0x10),
+]
+MATCHING_TEMPLATES['address_at_offset_0x18_of_object_at_0_when_byte_7_set']['pins'] = [
+    ('located', 'present', 0x7),
+    ('located', 'offset', 0x18),
+]
+MATCHING_TEMPLATES['copies_qword_of_third_to_0x40_when_set']['pins'] = [
+    ('taken_value', 'value', 0x40),
+]
+MATCHING_TEMPLATES['aligns_qword_0x10_past_16_byte_header_to_4']['pins'] = [
+    ('aligned_position', 'position', 0x10),
+]
+MATCHING_TEMPLATES['clears_byte_0xa1c_of_object_at_8_of_second_and_gives_1']['pins'] = [
+    ('far_flag', 'flag', 0xa1c),
+    ('far_flag_holder', 'object', 0x8),
+]
+MATCHING_TEMPLATES['steps_word_cursor_at_0_back_when_above_start_at_8']['pins'] = [
+    ('word_cursor', 'start', 0x8),
+]
+MATCHING_TEMPLATES['calls_slot_0x40_of_object_at_0x58_when_set']['pins'] = [
+    ('notified_holder', 'object', 0x58),
+]
+MATCHING_TEMPLATES['sets_qword_0x1c0_of_object_at_8_to_3']['pins'] = [
+    ('state_record', 'state', 0x1c0),
+    ('state_holder', 'record', 0x8),
+    ('state_holder', 'state', 0x10),
+]
+MATCHING_TEMPLATES['sets_qword_0x1c0_of_object_at_8_to_2']['pins'] = [
+    ('state_record', 'state', 0x1c0),
+    ('state_holder', 'record', 0x8),
+    ('state_holder', 'state', 0x10),
+]
+MATCHING_TEMPLATES['copies_qword_0x10_to_0x1c0_of_object_at_8']['pins'] = [
+    ('state_record', 'state', 0x1c0),
+    ('state_holder', 'record', 0x8),
+    ('state_holder', 'state', 0x10),
+]
+MATCHING_TEMPLATES['copies_referenced_pointer_counting_reference_at_8']['pins'] = [
+    ('referenced', 'references', 0x8),
+]
+MATCHING_TEMPLATES['bool_at_0x10_of_24_byte_entry_at_0x10_by_signed_index']['pins'] = [
+    ('flagged_entry', 'flag', 0x10),
+    ('flagged_entries', 'entries', 0x10),
+]
+MATCHING_TEMPLATES['copies_qwords_0x40_and_0x50_to_second_and_third']['pins'] = [
+    ('value_pair', 'first', 0x40),
+    ('value_pair', 'second', 0x50),
+]
+MATCHING_TEMPLATES['true_when_dword_0x50_of_object_at_8_of_third_not_positive']['pins'] = [
+    ('counted_0x50', 'count', 0x50),
+    ('counted_0x50_holder', 'object', 0x8),
+]
+MATCHING_TEMPLATES['sets_qword_0x68_then_forwards_to_slot_0x18_with_zero']['pins'] = [
+    ('remembering', 'value', 0x68),
+]
+MATCHING_TEMPLATES['wide_text_of_string_at_0x50_by_capacity_at_0x68']['pins'] = [
+    ('inline_string', 'text', 0x50),
+    ('inline_string', 'length', 0x60),
+    ('inline_string', 'capacity', 0x68),
+]
+MATCHING_TEMPLATES['wide_text_of_string_at_0x38_by_capacity_at_0x50']['pins'] = [
+    ('inline_string', 'text', 0x38),
+    ('inline_string', 'length', 0x48),
+    ('inline_string', 'capacity', 0x50),
+]
+MATCHING_TEMPLATES['text_of_string_at_0x20_by_capacity_at_0x38']['pins'] = [
+    ('inline_string', 'text', 0x20),
+    ('inline_string', 'length', 0x30),
+    ('inline_string', 'capacity', 0x38),
+]
+MATCHING_TEMPLATES['points_at_offset_0x1e_of_third_from_second']['pins'] = [
+    ('part_header', 'offset', 0x1e),
+    ('part_view', 'header', 0x8),
+]
+MATCHING_TEMPLATES['copies_vector_at_0x10_of_second_to_first']['pins'] = [
+    ('vector_source', 'value', 0x10),
+]
 
 
 def main() -> int:

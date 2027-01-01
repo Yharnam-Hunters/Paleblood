@@ -18,6 +18,13 @@ struct inline_string {
     uint64_t capacity;
 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct inline_string, text) == 0x20, "inline_string.text");
+static_assert(offsetof(struct inline_string, length) == 0x30, "inline_string.length");
+static_assert(offsetof(struct inline_string, capacity) == 0x38, "inline_string.capacity");
+
 char *leaf_text_of_string_at_0x20_by_capacity_at_0x38(struct inline_string *string)
 {
     return string->capacity >= inline_characters ? string->text.pointer : string->text.buffer;

@@ -12,11 +12,16 @@ struct wide_text {
     int32_t capacity;
 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct wide_text, characters) == 0x8, "wide_text.characters");
+static_assert(offsetof(struct wide_text, capacity) == 0x10, "wide_text.capacity");
+
 struct wide_text *leaf_terminates_wide_text_at_8_at_count_below_capacity_at_0x10(struct wide_text *text, int32_t count)
 {
-    int32_t capacity = text->capacity;
-    if (capacity > 0) {
-        int32_t end = capacity - 1;
+    if (text->capacity > 0) {
+        int32_t end = text->capacity - 1;
         if (end > count)
             end = count;
         text->characters[end] = 0;

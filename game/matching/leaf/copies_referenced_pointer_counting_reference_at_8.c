@@ -11,6 +11,11 @@ struct referenced {
     int32_t references;
 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct referenced, references) == 0x8, "referenced.references");
+
 void leaf_copies_referenced_pointer_counting_reference_at_8(struct referenced **target, struct referenced *const *source)
 {
     struct referenced *object = *source;

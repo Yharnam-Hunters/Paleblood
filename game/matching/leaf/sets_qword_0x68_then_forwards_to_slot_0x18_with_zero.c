@@ -18,6 +18,11 @@ struct remembering {
 
 enum { forwarded_slot = 0x18 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct remembering, value) == 0x68, "remembering.value");
+
 uint64_t leaf_sets_qword_0x68_then_forwards_to_slot_0x18_with_zero(struct remembering *object, uint64_t value, uint64_t third, uint64_t fourth, uint64_t fifth,
                  uint64_t sixth)
 {

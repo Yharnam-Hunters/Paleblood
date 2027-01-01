@@ -16,6 +16,12 @@ struct far_flag_holder {
     struct far_flag *object;
 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct far_flag, flag) == 0xa1c, "far_flag.flag");
+static_assert(offsetof(struct far_flag_holder, object) == 0x8, "far_flag_holder.object");
+
 int32_t leaf_clears_byte_0xa1c_of_object_at_8_of_second_and_gives_1(void *unused, const struct far_flag_holder *holder)
 {
     holder->object->flag = 0;

@@ -14,6 +14,11 @@ struct aligned_position {
     uint64_t position;
 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct aligned_position, position) == 0x10, "aligned_position.position");
+
 void leaf_aligns_qword_0x10_past_16_byte_header_to_4(struct aligned_position *object)
 {
     object->position = (object->position + HEADER_BYTES + ALIGNMENT - 1) & ~(ALIGNMENT - 1);

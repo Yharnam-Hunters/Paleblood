@@ -11,6 +11,11 @@ struct word_cursor {
     uint16_t *start;
 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct word_cursor, start) == 0x8, "word_cursor.start");
+
 void leaf_steps_word_cursor_at_0_back_when_above_start_at_8(struct word_cursor *cursor)
 {
     if (cursor->at > cursor->start)

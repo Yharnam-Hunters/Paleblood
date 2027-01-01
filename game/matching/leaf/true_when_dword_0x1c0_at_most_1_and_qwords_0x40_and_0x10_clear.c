@@ -18,6 +18,13 @@ struct idle_state {
     uint32_t pending;
 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct idle_state, first) == 0x10, "idle_state.first");
+static_assert(offsetof(struct idle_state, second) == 0x40, "idle_state.second");
+static_assert(offsetof(struct idle_state, pending) == 0x1c0, "idle_state.pending");
+
 bool leaf_true_when_dword_0x1c0_at_most_1_and_qwords_0x40_and_0x10_clear(const struct idle_state *state)
 {
     /* The original tests each condition in turn and gives false at the first that fails; one &&

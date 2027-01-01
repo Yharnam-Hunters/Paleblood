@@ -16,6 +16,12 @@ struct counted_0x50_holder {
     const struct counted_0x50 *object;
 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct counted_0x50, count) == 0x50, "counted_0x50.count");
+static_assert(offsetof(struct counted_0x50_holder, object) == 0x8, "counted_0x50_holder.object");
+
 int32_t leaf_true_when_dword_0x50_of_object_at_8_of_third_not_positive(void *unused, void *also_unused, const struct counted_0x50_holder *holder)
 {
     /* The original gives the test as a whole 32-bit 0 or 1 (setle, then movzx eax). */

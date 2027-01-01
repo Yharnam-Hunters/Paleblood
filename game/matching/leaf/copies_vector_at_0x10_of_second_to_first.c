@@ -17,6 +17,11 @@ struct vector_source {
     unaligned_vector4 value;
 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct vector_source, value) == 0x10, "vector_source.value");
+
 unaligned_vector4 *leaf_copies_vector_at_0x10_of_second_to_first(unaligned_vector4 *out, const struct vector_source *object)
 {
     *out = object->value;

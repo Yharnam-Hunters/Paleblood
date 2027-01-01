@@ -21,6 +21,13 @@ struct entry_16_holder {
     const struct entry_16_table *table;
 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct entry_16, value) == 0xc, "entry_16.value");
+static_assert(offsetof(struct entry_16_table, entries) == 0x30, "entry_16_table.entries");
+static_assert(offsetof(struct entry_16_holder, table) == 0x8, "entry_16_holder.table");
+
 uint32_t *leaf_dword_0xc_of_16_byte_entry_at_0x30_of_object_at_8_or_zero(uint32_t *out, const struct entry_16_holder *holder, uint32_t index)
 {
     /* The original stores zero first and overwrites it when there is a table; a ternary matches

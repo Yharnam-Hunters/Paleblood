@@ -16,6 +16,12 @@ struct part_view {
     const struct part_header *header;
 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct part_header, offset) == 0x1e, "part_header.offset");
+static_assert(offsetof(struct part_view, header) == 0x8, "part_view.header");
+
 void leaf_points_at_offset_0x1e_of_third_from_second(struct part_view *view, uint8_t *base, const struct part_header *header)
 {
     view->at = base + header->offset;
