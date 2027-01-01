@@ -854,5 +854,45 @@ class FarFieldCaseRoom(unittest.TestCase):
                     self.assertGreaterEqual(size, cases.SHIFTED_START + sibling_offset + 8)
 
 
+
+class CaseHelpers(unittest.TestCase):
+    def test_no_case_helper_or_constant_is_defined_twice(self):
+        # A second definition replaces the first for every helper that reads the name when it runs,
+        # so an earlier batch's families would be handed a later batch's helper or values.
+        import ast
+        path = os.path.join(ROOT, 'game', 'leaf', 'family_cases.py')
+        with open(path) as f:
+            tree = ast.parse(f.read())
+        growing = {'CASES', 'MUTANTS'}  # built up across the file on purpose
+        seen = {}
+        for node in tree.body:
+            if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+                names = [node.name]
+            elif isinstance(node, ast.Assign):
+                names = [target.id for target in node.targets if isinstance(target, ast.Name)]
+            else:
+                continue
+            for name in names:
+                if name in growing:
+                    continue
+                self.assertNotIn(name, seen, f'{name} is defined at lines {seen.get(name)} and {node.lineno}')
+                seen[name] = node.lineno
+
+
+    def test_every_family_generates_its_cases(self):
+        # A case helper that fails when it runs (a name that no longer exists, values of the wrong
+        # type) only shows when verify.py runs that family; generate every family's cases here.
+        families_by_system = {}
+        for family in fam.families(ROOT):
+            families_by_system.setdefault(family['system'], []).append(family['family'])
+        for system, names in families_by_system.items():
+            generator = fam.case_module(ROOT, system)
+            for name in names:
+                for member in fam.members(ROOT, name):
+                    value = int(member['value'], 16) if member['value'] else None
+                    with self.subTest(family=name, member=member['address']):
+                        self.assertTrue(generator.cases(name, member['address'], value))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -146,6 +146,10 @@ character_counters_refill_01e5c440,recorded,,178,178,0,0,82d09cd3e2c7e953,2026-1
 character_counters_refill_01e5c440,edge,,18,18,0,0,82d09cd3e2c7e953,2026-12-21
 character_data_update_01913c10,recorded,,6,6,0,0,aa45c0a5823b99d5,2026-12-24
 character_data_update_01913c10,edge,,77,77,0,0,aa45c0a5823b99d5,2026-12-22
+character_display_ghost_step_init_message_ghost_01e67fc0,edge,,27,27,0,0,42ba40fcd29eca62,2026-12-23
+character_display_ghost_step_update_message_ghost_01e680c0,edge,,15,15,0,0,42ba40fcd29eca62,2026-12-23
+character_display_ghost_step_wait_fade_out_01e68110,edge,,30,30,0,0,42ba40fcd29eca62,2026-12-23
+character_display_ghost_step_wait_load_01e67f60,edge,,19,19,0,0,42ba40fcd29eca62,2026-12-23
 character_enterleave_step_finish_01d6c530,edge,,29,29,0,0,4dc77da306f41aba,2026-12-23
 character_enterleave_step_init_01d6b050,edge,,24,24,0,0,4dc77da306f41aba,2026-12-23
 character_enterleave_step_init_others_01d6b830,edge,,30,30,0,0,4dc77da306f41aba,2026-12-23
@@ -893,6 +897,12 @@ engine_regular_heap_free_024858a0,edge,,28,28,0,0,4a194391f64650f8,2026-11-13
 engine_regular_heap_initialize_02485500,recorded,,61,61,0,0,f4cb8e5056fd9dc5,2026-12-31
 engine_regular_heap_initialize_02485500,edge,,15,15,0,0,f4cb8e5056fd9dc5,2026-12-31
 engine_release_owner_storage,edge,,28,28,0,0,e693d2086e8654b0,2026-11-03
+engine_remo_ins_step_dummy_for_warp_finish_020f5140,edge,,7,7,0,0,d653ebd9b2fe3c47,2027-01-01
+engine_remo_ins_step_dummy_for_warp_init_020f50c0,edge,,24,24,0,0,d653ebd9b2fe3c47,2027-01-01
+engine_remo_ins_step_dummy_for_warp_update_020f5110,edge,,21,21,0,0,d653ebd9b2fe3c47,2027-01-01
+engine_remo_ins_step_finish_020f5030,edge,,30,30,0,0,d653ebd9b2fe3c47,2027-01-01
+engine_remo_ins_step_init_020f4a70,edge,,20,20,0,0,d653ebd9b2fe3c47,2027-01-01
+engine_remo_ins_step_play_init_020f4ac0,edge,,69,69,0,0,d653ebd9b2fe3c47,2027-01-01
 engine_resize_owner_storage,recorded,,1,1,0,0,2a08395ca4550ad9,2026-12-24
 engine_resize_owner_storage,edge,,37,37,0,0,2a08395ca4550ad9,2026-12-22
 engine_robust_heap_allocate_02486810,recorded,,2553,2553,0,0,d07782f35bf5ab6f,2026-11-17
@@ -1585,6 +1595,13 @@ loading_path_token_next_02a2aca0,edge,,18,18,0,0,d7482430d506fc6c,2026-11-12
 loading_prefetch_push_file_023df960,edge,,16,16,0,0,04530193fa16e92f,2026-12-22
 loading_prefetch_step_init_cache_023dfac0,edge,,3,3,0,0,04530193fa16e92f,2026-12-22
 loading_prefetch_step_wait_cache_023dfd20,edge,,29,29,0,0,04530193fa16e92f,2026-12-22
+loading_remo_res_step_load_init_02101000,edge,,14,14,0,0,985528c8be06c548,2026-12-23
+loading_remo_res_step_load_map_tpf_init_02102210,edge,,17,17,0,0,985528c8be06c548,2026-12-23
+loading_remo_res_step_load_map_tpf_wait_02102270,edge,,15,15,0,0,985528c8be06c548,2026-12-23
+loading_remo_res_step_load_remobnd_init_02101050,edge,,32,32,0,0,985528c8be06c548,2026-12-23
+loading_remo_res_step_load_remobnd_wait_02101200,edge,,21,21,0,0,985528c8be06c548,2026-12-23
+loading_remo_res_step_resource_is_empty_02102770,edge,,16,16,0,0,985528c8be06c548,2026-12-23
+loading_remo_res_step_resource_is_ready_021022d0,edge,,13,13,0,0,985528c8be06c548,2026-12-23
 loading_request_pointer_array_push_back_02a6c690,edge,,17,17,0,0,874f9cc7a2892e77,2026-11-17
 loading_rescap_holder_construct_013e67d0,recorded,,150,150,0,0,1f7c45dc226ef269,2026-12-13
 loading_rescap_holder_construct_013e67d0,edge,,7,7,0,0,1f7c45dc226ef269,2026-12-13
