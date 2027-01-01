@@ -6036,7 +6036,8 @@ def large_entries_cases(address: str, value: int | None) -> list[dict]:
     return out
 
 
-def far_copy_cases(address: str, value: int | None) -> list[dict]:
+def optional_source_cases(address: str, value: int | None) -> list[dict]:
+    """A source record, and no source (a null second argument)."""
     present = _fields_case(address, 'source', 'void', 0x318, 33)
     _object_buffer(present, 'source', 0xa0, 35)
     present['args']['rsi'] = 'buf:source'
@@ -6084,7 +6085,7 @@ CASES.update({
     'calls_slot_0x58_of_object_at_0x38_of_second_with_qword_at_8': visit_cases,
     'calls_slot_0x20_of_object_at_0x38_of_second_with_qword_at_8': visit_cases,
     'address_of_0x90_byte_entry_at_0x20_of_object_at_8': large_entries_cases,
-    'copies_qword_0x98_of_second_to_0x310_when_set': far_copy_cases,
+    'copies_qword_0x98_of_second_to_0x310_when_set': optional_source_cases,
 })
 
 MUTANTS.update({

@@ -192,6 +192,7 @@ struct TickCounter {
     uint64_t unknown_0x8;
     uint64_t total;
 };
+static_assert(offsetof(TickCounter, ticks) == 0x4);
 static_assert(offsetof(TickCounter, total) == 0x10);
 
 constexpr int32_t last_tick = 7;
@@ -242,6 +243,7 @@ struct BufferedString {
     char *buffer;
     char *text;
 };
+static_assert(offsetof(BufferedString, buffer) == 0x8);
 static_assert(offsetof(BufferedString, text) == 0x10);
 
 // Values.
@@ -294,6 +296,7 @@ struct BitExtent {
     int32_t bytes;
     int32_t bits;
 };
+static_assert(offsetof(BitExtent, bits) == 0x4);
 
 constexpr int32_t bits_per_byte = 8;
 
@@ -303,11 +306,13 @@ struct WordPoint {
     int16_t y;
 };
 static_assert(offsetof(WordPoint, x) == 0x10);
+static_assert(offsetof(WordPoint, y) == 0x12);
 
 struct FloatPoint {
     float x;
     float y;
 };
+static_assert(offsetof(FloatPoint, y) == 0x4);
 
 struct MarkedRecord {
     int32_t first;
