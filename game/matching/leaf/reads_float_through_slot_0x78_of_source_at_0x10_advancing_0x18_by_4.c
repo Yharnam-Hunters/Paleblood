@@ -24,6 +24,13 @@ struct value_reader {
 
 enum { read_slot = 0x78, value_size = 4 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct value_reader, source) == 0x10, "value_reader.source");
+static_assert(offsetof(struct value_reader, position) == 0x18, "value_reader.position");
+static_assert(offsetof(struct value_reader, failed) == 0x58, "value_reader.failed");
+
 bool leaf_reads_float_through_slot_0x78_of_source_at_0x10_advancing_0x18_by_4(struct value_reader *reader, float *value)
 {
     reader->failed = false;

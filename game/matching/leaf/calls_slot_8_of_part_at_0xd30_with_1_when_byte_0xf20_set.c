@@ -28,6 +28,13 @@ struct switched_holder {
 
 enum { switch_slot = 8 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct switched_object, part) == 0xd30, "switched_object.part");
+static_assert(offsetof(struct switched_object, active) == 0xf20, "switched_object.active");
+static_assert(offsetof(struct switched_holder, object) == 0x8, "switched_holder.object");
+
 void leaf_calls_slot_8_of_part_at_0xd30_with_1_when_byte_0xf20_set(const struct switched_holder *holder)
 {
     struct switched_object *object = holder->object;

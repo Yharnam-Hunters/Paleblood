@@ -18,6 +18,11 @@ struct busy_object {
 
 enum { run_slot = 0xa8 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct busy_object, busy) == 0x408, "busy_object.busy");
+
 void leaf_calls_slot_0xa8_unless_byte_at_0x408_then_clears_it(struct busy_object *object)
 {
     if (object->busy != 0)

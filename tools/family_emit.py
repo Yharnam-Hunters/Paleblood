@@ -1349,6 +1349,21 @@ MATCHING_TEMPLATES['counts_list_nodes'] = {
 }
 
 
+def layout_pins(name: str, pins: list[tuple[str, str, int]]) -> str:
+    """Offset checks for a matching source's structs: PINS lists (struct, member, offset). They
+    compile to nothing, so the matched bytes stay the same."""
+    if matching_suffix(name) == '.cpp':
+        # The original compiler's sysroot has C headers only, and its static_assert needs a message.
+        lines = ['#include <stddef.h>   // offsetof, for the layout checks']
+        lines += [f'static_assert(offsetof({t}, {m}) == {o:#x}, "{t}.{m}");' for t, m, o in pins]
+    else:
+        lines = ['#include <stddef.h>   /* offsetof */',
+                 '/* C11\'s <assert.h> defines static_assert so; the original compiler\'s C headers predate it. */',
+                 '#define static_assert _Static_assert']
+        lines += [f'static_assert(offsetof(struct {t}, {m}) == {o:#x}, "{t}.{m}");' for t, m, o in pins]
+    return '\n'.join(lines)
+
+
 def render_matching(root: str, name: str) -> str:
     rows = [f for f in fam.families(root) if f['family'] == name]
     if not rows:
@@ -1362,6 +1377,8 @@ def render_matching(root: str, name: str) -> str:
              MATCHING_HEADER.rstrip('\n'), template['header'].rstrip('\n')]
     if template['shared']:
         parts += ['', template['shared'].rstrip('\n')]
+    if template.get('pins'):
+        parts += ['', layout_pins(name, template['pins'])]
     if 'single' in template:
         if values != ['']:
             raise SystemExit(f'family_emit: {name} has parameter values but one matching function')
@@ -5910,7 +5927,10 @@ struct counting_object {
 
 enum { count_slot = 0x20 };
 ''',
-    '''bool {symbol}(struct counting_object *object, void *unused, int64_t expected)
+    '''/* The original never reads its second argument (rsi) and compares the count with the third (rdx)
+   as a 32-bit value (cmp ecx, r14d). The third is 64 bits wide in the signature: an int32_t
+   parameter compiles to other bytes (94.4% of the members). */
+bool {symbol}(struct counting_object *object, void *unused_second, int64_t expected)
 {
     int32_t count = object->virtual_table[count_slot / sizeof(count_method)](object);
     if (count < 0)
@@ -6066,6 +6086,8 @@ enum {{ read_slot = 0x18, read_size = {size:#x} }};
 ''',
         f'''bool {{symbol}}(struct read_target *target, struct byte_stream *stream)
 {{
+    /* Passing the buffer expression straight into the call compiles to other bytes (91.7% of the
+       members); the named buffer is what the original was compiled from. */
     void *buffer = {buffer_expression};
     return stream->virtual_table[read_slot / sizeof(read_method)](stream, buffer, read_size) == read_size;
 }}
@@ -6114,18 +6136,99 @@ struct counted_text {
     uint32_t unknown_0x10;
     int32_t length;
 };
+
+enum { not_found = -1 };
 ''',
     '''int32_t {symbol}(const struct counted_text *text, char wanted, int32_t start)
 {
+    /* A pointer walk: the original compares pointers and gets the index back from the pointer
+       after the one that matched (lea eax, [rcx+rdx-1]; sub eax, ecx). The replacement's
+       plain index loop compiles to other bytes here (13.3% of the members). */
     const char *bytes = text->bytes;
     const char *at = bytes + start;
     const char *end = bytes + text->length;
     while (at != end)
         if (*at++ == wanted)
             return (int32_t)(at - 1 - bytes);
-    return -1;
+    return not_found;
 }
 ''')
+
+# Layout checks for batch 47's matching sources (struct, member, offset), from the structs' layouts.
+MATCHING_TEMPLATES['calls_slot_0x10_then_slot_0x20_of_object_at_0x10_and_clears_0x20']['pins'] = [
+    ('holder', 'held', 0x10),
+    ('holder', 'last', 0x20),
+]
+MATCHING_TEMPLATES['packs_four_3_bit_fields_into_low_12_bits_of_dword_at_0xc']['pins'] = [
+    ('packed_fields', 'bits', 0xc),
+]
+MATCHING_TEMPLATES['calls_slot_0xa8_unless_byte_at_0x408_then_clears_it']['pins'] = [
+    ('busy_object', 'busy', 0x408),
+]
+MATCHING_TEMPLATES['calls_slot_0xa8_of_part_at_0x50_unless_byte_at_0x458_then_clears_it']['pins'] = [
+    ('busy_owner', 'part', 0x50),
+    ('busy_owner', 'busy', 0x458),
+]
+MATCHING_TEMPLATES['float_of_word_at_0x118_of_object_at_8_of_slot_0x168_result_or_zero']['pins'] = [
+    ('measured', 'value', 0x118),
+    ('measured_holder', 'object', 0x8),
+]
+MATCHING_TEMPLATES['reads_float_through_slot_0x78_of_source_at_0x10_advancing_0x18_by_4']['pins'] = [
+    ('value_reader', 'source', 0x10),
+    ('value_reader', 'position', 0x18),
+    ('value_reader', 'failed', 0x58),
+]
+MATCHING_TEMPLATES['reads_double_through_slot_0x80_of_source_at_0x10_advancing_0x18_by_8']['pins'] = [
+    ('value_reader', 'source', 0x10),
+    ('value_reader', 'position', 0x18),
+    ('value_reader', 'failed', 0x58),
+]
+MATCHING_TEMPLATES['stores_slot_0x20_result_at_least_zero_at_0xa8_and_tests_third']['pins'] = [
+    ('counting_object', 'count', 0xa8),
+]
+MATCHING_TEMPLATES['sets_byte_0xf0_then_calls_slot_0x28_with_42_and_slot_0x38']['pins'] = [
+    ('started_table', 'set_up', 0x28),
+    ('started_table', 'run', 0x38),
+    ('started_object', 'started', 0xf0),
+]
+MATCHING_TEMPLATES['reads_bool_through_slot_0x58_of_source_at_0x10_advancing_0x18_by_1']['pins'] = [
+    ('value_reader', 'source', 0x10),
+    ('value_reader', 'position', 0x18),
+    ('value_reader', 'failed', 0x58),
+]
+MATCHING_TEMPLATES['calls_slot_8_of_part_at_0xd30_with_1_when_byte_0xf20_set']['pins'] = [
+    ('switched_object', 'part', 0xd30),
+    ('switched_object', 'active', 0xf20),
+    ('switched_holder', 'object', 0x8),
+]
+MATCHING_TEMPLATES['calls_slot_8_of_part_at_0xd30_with_0_when_byte_0xf20_set']['pins'] = [
+    ('switched_object', 'part', 0xd30),
+    ('switched_object', 'active', 0xf20),
+    ('switched_holder', 'object', 0x8),
+]
+MATCHING_TEMPLATES['calls_slots_0x20_and_0x18_of_object_at_8']['pins'] = [
+    ('stepped_holder', 'object', 0x8),
+]
+MATCHING_TEMPLATES['clears_byte_0x1a_calls_slot_0x30_and_copies_the_byte']['pins'] = [
+    ('resulting', 'result', 0x1a),
+]
+MATCHING_TEMPLATES['calls_method_at_0x18_on_object_at_0x10_with_bool']['pins'] = [
+    ('MethodBinding', 'target', 0x10),
+    ('MethodBinding', 'method', 0x18),
+]
+MATCHING_TEMPLATES['true_when_slot_0x18_of_second_reads_1_byte_into_0x10']['pins'] = [
+    ('read_target', 'value', 0x10),
+]
+MATCHING_TEMPLATES['true_when_slot_0x18_of_second_reads_0x10_bytes_into_buffer_at_0x10']['pins'] = [
+    ('read_target', 'buffer', 0x10),
+]
+MATCHING_TEMPLATES['slot_0x48_of_object_at_0x28_plus_4_unless_zero_or_8_without_object']['pins'] = [
+    ('sized_holder', 'object', 0x28),
+]
+MATCHING_TEMPLATES['index_of_byte_from_start_in_text_at_8_or_minus_one']['pins'] = [
+    ('counted_text', 'bytes', 0x8),
+    ('counted_text', 'length', 0x14),
+]
 
 
 def main() -> int:

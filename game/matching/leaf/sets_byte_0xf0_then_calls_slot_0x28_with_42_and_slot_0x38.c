@@ -24,6 +24,13 @@ struct started_object {
 
 enum { set_up_value = 42 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct started_table, set_up) == 0x28, "started_table.set_up");
+static_assert(offsetof(struct started_table, run) == 0x38, "started_table.run");
+static_assert(offsetof(struct started_object, started) == 0xf0, "started_object.started");
+
 void leaf_sets_byte_0xf0_then_calls_slot_0x28_with_42_and_slot_0x38(struct started_object *object)
 {
     object->started = true;

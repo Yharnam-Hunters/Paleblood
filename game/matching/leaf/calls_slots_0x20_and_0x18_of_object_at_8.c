@@ -20,6 +20,11 @@ struct stepped_holder {
 
 enum { prepare_slot = 0x20, finish_slot = 0x18 };
 
+#include <stddef.h>   /* offsetof */
+/* C11's <assert.h> defines static_assert so; the original compiler's C headers predate it. */
+#define static_assert _Static_assert
+static_assert(offsetof(struct stepped_holder, object) == 0x8, "stepped_holder.object");
+
 void leaf_calls_slots_0x20_and_0x18_of_object_at_8(const struct stepped_holder *holder)
 {
     holder->object->virtual_table[prepare_slot / sizeof(step_method)](holder->object);
