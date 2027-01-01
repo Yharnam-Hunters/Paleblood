@@ -36,10 +36,13 @@ struct BoundObject {
 };
 static_assert(offsetof(BoundObject, flag_halves) == 0x44);
 
-// The qword `lock or` on the 4-aligned flag word. The pointer is kept in a variable: with the
-// cast written as the builtin's argument, clang sees the 4-byte alignment (-Watomic-alignment,
-// an error under the build's -Werror) and emits a library call instead of the single locked
-// instruction.
+// Sets the bits in the whole 64-bit flag word in one atomic step, as the game does, so the game's
+// own locked updates of the same word stay atomic with this one (an or of the low half only
+// would lose the high bits; its mutant fails). The word is only 4-aligned. Written as the
+// builtin's argument, the cast lets clang see that (-Watomic-alignment, an error under the
+// build's -Werror) and call a library atomic, which takes a lock of its own rather than being
+// atomic against the game's updates; through a pointer variable both compilers emit the one
+// locked instruction.
 void atomic_or_flag_word(BoundObject *object, uint64_t flags)
 {
     auto *word = reinterpret_cast<uint64_t *>(object->flag_halves);
@@ -70,8 +73,8 @@ uint64_t low_bits(uint64_t count)
     return bit_at(count) - 1 - (count >> word_shift);
 }
 
-// All ones when `slot` is in the first word (below 64), zero from 64 to 127: the original's
-// `(slot - 64) >> 6` with an arithmetic shift.
+// All ones when `slot` is in the first word (below 64), zero from 64 to 127. `slot - 64` is
+// negative below 64, and a signed shift copies the sign into every bit.
 uint64_t past_first_word_mask(uint64_t slot)
 {
     return static_cast<uint64_t>(static_cast<int64_t>(slot - word_bits) >> word_shift);
