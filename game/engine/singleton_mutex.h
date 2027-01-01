@@ -37,8 +37,9 @@ RT_ORIGINAL(0x02483fe0, system_mutex_create, int32_t(void **handle));
 // system mutex created unless the mutex already says it is initialized.
 inline pthread_mutex::Mutex *instance()
 {
-    // The original's function-local static: its guard and its flag are game memory that other
-    // original code reads, so both are kept as the original leaves them.
+    // The original's function-local static. Its guard calls are the C++ runtime's guard acquire
+    // and release (0x02fbe538, 0x02fbe558), and original functions that are not replaced read the
+    // guard and the flag (0x01650d30 and 0x01650f10).
     StaticGuard *first = guard.address();
     if (static_guard_first_time(first)) {
         constructed.get() = false;

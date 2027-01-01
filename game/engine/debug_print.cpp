@@ -77,8 +77,9 @@ PrintLock *print_lock()
     lock = print_lock_instance.get();
     if (lock != nullptr)
         return lock;
-    // The storage is the original's function-local static with an empty constructor: the
-    // original still takes and releases its guard, which is game memory other code reads.
+    // The storage is the original's function-local static with an empty constructor. The
+    // original still calls the C++ runtime's guard acquire and release (0x02fbe538, 0x02fbe558),
+    // and 0x024dfcb0, which is not replaced, reads the guard.
     StaticGuard *guard = print_lock_guard.address();
     if (static_guard_first_time(guard))
         static_guard_release(guard);
