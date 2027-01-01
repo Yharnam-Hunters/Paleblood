@@ -214,16 +214,26 @@ theirs=$(GIT_AUTHOR_NAME=Someone GIT_AUTHOR_EMAIL=someone@example.invalid GIT_CO
     GIT_COMMITTER_EMAIL=someone@example.invalid git commit-tree "$base^{tree}" -p "$base" -m "theirs")
 merged=$(GIT_AUTHOR_NAME="Test Maintainer" GIT_AUTHOR_EMAIL=maintainer@example.invalid GIT_COMMITTER_NAME="Test Maintainer" \
     GIT_COMMITTER_EMAIL=maintainer@example.invalid git commit-tree "$base^{tree}" -p "$base" -p "$theirs" -m "merge main")
+# The gate's own push sets BB_PUSH_REMOTE for the real push; these checks name their remote.
 git update-ref refs/remotes/origin/main "$theirs"
-gate=$(BB_PUSH_RANGE="$base..$merged" tools/pre_push.sh 2>&1)   # fails overall: the tree is dirty
+gate=$(BB_PUSH_RANGE="$base..$merged" BB_PUSH_REMOTE=origin tools/pre_push.sh 2>&1)   # fails overall: the tree is dirty
 if grep -q '^ok   authors' <<<"$gate"; then
     echo "ok   main's commits merged into a branch pass the authors check"
 else echo "FAIL main's commits merged into a branch were refused"; rc=1; fi
+# A remerge pushed to a contributor's fork, whose main is behind the project's.
+git update-ref refs/remotes/fork/main "$base"
+gate=$(BB_PUSH_RANGE="$base..$merged" BB_PUSH_REMOTE=fork tools/pre_push.sh 2>&1)
+if grep -q '^ok   authors' <<<"$gate"; then
+    echo "ok   main's commits merged into a branch pushed to a fork pass the authors check"
+else echo "FAIL main's commits merged into a branch pushed to a fork were refused"; rc=1; fi
+git update-ref -d refs/remotes/fork/main
 git update-ref refs/remotes/origin/main "$base"
-gate=$(BB_PUSH_RANGE="$base..$merged" tools/pre_push.sh 2>&1)
-if grep -q '^FAIL authors' <<<"$gate"; then
-    echo "ok   another author's commit not on main is refused"
-else echo "FAIL another author's commit not on main was accepted"; rc=1; fi
+for remote in origin fork; do
+    gate=$(BB_PUSH_RANGE="$base..$merged" BB_PUSH_REMOTE=$remote tools/pre_push.sh 2>&1)
+    if grep -q '^FAIL authors' <<<"$gate"; then
+        echo "ok   another author's commit not on main is refused (push to $remote)"
+    else echo "FAIL another author's commit not on main was accepted (push to $remote)"; rc=1; fi
+done
 command cp -f "$tmp/end_session.real" tools/end_session.sh
 command cp -f "$tmp/test_hooks.real" tools/test_hooks.sh
 
