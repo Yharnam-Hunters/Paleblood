@@ -446,6 +446,8 @@ void visit(const Visitor *visitor, void *value)
 template <std::size_t SlotOffset>
 void release_reference(Referenced *object)
 {
+    // Counted as unsigned 32 bits, so a count at the limit wraps as the original's 32-bit arithmetic does,
+    // where a signed subtract would overflow, which C++ leaves undefined.
     object->references = static_cast<int32_t>(static_cast<uint32_t>(object->references) - 1);
     if (object->references == 0)
         virtual_function<SlotOffset, Procedure>(object)(object);
@@ -528,11 +530,14 @@ extern "C" int32_t bb_leaf_power_of_two_from_4_at_least_value_times_0x20(int32_t
 extern "C" void bb_leaf_counts_dword_at_4_to_8_then_counts_qword_0x10_and_dword_0(TickCounter *counter)
 {
     const int32_t ticks = counter->ticks;
+    // Counted as unsigned 32 bits, so a count at the limit wraps as the original's 32-bit arithmetic does,
+    // where a signed add would overflow, which C++ leaves undefined.
     counter->ticks = static_cast<int32_t>(static_cast<uint32_t>(ticks) + 1);
     if (ticks < last_tick)
         return;
     counter->ticks = 0;
     counter->total++;
+    // Wraps as the tick count above does (the original increments the 32-bit word in place).
     counter->laps = static_cast<int32_t>(static_cast<uint32_t>(counter->laps) + 1);
 }
 
@@ -593,6 +598,7 @@ extern "C" TwentyByteEntry *bb_leaf_address_of_20_byte_entry_from_base_plus_offs
 {
     if (index == no_entry)
         return nullptr;
+    // The record stores its entries' distance from the base in bytes, not in entries.
     TwentyByteEntry *entries = reinterpret_cast<TwentyByteEntry *>(*base + record->offset);
     return &entries[index];
 }
@@ -630,6 +636,8 @@ extern "C" void bb_leaf_sets_bytes_0xff_and_0x100_for_mode_1_to_3_at_0xd0(Moded 
 extern "C" void bb_leaf_releases_second_through_slot_0_when_count_at_8_ends(void *, Referenced *object)
 {
     const int32_t references = object->references;
+    // Counted as unsigned 32 bits, so a count at the limit wraps as the original's 32-bit arithmetic does,
+    // where a signed subtract would overflow, which C++ leaves undefined.
     object->references = static_cast<int32_t>(static_cast<uint32_t>(references) - 1);
     if (references <= 1)
         virtual_function<release_slot_0x0, Procedure>(object)(object);
@@ -649,6 +657,8 @@ extern "C" int32_t bb_leaf_byte_0x1a_of_object_at_0x88_of_object_at_8_or_zero(co
 
 extern "C" int32_t bb_leaf_dword_0_plus_bits_at_4_in_bytes(const BitExtent *extent)
 {
+    // Both adds wrap at 32 bits as the original's do, where signed adds would overflow, which C++
+    // leaves undefined; the division stays signed, so a negative bit count rounds toward zero.
     const int32_t rounded = static_cast<int32_t>(static_cast<uint32_t>(extent->bits) + (bits_per_byte - 1));
     return static_cast<int32_t>(static_cast<uint32_t>(extent->bytes) + static_cast<uint32_t>(rounded / bits_per_byte));
 }

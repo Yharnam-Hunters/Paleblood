@@ -1,3 +1,3 @@
 function,cases,option,total,passed,failed,quarantined,source,date
-leaf_clears_string_with_text_at_0x10_back_to_buffer_at_8_01221d50,edge,,2,2,0,0,6b2cc78cb93b86b6,2026-12-24
-leaf_clears_string_with_text_at_0x10_back_to_buffer_at_8_01221d70,edge,,2,2,0,0,6b2cc78cb93b86b6,2026-12-24
+leaf_clears_string_with_text_at_0x10_back_to_buffer_at_8_01221d50,edge,,2,2,0,0,39a9483245d58868,2026-12-31
+leaf_clears_string_with_text_at_0x10_back_to_buffer_at_8_01221d70,edge,,2,2,0,0,39a9483245d58868,2026-12-31
