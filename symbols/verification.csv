@@ -1653,6 +1653,10 @@ loading_stream_event_array_reallocate_02a6f140,edge,,15,15,0,0,6545a280ff1da54b,
 loading_stream_handle_construct_02a70a90,edge,,4,4,0,0,90a8507c93e22195,2026-11-17
 loading_stream_queue_remove_02a6d8e0,edge,,12,12,0,0,b8604c25affbf243,2026-11-17
 loading_stream_queue_request_02a6cd90,edge,,11,11,0,0,90a8507c93e22195,2026-11-17
+loading_system_step_finish_0241cba0,edge,,19,19,0,0,cc1aabbc5912f1f7,2027-01-01
+loading_system_step_wait_boot_phase2_0241b710,edge,,9,9,0,0,cc1aabbc5912f1f7,2027-01-01
+loading_system_step_wait_boot_phase4_0241c0f0,edge,,22,22,0,0,cc1aabbc5912f1f7,2027-01-01
+loading_system_step_wait_game_flow_0241c310,edge,,26,26,0,0,cc1aabbc5912f1f7,2027-01-01
 loading_tpfbnd_resource_construct_0181fb10,edge,,7,7,0,0,38f9be136672afff,2026-11-17
 loading_transfer_task_cancel_024dd8a0,edge,,45,45,0,0,749ab0507a2a4f7e,2026-12-21
 loading_transfer_task_check_close_024ddf20,recorded,,337,337,0,0,ea73e2a3e23c210b,2026-11-17
