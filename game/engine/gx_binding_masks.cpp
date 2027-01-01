@@ -40,9 +40,9 @@ static_assert(offsetof(BoundObject, flag_halves) == 0x44);
 // own locked updates of the same word stay atomic with this one (an or of the low half only
 // would lose the high bits; its mutant fails). The word is only 4-aligned. Written as the
 // builtin's argument, the cast lets clang see that (-Watomic-alignment, an error under the
-// build's -Werror) and call a library atomic, which takes a lock of its own rather than being
-// atomic against the game's updates; through a pointer variable both compilers emit the one
-// locked instruction.
+// build's -Werror) and call a library atomic; GCC's libatomic takes a mutex for a word at this
+// alignment, which the game's own locked updates ignore. Through a pointer variable both
+// compilers emit the one locked instruction.
 void atomic_or_flag_word(BoundObject *object, uint64_t flags)
 {
     auto *word = reinterpret_cast<uint64_t *>(object->flag_halves);
@@ -73,8 +73,8 @@ uint64_t low_bits(uint64_t count)
     return bit_at(count) - 1 - (count >> word_shift);
 }
 
-// All ones when `slot` is in the first word (below 64), zero from 64 to 127. `slot - 64` is
-// negative below 64, and a signed shift copies the sign into every bit.
+// All ones when `slot` is in the first word (below 64), zero from 64 to 127: there `slot - 64` is
+// -64 to -1 or 0 to 63, which an arithmetic shift right by 6 takes to -1 or 0.
 uint64_t past_first_word_mask(uint64_t slot)
 {
     return static_cast<uint64_t>(static_cast<int64_t>(slot - word_bits) >> word_shift);
