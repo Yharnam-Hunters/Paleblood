@@ -28,8 +28,9 @@ static_assert(offsetof(struct read_target, value) == 0x10, "read_target.value");
 
 bool leaf_true_when_slot_0x18_of_second_reads_1_byte_into_0x10(struct read_target *target, struct byte_stream *stream)
 {
-    /* Passing the buffer expression straight into the call compiles to other bytes (91.7% of the
-       members); the named buffer is what the original was compiled from. */
+    /* The original's order: it gets the buffer's address from the target (at +0x10) before it
+       loads the method, so the buffer is named first. (Passing it inline gives other bytes in
+       91.7% of the members.) */
     void *buffer = &target->value;
     return stream->virtual_table[read_slot / sizeof(read_method)](stream, buffer, read_size) == read_size;
 }

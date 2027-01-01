@@ -5927,9 +5927,10 @@ struct counting_object {
 
 enum { count_slot = 0x20 };
 ''',
-    '''/* The original never reads its second argument (rsi) and compares the count with the third (rdx)
-   as a 32-bit value (cmp ecx, r14d). The third is 64 bits wide in the signature: an int32_t
-   parameter compiles to other bytes (94.4% of the members). */
+    '''/* The original's form: it takes three arguments, never reads the second (rsi), and compares the
+   count with the low 32 bits of the third (cmp ecx, r14d). So the third is 64 bits wide, as its
+   callers pass it, and the comparison narrows it. (An int32_t parameter gives other bytes in
+   94.4% of the members.) */
 bool {symbol}(struct counting_object *object, void *unused_second, int64_t expected)
 {
     int32_t count = object->virtual_table[count_slot / sizeof(count_method)](object);
@@ -6087,8 +6088,9 @@ enum {{ read_slot = 0x18, read_size = {size:#x} }};
 ''',
         f'''bool {{symbol}}(struct read_target *target, struct byte_stream *stream)
 {{
-    /* Passing the buffer expression straight into the call compiles to other bytes (91.7% of the
-       members); the named buffer is what the original was compiled from. */
+    /* The original's order: it gets the buffer's address from the target (at +0x10) before it
+       loads the method, so the buffer is named first. (Passing it inline gives other bytes in
+       91.7% of the members.) */
     void *buffer = {buffer_expression};
     return stream->virtual_table[read_slot / sizeof(read_method)](stream, buffer, read_size) == read_size;
 }}
@@ -6144,9 +6146,9 @@ enum { not_found = -1 };
 ''',
     '''int32_t {symbol}(const struct counted_text *text, char wanted, int32_t start)
 {
-    /* A pointer walk: the original compares pointers and gets the index back from the pointer
-       after the one that matched (lea eax, [rcx+rdx-1]; sub eax, ecx). The replacement's
-       plain index loop compiles to other bytes here (13.3% of the members). */
+    /* The original's form: it walks a pointer to the end and compares pointers, then gets the
+       index back from the pointer past the match (lea eax, [rcx+rdx-1]; sub eax, ecx). (An
+       index loop gives other bytes in 13.3% of the members.) */
     const char *bytes = text->bytes;
     const char *at = &bytes[start];
     const char *end = &bytes[text->length];

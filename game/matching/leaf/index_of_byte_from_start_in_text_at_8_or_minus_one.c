@@ -23,9 +23,9 @@ static_assert(offsetof(struct counted_text, length) == 0x14, "counted_text.lengt
 
 int32_t leaf_index_of_byte_from_start_in_text_at_8_or_minus_one(const struct counted_text *text, char wanted, int32_t start)
 {
-    /* A pointer walk: the original compares pointers and gets the index back from the pointer
-       after the one that matched (lea eax, [rcx+rdx-1]; sub eax, ecx). The replacement's
-       plain index loop compiles to other bytes here (13.3% of the members). */
+    /* The original's form: it walks a pointer to the end and compares pointers, then gets the
+       index back from the pointer past the match (lea eax, [rcx+rdx-1]; sub eax, ecx). (An
+       index loop gives other bytes in 13.3% of the members.) */
     const char *bytes = text->bytes;
     const char *at = &bytes[start];
     const char *end = &bytes[text->length];

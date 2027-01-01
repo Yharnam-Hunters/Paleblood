@@ -23,9 +23,10 @@ enum { count_slot = 0x20 };
 #define static_assert _Static_assert
 static_assert(offsetof(struct counting_object, count) == 0xa8, "counting_object.count");
 
-/* The original never reads its second argument (rsi) and compares the count with the third (rdx)
-   as a 32-bit value (cmp ecx, r14d). The third is 64 bits wide in the signature: an int32_t
-   parameter compiles to other bytes (94.4% of the members). */
+/* The original's form: it takes three arguments, never reads the second (rsi), and compares the
+   count with the low 32 bits of the third (cmp ecx, r14d). So the third is 64 bits wide, as its
+   callers pass it, and the comparison narrows it. (An int32_t parameter gives other bytes in
+   94.4% of the members.) */
 bool leaf_stores_slot_0x20_result_at_least_zero_at_0xa8_and_tests_third(struct counting_object *object, void *unused_second, int64_t expected)
 {
     int32_t count = object->virtual_table[count_slot / sizeof(count_method)](object);
