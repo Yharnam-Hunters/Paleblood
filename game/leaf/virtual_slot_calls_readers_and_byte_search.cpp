@@ -260,6 +260,7 @@ extern "C" void bb_leaf_calls_slot_0xa8_of_part_at_0x50_unless_byte_at_0x458_the
 {
     if (object->busy != 0)
         return;
+    // The part is both where the method is looked up and the object the method gets.
     void *part = &object->part_virtual_table;
     virtual_function<run_slot_0xa8, Procedure>(part)(part);
     object->busy = 0;
@@ -317,6 +318,7 @@ void switch_part(const Holder<at_0x8> *holder, bool on)
     SwitchedObject *object = static_cast<SwitchedObject *>(holder->object);
     if (object->active == 0)
         return;
+    // The part is both where the method is looked up and the object the method gets.
     void *part = &object->part_virtual_table;
     virtual_function<switch_slot_0x8, SwitchMethod>(part)(part, on);
 }

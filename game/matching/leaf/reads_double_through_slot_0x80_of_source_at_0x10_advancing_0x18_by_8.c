@@ -33,6 +33,8 @@ static_assert(offsetof(struct value_reader, failed) == 0x58, "value_reader.faile
 
 bool leaf_reads_double_through_slot_0x80_of_source_at_0x10_advancing_0x18_by_8(struct value_reader *reader, double *value)
 {
+    /* Cleared before the read, as the original does (its byte store comes before the call), so a
+       read that sets it leaves it set. */
     reader->failed = false;
     struct value_source *source = reader->source;
     *value = source->virtual_table[read_slot / sizeof(read_method)](source);

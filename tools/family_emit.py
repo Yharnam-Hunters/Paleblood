@@ -5899,7 +5899,7 @@ enum {{ read_slot = {slot:#x}, value_size = {value_size} }};
 ''', booleans=True)
 
 
-_READ_THROUGH_SOURCE = ('    reader->failed = false;\n    struct value_source *source = reader->source;\n'
+_READ_THROUGH_SOURCE = ('    /* Cleared before the read, as the original does (its byte store comes before the call), so a\n       read that sets it leaves it set. */\n    reader->failed = false;\n    struct value_source *source = reader->source;\n'
                         '    *value = source->virtual_table[read_slot / sizeof(read_method)](source);\n')
 
 MATCHING_TEMPLATES['reads_float_through_slot_0x78_of_source_at_0x10_advancing_0x18_by_4'] = _reader_template(
