@@ -856,18 +856,27 @@ class FarFieldCaseRoom(unittest.TestCase):
 
 
 class CaseHelpers(unittest.TestCase):
-    def test_no_case_helper_is_defined_twice(self):
-        # A second definition replaces the first for every caller that looks the name up when it
-        # runs, so an earlier batch's families would be handed a later batch's cases.
+    def test_no_case_helper_or_constant_is_defined_twice(self):
+        # A second definition replaces the first for every helper that reads the name when it runs,
+        # so an earlier batch's families would be handed a later batch's helper or values.
         import ast
         path = os.path.join(ROOT, 'game', 'leaf', 'family_cases.py')
         with open(path) as f:
             tree = ast.parse(f.read())
+        growing = {'CASES', 'MUTANTS'}  # built up across the file on purpose
         seen = {}
         for node in tree.body:
             if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
-                self.assertNotIn(node.name, seen, f'{node.name} is defined at lines {seen.get(node.name)} and {node.lineno}')
-                seen[node.name] = node.lineno
+                names = [node.name]
+            elif isinstance(node, ast.Assign):
+                names = [target.id for target in node.targets if isinstance(target, ast.Name)]
+            else:
+                continue
+            for name in names:
+                if name in growing:
+                    continue
+                self.assertNotIn(name, seen, f'{name} is defined at lines {seen.get(name)} and {node.lineno}')
+                seen[name] = node.lineno
 
 
 if __name__ == '__main__':

@@ -1017,7 +1017,7 @@ def returned_object_cases(address: str) -> list[dict]:
 # of the frees shows.
 TREE_NODES = {'n0': ('n1', 'n2'), 'n1': ('nil', 'n3'), 'n2': ('n4', 'nil'), 'n3': ('nil', 'nil'),
               'n4': ('nil', 'nil')}
-NODE_SIZE = 0x50
+TREE_NODE_SIZE = 0x50
 NODE_IS_NIL = 0x19
 NODE_STRING = 0x28
 NODE_CAPACITIES = {'n0': 7, 'n1': 8, 'n2': 1 << 63, 'n3': 7, 'n4': 8}
@@ -1030,11 +1030,11 @@ def tree_case(address: str, case_id: str, start: str, strings: bool) -> dict:
     case = base_case(address, case_id, 'void')
     case['buffers'] = {'tree': {'size': 0x20, 'bytes': probe_bytes(73, 0x20)},
                        'alloc': {'size': PROBE_SIZE, 'bytes': probe_bytes(79)}}
-    nil = bytearray.fromhex(probe_bytes(83, NODE_SIZE))
+    nil = bytearray.fromhex(probe_bytes(83, TREE_NODE_SIZE))
     nil[NODE_IS_NIL] = 1
-    case['buffers']['nil'] = {'size': NODE_SIZE, 'bytes': nil.hex()}
+    case['buffers']['nil'] = {'size': TREE_NODE_SIZE, 'bytes': nil.hex()}
     for i, (node, (left, right)) in enumerate(TREE_NODES.items()):
-        pattern = bytearray.fromhex(probe_bytes(89 + i, NODE_SIZE))
+        pattern = bytearray.fromhex(probe_bytes(89 + i, TREE_NODE_SIZE))
         pattern[NODE_IS_NIL] = 0
         if strings:
             pattern[NODE_STRING:NODE_STRING + 0x20] = wide_string_bytes(97 + i, NODE_CAPACITIES[node])
@@ -1042,7 +1042,7 @@ def tree_case(address: str, case_id: str, start: str, strings: bool) -> dict:
                 case['buffers'][f'{node}_text'] = {'size': PROBE_SIZE, 'bytes': probe_bytes(101 + i)}
                 case['memory'].append({'addr': f'buf:{node}+0x{NODE_STRING:x}', 'pointer': f'{node}_text'})
             case['memory'].append({'addr': f'buf:{node}+0x{NODE_STRING + 0x20:x}', 'pointer': 'strings'})
-        case['buffers'][node] = {'size': NODE_SIZE, 'bytes': pattern.hex()}
+        case['buffers'][node] = {'size': TREE_NODE_SIZE, 'bytes': pattern.hex()}
         case['memory'] += [{'addr': f'buf:{node}+0x0', 'pointer': left},
                            {'addr': f'buf:{node}+0x10', 'pointer': right}]
     case['memory'].append({'addr': 'buf:tree+0x18', 'pointer': 'alloc'})
@@ -3208,12 +3208,12 @@ def signed_index_cases(returns: str, pointer_at: int):
     return cases
 
 
-COUNTS = (0, 0x7fffffff, 0xffffffff)
+MARKED_COUNTS = (0, 0x7fffffff, 0xffffffff)
 
 
 def count_and_mark_cases(address: str, value: int | None) -> list[dict]:
     """Counts 0, the largest signed and every bit set (the count wraps); the byte at 0x18 distinct."""
-    return [record_case(address, f'count_{n}', 3 + 7 * n, 'void', {0xc: dword(count)}) for n, count in enumerate(COUNTS)]
+    return [record_case(address, f'count_{n}', 3 + 7 * n, 'void', {0xc: dword(count)}) for n, count in enumerate(MARKED_COUNTS)]
 
 
 def compared_pair_cases(width: int, offset: int, pairs: tuple[tuple[int, int], ...]):
@@ -3586,7 +3586,7 @@ def integer_argument_cases(returns: str, register: str, values: tuple[int, ...])
 
 PASSED_VALUES = (0, 1, 0xffffffff, 0x80000000, 1 << 32, 0xdeadbeef12345678, 0x1234ffff)
 NONZERO_VALUES = (0, 1, 0x100, 0x80000000, 1 << 32, 0xffffffff)
-KINDS = (0, 1, 2, 3, 0xffffffff, 1 << 32 | 1, 1 << 32)
+WIDE_KINDS = (0, 1, 2, 3, 0xffffffff, 1 << 32 | 1, 1 << 32)
 
 
 def byte_field_cases(offset: int, values: tuple[int, ...]):
@@ -3655,7 +3655,7 @@ CASES.update({
                                                                      'rcx': 0x123456789abcdef0},
                                                             {'rsi': 0, 'rdx': 0xffffffff, 'rcx': 1}),
     'second_argument_nonzero_as_dword': integer_argument_cases('i32', 'rsi', NONZERO_VALUES),
-    'kind_below_two_or_zero': integer_argument_cases('i32', 'rdi', KINDS),
+    'kind_below_two_or_zero': integer_argument_cases('i32', 'rdi', WIDE_KINDS),
     'dwords_at_0_differ': compared_pair_cases(4, 0, DWORD_PAIRS),
     'stores_minus_one_qword': seeded_record_cases('void'),
     'second_argument_as_dword': integer_argument_cases('i32', 'rsi', PASSED_VALUES),
@@ -4353,7 +4353,7 @@ def state_one_cases(address: str, value: int | None) -> list[dict]:
             for n, state in enumerate(STATES)]
 
 
-POINTER_VALUES = (0, 1, 1 << 63, 1 << 32)
+STORED_POINTER_VALUES = (0, 1, 1 << 63, 1 << 32)
 
 
 def pointer_set_cases(pointer_at: int, returns: str):
@@ -4361,7 +4361,7 @@ def pointer_set_cases(pointer_at: int, returns: str):
         """The pointer at POINTER_AT clear, set in the lowest bit, only in the highest and only in
         the upper half (the whole qword counts)."""
         return [record_case(address, f'pointer_{n}', 3 + 7 * n, returns, {pointer_at: qword(pointer)})
-                for n, pointer in enumerate(POINTER_VALUES)]
+                for n, pointer in enumerate(STORED_POINTER_VALUES)]
     return cases
 
 
@@ -4387,7 +4387,7 @@ def optional_qword_cases(address: str, value: int | None) -> list[dict]:
     """The pointer at 0x40 clear, set in the lowest bit, only in the highest and only in the upper
     half, the qword at 0x60 distinct."""
     return [record_case(address, f'present_{n}', 3 + 7 * n, 'i64', {0x40: qword(present)})
-            for n, present in enumerate(POINTER_VALUES)]
+            for n, present in enumerate(STORED_POINTER_VALUES)]
 
 
 GUARDED_VALUES = (None, 0, 0xffffffff, 0x80000000)
@@ -5073,13 +5073,13 @@ def fill_entries_cases(address: str, value: int | None) -> list[dict]:
     return cases
 
 
-FLOAT_PAIRS = ((1.5, 1.5), (0.0, 0.0), (0.0, -0.0), (-0.0, -0.0), (1.5, 2.5), (float('nan'), float('nan')),
+FLOAT_VALUE_PAIRS = ((1.5, 1.5), (0.0, 0.0), (0.0, -0.0), (-0.0, -0.0), (1.5, 2.5), (float('nan'), float('nan')),
                (float('nan'), 1.0), (0.0, 1e-45), (-3.0, -3.0))
 
 
 def float_pair_flag_cases(address: str, value: int | None) -> list[dict]:
     return [_object_case(address, f'pair_{i}', 'i32', 0x18, 73, {8: _floats(first, second)})
-            for i, (first, second) in enumerate(FLOAT_PAIRS)]
+            for i, (first, second) in enumerate(FLOAT_VALUE_PAIRS)]
 
 
 def counted_object_case(address: str, case_id: str, count: int, with_count: bool, overlap: bool = False) -> dict:
