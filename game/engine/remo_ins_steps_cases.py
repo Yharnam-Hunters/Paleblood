@@ -133,12 +133,14 @@ def entry(address, writes=(), ret=0):
 
 # ---- init ----------------------------------------------------------------------------------------
 
+SOURCE_FLAG_WARP = 0x04  # remo_ins::source_flag_warp: the source asks for a warp
+
 def init_case(cid, flags, status=0x5e, writes=()):
     """writes: what the first call (the count, or slot +0x28) stores."""
     c = Case('init', cid, status)
     c.buffer('source', 0x30, 'c5')
     c.memory += [point(SOURCE, 'source'), {'addr': 'buf:source+0x20', 'bytes': f'{flags:02x}'}]
-    c.call(GO_TO if flags & 4 else COUNT, writes)
+    c.call(GO_TO if flags & SOURCE_FLAG_WARP else COUNT, writes)
     return c.finish()
 
 

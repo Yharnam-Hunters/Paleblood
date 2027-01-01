@@ -16,14 +16,19 @@ using remo_ins::SprjSound;
 
 namespace {
 
+uint8_t status_without_step(const RemoIns *remo)
+{
+    return static_cast<uint8_t>(remo->status & ~remo_ins::status_step_bits);
+}
+
 void clear_step_status(RemoIns *remo)
 {
-    remo->status = static_cast<uint8_t>(remo->status & ~remo_ins::status_step_bits);
+    remo->status = status_without_step(remo);
 }
 
 void mark_active(RemoIns *remo)
 {
-    remo->status = static_cast<uint8_t>((remo->status & ~remo_ins::status_step_bits) | remo_ins::status_active);
+    remo->status = static_cast<uint8_t>(status_without_step(remo) | remo_ins::status_active);
 }
 
 // Counts the step and marks it done, through the vtable as the count left it.
