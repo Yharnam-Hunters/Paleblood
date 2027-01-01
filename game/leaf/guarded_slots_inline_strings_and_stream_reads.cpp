@@ -25,6 +25,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "../engine/string_characters.h"
 #include "forwarding.h"
 #include "virtual_call.h"
 
@@ -113,8 +114,15 @@ struct EntryRange {
 static_assert(offsetof(EntryRange, begin) == 0x10);
 static_assert(offsetof(EntryRange, end) == 0x18);
 
+// What a 40-byte entry points at: a header of 8 bytes, then the body the reader returns.
+struct EntryData {
+    uint8_t unknown_0x0[0x8];
+    uint8_t body;
+};
+static_assert(offsetof(EntryData, body) == 0x8);
+
 struct Entry40 {
-    uint8_t *data;
+    EntryData *data;
     uint8_t unknown_0x8[0x20];
 };
 static_assert(sizeof(Entry40) == 0x28);
@@ -124,8 +132,6 @@ struct Entry40Array {
     const Entry40 *entries;
 };
 static_assert(offsetof(Entry40Array, entries) == 0x8);
-
-constexpr std::size_t data_offset = 8;
 
 struct Entry16 {
     uint8_t unknown_0x0[0xc];
@@ -152,48 +158,25 @@ struct FlaggedEntries {
 };
 static_assert(offsetof(FlaggedEntries, entries) == 0x10);
 
-// A string whose characters sit in its own buffer while its capacity is below INLINE, and behind a
-// pointer from INLINE on.
-template <typename Character, std::size_t Inline>
-struct InlineString {
-    union {
-        Character buffer[Inline];
-        Character *pointer;
-    } text;
-    uint64_t length;
-    uint64_t capacity;
-
-    Character *characters()
-    {
-        if (Inline <= capacity)
-            return text.pointer;
-        return text.buffer;
-    }
+// Holders of the engine's strings. The family names give where the text starts: a string's text
+// sits 8 bytes into it, and its capacity 0x20.
+struct WideStringAt0x48 {
+    uint8_t unknown_0x0[0x48];
+    engine::WideString string;
 };
-constexpr std::size_t wide_inline = 8;
-constexpr std::size_t narrow_inline = 16;
-using WideInlineString = InlineString<char16_t, wide_inline>;
-using NarrowInlineString = InlineString<char, narrow_inline>;
-static_assert(offsetof(WideInlineString, capacity) == 0x18);
-static_assert(offsetof(NarrowInlineString, capacity) == 0x18);
+static_assert(offsetof(WideStringAt0x48, string) == 0x48);
 
-struct WideStringAt0x50 {
-    uint8_t unknown_0x0[0x50];
-    WideInlineString string;
+struct WideStringAt0x30 {
+    uint8_t unknown_0x0[0x30];
+    engine::WideString string;
 };
-static_assert(offsetof(WideStringAt0x50, string) == 0x50);
+static_assert(offsetof(WideStringAt0x30, string) == 0x30);
 
-struct WideStringAt0x38 {
-    uint8_t unknown_0x0[0x38];
-    WideInlineString string;
+struct NarrowStringAt0x18 {
+    uint8_t unknown_0x0[0x18];
+    engine::NarrowString string;
 };
-static_assert(offsetof(WideStringAt0x38, string) == 0x38);
-
-struct NarrowStringAt0x20 {
-    uint8_t unknown_0x0[0x20];
-    NarrowInlineString string;
-};
-static_assert(offsetof(NarrowStringAt0x20, string) == 0x20);
+static_assert(offsetof(NarrowStringAt0x18, string) == 0x18);
 
 struct WideText {
     uint8_t unknown_0x0[0x8];
@@ -469,8 +452,7 @@ extern "C" uint32_t bb_leaf_count_of_24_byte_entries_from_0x10_to_0x18(const Ent
 
 extern "C" uint8_t *bb_leaf_pointer_at_40_byte_entry_of_array_at_8_plus_8(const Entry40Array *array, uint32_t index)
 {
-    // The pointer the entry holds, moved 8 bytes on.
-    return array->entries[index].data + data_offset;
+    return &array->entries[index].data->body;
 }
 
 extern "C" uint32_t *bb_leaf_dword_0xc_of_16_byte_entry_at_0x30_of_object_at_8_or_zero(uint32_t *out,
@@ -487,19 +469,19 @@ extern "C" bool bb_leaf_bool_at_0x10_of_24_byte_entry_at_0x10_by_signed_index(co
     return object->entries[index].flag;
 }
 
-extern "C" char16_t *bb_leaf_wide_text_of_string_at_0x50_by_capacity_at_0x68(WideStringAt0x50 *holder)
+extern "C" char16_t *bb_leaf_wide_text_of_string_at_0x50_by_capacity_at_0x68(WideStringAt0x48 *holder)
 {
-    return holder->string.characters();
+    return engine::characters(holder->string);
 }
 
-extern "C" char16_t *bb_leaf_wide_text_of_string_at_0x38_by_capacity_at_0x50(WideStringAt0x38 *holder)
+extern "C" char16_t *bb_leaf_wide_text_of_string_at_0x38_by_capacity_at_0x50(WideStringAt0x30 *holder)
 {
-    return holder->string.characters();
+    return engine::characters(holder->string);
 }
 
-extern "C" char *bb_leaf_text_of_string_at_0x20_by_capacity_at_0x38(NarrowStringAt0x20 *holder)
+extern "C" char *bb_leaf_text_of_string_at_0x20_by_capacity_at_0x38(NarrowStringAt0x18 *holder)
 {
-    return holder->string.characters();
+    return engine::characters(holder->string);
 }
 
 extern "C" WideText *bb_leaf_terminates_wide_text_at_8_at_count_below_capacity_at_0x10(WideText *text, int32_t count)

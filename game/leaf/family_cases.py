@@ -6394,7 +6394,9 @@ def flagged_entry_cases(address: str, value: int | None) -> list[dict]:
     for index in (0, 1, 2, -1, -2):
         case = _fields_case(address, f'index_{index & 0xffffffff:x}', 'i8', 0x18, 197,
                             args={'rsi': 0x2222_0000_0000_0000 | (index & 0xffffffff)})
-        _object_buffer(case, 'entries', 0xc0, 199, {0x60 + 0x18 * 1 + 0x10: b'\x00', 0x60 - 0x18 + 0x10: b'\x01'})
+        # Every flag the indexes reach holds a valid bool, mixed 0 and 1.
+        flags = {0: 1, 1: 0, 2: 1, -1: 1, -2: 0}
+        _object_buffer(case, 'entries', 0xc0, 199, {0x60 + 0x18 * i + 0x10: bytes([flag]) for i, flag in flags.items()})
         case['memory'].append({'addr': 'buf:object+0x10', 'pointer': 'entries+0x60'})
         out.append(case)
     return out
