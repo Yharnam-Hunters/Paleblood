@@ -1,0 +1,3 @@
+address,name,date,reviewer,verdict,notes
+0x0210ea30,leaf_stores_float_at_0x14_and_source_float_at_0x20_resetting_unless_positive_0210ea30,2026-12-24,independent AI review session,approved,"batch 46: byte-exact; verify 0 failures, all mutants killed (source db33632a848d3546); readable"
+0x0210fa20,leaf_stores_float_at_0x14_and_source_float_at_0x20_resetting_unless_positive_0210fa20,2026-12-24,independent AI review session,approved,"batch 46: byte-exact; verify 0 failures, all mutants killed (source db33632a848d3546); readable"

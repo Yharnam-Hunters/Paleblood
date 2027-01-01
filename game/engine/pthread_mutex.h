@@ -17,8 +17,13 @@ struct Mutex;
 struct MutexVtable {
     void *unknown_slots[2];
     bool (*is_initialized)(Mutex *);    // reads `initialized` (0x0247ee80)
+    int32_t (*lock)(Mutex *, int32_t timeout);
+    int32_t (*try_lock)(Mutex *);
+    int32_t (*unlock)(Mutex *);
 };
-static_assert(offsetof(MutexVtable, is_initialized) == 0x10);
+static_assert(offsetof(MutexVtable, is_initialized) == 0x10 && offsetof(MutexVtable, lock) == 0x18 &&
+              offsetof(MutexVtable, try_lock) == 0x20 && offsetof(MutexVtable, unlock) == 0x28);
+constexpr int32_t wait_forever = -1;
 
 struct Mutex {
     const MutexVtable *vtable;

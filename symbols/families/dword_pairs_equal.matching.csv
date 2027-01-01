@@ -1,0 +1,4 @@
+address,name,compiler,flags,match_percent,objdiff_percent,byte_exact,targets_checked,source,source_sha256,date
+0x021def40,leaf_dword_pairs_equal_021def40,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/dword_pairs_equal.c,bb456454cc52b79b,2026-12-22
+0x02be39a0,leaf_dword_pairs_equal_02be39a0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/dword_pairs_equal.c,bb456454cc52b79b,2026-12-22
+0x02e346b0,leaf_dword_pairs_equal_02e346b0,clang-3.4.2,ps4-o2,100.0,,yes,yes,game/matching/leaf/dword_pairs_equal.c,bb456454cc52b79b,2026-12-22

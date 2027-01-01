@@ -1,0 +1,3 @@
+address,name,date,reviewer,verdict,notes
+0x0145ca80,leaf_true_when_object_at_0x20_has_pointer_at_0x10_0145ca80,2026-12-24,independent AI review session,approved,"batch 40: byte-exact; verify 0 failures, all mutants killed (source 140fb2def4781afd); readable"
+0x01c00f60,leaf_true_when_object_at_0x20_has_pointer_at_0x10_01c00f60,2026-12-24,independent AI review session,approved,"batch 40: byte-exact; verify 0 failures, all mutants killed (source 140fb2def4781afd); readable"

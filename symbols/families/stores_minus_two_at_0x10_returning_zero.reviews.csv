@@ -1,0 +1,10 @@
+address,name,date,reviewer,verdict,notes
+0x02a27840,leaf_stores_minus_two_at_0x10_returning_zero_02a27840,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x02a74b70,leaf_stores_minus_two_at_0x10_returning_zero_02a74b70,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x02a74b80,leaf_stores_minus_two_at_0x10_returning_zero_02a74b80,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x02a74f90,leaf_stores_minus_two_at_0x10_returning_zero_02a74f90,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x02a74fa0,leaf_stores_minus_two_at_0x10_returning_zero_02a74fa0,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x02a75500,leaf_stores_minus_two_at_0x10_returning_zero_02a75500,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x02a75510,leaf_stores_minus_two_at_0x10_returning_zero_02a75510,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x02a756e0,leaf_stores_minus_two_at_0x10_returning_zero_02a756e0,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"
+0x02a756f0,leaf_stores_minus_two_at_0x10_returning_zero_02a756f0,2026-12-22,independent AI review session,approved,"byte-exact; recorded and edge cases pass; every mutant killed, none faulted; re-checked after review nits"

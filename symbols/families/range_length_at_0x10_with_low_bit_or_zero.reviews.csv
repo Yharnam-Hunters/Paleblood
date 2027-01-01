@@ -1,0 +1,4 @@
+address,name,date,reviewer,verdict,notes
+0x01e05130,leaf_range_length_at_0x10_with_low_bit_or_zero_01e05130,2026-12-22,independent AI review session,approved,"batch 33: byte-exact, edge cases cover every path, all mutants killed, readable"
+0x01e056d0,leaf_range_length_at_0x10_with_low_bit_or_zero_01e056d0,2026-12-22,independent AI review session,approved,"batch 33: byte-exact, edge cases cover every path, all mutants killed, readable"
+0x01e05950,leaf_range_length_at_0x10_with_low_bit_or_zero_01e05950,2026-12-22,independent AI review session,approved,"batch 33: byte-exact, edge cases cover every path, all mutants killed, readable"
