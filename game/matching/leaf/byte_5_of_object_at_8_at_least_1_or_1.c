@@ -21,6 +21,7 @@ uint32_t leaf_byte_5_of_object_at_8_at_least_1_or_1(const struct counted_holder 
     const struct counted_byte *object = holder->object;
     if (!object)
         return 1;
+    /* Read once: the count is compared and then returned. */
     uint32_t count = object->count;
     return count > 1 ? count : 1;
 }

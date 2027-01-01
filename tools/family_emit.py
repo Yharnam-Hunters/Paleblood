@@ -6322,6 +6322,7 @@ struct counted_holder {
     const struct counted_byte *object = holder->object;
     if (!object)
         return 1;
+    /* Read once: the count is compared and then returned. */
     uint32_t count = object->count;
     return count > 1 ? count : 1;
 }
@@ -6566,6 +6567,7 @@ struct ring_offsets {
 {
     if (!data)
         return;
+    /* Read once: the offset is tested against the limit and then kept. */
     uint32_t offset = ring->offset;
     ring->offset = (offset + size > ring->limit ? 0 : offset) + size;
 }
@@ -6890,9 +6892,9 @@ MATCHING_TEMPLATES['vector_of_entry_in_16_byte_array_at_8'] = _plain_template(
 ''')
 
 MATCHING_TEMPLATES['address_of_0x10_when_dword_0x18_is_2_or_3'] = _plain_template(
-    '// The payload at 0x10 in states 2 and 3 (bit 0 ignored), else null.',
+    '// The payload at 0x10 in states 2 and 3, else null.',
     '''
-enum { ready_state = 2, state_detail_bit = 1 };
+enum { ready_state = 2, ready_with_detail_state = 3 };
 
 struct stated_payload {
     uint8_t unknown_0x0[0x10];
@@ -6902,8 +6904,9 @@ struct stated_payload {
 ''',
     '''uint64_t *{symbol}(struct stated_payload *object)
 {
+    /* Read once: the state is compared twice. */
     uint32_t state = object->state;
-    return state == ready_state || state == (ready_state | state_detail_bit) ? &object->payload : 0;
+    return state == ready_state || state == ready_with_detail_state ? &object->payload : 0;
 }
 ''')
 

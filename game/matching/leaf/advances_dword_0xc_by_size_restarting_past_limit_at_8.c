@@ -16,6 +16,7 @@ void leaf_advances_dword_0xc_by_size_restarting_past_limit_at_8(struct ring_offs
 {
     if (!data)
         return;
+    /* Read once: the offset is tested against the limit and then kept. */
     uint32_t offset = ring->offset;
     ring->offset = (offset + size > ring->limit ? 0 : offset) + size;
 }

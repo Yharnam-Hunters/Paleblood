@@ -359,7 +359,7 @@ static_assert(offsetof(StatedPayload, payload) == 0x10);
 static_assert(offsetof(StatedPayload, state) == 0x18);
 
 constexpr uint32_t ready_state = 2;
-constexpr uint32_t state_detail_bit = 1;
+constexpr uint32_t ready_with_detail_state = 3;
 
 struct Lockable {
     uint8_t unknown_0x0[0xb0];
@@ -728,7 +728,7 @@ extern "C" Vec4 bb_leaf_vector_of_entry_in_16_byte_array_at_8(const VectorArray 
 extern "C" uint64_t *bb_leaf_address_of_0x10_when_dword_0x18_is_2_or_3(StatedPayload *object)
 {
     const uint32_t state = object->state;
-    return state == ready_state || state == (ready_state | state_detail_bit) ? &object->payload : nullptr;
+    return state == ready_state || state == ready_with_detail_state ? &object->payload : nullptr;
 }
 
 extern "C" void bb_leaf_calls_slot_0x40_of_object_at_0x38_of_second_with_address_of_8(VisitedValue *visited, const Visitor *visitor)
