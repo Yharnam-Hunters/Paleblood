@@ -289,6 +289,8 @@ extern "C" bool bb_leaf_stores_slot_0x20_result_at_least_zero_at_0xa8_and_tests_
     if (count < 0)
         count = 0;
     object->count = count;
+    // Only the low 32 bits of the third argument are compared, as the game does: an expected value
+    // with other bits above them still counts as equal (a recorded case passes 0xdead'0000'0000'0005).
     return count == static_cast<int32_t>(expected);
 }
 
@@ -381,8 +383,8 @@ extern "C" int32_t bb_leaf_index_of_byte_from_start_in_text_at_8_or_minus_one(co
                                                                              int32_t start)
 {
     const char *bytes = text->bytes;
-    for (int64_t index = start; index != text->length; ++index)
+    for (int32_t index = start; index != text->length; ++index)
         if (bytes[index] == wanted)
-            return static_cast<int32_t>(index);
+            return index;
     return not_found;
 }
