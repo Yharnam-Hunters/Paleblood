@@ -36,9 +36,12 @@ struct BoundObject {
 };
 static_assert(offsetof(BoundObject, flag_halves) == 0x44);
 
-// The qword `lock or` on the 4-aligned flag word. Clang rejects an atomic on a uint64_t it knows
-// is under-aligned (or calls a library routine instead), so the address goes through an integer,
-// which keeps the single locked instruction the original uses.
+// The qword `lock or` on the 4-aligned flag word. The cast goes through an integer because clang
+// sees the alignment through a direct cast: it reports "misaligned atomic operation ... the
+// expected alignment (8 bytes) exceeds the actual alignment (4 bytes)" (-Watomic-alignment, an
+// error under the build's -Werror), and without -Werror it emits library calls instead of the
+// original's single `lock or qword`. Through the integer, gcc and clang both emit that one
+// instruction.
 void atomic_or_flag_word(BoundObject *object, uint64_t flags)
 {
     auto *word = reinterpret_cast<uint64_t *>(reinterpret_cast<uintptr_t>(object->flag_halves));
