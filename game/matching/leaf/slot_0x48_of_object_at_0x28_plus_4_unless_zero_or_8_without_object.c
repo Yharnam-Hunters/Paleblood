@@ -31,7 +31,5 @@ int32_t leaf_slot_0x48_of_object_at_0x28_plus_4_unless_zero_or_8_without_object(
     if (!object)
         return absent_size;
     int32_t size = object->virtual_table[size_slot / sizeof(size_method)](object);
-    /* Added as unsigned 32 bits: a size near the top wraps, as the original's lea does, where a
-       signed add would overflow, which C leaves undefined. */
-    return size ? (int32_t)((uint32_t)size + header_size) : 0;
+    return size ? size + header_size : 0;
 }

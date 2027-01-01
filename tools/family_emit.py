@@ -6126,9 +6126,7 @@ enum { size_slot = 0x48, header_size = 4, absent_size = 8 };
     if (!object)
         return absent_size;
     int32_t size = object->virtual_table[size_slot / sizeof(size_method)](object);
-    /* Added as unsigned 32 bits: a size near the top wraps, as the original's lea does, where a
-       signed add would overflow, which C leaves undefined. */
-    return size ? (int32_t)((uint32_t)size + header_size) : 0;
+    return size ? size + header_size : 0;
 }
 ''')
 
