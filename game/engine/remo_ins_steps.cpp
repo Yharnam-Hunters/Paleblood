@@ -38,9 +38,11 @@ void move_on(RemoIns *remo)
     remo->vtable->set_done(remo);
 }
 
-void release(SoundHandle *handle)
+// The handle as the reference-counted object it starts with. SoundHandle cannot hold a RefObject
+// member instead: its own fields start at +0xc, inside the padding that ends RefObject (0x10 bytes).
+engine::RefObject *counted(SoundHandle *handle)
 {
-    engine::release(reinterpret_cast<engine::RefObject *>(handle));
+    return reinterpret_cast<engine::RefObject *>(handle);
 }
 
 uint64_t sound_key_of(int32_t id)
@@ -57,13 +59,13 @@ void keep_sound(RemoIns *remo, SoundHandle *made)
 {
     if (SoundHandle *old = remo->sound; old != made) {
         if (old)
-            release(old);
+            engine::release(counted(old));
         remo->sound = made;
         if (made)
-            engine::retain(reinterpret_cast<engine::RefObject *>(made));
+            engine::retain(counted(made));
     }
     if (made)
-        release(made);
+        engine::release(counted(made));
 }
 
 }  // namespace
