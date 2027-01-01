@@ -175,7 +175,12 @@ reviews:
           the original bytes and that the original developers would not have written: dummy
           volatile reads, pointless casts or temporaries, do { } while (0) wrappers around
           straight code, register-forcing tricks, gotos that replace ordinary control flow.
-          Ask the author to explain each one or replace it with idiomatic source.
+          Ask the author to explain each one or replace it with idiomatic source. A comment
+          next to the construct is the explanation, and the check passes when every kept
+          construct has one that holds: in a replacement, the behaviour it keeps (defined
+          arithmetic, an atomic update, a call the recorded cases check); in a matching source
+          under game/matching/, which docs/MATCHING.md asks to tune "until the compiler agrees",
+          the original's form it reproduces, with the idiomatic spelling's match rate.
       - name: Symbols and review records
         mode: warning
         instructions: |
