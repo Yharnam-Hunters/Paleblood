@@ -131,6 +131,7 @@ struct Entry16 {
     uint8_t unknown_0x0[0xc];
     uint32_t value;
 };
+static_assert(offsetof(Entry16, value) == 0xc);
 static_assert(sizeof(Entry16) == 0x10);
 
 struct Entry16Table {

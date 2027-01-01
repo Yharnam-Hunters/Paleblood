@@ -6206,7 +6206,7 @@ def spanned_entry_cases(address: str, value: int | None) -> list[dict]:
     """The start (0x10) and end (0x18) are SPAN 24-byte entries apart."""
     begin = 0x7000_0000_1230
     return [_fields_case(address, f'span_{span & (2**64 - 1):x}', 'i32', 0x20, 43,
-                         {0x10: _u64(begin), 0x18: _u64(begin + 24 * span)}) for span in ENTRY_SPANS]
+                         {0x10: bytes.fromhex(qword(begin)), 0x18: bytes.fromhex(qword(begin + 24 * span))}) for span in ENTRY_SPANS]
 
 
 def entry_data_cases(address: str, value: int | None) -> list[dict]:
@@ -6214,7 +6214,7 @@ def entry_data_cases(address: str, value: int | None) -> list[dict]:
     out = []
     for index in range(4):
         case = _fields_case(address, f'index_{index}', 'i64', 0x10, 47, args={'rsi': 0xffff_ffff_0000_0000 | index})
-        _link(case, 'object+0x8', 'entries', 0x28 * 4, 53, {0x28 * i: _u64(0x5100_0000_0000 + 0x111 * i) for i in range(4)})
+        _link(case, 'object+0x8', 'entries', 0x28 * 4, 53, {0x28 * i: bytes.fromhex(qword(0x5100_0000_0000 + 0x111 * i)) for i in range(4)})
         out.append(case)
     return out
 
@@ -6255,7 +6255,7 @@ def cut_wide_text_cases(address: str, value: int | None) -> list[dict]:
     out = []
     for capacity, count in WIDE_TEXT_LIMITS:
         case = _fields_case(address, f'capacity_{capacity & 0xffffffff:x}_count_{count & 0xffffffff:x}', 'i64', 0x18, 73,
-                            {0x10: _u32(capacity)}, args={'rsi': 0x4444_0000_0000_0000 | (count & 0xffffffff)})
+                            {0x10: bytes.fromhex(dword(capacity))}, args={'rsi': 0x4444_0000_0000_0000 | (count & 0xffffffff)})
         _object_buffer(case, 'characters', 0x60, 79)
         case['memory'].append({'addr': 'buf:object+0x8', 'pointer': 'characters+0x10'})
         out.append(case)
@@ -6283,7 +6283,7 @@ def idle_cases(address: str, value: int | None) -> list[dict]:
         for second in (0, 1 << 32):
             for first in (0, 1 << 32, 1):
                 out.append(_fields_case(address, f'pending_{pending:x}_{second:x}_{first:x}', 'i8', 0x1c8, 101,
-                                        {0x1c0: _u32(pending), 0x40: _u64(second), 0x10: _u64(first)}))
+                                        {0x1c0: bytes.fromhex(dword(pending)), 0x40: bytes.fromhex(qword(second)), 0x10: bytes.fromhex(qword(first))}))
     return out
 
 
@@ -6299,7 +6299,7 @@ def marked_offset_cases(address: str, value: int | None) -> list[dict]:
     out = []
     for flag in (0, 1, 0x80, 0xff, 0x100):
         for base, at in ((0x1000, 0x1234), (0x8000_0000, 0x10), (0, 0x7fff_ffff_ffff)):
-            case = _fields_case(address, f'flag_{flag:x}_{base:x}_{at:x}', 'i64', 0x8, 103, {0: _u64(base)},
+            case = _fields_case(address, f'flag_{flag:x}_{base:x}_{at:x}', 'i64', 0x8, 103, {0: bytes.fromhex(qword(base))},
                                 args={'rsi': at, 'rdx': 0x5a5a_5a5a_5a5a_5a00 | flag if flag < 0x100 else 0x100})
             out.append(case)
     return out
@@ -6310,7 +6310,7 @@ def located_cases(address: str, value: int | None) -> list[dict]:
     for present in (0, 1, 0x80):
         for offset in (0, 0x20, 0xffff_fff0):
             case = _fields_case(address, f'present_{present:x}_offset_{offset:x}', 'i64', 0x8, 107)
-            _link(case, 'object+0x0', 'located', 0x20, 109, {0x7: bytes([present]), 0x18: _u32(offset)})
+            _link(case, 'object+0x0', 'located', 0x20, 109, {0x7: bytes([present]), 0x18: bytes.fromhex(dword(offset))})
             out.append(case)
     return out
 
@@ -6324,7 +6324,7 @@ def taken_value_cases(address: str, value: int | None) -> list[dict]:
 
 
 def aligned_position_cases(address: str, value: int | None) -> list[dict]:
-    return [_fields_case(address, f'position_{p:x}', 'void', 0x18, 131, {0x10: _u64(p)})
+    return [_fields_case(address, f'position_{p:x}', 'void', 0x18, 131, {0x10: bytes.fromhex(qword(p))})
             for p in (0, 1, 2, 3, 4, 5, 0x1234_5677, 0xffff_ffff_ffff_fff1, 0xffff_ffff_ffff_ffff)]
 
 
@@ -6341,7 +6341,7 @@ CURSOR_PAIRS = ((0x2000, 0x1000), (0x1000, 0x1000), (0x1000, 0x2000), (0x1001, 0
 
 
 def stepped_cursor_cases(address: str, value: int | None) -> list[dict]:
-    return [_fields_case(address, f'at_{at:x}_start_{start:x}', 'void', 0x10, 151, {0: _u64(at), 8: _u64(start)})
+    return [_fields_case(address, f'at_{at:x}_start_{start:x}', 'void', 0x10, 151, {0: bytes.fromhex(qword(at)), 8: bytes.fromhex(qword(start))})
             for at, start in CURSOR_PAIRS]
 
 
@@ -6379,7 +6379,7 @@ def shared_reference_cases(address: str, value: int | None) -> list[dict]:
     for count in (0, 1, 0x7fff_ffff, -1):
         case = _fields_case(address, f'count_{count & 0xffffffff:x}', 'void', 0x8, 181)
         _object_buffer(case, 'source', 0x8, 191)
-        _link(case, 'source+0x0', 'referenced', 0x10, 193, {0x8: _u32(count)})
+        _link(case, 'source+0x0', 'referenced', 0x10, 193, {0x8: bytes.fromhex(dword(count))})
         case['args']['rsi'] = 'buf:source'
         out.append(case)
     case = _fields_case(address, 'none', 'void', 0x8, 181)
@@ -6422,21 +6422,17 @@ def counted_holder_cases(address: str, value: int | None) -> list[dict]:
     for count in (0, 1, -1, 0x7fff_ffff, -0x8000_0000):
         case = _fields_case(address, f'count_{count & 0xffffffff:x}', 'i32', 0x8, 233)
         _object_buffer(case, 'holder', 0x10, 239)
-        _link(case, 'holder+0x8', 'counted', 0x58, 241, {0x50: _u32(count)})
+        _link(case, 'holder+0x8', 'counted', 0x58, 241, {0x50: bytes.fromhex(dword(count))})
         case['args']['rdx'] = 'buf:holder'
         out.append(case)
     return out
-
-
-def remembered_forward_cases(address: str, value: int | None) -> list[dict]:
-    return [own_forward_case(address, 'forward')]
 
 
 def inline_string_cases(string_at: int, inline: int):
     """The capacity (0x18 past the string) is each of a few around INLINE; the string's first qword is a distinct value."""
     def cases(address: str, value: int | None) -> list[dict]:
         return [_fields_case(address, f'capacity_{c:x}', 'i64', string_at + 0x20, 251,
-                             {string_at: _u64(0x6100_0000_0000 + c), string_at + 0x18: _u64(c)})
+                             {string_at: bytes.fromhex(qword(0x6100_0000_0000 + c)), string_at + 0x18: bytes.fromhex(qword(c))})
                 for c in (0, 1, inline - 1, inline, inline + 1, 0x8000_0000_0000_0000, 0xffff_ffff_ffff_ffff)]
     return cases
 
@@ -6491,7 +6487,7 @@ CASES.update({
     'copies_qwords_0x40_and_0x50_to_second_and_third': value_pair_cases,
     'true_when_dword_0x50_of_object_at_8_of_third_not_positive': counted_holder_cases,
     'calls_slot_8_of_object_at_0_when_set': notified_at_cases(0x0),
-    'sets_qword_0x68_then_forwards_to_slot_0x18_with_zero': remembered_forward_cases,
+    'sets_qword_0x68_then_forwards_to_slot_0x18_with_zero': own_forward_cases,
     'wide_text_of_string_at_0x50_by_capacity_at_0x68': inline_string_cases(0x50, 8),
     'wide_text_of_string_at_0x38_by_capacity_at_0x50': inline_string_cases(0x38, 8),
     'text_of_string_at_0x20_by_capacity_at_0x38': inline_string_cases(0x20, 16),
