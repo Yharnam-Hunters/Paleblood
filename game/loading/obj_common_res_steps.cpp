@@ -48,18 +48,18 @@ void release_resource(FileResource **slot)
     *slot = nullptr;
 }
 
-// Marks the set as ready, then walks its list and takes the mark back at the first texture that is
-// not loaded.
+// Whether every texture of the list is loaded or missing; when they all are, the set is marked
+// ready. It is called only while the mark is clear, so a texture that is not loaded leaves it
+// clear. (The original stores 1 before the walk and 0 again at the first texture that is not
+// loaded; the walk calls nothing, so only the final mark can be seen.)
 bool textures_ready(TextureSet *set, const TextureList *list)
 {
-    set->all_ready = 1;
     const uint32_t count = list->count;
     for (uint32_t i = 0; i < count; ++i) {
-        if (!loaded_or_missing(list->entries()[i])) {
-            set->all_ready = 0;
+        if (!loaded_or_missing(list->entries()[i]))
             return false;
-        }
     }
+    set->all_ready = 1;
     return true;
 }
 
@@ -73,8 +73,8 @@ extern "C" void bb_loading_obj_common_res_step_no_data_0199a780(ObjCommonRes *ob
 }
 
 // STEP_Model_Wait: moves on once both resources are loaded or missing, or at once when they are no
-// longer wanted. (The original also reads the second state when the model is not loaded; the read
-// changes nothing.)
+// longer wanted. (The original reads the second state before it tests the first. A read changes
+// nothing a caller can see, so the replacement tests them in turn and may skip the second read.)
 extern "C" void bb_loading_obj_common_res_step_model_wait_0199ac20(ObjCommonRes *object)
 {
     if (wanted(object)) {
