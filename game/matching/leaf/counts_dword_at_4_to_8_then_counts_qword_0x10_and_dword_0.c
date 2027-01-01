@@ -17,6 +17,7 @@ struct tick_counter {
 
 void leaf_counts_dword_at_4_to_8_then_counts_qword_0x10_and_dword_0(struct tick_counter *counter)
 {
+    /* Read once: the count is stored one higher, and the test below uses the count from before. */
     int32_t ticks = counter->ticks;
     counter->ticks = ticks + 1;
     if (ticks < last_tick)
