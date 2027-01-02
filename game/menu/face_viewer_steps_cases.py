@@ -63,10 +63,18 @@ MODEL_SIZE, MODEL_10, MODEL_20 = 0x120, 0x10, 0x20
 ANIMATION_SIZE, ANIMATION_C0 = 0xf0, 0xc0
 TARGET = 0x10   # an object that is only passed on
 SETTINGS_SIZE = 14
+SETTINGS_FIRST_BYTE = 0xb0   # the invented settings count up from it
+ENTRIES_AFTER_LAST = 2       # decoy entries past the last one a part uses
+
+# What each place of the 'others' buffer stands in for, when a case stores something else there.
+STAND_INS = ('anything', 'model_10', 'model_20', 'animation_file', 'held_model_10', 'held_model_20',
+             'held_animation_c0', 'debug_menu', 'unknown_3b8')
 
 PART_ENTRIES = 0x04b34230
 IMAGE_BASE = 0x00400000
 PT_LOAD = 1
+# Places in the ELF header: where the program headers are, and their size followed by their count.
+ELF_PROGRAM_HEADERS, ELF_PROGRAM_HEADER_SIZE = 0x20, 0x36
 
 FIRST, MIDDLE, LAST = 0, PART_COUNT // 2, PART_COUNT - 1
 
@@ -78,8 +86,8 @@ def part_entries():
         raise SystemExit('wait_construct reads the part entries from the image: set BB_ELF')
     with open(path, 'rb') as f:
         elf = f.read()
-    headers, = struct.unpack_from('<Q', elf, 0x20)
-    size, count = struct.unpack_from('<HH', elf, 0x36)
+    headers, = struct.unpack_from('<Q', elf, ELF_PROGRAM_HEADERS)
+    size, count = struct.unpack_from('<HH', elf, ELF_PROGRAM_HEADER_SIZE)
     wanted = PART_ENTRIES - IMAGE_BASE
     for i in range(count):
         kind, _, offset, address, _, length = struct.unpack_from('<IIQQQQ', elf, headers + i * size)
@@ -107,6 +115,10 @@ def slot(table, source, part):
 
 def at(buffer, index, size, offset=0):
     return f'{buffer}+{index * size + offset:#x}'
+
+
+def stand_in(name):
+    return at('others', STAND_INS.index(name), TARGET)
 
 
 CLEAR_DONE = {'addr': f'buf:step+{DONE:#x}', 'bytes': '00'}
@@ -216,10 +228,12 @@ class Viewer(Case):
     def __init__(self, cid, parts, animated=(), plain=(), sources=(0, 1)):
         super().__init__('wait_construct', cid)
         entries = part_entries()
+        entry_count = max(entries) + ENTRIES_AFTER_LAST
         self.built_models = self.built_animations = 0
         self.buffer('guard', 0x10, '5a')
         self.memory.append(point(STACK_GUARD_SLOT, 'guard'))
-        self.memory.append({'addr': SETTINGS, 'bytes': bytes(range(0xb0, 0xb0 + SETTINGS_SIZE)).hex()})
+        settings = bytes(SETTINGS_FIRST_BYTE + i for i in range(SETTINGS_SIZE))
+        self.memory.append({'addr': SETTINGS, 'bytes': settings.hex()})
         for kind, address, target in (('model', RESOURCE_HEAP, ALLOCATE_MODEL),
                                       ('animation', ANIMATION_HEAP, ALLOCATE_ANIMATION)):
             self.buffer(f'{kind}_heap_vtable', ALLOCATE_SLOT + POINTER, 'e8')
@@ -232,10 +246,10 @@ class Viewer(Case):
         # A third source takes the place of another in some cases: all its parts have models.
         for source in (*range(SOURCE_COUNT), 'other'):
             self.buffer(f'source_{source}', SOURCE_SIZE, '44')
-            self.buffer(f'entries_{source}', (max(entries) + 2) * ENTRY_SIZE, '45')
+            self.buffer(f'entries_{source}', entry_count * ENTRY_SIZE, '45')
             self.memory.append(point(f'buf:source_{source}+{SOURCE_ENTRIES:#x}', f'entries_{source}'))
             self.memory += [point('buf:' + at(f'entries_{source}', i, ENTRY_SIZE, ENTRY_FILE), 'decoy_files')
-                            for i in range(max(entries) + 2) if i not in entries]
+                            for i in range(entry_count) if i not in entries]
             self.chain(f'source_{source}', PART_COUNT)
             for part, entry in enumerate(entries):
                 there = source == 'other' or (source, part) in parts
@@ -266,9 +280,9 @@ class Viewer(Case):
         # One of each from before the step.
         self.buffer('held_model', MODEL_SIZE, '4c')
         self.buffer('held_animation', ANIMATION_SIZE, '4d')
-        self.memory += [point(f'buf:held_model+{MODEL_10:#x}', 'others+0x40'),
-                        point(f'buf:held_model+{MODEL_20:#x}', 'others+0x50'),
-                        point(f'buf:held_animation+{ANIMATION_C0:#x}', 'others+0x60')]
+        self.memory += [point(f'buf:held_model+{MODEL_10:#x}', stand_in('held_model_10')),
+                        point(f'buf:held_model+{MODEL_20:#x}', stand_in('held_model_20')),
+                        point(f'buf:held_animation+{ANIMATION_C0:#x}', stand_in('held_animation_c0'))]
 
     def chain(self, name, count):
         """Files with content with a model, each leading to its own content of a model file."""
@@ -425,8 +439,8 @@ def construct_cases():
         one_part('model_cleared_by_animation', animation={'construct_writes': [field(model_slot, None)]},
                  connected=None),
         one_part('model_objects_written_by_animation', animation={'construct_writes': [
-            point('buf:' + at('new_models', 0, MODEL_SIZE, MODEL_10), 'others+0x10'),
-            point('buf:' + at('new_models', 0, MODEL_SIZE, MODEL_20), 'others+0x20')]}),
+            point('buf:' + at('new_models', 0, MODEL_SIZE, MODEL_10), stand_in('model_10')),
+            point('buf:' + at('new_models', 0, MODEL_SIZE, MODEL_20), stand_in('model_20'))]}),
         # What is stored after the constructors goes over what they leave there.
         one_part('construct_writes_model_slot', model={'construct_writes': [held_model]}),
         one_part('construct_writes_vtable', model={'construct_writes': [{'arg': 0, 'offset': 0, 'pointer': 'others'}]}),
@@ -435,7 +449,7 @@ def construct_cases():
     resource = 'buf:' + at('source_0_resources', MIDDLE, RESOURCE_SIZE, RESOURCE_MODELS)
     content = 'buf:' + at('part_contents', MIDDLE, CONTENT_SIZE, CONTENT_ANIMATION)
     file_slot = FILES + MIDDLE * POINTER
-    passed_on = [field(DEBUG_MENU, 'others+0x70'), field(UNKNOWN_3B8, 'others+0x80')]
+    passed_on = [field(DEBUG_MENU, stand_in('debug_menu')), field(UNKNOWN_3B8, stand_in('unknown_3b8'))]
     out += [  # What is read before the allocations, and what after.
         one_part('model_allocation_writes_source', model={'allocate_writes': [point(resource, 'others')]}),
         one_part('model_allocation_writes_debug_menu', model={'allocate_writes': passed_on}),
@@ -444,16 +458,16 @@ def construct_cases():
         one_part('model_construct_writes_source', model={'construct_writes': [point(resource, 'others')]}),
         one_part('model_construct_writes_debug_menu', model={'construct_writes': passed_on}),
         one_part('model_construct_switches_animation_file',
-                 model={'construct_writes': [point(content, 'others+0x30')]}),
+                 model={'construct_writes': [point(content, stand_in('animation_file'))]}),
         one_part('model_construct_clears_file', model={'construct_writes': [field(file_slot, None)]},
                  animation=failed, connected=False),
         one_part('model_construct_switches_file', model={'construct_writes': [
             field(file_slot, at('part_files', LAST, FILE_SIZE)),
-            point('buf:' + at('part_contents', LAST, CONTENT_SIZE, CONTENT_ANIMATION), 'others+0x30')]}),
+            point('buf:' + at('part_contents', LAST, CONTENT_SIZE, CONTENT_ANIMATION), stand_in('animation_file'))]}),
         one_part('model_construct_switches_animation_heap',
                  model={'construct_writes': [point(ANIMATION_HEAP, 'animation_heap_b')]}),
         one_part('animation_allocation_writes_animation_file',
-                 animation={'allocate_writes': [point(content, 'others+0x30')]}),
+                 animation={'allocate_writes': [point(content, stand_in('animation_file'))]}),
         one_part('animation_allocation_writes_passed_on', animation={'allocate_writes': passed_on})]
 
     entries_of = f'buf:source_0+{SOURCE_ENTRIES:#x}'
